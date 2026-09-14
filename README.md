@@ -8,9 +8,9 @@ Plataforma que conecta clientes, conductores, lavaderos y administradores para g
 
 ## Estado actual
 
-> **Semana 1-2: especificación cerrada, pendiente arquitectura.**
+> **Semana 3-4: arquitectura base decidida, pendiente inicialización de código.**
 >
-> La decisión final de arquitectura (patrón, stack de backend/frontend, base de datos, proveedores de IA) se tomará en la semana 3-4 y quedará registrada en [`docs/03-arquitectura/documento-arquitectura.md`](docs/03-arquitectura/documento-arquitectura.md). Hasta entonces, este repositorio contiene únicamente **andamiaje**: estructura de carpetas, documentación base y configuración de referencia. No hay código de aplicación ni dependencias instaladas todavía.
+> Se cerró el patrón y el stack: **Clean Architecture**, backend en **NestJS** (TypeScript/Node.js), frontend como **app móvil en React Native** (MVP) y base de datos en **Supabase**. El detalle y las decisiones (ADR) están en [`docs/03-arquitectura/documento-arquitectura.md`](docs/03-arquitectura/documento-arquitectura.md). Quedan pendientes de decisión la pasarela de pago (Mercado Pago / PayU) y el proveedor de OCR/visión por computadora. Este repositorio sigue en modo **andamiaje**: estructura de carpetas, documentación base y configuración de referencia. No hay código de aplicación ni dependencias instaladas todavía.
 
 ## Estructura del repositorio
 
@@ -26,8 +26,8 @@ proyecto-lavado-app/
 │   ├── 07-gobernanza-etica/
 │   ├── 08-business-case/
 │   └── backlog/           # Product Backlog (épicas, HUxx, MoSCoW)
-├── backend/                # Pendiente de inicialización (ver Documento de Arquitectura)
-├── frontend/                # Pendiente de inicialización (ver Documento de Arquitectura)
+├── backend/                # NestJS (Clean Architecture) — pendiente de inicialización
+├── frontend/                # React Native (app móvil) — pendiente de inicialización
 ├── infra/                   # Configuración de infraestructura (docker-compose, etc.)
 └── .github/workflows/        # Pipelines de CI/CD (se agregan en la unidad de consolidación del MVP)
 ```

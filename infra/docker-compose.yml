@@ -1,10 +1,12 @@
 # ============================================================
 # docker-compose.yml — Plataforma de Lavado a Domicilio
 #
-# Archivo placeholder. Se completará con los servicios reales
-# (backend, frontend, base de datos, etc.) una vez se cierre la
-# decisión de arquitectura (semana 3-4), documentada en
-# docs/03-arquitectura/documento-arquitectura.md.
+# Archivo placeholder. Stack decidido (ver
+# docs/03-arquitectura/documento-arquitectura.md): backend NestJS,
+# frontend React Native (app móvil, no se orquesta en Docker),
+# base de datos gestionada en Supabase (no autohospedada).
+# Se completará con los servicios que sí aplique orquestar
+# localmente (ej. backend NestJS) una vez se inicialice el código.
 #
 # No contiene servicios definidos todavía.
 # ============================================================
