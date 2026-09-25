@@ -61,7 +61,7 @@ from auth.users where email = 'flashwashlavaautos@gmail.com';
 
 ## B. Backend (correo/contraseña)
 
-### [ ] T03 🤖 Inicializar el proyecto NestJS
+### [x] T03 🤖 Inicializar el proyecto NestJS
 - **Archivos:** `backend/` (generado con `npx @nestjs/cli new backend --skip-git --package-manager npm`), `src/main.ts`, `src/app.module.ts`, `backend/.env.example`. Se quitan el `AppController` y el `AppService` de ejemplo que genera la plantilla.
 - Configurar `ConfigModule` con `envFilePath: ['.env', '../.env']` y validación de `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY` y `SUPABASE_SERVICE_ROLE_KEY`; `listen(PORT ?? 3000, '0.0.0.0')`.
 - **Verificación:** `npm run build` sin errores; `npm run start:dev` arranca y `curl http://localhost:3000/cualquiera` responde `404` en JSON; sin `SUPABASE_URL` la API no arranca y dice qué falta.
@@ -128,7 +128,7 @@ from auth.users where email = 'flashwashlavaautos@gmail.com';
 - **Verificación:** `npm test` en verde.
 
 ### [ ] T14 🤖 Pruebas e2e de los endpoints
-- **Archivos:** `backend/test/auth.e2e-spec.ts`, `backend/test/helpers.ts` (JWKS local + emisión de tokens de prueba), `backend/test/jest-e2e.json`.
+- **Archivos:** `backend/test/auth.e2e-spec.ts`, `backend/test/helpers.ts` (JWKS local + emisión de tokens de prueba); configuración en `backend/vitest.config.e2e.ts` (ya viene con la plantilla).
 - `AppModule` real con `AuthGateway` falso y `TokenVerifier` apuntando al JWKS local (design.md §8). Todos los códigos de la tabla de design.md §4.1 para los endpoints de correo/contraseña, incluido el `429` del 6.º login.
 - **Verificación:** `npm run test:e2e` en verde, sin llamadas a Supabase real.
 

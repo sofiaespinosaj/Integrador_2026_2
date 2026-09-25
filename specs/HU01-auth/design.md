@@ -315,6 +315,7 @@ backend/
 ├── src/
 │   ├── main.ts                      # ValidationPipe, filtro de errores, listen(0.0.0.0, PORT)
 │   ├── app.module.ts                # ConfigModule (valida env), ThrottlerModule, AuthModule, APP_GUARDs
+│   ├── config/env.validation.ts     # variables obligatorias; la API no arranca si faltan
 │   ├── common/
 │   │   └── http-exception.filter.ts # respuesta uniforme { statusCode, message }
 │   └── auth/
@@ -504,15 +505,15 @@ Todo lo que empieza por `EXPO_PUBLIC_` queda embebido en el bundle, así que **n
 
 ## 7. Dependencias
 
-- **Backend:** `@nestjs/*` (CLI, v11+), `@nestjs/config`, `@nestjs/throttler`, `@supabase/supabase-js`, `jose` (v6; Node 22.19 carga módulos ESM desde CommonJS), `class-validator`, `class-transformer`. Pruebas: `jest`, `supertest` (vienen con la plantilla de Nest).
+- **Backend:** `@nestjs/*` v12 (proyecto ESM, `"type": "module"`), `@nestjs/config`, `@nestjs/throttler`, `@supabase/supabase-js`, `jose` v6, `class-validator`, `class-transformer`. Pruebas: `vitest` y `supertest`; lint: `oxlint` (vienen con la plantilla de Nest 12, que reemplazó Jest y ESLint). Las dependencias se instalan con el `package-lock.json` del repo; generar el lockfile desde cero con npm 10.9 falla por un bug de npm (`edgesOut`), así que se generó con npm 11.
 - **App:** plantilla de `create-expo-app` (incluye `expo-router`), `expo-secure-store`, `axios`. Para Google: `@supabase/supabase-js`, `react-native-url-polyfill`, `expo-web-browser`, `expo-auth-session`. Todas funcionan en Expo Go. Se instalan con `npx expo install` para que coincidan con el SDK de Expo Go.
 
 ## 8. Estrategia de pruebas
 
 | Nivel | Qué | Cómo |
 |---|---|---|
-| Unitarias (backend) | `JwtAuthGuard`, `RolesGuard` (incluye usuario sin rol y `@AllowWithoutRole`), `AuthService` (registro OK, compensación, `complete-registration` 409, mapeo de errores), `JwksTokenVerifier` (firma inválida, `exp`, `iss`, `aud`, extracción de `app_metadata.role`) | Jest. `AuthGateway` falso. Para el verificador: par de llaves ES256 generado en la prueba con `jose` y `createLocalJWKSet`. |
-| e2e (backend) | Todos los endpoints de 4.1 con sus códigos: 201/400/409/429 en registro, 200/401/429 en login, 200/401 en refresh, 204 en logout, 403/200 en `/admin/ping`, 403 sin rol en `/me`, 200/409 en `complete-registration` | Jest + supertest sobre `AppModule` real, con `AuthGateway` falso y `TokenVerifier` apuntando al JWKS local de prueba. No crean usuarios reales en Supabase. |
+| Unitarias (backend) | `JwtAuthGuard`, `RolesGuard` (incluye usuario sin rol y `@AllowWithoutRole`), `AuthService` (registro OK, compensación, `complete-registration` 409, mapeo de errores), `JwksTokenVerifier` (firma inválida, `exp`, `iss`, `aud`, extracción de `app_metadata.role`) | Vitest. `AuthGateway` falso. Para el verificador: par de llaves ES256 generado en la prueba con `jose` y `createLocalJWKSet`. |
+| e2e (backend) | Todos los endpoints de 4.1 con sus códigos: 201/400/409/429 en registro, 200/401/429 en login, 200/401 en refresh, 204 en logout, 403/200 en `/admin/ping`, 403 sin rol en `/me`, 200/409 en `complete-registration` | Vitest + supertest sobre `AppModule` real, con `AuthGateway` falso y `TokenVerifier` apuntando al JWKS local de prueba. No crean usuarios reales en Supabase. |
 | Humo contra Supabase real | registro → fila en `aceptaciones_politica` con RLS activo → login → refresh → logout → refresh viejo da 401 | Lista de comandos `curl` en el README + consulta SQL de verificación. |
 | Manual (App) | Todos los CA en un celular con Expo Go | Lista de verificación en `tasks.md`. |
 
