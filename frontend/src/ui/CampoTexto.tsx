@@ -11,16 +11,18 @@ interface Props extends TextInputProps {
   // Muestra el botón de ojo para ver u ocultar el texto.
   esContrasena?: boolean;
   ayuda?: string;
+  // Muestra la ayuda en rojo (p. ej. contraseña que no cumple la regla).
+  ayudaError?: boolean;
 }
 
-export function CampoTexto({ etiqueta, icono, esContrasena, ayuda, style, ...input }: Props) {
+export function CampoTexto({ etiqueta, icono, esContrasena, ayuda, ayudaError, style, ...input }: Props) {
   const [enfocado, setEnfocado] = useState(false);
   const [oculto, setOculto] = useState(true);
 
   return (
     <View style={styles.contenedor}>
       <Text style={styles.etiqueta}>{etiqueta}</Text>
-      <View style={[styles.caja, enfocado && styles.cajaEnfocada]}>
+      <View style={[styles.caja, enfocado && styles.cajaEnfocada, ayudaError && styles.cajaError]}>
         <MaterialCommunityIcons name={icono} size={20} color={enfocado ? colores.azul : colores.textoSuave} />
         <TextInput
           {...input}
@@ -47,7 +49,7 @@ export function CampoTexto({ etiqueta, icono, esContrasena, ayuda, style, ...inp
           </Pressable>
         )}
       </View>
-      {ayuda ? <Text style={styles.ayuda}>{ayuda}</Text> : null}
+      {ayuda ? <Text style={[styles.ayuda, ayudaError && styles.ayudaError]}>{ayuda}</Text> : null}
     </View>
   );
 }
@@ -68,5 +70,7 @@ const styles = StyleSheet.create({
   },
   cajaEnfocada: { borderColor: colores.azulMedio, backgroundColor: colores.blanco },
   input: { flex: 1, fontSize: 16, color: colores.texto },
+  cajaError: { borderColor: colores.error },
   ayuda: { marginTop: 6, fontSize: 12, color: colores.textoSuave },
+  ayudaError: { color: colores.error },
 });

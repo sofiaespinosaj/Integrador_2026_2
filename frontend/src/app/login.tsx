@@ -1,11 +1,13 @@
+import { Link } from 'expo-router';
 import { useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { mensajeDeError } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
 import { Aviso } from '../ui/Aviso';
 import { Boton } from '../ui/Boton';
 import { CampoTexto } from '../ui/CampoTexto';
 import { FondoLavado } from '../ui/FondoLavado';
+import { colores } from '../ui/tema';
 
 export default function Login() {
   const { login, aviso, limpiarAviso } = useAuth();
@@ -67,10 +69,20 @@ export default function Login() {
       <View style={styles.boton}>
         <Boton texto="Iniciar sesión" onPress={entrar} cargando={enviando} deshabilitado={!completo} />
       </View>
+
+      <View style={styles.pie}>
+        <Text style={styles.pieTexto}>¿No tienes cuenta? </Text>
+        <Link href="/registro" style={styles.enlace}>
+          Crea una
+        </Link>
+      </View>
     </FondoLavado>
   );
 }
 
 const styles = StyleSheet.create({
   boton: { marginTop: 8 },
+  pie: { flexDirection: 'row', justifyContent: 'center', marginTop: 20 },
+  pieTexto: { fontSize: 14, color: colores.textoSuave },
+  enlace: { fontSize: 14, color: colores.azul, fontWeight: '700' },
 });

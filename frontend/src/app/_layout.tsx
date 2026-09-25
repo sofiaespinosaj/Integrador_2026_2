@@ -18,6 +18,8 @@ function Navegacion() {
     <Stack screenOptions={{ headerShown: false }}>
       <Stack.Protected guard={estado === 'sinSesion' || estado === 'cargando'}>
         <Stack.Screen name="login" />
+        <Stack.Screen name="registro" />
+        <Stack.Screen name="legal/[doc]" />
       </Stack.Protected>
       <Stack.Protected guard={estado === 'sinConexion'}>
         <Stack.Screen name="sin-conexion" />

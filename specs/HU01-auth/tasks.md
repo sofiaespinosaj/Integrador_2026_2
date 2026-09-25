@@ -173,7 +173,7 @@ from auth.users where email = 'flashwashlavaautos@gmail.com';
 - **Verificación:** entrar con la cuenta creada en T09 → Home; contraseña errada → «Correo o contraseña incorrectos».
 - **Relacionado con:** CA-09, CA-10
 
-### [ ] T20 🤖 Registro, textos legales y Home por rol
+### [x] T20 🤖 Registro, textos legales y Home por rol
 - **Archivos:** `src/app/registro.tsx`, `src/app/legal/[doc].tsx`, `src/legal/textos.ts` (texto provisional marcado), `src/auth/validacion.ts`, `src/app/(app)/index.tsx` (Home cliente / conductor / admin + «Cerrar sesión» + «Probar acceso admin» solo para admin).
 - **Verificación:** registrar un cliente y un conductor desde el celular; las casillas empiezan desmarcadas; el botón no se habilita sin ambas; el admin (T02) ve «Probar acceso admin» → `200`.
 - **Relacionado con:** RF-02, RF-08, RF-23, CA-01 a CA-05, CA-07, CA-15, CA-18

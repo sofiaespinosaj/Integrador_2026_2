@@ -4,8 +4,11 @@ import { StatusBar } from 'expo-status-bar';
 import { useState, type ComponentProps } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { authApi } from '../../api/auth';
+import { mensajeDeError } from '../../api/client';
 import type { Rol } from '../../api/tipos';
 import { useAuth } from '../../auth/AuthContext';
+import { Aviso } from '../../ui/Aviso';
 import { Boton } from '../../ui/Boton';
 import { colores, degradado, radio } from '../../ui/tema';
 
@@ -34,6 +37,8 @@ export default function Home() {
   const { user, logout } = useAuth();
   const insets = useSafeAreaInsets();
   const [saliendo, setSaliendo] = useState(false);
+  const [probando, setProbando] = useState(false);
+  const [resultadoAdmin, setResultadoAdmin] = useState<{ ok: boolean; texto: string } | null>(null);
 
   if (!user?.role) return null;
   const rol = POR_ROL[user.role];
@@ -41,6 +46,19 @@ export default function Home() {
   const cerrarSesion = async () => {
     setSaliendo(true);
     await logout();
+  };
+
+  // Prueba del RBAC desde el celular: GET /admin/ping (CA-15).
+  const probarAccesoAdmin = async () => {
+    setProbando(true);
+    try {
+      await authApi.adminPing();
+      setResultadoAdmin({ ok: true, texto: 'Acceso de administrador confirmado' });
+    } catch (e) {
+      setResultadoAdmin({ ok: false, texto: mensajeDeError(e) });
+    } finally {
+      setProbando(false);
+    }
   };
 
   return (
@@ -57,7 +75,7 @@ export default function Home() {
         </View>
       </LinearGradient>
 
-      <ScrollView contentContainerStyle={[styles.contenido, { paddingBottom: insets.bottom + 24 }]}>
+      <ScrollView style={styles.lista} contentContainerStyle={[styles.contenido, { paddingBottom: insets.bottom + 24 }]}>
         <View style={styles.tarjeta}>
           <View style={styles.iconoTarjeta}>
             <MaterialCommunityIcons name="car-wash" size={36} color={colores.azul} />
@@ -65,6 +83,13 @@ export default function Home() {
           <Text style={styles.tituloTarjeta}>Bienvenido a FlashWash</Text>
           <Text style={styles.textoTarjeta}>{rol.mensaje}</Text>
         </View>
+
+        {user.role === 'admin' && (
+          <View>
+            {resultadoAdmin ? <Aviso texto={resultadoAdmin.texto} tipo={resultadoAdmin.ok ? 'info' : 'error'} /> : null}
+            <Boton texto="Probar acceso admin" onPress={probarAccesoAdmin} cargando={probando} />
+          </View>
+        )}
 
         <Boton texto="Cerrar sesión" variante="secundario" onPress={cerrarSesion} cargando={saliendo} />
       </ScrollView>
@@ -89,7 +114,8 @@ const styles = StyleSheet.create({
     backgroundColor: colores.blanco,
   },
   chipTexto: { fontSize: 14, fontWeight: '600', color: colores.azul },
-  contenido: { padding: 20, gap: 16, marginTop: -28 },
+  lista: { marginTop: -28 },
+  contenido: { padding: 20, gap: 16 },
   tarjeta: {
     alignItems: 'center',
     padding: 24,
