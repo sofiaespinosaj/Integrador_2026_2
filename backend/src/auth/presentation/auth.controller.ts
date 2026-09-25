@@ -1,9 +1,12 @@
-import { Body, Controller, HttpCode, HttpStatus, Post, UseGuards } from '@nestjs/common';
+import { Body, Controller, HttpCode, HttpStatus, Post, Req, UseGuards } from '@nestjs/common';
 import { SkipThrottle, ThrottlerGuard } from '@nestjs/throttler';
 import { AuthService } from '../application/auth.service.js';
 import type { Sesion } from '../domain/auth-user.js';
+import { AllowWithoutRole } from './decorators/allow-without-role.decorator.js';
+import type { RequestAutenticada } from './decorators/current-user.decorator.js';
 import { Public } from './decorators/public.decorator.js';
 import { LoginDto } from './dto/login.dto.js';
+import { RefreshDto } from './dto/refresh.dto.js';
 import { RegisterDto } from './dto/register.dto.js';
 
 @Controller('auth')
@@ -27,5 +30,20 @@ export class AuthController {
   @SkipThrottle({ registro: true })
   login(@Body() dto: LoginDto): Promise<Sesion> {
     return this.auth.login(dto.email, dto.password);
+  }
+
+  // Pública: se llama justo cuando el access token ya no sirve.
+  @Post('refresh')
+  @HttpCode(HttpStatus.OK)
+  @Public()
+  refresh(@Body() dto: RefreshDto): Promise<Sesion> {
+    return this.auth.refresh(dto.refreshToken);
+  }
+
+  @Post('logout')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @AllowWithoutRole()
+  logout(@Req() req: RequestAutenticada): Promise<void> {
+    return this.auth.logout(req.accessToken);
   }
 }

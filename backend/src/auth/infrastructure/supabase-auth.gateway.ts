@@ -10,6 +10,7 @@ import { ConfigService } from '@nestjs/config';
 import {
   createClient,
   isAuthError,
+  isAuthSessionMissingError,
   type AuthError,
   type Session,
   type SupabaseClient,
@@ -80,8 +81,10 @@ export class SupabaseAuthGateway extends AuthGateway {
 
   async signOut(accessToken: string) {
     const { error } = await this.admin.auth.admin.signOut(accessToken, 'local');
-    // Si la sesión ya no existe, el resultado es el mismo que cerrarla.
-    if (error && error.code !== 'session_not_found') throw traducirError(error);
+    // Si la sesión ya no existe (logout repetido), el resultado es el mismo que cerrarla.
+    if (error && error.code !== 'session_not_found' && !isAuthSessionMissingError(error)) {
+      throw traducirError(error);
+    }
   }
 
   async insertAceptaciones(accessToken: string, userId: string) {

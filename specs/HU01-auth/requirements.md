@@ -136,7 +136,7 @@
 **CA-12 — Access token vencido se renueva solo** *(RF-14)*
 - **Dado** una sesión con access token vencido y refresh token válido
 - **Cuando** la App llama a `GET /me`
-- **Entonces** la App recibe `401`, llama a `POST /auth/refresh`, guarda el nuevo par de tokens, reintenta `GET /me` y la persona ve el resultado sin notar el cambio. El refresh token anterior deja de servir.
+- **Entonces** la App recibe `401`, llama a `POST /auth/refresh`, guarda el nuevo par de tokens, reintenta `GET /me` y la persona ve el resultado sin notar el cambio. El refresh token anterior deja de servir en cuanto se usa el nuevo (ver L-05).
 
 **CA-13 — Refresh token inválido o revocado cierra la sesión** *(RF-15)*
 - **Dado** un access token vencido y un refresh token revocado (por ejemplo, tras un logout) o ya usado
@@ -248,6 +248,7 @@
 - **L-02** — Riesgo de *pre-account takeover* por combinar la decisión 8.1 con la vinculación automática de RF-32: como no se verifica el correo en el registro con contraseña, alguien podría registrar primero el correo de otra persona; si esa persona después entra con Google, la cuenta queda vinculada y quien la registró conserva acceso con su contraseña. **Aceptado para el MVP** (2026-09-24); la mitigación es la verificación del correo con OTP (mejora futura).
 - **L-03** — Como la App tiene la *publishable key*, alguien podría crear una cuenta llamando directamente a Supabase Auth, sin pasar por la API. Esa cuenta queda sin rol, así que RF-33 la obliga a pasar por «Completa tu registro» (rol permitido + aceptaciones) antes de usar cualquier otra ruta.
 - **L-04** — El *rate limit* de RNF-05 aplica al login con contraseña (pasa por la API). El login con Google va directo a Supabase y queda sujeto a los límites propios de Supabase Auth.
+- **L-05** — Comportamiento nativo de Supabase: el refresh token **anterior** sigue siendo aceptado mientras el nuevo no se haya usado (tolerancia a respuestas perdidas en la red). En cuanto se usa el nuevo, el anterior se rechaza (`refresh_token_already_used` → `401`). Verificado en T11 (2026-09-24).
 
 ## 8. Decisiones tomadas (2026-09-24)
 

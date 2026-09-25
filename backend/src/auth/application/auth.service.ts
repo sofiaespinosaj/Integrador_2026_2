@@ -30,6 +30,16 @@ export class AuthService {
   login(email: string, password: string): Promise<Sesion> {
     return this.gateway.signIn(email, password);
   }
+
+  // Devuelve un par nuevo; el refresh token usado deja de servir (rota en cada uso).
+  refresh(refreshToken: string): Promise<Sesion> {
+    return this.gateway.refresh(refreshToken);
+  }
+
+  // Revoca el refresh token de la sesión. El access token vive hasta su exp (L-01).
+  logout(accessToken: string): Promise<void> {
+    return this.gateway.signOut(accessToken);
+  }
 }
 
 function describir(error: unknown): string {

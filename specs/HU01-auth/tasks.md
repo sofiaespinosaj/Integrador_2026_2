@@ -111,10 +111,12 @@ from auth.users where email = 'flashwashlavaautos@gmail.com';
 
 > **Resultado (2026-09-24):** en el puerto 3100: contraseña errada, correo inexistente y correo en mayúsculas → mismo `401` «Correo o contraseña incorrectos»; sin contraseña o correo inválido → `400`; el 6.º intento → `429` sin llamar a Supabase. Login correcto con la cuenta cliente de prueba verificado en el puerto 3000 (`200`, `role = cliente`, `/me` → `200`).
 
-### [ ] T11 🤖 `POST /auth/refresh` y `POST /auth/logout`
+### [x] T11 🤖 `POST /auth/refresh` y `POST /auth/logout`
 - **Archivos:** `dto/refresh.dto.ts`, `auth.service.ts` (`refresh`, `logout`), `auth.controller.ts`.
 - **Verificación:** refresh válido → `200` con un par nuevo; usar el refresh **anterior** otra vez → `401`; `logout` → `204`, y después el refresh de esa sesión → `401`.
 - **Relacionado con:** RF-14, RF-15, RF-18, CA-12, CA-13, CA-18
+
+> **Resultado (2026-09-24):** verificado en el puerto 3100 con un usuario temporal (`+t11`, borrado al final): refresh → `200` con un par nuevo; después de usar el nuevo, reusar el anterior → `401` (L-05: antes de eso Supabase lo acepta); logout → `204` y el refresh de esa sesión → `401`; el access token de la sesión cerrada sigue sirviendo en `/me` hasta su `exp` (L-01); logout repetido → `204` (se corrigió: Supabase responde `AuthSessionMissingError` y antes daba `500`); logout sin token → `401`; refresh con basura → `401`; sin `refreshToken` → `400`.
 
 ---
 
