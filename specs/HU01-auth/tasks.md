@@ -37,7 +37,7 @@ from public.administradores a join auth.users u on u.id = a.user_id;
 - Si algo no coincide, me detengo y propongo cómo seguir (sin tocar el esquema).
 - **Relacionado con:** D-4, §2.1
 
-### [ ] T02 👤 Asignar el rol admin al administrador existente (RF-24) — **requiere tu aprobación antes de ejecutarlo**
+### [x] T02 👤 Asignar el rol admin al administrador existente (RF-24) — **requiere tu aprobación antes de ejecutarlo**
 Script de una sola vez. Asigna el rol solo si el usuario ya está en `administradores` (design.md §2.1).
 
 ```sql
@@ -54,6 +54,8 @@ from auth.users where email = 'flashwashlavaautos@gmail.com';
 - **Nota:** para probar CA-15 en la App, esa cuenta necesita poder iniciar sesión. Si T01 muestra `tiene_password = false`, se le asigna una contraseña desde *Authentication → Users* del panel, o se prueba cuando esté listo Google (bloque F).
 - **Nota para admins futuros:** se necesita la fila en `administradores` **y** este mismo `update` (design.md §2.1).
 - Se necesita antes de T20.
+
+> **Resultado (2026-09-24):** ejecutado en el SQL Editor; `role = admin` confirmado.
 
 ---
 
