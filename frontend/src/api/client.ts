@@ -1,11 +1,10 @@
 import { create, isAxiosError, type AxiosError, type InternalAxiosRequestConfig } from 'axios';
+import Constants from 'expo-constants';
 import { tokenStorage } from '../auth/tokenStorage';
+import { resolverApiUrl } from './apiUrl';
 import type { Sesion } from './tipos';
 
-const baseURL = process.env.EXPO_PUBLIC_API_URL;
-if (!baseURL) {
-  throw new Error('Falta EXPO_PUBLIC_API_URL: copia frontend/.env.example como frontend/.env.local');
-}
+const baseURL = resolverApiUrl(process.env.EXPO_PUBLIC_API_URL, Constants.expoConfig?.hostUri);
 
 export const api = create({ baseURL, timeout: 10_000 });
 // Solo para /auth/refresh: sin interceptores, para no entrar en un ciclo de renovaciones.

@@ -427,7 +427,7 @@ interface AuthState { estado: Estado; user: AuthUser | null; aviso?: string }
 
 ### 5.3 Interceptor (`src/api/client.ts`)
 
-- `api = axios.create({ baseURL: EXPO_PUBLIC_API_URL, timeout: 10000 })`.
+- `api = axios.create({ baseURL, timeout: 10000 })`, con `baseURL = resolverApiUrl(EXPO_PUBLIC_API_URL, Constants.expoConfig.hostUri)` (`src/api/apiUrl.ts`): si la variable no está definida, usa `http://<IP que conoce Expo>:3000`, así cambiar de red no exige editar archivos (decidido el 2026-09-25).
 - **Petición:** agrega `Authorization: Bearer <accessToken>` si existe.
 - **`refrescarSesion(): Promise<SessionResponse>`** — única función que llama a `POST /auth/refresh` en toda la App (D-14):
   ```ts
@@ -501,7 +501,7 @@ const { data: s } = await supabase.auth.exchangeCodeForSession(code);
 
 | Variable | Uso |
 |---|---|
-| `EXPO_PUBLIC_API_URL` | `http://<IP-LAN-del-PC>:3000` |
+| `EXPO_PUBLIC_API_URL` | **Opcional.** Vacía → `http://<IP de Expo>:3000` automáticamente. Definirla con `--tunnel` o si el backend está en otra máquina o en la nube. |
 | `EXPO_PUBLIC_SUPABASE_URL` | solo flujo Google |
 | `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | solo flujo Google |
 

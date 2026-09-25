@@ -2,6 +2,9 @@
 import axios, { AxiosError, type AxiosAdapter, type AxiosResponse, type InternalAxiosRequestConfig } from 'axios';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+// expo-constants necesita React Native; en la prueba basta con su hostUri.
+vi.mock('expo-constants', () => ({ default: { expoConfig: { hostUri: '10.0.0.1:8081' } } }));
+
 // SecureStore en memoria.
 const guardado = vi.hoisted(() => ({ access: null as string | null, refresh: null as string | null }));
 vi.mock('../auth/tokenStorage', () => ({
