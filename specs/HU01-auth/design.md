@@ -403,14 +403,15 @@ frontend/                             # Expo SDK 57; rutas en src/app/ (convenci
 ### 5.2 Estado de sesión (`AuthContext`)
 
 ```ts
-type Estado = 'cargando' | 'sinSesion' | 'sinRol' | 'conSesion';
+type Estado = 'cargando' | 'sinConexion' | 'sinSesion' | 'sinRol' | 'conSesion';
 interface AuthState { estado: Estado; user: AuthUser | null; aviso?: string }
 // acciones: login, register, loginConGoogle, completarRegistro, logout
 ```
 
 | Estado | Pantallas disponibles (`Stack.Protected`) |
 |---|---|
-| `cargando` | pantalla de carga (splash) |
+| `cargando` | splash nativo (debajo queda el login) |
+| `sinConexion` | `sin-conexion` («No se pudo conectar con el servidor» + «Reintentar»); la sesión no se borra |
 | `sinSesion` | `login`, `registro`, `legal/[doc]` |
 | `sinRol` | `completar-registro`, `legal/[doc]` |
 | `conSesion` | `(app)` (Home según `user.role`) |
@@ -472,6 +473,10 @@ const { data: s } = await supabase.auth.exchangeCodeForSession(code);
 - Si Android cierra la App mientras el navegador está abierto, el verificador en memoria se pierde y el canje falla. La persona ve «No se pudo iniciar sesión con Google. Intenta de nuevo».
 
 ### 5.5 Pantallas
+
+**Estilo visual (pedido el 2026-09-24):** tema de lavado de autos en azules (`src/ui/tema.ts`): encabezado con degradado azul profundo → celeste y burbujas, logo `car-wash`, tarjeta blanca redondeada para los formularios, campos con ícono y botón principal con degradado. Componentes en `src/ui/`: `FondoLavado`, `CampoTexto`, `Boton`, `Aviso`. Dependencias: `expo-linear-gradient` y `@expo/vector-icons` (compatibles con Expo Go).
+
+**Cuenta sin rol antes de T26:** mientras no exista «Completa tu registro», una sesión sin rol se cierra y el login muestra «Tu cuenta no tiene un rol asignado. Escríbenos para ayudarte».
 
 | Pantalla | Contenido | Validación en la App |
 |---|---|---|

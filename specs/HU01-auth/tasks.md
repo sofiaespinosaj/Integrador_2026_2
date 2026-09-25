@@ -162,13 +162,13 @@ from auth.users where email = 'flashwashlavaautos@gmail.com';
 
 > **Resultado (2026-09-24):** código listo; `tsc` y `expo lint` limpios (`expo lint` agregó `eslint` + `eslint-config-expo` y `eslint.config.js`, de la plantilla). Tipos en `src/api/tipos.ts`. La comprobación de «una sola renovación» necesita una sesión iniciada en el celular, así que se hace **después de T19**.
 
-### [ ] T18 🤖 `AuthContext`, navegación protegida y arranque
+### [x] T18 🤖 `AuthContext`, navegación protegida y arranque
 - **Archivos:** `src/auth/AuthContext.tsx`, `src/app/_layout.tsx`, `src/app/(app)/index.tsx` (Home provisional).
 - Estados `cargando | sinSesion | sinRol | conSesion` con `Stack.Protected`; arranque con `refrescarSesion()`; error de red → «No se pudo conectar con el servidor» + «Reintentar».
 - **Verificación:** sin sesión, la App abre en Login (provisional). Con la API apagada y una sesión guardada: aparece «Reintentar» y la sesión **no** se borra.
 - **Relacionado con:** RF-15, RF-17, CA-17
 
-### [ ] T19 🤖 Pantalla de Login
+### [x] T19 🤖 Pantalla de Login
 - **Archivos:** `src/app/login.tsx`.
 - **Verificación:** entrar con la cuenta creada en T09 → Home; contraseña errada → «Correo o contraseña incorrectos».
 - **Relacionado con:** CA-09, CA-10

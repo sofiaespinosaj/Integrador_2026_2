@@ -1,0 +1,115 @@
+import { MaterialCommunityIcons } from '@expo/vector-icons';
+import { LinearGradient } from 'expo-linear-gradient';
+import { StatusBar } from 'expo-status-bar';
+import { useState, type ComponentProps } from 'react';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import type { Rol } from '../../api/tipos';
+import { useAuth } from '../../auth/AuthContext';
+import { Boton } from '../../ui/Boton';
+import { colores, degradado, radio } from '../../ui/tema';
+
+type Icono = ComponentProps<typeof MaterialCommunityIcons>['name'];
+
+// Contenido mínimo del Home de cada rol (RF-23). Los módulos reales llegan en otras HU.
+const POR_ROL: Record<Rol, { nombre: string; icono: Icono; mensaje: string }> = {
+  cliente: {
+    nombre: 'Cliente',
+    icono: 'car-side',
+    mensaje: 'Muy pronto podrás pedir un lavado a domicilio desde aquí.',
+  },
+  conductor: {
+    nombre: 'Conductor',
+    icono: 'steering',
+    mensaje: 'Muy pronto verás aquí los servicios de lavado asignados.',
+  },
+  admin: {
+    nombre: 'Administrador',
+    icono: 'shield-account',
+    mensaje: 'Muy pronto gestionarás la operación de FlashWash desde aquí.',
+  },
+};
+
+export default function Home() {
+  const { user, logout } = useAuth();
+  const insets = useSafeAreaInsets();
+  const [saliendo, setSaliendo] = useState(false);
+
+  if (!user?.role) return null;
+  const rol = POR_ROL[user.role];
+
+  const cerrarSesion = async () => {
+    setSaliendo(true);
+    await logout();
+  };
+
+  return (
+    <View style={styles.raiz}>
+      <StatusBar style="light" />
+      <LinearGradient colors={degradado} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={[styles.encabezado, { paddingTop: insets.top + 24 }]}>
+        <Text style={styles.hola}>¡Hola!</Text>
+        <Text style={styles.correo} numberOfLines={1}>
+          {user.email}
+        </Text>
+        <View style={styles.chip}>
+          <MaterialCommunityIcons name={rol.icono} size={16} color={colores.azul} />
+          <Text style={styles.chipTexto}>Tu rol: {rol.nombre}</Text>
+        </View>
+      </LinearGradient>
+
+      <ScrollView contentContainerStyle={[styles.contenido, { paddingBottom: insets.bottom + 24 }]}>
+        <View style={styles.tarjeta}>
+          <View style={styles.iconoTarjeta}>
+            <MaterialCommunityIcons name="car-wash" size={36} color={colores.azul} />
+          </View>
+          <Text style={styles.tituloTarjeta}>Bienvenido a FlashWash</Text>
+          <Text style={styles.textoTarjeta}>{rol.mensaje}</Text>
+        </View>
+
+        <Boton texto="Cerrar sesión" variante="secundario" onPress={cerrarSesion} cargando={saliendo} />
+      </ScrollView>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  raiz: { flex: 1, backgroundColor: colores.fondo },
+  encabezado: { paddingHorizontal: 24, paddingBottom: 48, borderBottomLeftRadius: 32, borderBottomRightRadius: 32 },
+  hola: { fontSize: 30, fontWeight: '800', color: colores.blanco },
+  correo: { marginTop: 4, fontSize: 16, color: colores.espuma },
+  chip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    alignSelf: 'flex-start',
+    marginTop: 16,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 999,
+    backgroundColor: colores.blanco,
+  },
+  chipTexto: { fontSize: 14, fontWeight: '600', color: colores.azul },
+  contenido: { padding: 20, gap: 16, marginTop: -28 },
+  tarjeta: {
+    alignItems: 'center',
+    padding: 24,
+    borderRadius: radio.tarjeta,
+    backgroundColor: colores.blanco,
+    shadowColor: colores.azulProfundo,
+    shadowOpacity: 0.1,
+    shadowRadius: 16,
+    shadowOffset: { width: 0, height: 8 },
+    elevation: 4,
+  },
+  iconoTarjeta: {
+    width: 72,
+    height: 72,
+    borderRadius: 36,
+    backgroundColor: colores.espuma,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 12,
+  },
+  tituloTarjeta: { fontSize: 20, fontWeight: '700', color: colores.texto },
+  textoTarjeta: { marginTop: 6, fontSize: 15, color: colores.textoSuave, textAlign: 'center' },
+});
