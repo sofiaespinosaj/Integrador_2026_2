@@ -259,6 +259,8 @@ Yo preparo los datos; tú ejecutas en el celular y marcas el resultado. Para los
 
 > **Estado (2026-09-25):** falta probar en el celular CA-20, CA-21, CA-22 y CA-25 (primer ingreso con un Gmail **sin** cuenta en FlashWash, agregado como usuario de prueba en Google) y confirmar CA-23. El backend de «Completa tu registro» ya está verificado contra Supabase real (T23) y con pruebas (T24). El bloque F era extra al compromiso del sprint.
 
+> **Bloqueo (2026-09-25):** Google marcó el proyecto de Google Cloud `flashwash-509712` por una posible infracción de sus condiciones (revisión automática) y deshabilitó el cliente de OAuth (`Error 401: disabled_client`). Se envió la apelación (ticket `O62G2RAZUNZOAMYKPTGQBLS6T4`; respuesta estimada en 2 días hábiles). Mientras tanto no se crean otros proyectos ni se reintenta Google. Si se aprueba, no hay que cambiar nada en Supabase ni en la App: solo retomar CA-20 a CA-23 y CA-25.
+
 ---
 
 ## G. Cierre
