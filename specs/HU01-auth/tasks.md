@@ -232,7 +232,7 @@ Yo preparo los datos; tú ejecutas en el celular y marcas el resultado. Para los
 
 > **Resultado (2026-09-25):** verificado contra Supabase real (puerto 3100) con una cuenta temporal sin rol, borrada al final: `/me` → `403`; `rol: admin` o una casilla falsa → `400` sin filas; conductor → `200`, `app_metadata` conserva `provider`/`providers` y agrega `role`, 2 aceptaciones; repetido → `409`; refresh → JWT con el rol; reintento con las aceptaciones ya creadas → `200` sin duplicarlas (`ON CONFLICT DO NOTHING` pasa por RLS); logout → `204`. `insertAceptaciones` quedó idempotente (un solo método para registro y complete-registration).
 
-### [ ] T24 🤖 Pruebas del backend para usuario sin rol
+### [x] T24 🤖 Pruebas del backend para usuario sin rol
 - **Archivos:** `roles.guard.spec.ts`, `auth.service.spec.ts`, `test/auth.e2e-spec.ts` (ampliados).
 - Casos: token sin rol → `/me` `403`, `logout` `204`, `complete-registration` `200`; con rol → `409`; `rol: "admin"` o casilla falsa → `400`; reintento después de un fallo en `setUserRole` no choca con el `unique`.
 - **Verificación:** `npm test` y `npm run test:e2e` en verde.

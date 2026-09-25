@@ -18,6 +18,8 @@ function gatewayFalso() {
     refresh: vi.fn().mockResolvedValue(SESION),
     signOut: vi.fn().mockResolvedValue(undefined),
     insertAceptaciones: vi.fn().mockResolvedValue(undefined),
+    getUserRole: vi.fn().mockResolvedValue(null),
+    setUserRole: vi.fn().mockResolvedValue(undefined),
   };
 }
 
@@ -83,5 +85,43 @@ describe('AuthService', () => {
   it('logout revoca la sesión del access token', async () => {
     await service.logout('access');
     expect(gateway.signOut).toHaveBeenCalledWith('access');
+  });
+
+  describe('completeRegistration', () => {
+    const SIN_ROL = { id: 'user-1', email: 'a@gmail.com', role: null };
+
+    it('registra las aceptaciones y después asigna el rol (D-6)', async () => {
+      await expect(service.completeRegistration(SIN_ROL, 'access', 'conductor')).resolves.toEqual({
+        user: { ...SIN_ROL, role: 'conductor' },
+      });
+      expect(gateway.insertAceptaciones).toHaveBeenCalledWith('access', 'user-1');
+      expect(gateway.setUserRole).toHaveBeenCalledWith('user-1', 'conductor');
+      const ordenAceptaciones = gateway.insertAceptaciones.mock.invocationCallOrder[0];
+      const ordenRol = gateway.setUserRole.mock.invocationCallOrder[0];
+      expect(ordenAceptaciones).toBeLessThan(ordenRol);
+    });
+
+    it('409 si la cuenta ya tiene rol en Supabase, sin tocar nada (RF-31)', async () => {
+      gateway.getUserRole.mockResolvedValue('cliente');
+      await expect(service.completeRegistration(SIN_ROL, 'access', 'conductor')).rejects.toThrow(
+        'Tu registro ya está completo',
+      );
+      expect(gateway.insertAceptaciones).not.toHaveBeenCalled();
+      expect(gateway.setUserRole).not.toHaveBeenCalled();
+    });
+
+    it('si fallan las aceptaciones, no asigna el rol (la cuenta sigue sin rol)', async () => {
+      gateway.insertAceptaciones.mockRejectedValue(new Error('RLS'));
+      await expect(service.completeRegistration(SIN_ROL, 'access', 'cliente')).rejects.toThrow('RLS');
+      expect(gateway.setUserRole).not.toHaveBeenCalled();
+    });
+
+    it('un reintento después de fallar la asignación del rol vuelve a intentar todo', async () => {
+      gateway.setUserRole.mockRejectedValueOnce(new Error('falla'));
+      await expect(service.completeRegistration(SIN_ROL, 'access', 'cliente')).rejects.toThrow('falla');
+      await expect(service.completeRegistration(SIN_ROL, 'access', 'cliente')).resolves.toBeDefined();
+      expect(gateway.insertAceptaciones).toHaveBeenCalledTimes(2);
+      expect(gateway.setUserRole).toHaveBeenCalledTimes(2);
+    });
   });
 });

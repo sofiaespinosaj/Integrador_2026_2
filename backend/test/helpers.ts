@@ -25,6 +25,8 @@ export function gatewayFalso() {
     refresh: vi.fn().mockResolvedValue(SESION),
     signOut: vi.fn().mockResolvedValue(undefined),
     insertAceptaciones: vi.fn().mockResolvedValue(undefined),
+    getUserRole: vi.fn().mockResolvedValue(null),
+    setUserRole: vi.fn().mockResolvedValue(undefined),
   };
 }
 export type GatewayFalso = ReturnType<typeof gatewayFalso>;

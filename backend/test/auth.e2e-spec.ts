@@ -168,6 +168,52 @@ describe('HU01 auth (e2e)', () => {
     });
   });
 
+  describe('POST /auth/complete-registration', () => {
+    const COMPLETAR = { rol: 'conductor', aceptaTerminos: true, aceptaPrivacidad: true };
+
+    it('200 para una cuenta sin rol: registra aceptaciones y asigna el rol', async () => {
+      const res = await http()
+        .post('/auth/complete-registration')
+        .set('Authorization', await bearer(null))
+        .send(COMPLETAR)
+        .expect(200);
+      expect(res.body).toEqual({ user: { id: 'user-1', email: 'user-1@e2e.test', role: 'conductor' } });
+      expect(gateway.insertAceptaciones).toHaveBeenCalledWith(expect.any(String), 'user-1');
+      expect(gateway.setUserRole).toHaveBeenCalledWith('user-1', 'conductor');
+    });
+
+    it('409 si la cuenta ya tiene rol', async () => {
+      gateway.getUserRole.mockResolvedValue('cliente');
+      const res = await http()
+        .post('/auth/complete-registration')
+        .set('Authorization', await bearer('cliente'))
+        .send(COMPLETAR)
+        .expect(409);
+      expect(res.body).toEqual({ statusCode: 409, message: 'Tu registro ya está completo' });
+      expect(gateway.setUserRole).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['rol admin', { rol: 'admin' }, 'El rol debe ser cliente o conductor'],
+      ['sin términos', { aceptaTerminos: false }, 'Debes aceptar los términos y condiciones'],
+      ['sin privacidad', { aceptaPrivacidad: undefined }, 'Debes aceptar la política de privacidad'],
+      ['campo extra role', { role: 'admin' }, 'El campo "role" no está permitido'],
+    ])('400 %s, sin asignar rol', async (_caso, cambio, mensaje) => {
+      const res = await http()
+        .post('/auth/complete-registration')
+        .set('Authorization', await bearer(null))
+        .send({ ...COMPLETAR, ...cambio })
+        .expect(400);
+      expect(res.body).toEqual({ statusCode: 400, message: mensaje });
+      expect(gateway.insertAceptaciones).not.toHaveBeenCalled();
+      expect(gateway.setUserRole).not.toHaveBeenCalled();
+    });
+
+    it('401 sin token', async () => {
+      await http().post('/auth/complete-registration').send(COMPLETAR).expect(401);
+    });
+  });
+
   describe('GET /me', () => {
     it('200 con id, email y rol tomados del token', async () => {
       const res = await http().get('/me').set('Authorization', await bearer('conductor')).expect(200);
