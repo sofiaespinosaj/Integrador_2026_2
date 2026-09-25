@@ -122,8 +122,8 @@ from auth.users where email = 'flashwashlavaautos@gmail.com';
 
 ## C. Pruebas del backend
 
-### [ ] T12 🤖 Pruebas unitarias de los guards
-- **Archivos:** `src/auth/presentation/guards/jwt-auth.guard.spec.ts`, `roles.guard.spec.ts`.
+### [x] T12 🤖 Pruebas unitarias de los guards
+- **Archivos:** `src/auth/presentation/guards/jwt-auth.guard.spec.ts`, `roles.guard.spec.ts`; helper `backend/test/guard-context.ts` (fuera de `src/` para que no entre al build).
 - Casos: ruta `@Public`; sin cabecera; token inválido; usuario sin rol con y sin `@AllowWithoutRole` (`403` «Completa tu registro…»); `@Roles('admin')` con `cliente` (`403`) y con `admin` (pasa).
 - **Verificación:** `npm test` en verde.
 
