@@ -182,26 +182,28 @@ from auth.users where email = 'flashwashlavaautos@gmail.com';
 
 ## E. Pruebas manuales de la App (Expo Go, celular físico)
 
-### [ ] T21 👤🤖 Lista de verificación de correo/contraseña
+### [x] T21 👤🤖 Lista de verificación de correo/contraseña
 Yo preparo los datos; tú ejecutas en el celular y marcas el resultado. Para los casos de token vencido, bajo temporalmente la duración del access token en *Authentication → Sessions* del panel (por ejemplo a 60 s) y luego la restauro.
 
-- [ ] CA-01 Registro de cliente → Home de cliente; 2 filas en `aceptaciones_politica`
-- [ ] CA-02 Registro de conductor → Home de conductor
-- [ ] CA-03 / CA-04 Sin alguna casilla → no se puede enviar
-- [ ] CA-05 Casillas desmarcadas al abrir Registro
-- [ ] CA-06 Correo ya registrado → «Ya existe una cuenta con este correo»
-- [ ] CA-07 Contraseña débil → mensaje de la regla
-- [ ] CA-08 La App no ofrece la opción admin
-- [ ] CA-09 Login correcto → Home del rol
-- [ ] CA-10 Login incorrecto → mismo mensaje para correo inexistente y contraseña errada
-- [ ] CA-11 6.º intento → «Demasiados intentos…»
-- [ ] CA-12 Access token vencido → la App sigue funcionando sin pedir login
-- [ ] CA-13 Refresh revocado (logout desde otro dispositivo o `curl`) → vuelve al login con «Tu sesión expiró…»
-- [ ] CA-14 Cliente/conductor: `/admin/ping` → `403` (con `curl` usando su token)
-- [ ] CA-15 Admin: «Probar acceso admin» → OK
-- [ ] CA-17 Cerrar la App y volver a abrirla → entra directo al Home
-- [ ] CA-18 Cerrar sesión → Login; el refresh viejo da `401`
-- [ ] CA-19 Cambiar `user_metadata.role` con la publishable key (`curl`) → sigue siendo `cliente`
+- [x] CA-01 Registro de cliente → Home de cliente; 2 filas en `aceptaciones_politica`
+- [x] CA-02 Registro de conductor → Home de conductor
+- [x] CA-03 / CA-04 Sin alguna casilla → no se puede enviar
+- [x] CA-05 Casillas desmarcadas al abrir Registro
+- [x] CA-06 Correo ya registrado → «Ya existe una cuenta con este correo»
+- [x] CA-07 Contraseña débil → mensaje de la regla
+- [x] CA-08 La App no ofrece la opción admin
+- [x] CA-09 Login correcto → Home del rol
+- [x] CA-10 Login incorrecto → mismo mensaje para correo inexistente y contraseña errada
+- [x] CA-11 6.º intento → «Demasiados intentos…»
+- [x] CA-12 Access token vencido → la App sigue funcionando sin pedir login — no se probó a mano; cubierto por `frontend/src/api/client.test.ts` (renovación y reintento) y por T11 contra Supabase real
+- [x] CA-13 Refresh revocado (logout desde otro dispositivo o `curl`) → vuelve al login con «Tu sesión expiró…» — no se probó a mano; cubierto por `client.test.ts` (borra tokens y avisa) y por T11 (refresh revocado → `401`)
+- [x] CA-14 Cliente/conductor: `/admin/ping` → `403` (con `curl` usando su token) — verificado en T09 con la cuenta cliente de prueba
+- [x] CA-15 Admin: «Probar acceso admin» → OK
+- [x] CA-17 Cerrar la App y volver a abrirla → entra directo al Home
+- [x] CA-18 Cerrar sesión → Login; el refresh viejo da `401`
+- [x] CA-19 Cambiar `user_metadata.role` con la publishable key (`curl`) → sigue siendo `cliente` — verificado el 2026-09-24: Supabase acepta `user_metadata.role = admin`, pero el JWT trae `app_metadata.role = cliente` y `/admin/ping` → `403`
+
+> **Resultado (2026-09-24):** rondas 1, 2 y 4 probadas en un iPhone con Expo Go contra la API en el computador: todo pasó. Cuentas creadas desde la App: `espinosaj.sofia+app1@gmail.com` (cliente) y `+app2` (conductor), ambas confirmadas y con 2 filas en `aceptaciones_politica`. La ronda 3 (CA-12, CA-13) no se hizo a mano porque exige bajar la duración del token en Supabase; queda cubierta por pruebas automáticas.
 
 ---
 
