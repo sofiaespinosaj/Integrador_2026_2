@@ -259,7 +259,7 @@ Yo preparo los datos; tú ejecutas en el celular y marcas el resultado. Para los
 
 ## G. Cierre
 
-### [ ] T28 🤖 README de la HU y actualización de los README
+### [x] T28 🤖 README de la HU y actualización de los README
 - **Archivos:** `specs/HU01-auth/README.md` (requisitos previos, `.env` de cada lado, cómo sacar la IP local, firewall de Windows, `npm run start:dev`, `npx expo start`, pruebas, prueba de humo), `backend/README.md` y `frontend/README.md` (quitar el aviso «Pendiente de inicialización»).
 - **Verificación:** alguien del equipo puede levantar los dos proyectos siguiendo solo el README.
 
