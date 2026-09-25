@@ -133,8 +133,8 @@ from auth.users where email = 'flashwashlavaautos@gmail.com';
 - Servicio (con `AuthGateway` falso): registro OK; compensación cuando falla `signIn` o `insertAceptaciones` (se llama a `deleteUser`); login; refresh; logout.
 - **Verificación:** `npm test` en verde.
 
-### [ ] T14 🤖 Pruebas e2e de los endpoints
-- **Archivos:** `backend/test/auth.e2e-spec.ts`, `backend/test/helpers.ts` (JWKS local + emisión de tokens de prueba); configuración en `backend/vitest.config.e2e.ts` (ya viene con la plantilla).
+### [x] T14 🤖 Pruebas e2e de los endpoints
+- **Archivos:** `backend/test/auth.e2e-spec.ts`, `backend/test/helpers.ts` (JWKS local + emisión de tokens de prueba); configuración en `backend/vitest.config.e2e.ts` (con variables de Supabase falsas que tienen prioridad sobre el `.env`).
 - `AppModule` real con `AuthGateway` falso y `TokenVerifier` apuntando al JWKS local (design.md §8). Todos los códigos de la tabla de design.md §4.1 para los endpoints de correo/contraseña, incluido el `429` del 6.º login.
 - **Verificación:** `npm run test:e2e` en verde, sin llamadas a Supabase real.
 
