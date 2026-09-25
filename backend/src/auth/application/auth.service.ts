@@ -1,0 +1,32 @@
+import { Injectable, InternalServerErrorException, Logger } from '@nestjs/common';
+import type { Sesion } from '../domain/auth-user.js';
+import type { RolRegistrable } from '../domain/rol.js';
+import { AuthGateway } from './auth.gateway.js';
+
+@Injectable()
+export class AuthService {
+  private readonly logger = new Logger(AuthService.name);
+
+  constructor(private readonly gateway: AuthGateway) {}
+
+  // design.md §3.1: crear usuario con rol → iniciar sesión → registrar aceptaciones.
+  // Si algo falla después de crear el usuario, se borra para no dejar una cuenta a medias (RF-05, D-5).
+  async register(email: string, password: string, rol: RolRegistrable): Promise<Sesion> {
+    const { id } = await this.gateway.createUser(email, password, rol);
+    try {
+      const sesion = await this.gateway.signIn(email, password);
+      await this.gateway.insertAceptaciones(sesion.accessToken, id);
+      return sesion;
+    } catch (error) {
+      this.logger.error(`Registro incompleto del usuario ${id}: ${describir(error)}`);
+      await this.gateway
+        .deleteUser(id)
+        .catch((e) => this.logger.error(`No se pudo borrar el usuario ${id}: ${describir(e)}`));
+      throw new InternalServerErrorException('No se pudo completar el registro. Intenta de nuevo');
+    }
+  }
+}
+
+function describir(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}

@@ -93,7 +93,7 @@ from auth.users where email = 'flashwashlavaautos@gmail.com';
 - Cliente admin único (service role key) y clientes nuevos por operación (D-7). Métodos: `createUser`, `deleteUser`, `signIn`, `refresh`, `signOut`, `insertAceptaciones(token, userId)` y el mapeo de errores de design.md §4.3. (`getUserRole`, `setUserRole` y el `upsert` se agregan en T23.)
 - **Verificación:** `npm run build`. Se ejercita en T09 a T11.
 
-### [ ] T09 🤖 `POST /auth/register`
+### [x] T09 🤖 `POST /auth/register`
 - **Archivos:** `src/auth/presentation/dto/register.dto.ts`, `src/auth/application/auth.service.ts` (`register`), `src/auth/presentation/auth.controller.ts`; `ThrottlerModule` con los throttlers `login` y `registro` en `app.module.ts`.
 - Flujo de design.md §3.1: `createUser` → `signIn` → `insertAceptaciones` con el token del usuario → compensación con `deleteUser` si algo falla.
 - **Verificación (contra Supabase real):**
@@ -101,6 +101,8 @@ from auth.users where email = 'flashwashlavaautos@gmail.com';
   - En SQL: `select tipo, version from aceptaciones_politica where user_id = '<id>'` → 2 filas; `select raw_app_meta_data->>'role' from auth.users where id = '<id>'` → `cliente`.
   - Mismo correo en MAYÚSCULAS → `409`; `aceptaTerminos: false` → `400`; `rol: "admin"` → `400`; `password: "abcdefgh"` → `400`; campo extra `app_metadata` → `400`.
 - **Relacionado con:** RF-01 a RF-09, CA-01 a CA-08
+
+> **Resultado (2026-09-24):** casos de error verificados en el puerto 3100 (sin términos, sin privacidad, `rol: admin`, 3 contraseñas débiles, correo inválido y `app_metadata` extra → `400`; correo existente en mayúsculas → `409`), sin crear usuarios. Registro real de `espinosaj.sofia@gmail.com` → `201`, `app_metadata.role = cliente`, correo confirmado, 2 filas en `aceptaciones_politica` (`terminos` y `privacidad`, `1.0`) insertadas con el token del usuario (RLS activo). Con su token: `GET /me` → `200`, `GET /admin/ping` → `403` (CA-14). Esta cuenta se conserva como cliente de prueba.
 
 ### [ ] T10 🤖 `POST /auth/login` con rate limit
 - **Archivos:** `dto/login.dto.ts`, `auth.service.ts` (`login`), `auth.controller.ts`.

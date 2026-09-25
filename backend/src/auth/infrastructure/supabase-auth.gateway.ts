@@ -16,9 +16,9 @@ import {
 } from '@supabase/supabase-js';
 import { AuthGateway } from '../application/auth.gateway.js';
 import type { Sesion } from '../domain/auth-user.js';
+import { MSG_PASSWORD } from '../domain/password.js';
 import { ROLES, type Rol, type RolRegistrable } from '../domain/rol.js';
 
-const MSG_PASSWORD = 'La contraseña debe tener mínimo 8 caracteres e incluir letras y números';
 const MSG_CREDENCIALES = 'Correo o contraseña incorrectos';
 const MSG_SESION_EXPIRADA = 'Tu sesión expiró. Inicia sesión de nuevo';
 const MSG_RATE_LIMIT = 'Demasiados intentos. Intenta de nuevo en unos minutos';

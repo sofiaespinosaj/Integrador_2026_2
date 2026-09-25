@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { APP_FILTER, APP_GUARD, APP_PIPE } from '@nestjs/core';
+import { ThrottlerModule } from '@nestjs/throttler';
 import { AuthModule } from './auth/auth.module.js';
 import { JwtAuthGuard } from './auth/presentation/guards/jwt-auth.guard.js';
 import { RolesGuard } from './auth/presentation/guards/roles.guard.js';
@@ -15,6 +16,14 @@ import { validateEnv } from './config/env.validation.js';
       // backend/.env; si no existe, el .env de la raíz del repositorio.
       envFilePath: ['.env', '../.env'],
       validate: validateEnv,
+    }),
+    // Límites por IP (RNF-05). Solo aplican en las rutas con @UseGuards(ThrottlerGuard) (D-9).
+    ThrottlerModule.forRoot({
+      throttlers: [
+        { name: 'login', ttl: 15 * 60_000, limit: 5 },
+        { name: 'registro', ttl: 60 * 60_000, limit: 10 },
+      ],
+      errorMessage: 'Demasiados intentos. Intenta de nuevo en unos minutos',
     }),
     AuthModule,
   ],
