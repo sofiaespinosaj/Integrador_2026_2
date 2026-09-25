@@ -263,10 +263,12 @@ Yo preparo los datos; tú ejecutas en el celular y marcas el resultado. Para los
 - **Archivos:** `specs/HU01-auth/README.md` (requisitos previos, `.env` de cada lado, cómo sacar la IP local, firewall de Windows, `npm run start:dev`, `npx expo start`, pruebas, prueba de humo), `backend/README.md` y `frontend/README.md` (quitar el aviso «Pendiente de inicialización»).
 - **Verificación:** alguien del equipo puede levantar los dos proyectos siguiendo solo el README.
 
-### [ ] T29 🤖 Revisión de secretos y de RLS
+### [x] T29 🤖 Revisión de secretos y de RLS
 - `git grep` de la service role key, de `sb_secret_` y de `service_role` en todo el repositorio y en el bundle exportado (`npx expo export` → buscar en `dist/`).
 - SQL: `relrowsecurity = true` en `aceptaciones_politica` y `administradores`.
 - **Verificación:** ninguna coincidencia de llaves secretas; RLS activo.
+
+> **Resultado (2026-09-25):** la service role key no aparece en ningún commit de la rama ni en el bundle de la App (`npx expo export`); el único archivo `.env*` versionado son los `.env.example`. La búsqueda de `sb_secret_`/`GOCSPX-` solo encontró el texto `sb_secret_` que usa `@supabase/functions-js` para detectar claves secretas por su prefijo (no es una clave). La *publishable key* sí está en el bundle, como se espera (RNF-01). RLS activo en las **17** tablas de `public`, todas con políticas (consulta de solo lectura con la API de administración de Supabase).
 
 ### [ ] T30 🤖 Definición de terminado
 - Revisar la lista de requirements.md contra los resultados de T21 y T27, `npm test`, `npm run test:e2e`.
