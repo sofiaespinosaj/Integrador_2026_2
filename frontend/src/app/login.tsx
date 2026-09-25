@@ -2,7 +2,7 @@ import { Link } from 'expo-router';
 import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { mensajeDeError } from '../api/client';
-import { MSG_ERROR_GOOGLE } from '../auth/google';
+import { MSG_ERROR_GOOGLE, MSG_GOOGLE_REQUIERE_TUNEL } from '../auth/google';
 import { MSG_GOOGLE_NO_CONFIGURADO } from '../lib/supabase';
 import { useAuth } from '../auth/AuthContext';
 import { Aviso } from '../ui/Aviso';
@@ -45,8 +45,8 @@ export default function Login() {
     try {
       await loginConGoogle();
     } catch (e) {
-      const noConfigurado = e instanceof Error && e.message === MSG_GOOGLE_NO_CONFIGURADO;
-      setError(noConfigurado ? MSG_GOOGLE_NO_CONFIGURADO : MSG_ERROR_GOOGLE);
+      const conocidos = [MSG_GOOGLE_NO_CONFIGURADO, MSG_GOOGLE_REQUIERE_TUNEL];
+      setError(e instanceof Error && conocidos.includes(e.message) ? e.message : MSG_ERROR_GOOGLE);
     } finally {
       setConGoogle(false);
     }

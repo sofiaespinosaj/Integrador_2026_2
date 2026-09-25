@@ -249,6 +249,7 @@
 - **L-03** — Como la App tiene la *publishable key*, alguien podría crear una cuenta llamando directamente a Supabase Auth, sin pasar por la API. Esa cuenta queda sin rol, así que RF-33 la obliga a pasar por «Completa tu registro» (rol permitido + aceptaciones) antes de usar cualquier otra ruta.
 - **L-04** — El *rate limit* de RNF-05 aplica al login con contraseña (pasa por la API). El login con Google va directo a Supabase y queda sujeto a los límites propios de Supabase Auth.
 - **L-05** — Comportamiento nativo de Supabase: el refresh token **anterior** sigue siendo aceptado mientras el nuevo no se haya usado (tolerancia a respuestas perdidas en la red). En cuanto se usa el nuevo, el anterior se rechaza (`refresh_token_already_used` → `401`). Verificado en T11 (2026-09-24).
+- **L-06** — Supabase Auth rechaza cualquier dirección de regreso cuyo host sea una IP (salvo `127.0.0.1`), antes de revisar la lista de Redirect URLs, y manda a su *Site URL* (`localhost`) (código de `IsRedirectURLValid` en `supabase/auth`). En Expo Go por red local la dirección es `exp://<IP>:8081`, así que **el inicio con Google en Expo Go exige `npx expo start --tunnel`** (`exp://<id>.exp.direct`, cubierta por `exp://**`). Con túnel la App no deduce la IP del backend, así que se define `EXPO_PUBLIC_API_URL`. Si se intenta con IP, la App avisa antes de abrir Google. Descubierto el 2026-09-25.
 
 ## 8. Decisiones tomadas (2026-09-24)
 

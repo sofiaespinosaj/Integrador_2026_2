@@ -218,7 +218,7 @@ Yo preparo los datos; tú ejecutas en el celular y marcas el resultado. Para los
 
 **Supabase (panel del proyecto)**
 4. *Authentication → Sign In / Providers → Google*: activar, pegar Client ID y Client secret, guardar. (El secret queda solo en Supabase; no va ni en la App ni en el backend.)
-5. *Authentication → URL Configuration → Redirect URLs*: agregar `exp://**` (comodín para las URL de Expo Go, que cambian con la IP del computador).
+5. *Authentication → URL Configuration → Redirect URLs*: agregar `exp://**` (comodín para las URL de Expo Go con túnel, `exp://<id>.exp.direct`; las direcciones con IP nunca sirven, ver L-06).
 6. *Authentication → Sign In / Providers*: confirmar que **Allow new users to sign up** está activo (lo necesita el primer ingreso con Google).
 
 - **Verificación:** me pasas la *Redirect URL* que muestra Supabase para Google (sin el secret) y confirmo que coincide con la de Google Cloud.
@@ -239,7 +239,7 @@ Yo preparo los datos; tú ejecutas en el celular y marcas el resultado. Para los
 
 ### [ ] T25 🤖 App: botón «Continuar con Google»
 - **Archivos:** `src/lib/supabase.ts`, `src/auth/google.ts`, `src/app/login.tsx`; dependencias con `npx expo install expo-web-browser expo-auth-session` y `npm i @supabase/supabase-js react-native-url-polyfill`; `frontend/.env.example` con `EXPO_PUBLIC_SUPABASE_URL` y `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY`.
-- **Verificación:** tocar el botón abre Google; cancelar → vuelve al Login sin mensaje (CA-23); completar → la App guarda la sesión. Anotar aquí si PKCE usó `S256` o `plain` (design.md §5.4): `____`.
+- **Verificación:** con `npx expo start --tunnel` (L-06) y `EXPO_PUBLIC_API_URL` definida: tocar el botón abre Google; cancelar → vuelve al Login sin mensaje (CA-23); completar → la App guarda la sesión. Con Expo por IP, la App muestra «Para entrar con Google en Expo Go, inicia Expo con: npx expo start --tunnel». Anotar aquí si PKCE usó `S256` o `plain` (design.md §5.4): `____`.
 - **Relacionado con:** RF-25 a RF-28
 
 ### [ ] T26 🤖 App: pantalla «Completa tu registro»

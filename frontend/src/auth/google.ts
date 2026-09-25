@@ -5,14 +5,22 @@ import { obtenerSupabase } from '../lib/supabase';
 
 const ROLES: Rol[] = ['cliente', 'conductor', 'admin'];
 export const MSG_ERROR_GOOGLE = 'No se pudo iniciar sesión con Google. Intenta de nuevo';
+export const MSG_GOOGLE_REQUIERE_TUNEL =
+  'Para entrar con Google en Expo Go, inicia Expo con: npx expo start --tunnel';
+
+// Supabase rechaza direcciones de regreso cuyo host es una IP (salvo 127.0.0.1) y manda a su
+// Site URL (localhost). En Expo Go por red local la dirección es exp://<IP>:8081, así que se
+// avisa antes de abrir Google (L-06). Con --tunnel la dirección tiene nombre de host.
+const IP_NO_LOCAL = /^(?!127\.)\d{1,3}(\.\d{1,3}){3}$/;
 
 // Flujo OAuth web con PKCE (RF-25, RF-26, design.md §5.4). Devuelve null si la persona
 // cancela o cierra la pantalla de Google (RF-28). No se llama a supabase.auth.signOut():
 // revocaría la sesión recién obtenida (D-13).
 export async function iniciarSesionConGoogle(): Promise<Sesion | null> {
   const supabase = obtenerSupabase();
-  // En Expo Go: exp://<IP>:8081 (autorizado en Supabase con el comodín exp://**).
+  // Con --tunnel: exp://<id>.exp.direct (autorizado en Supabase con el comodín exp://**).
   const redirectTo = AuthSession.makeRedirectUri();
+  if (IP_NO_LOCAL.test(new URL(redirectTo).hostname)) throw new Error(MSG_GOOGLE_REQUIERE_TUNEL);
 
   const { data, error } = await supabase.auth.signInWithOAuth({
     provider: 'google',
