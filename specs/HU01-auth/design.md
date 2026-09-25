@@ -313,11 +313,12 @@ Se mapea por `error.code` de `AuthApiError` (nunca se reenvía el mensaje crudo,
 ```
 backend/
 ├── src/
-│   ├── main.ts                      # ValidationPipe, filtro de errores, listen(0.0.0.0, PORT)
-│   ├── app.module.ts                # ConfigModule (valida env), ThrottlerModule, AuthModule, APP_GUARDs
+│   ├── main.ts                      # listen(0.0.0.0, PORT)
+│   ├── app.module.ts                # ConfigModule, ThrottlerModule, AuthModule, APP_GUARD, APP_PIPE, APP_FILTER (así aplican también en e2e)
 │   ├── config/env.validation.ts     # variables obligatorias; la API no arranca si faltan
 │   ├── common/
-│   │   └── http-exception.filter.ts # respuesta uniforme { statusCode, message }
+│   │   ├── http-exception.filter.ts # respuesta uniforme { statusCode, message }
+│   │   └── validation.ts            # ValidationPipe global (primer mensaje, en español)
 │   └── auth/
 │       ├── auth.module.ts
 │       ├── domain/

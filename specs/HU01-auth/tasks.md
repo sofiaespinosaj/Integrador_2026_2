@@ -66,7 +66,7 @@ from auth.users where email = 'flashwashlavaautos@gmail.com';
 - Configurar `ConfigModule` con `envFilePath: ['.env', '../.env']` y validación de `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY` y `SUPABASE_SERVICE_ROLE_KEY`; `listen(PORT ?? 3000, '0.0.0.0')`.
 - **Verificación:** `npm run build` sin errores; `npm run start:dev` arranca y `curl http://localhost:3000/cualquiera` responde `404` en JSON; sin `SUPABASE_URL` la API no arranca y dice qué falta.
 
-### [ ] T04 🤖 Formato uniforme de errores y validación global
+### [x] T04 🤖 Formato uniforme de errores y validación global
 - **Archivos:** `src/common/http-exception.filter.ts`, `src/main.ts`.
 - `ValidationPipe` con `whitelist`, `forbidNonWhitelisted`, `transform` y un `exceptionFactory` que devuelve el primer mensaje. El filtro responde siempre `{ statusCode, message }`, y los errores no controlados se convierten en `500` «Ocurrió un error inesperado. Intenta de nuevo» sin detalles internos.
 - **Verificación:** `curl` a una ruta inexistente devuelve `{ "statusCode": 404, "message": "…" }` sin otros campos.
