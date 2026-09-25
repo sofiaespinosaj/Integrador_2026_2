@@ -1,0 +1,24 @@
+import { Module } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { createRemoteJWKSet } from 'jose';
+import { TokenVerifier } from './application/token-verifier.js';
+import { JwksTokenVerifier } from './infrastructure/jwks-token-verifier.js';
+import { AdminController } from './presentation/admin.controller.js';
+import { MeController } from './presentation/me.controller.js';
+
+@Module({
+  controllers: [MeController, AdminController],
+  providers: [
+    {
+      provide: TokenVerifier,
+      inject: [ConfigService],
+      useFactory: (config: ConfigService) => {
+        const supabaseUrl = config.getOrThrow<string>('SUPABASE_URL').replace(/\/+$/, '');
+        const jwks = createRemoteJWKSet(new URL(`${supabaseUrl}/auth/v1/.well-known/jwks.json`));
+        return new JwksTokenVerifier(jwks, `${supabaseUrl}/auth/v1`);
+      },
+    },
+  ],
+  exports: [TokenVerifier],
+})
+export class AuthModule {}

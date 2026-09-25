@@ -82,7 +82,7 @@ from auth.users where email = 'flashwashlavaautos@gmail.com';
 - `createRemoteJWKSet(${SUPABASE_URL}/auth/v1/.well-known/jwks.json)`; `jwtVerify` con `issuer`, `audience: 'authenticated'` y `algorithms: ['ES256']`; devuelve `AuthUser` con `role = app_metadata.role ?? null` (D-1, D-2).
 - **Verificación:** se prueba en T13. Comprobación rápida: `curl ${SUPABASE_URL}/auth/v1/.well-known/jwks.json` devuelve una llave `EC` / `P-256`.
 
-### [ ] T07 🤖 Guards, decoradores y rutas de prueba de RBAC
+### [x] T07 🤖 Guards, decoradores y rutas de prueba de RBAC
 - **Archivos:** `src/auth/presentation/guards/jwt-auth.guard.ts`, `roles.guard.ts`; `decorators/public.decorator.ts`, `roles.decorator.ts`, `allow-without-role.decorator.ts`, `current-user.decorator.ts`; `me.controller.ts`, `admin.controller.ts`; `src/auth/auth.module.ts`; `APP_GUARD` en `app.module.ts`.
 - Lógica según design.md §4.5.
 - **Verificación:** `GET /me` y `GET /admin/ping` sin token → `401`; con `Authorization: Bearer basura` → `401`.
