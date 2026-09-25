@@ -88,7 +88,7 @@ from auth.users where email = 'flashwashlavaautos@gmail.com';
 - **Verificación:** `GET /me` y `GET /admin/ping` sin token → `401`; con `Authorization: Bearer basura` → `401`.
 - **Relacionado con:** RF-19 a RF-22, RF-33
 
-### [ ] T08 🤖 Adaptador de Supabase Auth
+### [x] T08 🤖 Adaptador de Supabase Auth
 - **Archivos:** `src/auth/infrastructure/supabase-auth.gateway.ts`; dependencia `@supabase/supabase-js`.
 - Cliente admin único (service role key) y clientes nuevos por operación (D-7). Métodos: `createUser`, `deleteUser`, `signIn`, `refresh`, `signOut`, `insertAceptaciones(token, userId)` y el mapeo de errores de design.md §4.3. (`getUserRole`, `setUserRole` y el `upsert` se agregan en T23.)
 - **Verificación:** `npm run build`. Se ejercita en T09 a T11.

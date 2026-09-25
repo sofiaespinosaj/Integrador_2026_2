@@ -1,14 +1,17 @@
 import { Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { createRemoteJWKSet } from 'jose';
+import { AuthGateway } from './application/auth.gateway.js';
 import { TokenVerifier } from './application/token-verifier.js';
 import { JwksTokenVerifier } from './infrastructure/jwks-token-verifier.js';
+import { SupabaseAuthGateway } from './infrastructure/supabase-auth.gateway.js';
 import { AdminController } from './presentation/admin.controller.js';
 import { MeController } from './presentation/me.controller.js';
 
 @Module({
   controllers: [MeController, AdminController],
   providers: [
+    { provide: AuthGateway, useClass: SupabaseAuthGateway },
     {
       provide: TokenVerifier,
       inject: [ConfigService],
