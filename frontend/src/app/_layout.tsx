@@ -19,6 +19,11 @@ function Navegacion() {
       <Stack.Protected guard={estado === 'sinSesion' || estado === 'cargando'}>
         <Stack.Screen name="login" />
         <Stack.Screen name="registro" />
+      </Stack.Protected>
+      <Stack.Protected guard={estado === 'sinRol'}>
+        <Stack.Screen name="completar-registro" />
+      </Stack.Protected>
+      <Stack.Protected guard={estado === 'sinSesion' || estado === 'cargando' || estado === 'sinRol'}>
         <Stack.Screen name="legal/[doc]" />
       </Stack.Protected>
       <Stack.Protected guard={estado === 'sinConexion'}>

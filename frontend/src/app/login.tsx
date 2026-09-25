@@ -2,6 +2,8 @@ import { Link } from 'expo-router';
 import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { mensajeDeError } from '../api/client';
+import { MSG_ERROR_GOOGLE } from '../auth/google';
+import { MSG_GOOGLE_NO_CONFIGURADO } from '../lib/supabase';
 import { useAuth } from '../auth/AuthContext';
 import { Aviso } from '../ui/Aviso';
 import { Boton } from '../ui/Boton';
@@ -10,11 +12,12 @@ import { FondoLavado } from '../ui/FondoLavado';
 import { colores } from '../ui/tema';
 
 export default function Login() {
-  const { login, aviso, limpiarAviso } = useAuth();
+  const { login, loginConGoogle, aviso, limpiarAviso } = useAuth();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [enviando, setEnviando] = useState(false);
+  const [conGoogle, setConGoogle] = useState(false);
 
   const completo = email.trim() !== '' && password !== '';
 
@@ -32,6 +35,20 @@ export default function Login() {
     } catch (e) {
       setError(mensajeDeError(e));
       setEnviando(false);
+    }
+  };
+
+  const entrarConGoogle = async () => {
+    setConGoogle(true);
+    setError(null);
+    if (aviso) limpiarAviso();
+    try {
+      await loginConGoogle();
+    } catch (e) {
+      const noConfigurado = e instanceof Error && e.message === MSG_GOOGLE_NO_CONFIGURADO;
+      setError(noConfigurado ? MSG_GOOGLE_NO_CONFIGURADO : MSG_ERROR_GOOGLE);
+    } finally {
+      setConGoogle(false);
     }
   };
 
@@ -67,8 +84,23 @@ export default function Login() {
       />
 
       <View style={styles.boton}>
-        <Boton texto="Iniciar sesión" onPress={entrar} cargando={enviando} deshabilitado={!completo} />
+        <Boton texto="Iniciar sesión" onPress={entrar} cargando={enviando} deshabilitado={!completo || conGoogle} />
       </View>
+
+      <View style={styles.separador}>
+        <View style={styles.linea} />
+        <Text style={styles.separadorTexto}>o</Text>
+        <View style={styles.linea} />
+      </View>
+
+      <Boton
+        texto="Continuar con Google"
+        icono="google"
+        variante="secundario"
+        onPress={entrarConGoogle}
+        cargando={conGoogle}
+        deshabilitado={enviando}
+      />
 
       <View style={styles.pie}>
         <Text style={styles.pieTexto}>¿No tienes cuenta? </Text>
@@ -82,6 +114,9 @@ export default function Login() {
 
 const styles = StyleSheet.create({
   boton: { marginTop: 8 },
+  separador: { flexDirection: 'row', alignItems: 'center', gap: 12, marginVertical: 18 },
+  linea: { flex: 1, height: 1, backgroundColor: colores.borde },
+  separadorTexto: { fontSize: 14, color: colores.textoSuave },
   pie: { flexDirection: 'row', justifyContent: 'center', marginTop: 20 },
   pieTexto: { fontSize: 14, color: colores.textoSuave },
   enlace: { fontSize: 14, color: colores.azul, fontWeight: '700' },

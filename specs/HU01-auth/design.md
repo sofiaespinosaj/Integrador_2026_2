@@ -476,7 +476,7 @@ const { data: s } = await supabase.auth.exchangeCodeForSession(code);
 
 **Estilo visual (pedido el 2026-09-24):** tema de lavado de autos en azules (`src/ui/tema.ts`): encabezado con degradado azul profundo → celeste y burbujas, logo `car-wash`, tarjeta blanca redondeada para los formularios, campos con ícono y botón principal con degradado. Componentes en `src/ui/`: `FondoLavado`, `CampoTexto`, `Boton`, `Aviso`. Dependencias: `expo-linear-gradient` y `@expo/vector-icons` (compatibles con Expo Go).
 
-**Cuenta sin rol antes de T26:** mientras no exista «Completa tu registro», una sesión sin rol se cierra y el login muestra «Tu cuenta no tiene un rol asignado. Escríbenos para ayudarte».
+**Cuenta sin rol:** desde T26 una sesión sin rol va a «Completa tu registro» (estado `sinRol`). Si faltan `EXPO_PUBLIC_SUPABASE_*`, la App funciona igual y el botón de Google muestra «El inicio de sesión con Google no está configurado».
 
 | Pantalla | Contenido | Validación en la App |
 |---|---|---|

@@ -1,15 +1,14 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { authApi, type DatosRegistro } from '../api/auth';
 import { alExpirarSesion, refrescarSesion, SesionExpirada } from '../api/client';
-import type { AuthUser, Sesion } from '../api/tipos';
+import type { AuthUser, RolRegistrable, Sesion } from '../api/tipos';
+import { iniciarSesionConGoogle } from './google';
 import { tokenStorage } from './tokenStorage';
 
 // cargando: arranque · sinConexion: no se pudo validar la sesión por falta de red (design.md §5.2)
 export type Estado = 'cargando' | 'sinConexion' | 'sinSesion' | 'sinRol' | 'conSesion';
 
 const MSG_EXPIRADA = 'Tu sesión expiró. Inicia sesión de nuevo';
-// Hasta que exista «Completa tu registro» (T26), una cuenta sin rol no puede usar la App.
-const MSG_SIN_ROL = 'Tu cuenta no tiene un rol asignado. Escríbenos para ayudarte';
 
 interface AuthContextValue {
   estado: Estado;
@@ -19,6 +18,9 @@ interface AuthContextValue {
   limpiarAviso: () => void;
   login: (email: string, password: string) => Promise<void>;
   register: (datos: DatosRegistro) => Promise<void>;
+  // No hace nada si la persona cancela en la pantalla de Google.
+  loginConGoogle: () => Promise<void>;
+  completarRegistro: (rol: RolRegistrable, aceptaTerminos: boolean, aceptaPrivacidad: boolean) => Promise<void>;
   logout: () => Promise<void>;
   reintentar: () => void;
 }
@@ -38,19 +40,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   // Los tokens ya están guardados (por refrescarSesion o por aplicarSesion).
-  const entrar = useCallback(
-    async (sesion: Sesion) => {
-      if (!sesion.user.role) {
-        await authApi.logout().catch(() => {});
-        await cerrarLocal(MSG_SIN_ROL);
-        return;
-      }
-      setUser(sesion.user);
-      setAviso(null);
-      setEstado('conSesion');
-    },
-    [cerrarLocal],
-  );
+  // Sin rol (primer ingreso con Google) → «Completa tu registro» (RF-29).
+  const entrar = useCallback(async (sesion: Sesion) => {
+    setUser(sesion.user);
+    setAviso(null);
+    setEstado(sesion.user.role ? 'conSesion' : 'sinRol');
+  }, []);
 
   const aplicarSesion = useCallback(
     async (sesion: Sesion) => {
@@ -93,6 +88,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       limpiarAviso: () => setAviso(null),
       login: async (email, password) => aplicarSesion(await authApi.login(email, password)),
       register: async (datos) => aplicarSesion(await authApi.register(datos)),
+      loginConGoogle: async () => {
+        const sesion = await iniciarSesionConGoogle();
+        if (sesion) await aplicarSesion(sesion);
+      },
+      // Después de asignar el rol se renueva la sesión para que el JWT lo traiga (RF-30).
+      completarRegistro: async (rol, aceptaTerminos, aceptaPrivacidad) => {
+        await authApi.completeRegistration({ rol, aceptaTerminos, aceptaPrivacidad });
+        await entrar(await refrescarSesion());
+      },
       // Se borran los tokens del dispositivo aunque falle la llamada a la API (RF-18).
       logout: async () => {
         await authApi.logout().catch(() => {});
@@ -103,7 +107,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         void iniciar();
       },
     }),
-    [estado, user, aviso, aplicarSesion, cerrarLocal, iniciar],
+    [estado, user, aviso, aplicarSesion, entrar, cerrarLocal, iniciar],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

@@ -18,6 +18,9 @@ export const authApi = {
 
   logout: () => api.post('/auth/logout').then(() => undefined),
 
+  completeRegistration: (datos: Omit<DatosRegistro, 'email' | 'password'>) =>
+    api.post<{ user: AuthUser }>('/auth/complete-registration', datos).then((r) => r.data),
+
   me: () => api.get<AuthUser>('/me').then((r) => r.data),
 
   adminPing: () => api.get<{ ok: boolean }>('/admin/ping').then((r) => r.data),

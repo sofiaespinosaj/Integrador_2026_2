@@ -1,5 +1,7 @@
+import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
-import { ActivityIndicator, Pressable, StyleSheet, Text } from 'react-native';
+import type { ComponentProps } from 'react';
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { colores, radio } from './tema';
 
 interface Props {
@@ -8,9 +10,10 @@ interface Props {
   variante?: 'primario' | 'secundario';
   cargando?: boolean;
   deshabilitado?: boolean;
+  icono?: ComponentProps<typeof MaterialCommunityIcons>['name'];
 }
 
-export function Boton({ texto, onPress, variante = 'primario', cargando, deshabilitado }: Props) {
+export function Boton({ texto, onPress, variante = 'primario', cargando, deshabilitado, icono }: Props) {
   const inactivo = deshabilitado || cargando;
   const primario = variante === 'primario';
 
@@ -33,7 +36,10 @@ export function Boton({ texto, onPress, variante = 'primario', cargando, deshabi
       {cargando ? (
         <ActivityIndicator color={primario ? colores.blanco : colores.azul} />
       ) : (
-        <Text style={[styles.texto, !primario && styles.textoSecundario]}>{texto}</Text>
+        <View style={styles.fila}>
+          {icono && <MaterialCommunityIcons name={icono} size={20} color={primario ? colores.blanco : colores.azul} />}
+          <Text style={[styles.texto, !primario && styles.textoSecundario]}>{texto}</Text>
+        </View>
       )}
     </Pressable>
   );
@@ -50,6 +56,7 @@ const styles = StyleSheet.create({
   secundario: { borderWidth: 1.5, borderColor: colores.azul, backgroundColor: colores.blanco },
   inactivo: { opacity: 0.5 },
   presionado: { opacity: 0.85, transform: [{ scale: 0.99 }] },
+  fila: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   texto: { fontSize: 17, fontWeight: '700', color: colores.blanco },
   textoSecundario: { color: colores.azul },
 });
