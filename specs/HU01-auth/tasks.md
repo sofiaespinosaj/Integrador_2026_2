@@ -160,7 +160,7 @@ from auth.users where email = 'flashwashlavaautos@gmail.com';
 - **Verificación:** `npx tsc --noEmit`. Comprobación del refresh único: una pantalla temporal que dispare 3 peticiones a `/me` con un access token alterado debe mostrar **una sola** llamada a `/auth/refresh` en el log de la API. La pantalla temporal se borra al terminar.
 - **Relacionado con:** RF-13, RF-14, RF-16
 
-> **Resultado (2026-09-24):** código listo; `tsc` y `expo lint` limpios (`expo lint` agregó `eslint` + `eslint-config-expo` y `eslint.config.js`, de la plantilla). Tipos en `src/api/tipos.ts`. La comprobación de «una sola renovación» necesita una sesión iniciada en el celular, así que se hace **después de T19**.
+> **Resultado (2026-09-24):** código listo; `tsc` y `expo lint` limpios (`expo lint` agregó `eslint` + `eslint-config-expo` y `eslint.config.js`, de la plantilla). Tipos en `src/api/tipos.ts`. La comprobación de «una sola renovación» se hizo como prueba automática en vez de pantalla temporal: `frontend/src/api/client.test.ts` (Vitest, `npm test`): 3 peticiones con 401 simultáneas → 1 sola llamada a `/auth/refresh`; refresh inválido → borra tokens y avisa; error de red → no cierra la sesión; 401 del login no renueva. Se verificó que la prueba falla (3 renovaciones) si se quita la promesa compartida.
 
 ### [x] T18 🤖 `AuthContext`, navegación protegida y arranque
 - **Archivos:** `src/auth/AuthContext.tsx`, `src/app/_layout.tsx`, `src/app/(app)/index.tsx` (Home provisional).
