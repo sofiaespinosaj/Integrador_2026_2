@@ -77,7 +77,7 @@ from auth.users where email = 'flashwashlavaautos@gmail.com';
 - Tipos `Rol`, `ROLES_REGISTRABLES`, `AuthUser`, `Sesion` (la forma de `SessionResponse`) y las dos clases abstractas (design.md §4.4).
 - **Verificación:** `npm run build`.
 
-### [ ] T06 🤖 Verificador de JWT con JWKS
+### [x] T06 🤖 Verificador de JWT con JWKS
 - **Archivos:** `src/auth/infrastructure/jwks-token-verifier.ts`; dependencia `jose`.
 - `createRemoteJWKSet(${SUPABASE_URL}/auth/v1/.well-known/jwks.json)`; `jwtVerify` con `issuer`, `audience: 'authenticated'` y `algorithms: ['ES256']`; devuelve `AuthUser` con `role = app_metadata.role ?? null` (D-1, D-2).
 - **Verificación:** se prueba en T13. Comprobación rápida: `curl ${SUPABASE_URL}/auth/v1/.well-known/jwks.json` devuelve una llave `EC` / `P-256`.
