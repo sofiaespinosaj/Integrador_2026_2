@@ -25,6 +25,11 @@ export class AuthService {
       throw new InternalServerErrorException('No se pudo completar el registro. Intenta de nuevo');
     }
   }
+
+  // Correo inexistente y contraseña errada dan el mismo 401 (RF-11); lo resuelve el gateway.
+  login(email: string, password: string): Promise<Sesion> {
+    return this.gateway.signIn(email, password);
+  }
 }
 
 function describir(error: unknown): string {

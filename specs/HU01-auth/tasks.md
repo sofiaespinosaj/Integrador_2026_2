@@ -104,10 +104,12 @@ from auth.users where email = 'flashwashlavaautos@gmail.com';
 
 > **Resultado (2026-09-24):** casos de error verificados en el puerto 3100 (sin términos, sin privacidad, `rol: admin`, 3 contraseñas débiles, correo inválido y `app_metadata` extra → `400`; correo existente en mayúsculas → `409`), sin crear usuarios. Registro real de `espinosaj.sofia@gmail.com` → `201`, `app_metadata.role = cliente`, correo confirmado, 2 filas en `aceptaciones_politica` (`terminos` y `privacidad`, `1.0`) insertadas con el token del usuario (RLS activo). Con su token: `GET /me` → `200`, `GET /admin/ping` → `403` (CA-14). Esta cuenta se conserva como cliente de prueba.
 
-### [ ] T10 🤖 `POST /auth/login` con rate limit
+### [x] T10 🤖 `POST /auth/login` con rate limit
 - **Archivos:** `dto/login.dto.ts`, `auth.service.ts` (`login`), `auth.controller.ts`.
 - **Verificación:** credenciales correctas → `200`; contraseña errada y correo inexistente → mismo `401` con el mismo cuerpo; el 6.º intento en 15 minutos → `429` «Demasiados intentos…». Con el token recibido: `GET /me` → `200 { id, email, role }`; `GET /admin/ping` → `403`.
 - **Relacionado con:** RF-10 a RF-12, CA-09 a CA-11, CA-14
+
+> **Resultado (2026-09-24):** en el puerto 3100: contraseña errada, correo inexistente y correo en mayúsculas → mismo `401` «Correo o contraseña incorrectos»; sin contraseña o correo inválido → `400`; el 6.º intento → `429` sin llamar a Supabase. Login correcto con la cuenta cliente de prueba verificado en el puerto 3000 (`200`, `role = cliente`, `/me` → `200`).
 
 ### [ ] T11 🤖 `POST /auth/refresh` y `POST /auth/logout`
 - **Archivos:** `dto/refresh.dto.ts`, `auth.service.ts` (`refresh`, `logout`), `auth.controller.ts`.
