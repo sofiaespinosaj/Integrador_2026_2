@@ -1,0 +1,79 @@
+import { router } from 'expo-router';
+import { useState } from 'react';
+import { StyleSheet, Text, View } from 'react-native';
+import { mensajeDeError } from '../api/client';
+import type { RolRegistrable } from '../api/tipos';
+import { useAuth } from '../auth/AuthContext';
+import { Aviso } from '../ui/Aviso';
+import { Boton } from '../ui/Boton';
+import { Casilla } from '../ui/Casilla';
+import { FondoLavado } from '../ui/FondoLavado';
+import { SelectorRol } from '../ui/SelectorRol';
+import { colores } from '../ui/tema';
+
+// Primer ingreso con Google: la cuenta existe pero no tiene rol ni aceptaciones (RF-29, RF-30).
+export default function CompletarRegistro() {
+  const { user, completarRegistro, logout } = useAuth();
+  const [rol, setRol] = useState<RolRegistrable | null>(null);
+  // No premarcadas (RF-02).
+  const [aceptaTerminos, setAceptaTerminos] = useState(false);
+  const [aceptaPrivacidad, setAceptaPrivacidad] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [enviando, setEnviando] = useState(false);
+  const [saliendo, setSaliendo] = useState(false);
+
+  const valido = rol !== null && aceptaTerminos && aceptaPrivacidad;
+
+  const continuar = async () => {
+    if (!rol) return;
+    setEnviando(true);
+    setError(null);
+    try {
+      await completarRegistro(rol, aceptaTerminos, aceptaPrivacidad);
+    } catch (e) {
+      setError(mensajeDeError(e));
+      setEnviando(false);
+    }
+  };
+
+  const cerrarSesion = async () => {
+    setSaliendo(true);
+    await logout();
+  };
+
+  return (
+    <FondoLavado titulo="Completa tu registro" subtitulo="Solo falta un paso para empezar">
+      <Text style={styles.hola}>
+        Hola, <Text style={styles.correo}>{user?.email}</Text>
+      </Text>
+      {error ? <Aviso texto={error} /> : null}
+
+      <SelectorRol valor={rol} onCambiar={setRol} />
+
+      <Casilla marcada={aceptaTerminos} onCambiar={setAceptaTerminos}>
+        Acepto los{' '}
+        <Text style={styles.enlace} onPress={() => router.push({ pathname: '/legal/[doc]', params: { doc: 'terminos' } })}>
+          términos y condiciones
+        </Text>
+      </Casilla>
+      <Casilla marcada={aceptaPrivacidad} onCambiar={setAceptaPrivacidad}>
+        Acepto la{' '}
+        <Text style={styles.enlace} onPress={() => router.push({ pathname: '/legal/[doc]', params: { doc: 'privacidad' } })}>
+          política de privacidad
+        </Text>
+      </Casilla>
+
+      <View style={styles.botones}>
+        <Boton texto="Continuar" onPress={continuar} cargando={enviando} deshabilitado={!valido || saliendo} />
+        <Boton texto="Cerrar sesión" variante="secundario" onPress={cerrarSesion} cargando={saliendo} deshabilitado={enviando} />
+      </View>
+    </FondoLavado>
+  );
+}
+
+const styles = StyleSheet.create({
+  hola: { marginTop: -8, marginBottom: 18, fontSize: 15, color: colores.textoSuave },
+  correo: { fontWeight: '700', color: colores.texto },
+  enlace: { color: colores.azul, fontWeight: '700' },
+  botones: { marginTop: 8, gap: 12 },
+});

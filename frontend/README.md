@@ -4,4 +4,12 @@
 
 Ver el detalle y la justificación en [`docs/03-arquitectura/documento-arquitectura.md`](../docs/03-arquitectura/documento-arquitectura.md).
 
-> **Pendiente de inicialización.** Todavía no existe proyecto React Native generado (sin `package.json`, sin dependencias instaladas). Esta carpeta es un placeholder hasta que se agende la inicialización del proyecto.
+## Cómo correrlo
+
+```powershell
+npm install
+npx expo start           # escanear el QR con Expo Go (celular en la misma red)
+npm test                 # pruebas del cliente HTTP
+```
+
+App Expo SDK 57 con expo-router: pantallas en `src/app/`, el resto del código en `src/` (`api/`, `auth/`, `ui/` con el tema azul de FlashWash). `frontend/.env.local` es opcional para correo/contraseña; para Google en Expo Go hace falta `npx expo start --tunnel`. Variables, redes y problemas frecuentes en [`specs/HU01-auth/README.md`](../specs/HU01-auth/README.md).

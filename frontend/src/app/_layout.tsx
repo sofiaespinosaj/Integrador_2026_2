@@ -1,0 +1,45 @@
+import { Stack } from 'expo-router';
+import * as SplashScreen from 'expo-splash-screen';
+import { useEffect } from 'react';
+import { AuthProvider, useAuth } from '../auth/AuthContext';
+
+// El splash se mantiene hasta saber si hay sesión.
+void SplashScreen.preventAutoHideAsync();
+
+function Navegacion() {
+  const { estado } = useAuth();
+
+  useEffect(() => {
+    if (estado !== 'cargando') SplashScreen.hide();
+  }, [estado]);
+
+  // Cada estado solo tiene acceso a sus pantallas (design.md §5.2).
+  return (
+    <Stack screenOptions={{ headerShown: false }}>
+      <Stack.Protected guard={estado === 'sinSesion' || estado === 'cargando'}>
+        <Stack.Screen name="login" />
+        <Stack.Screen name="registro" />
+      </Stack.Protected>
+      <Stack.Protected guard={estado === 'sinRol'}>
+        <Stack.Screen name="completar-registro" />
+      </Stack.Protected>
+      <Stack.Protected guard={estado === 'sinSesion' || estado === 'cargando' || estado === 'sinRol'}>
+        <Stack.Screen name="legal/[doc]" />
+      </Stack.Protected>
+      <Stack.Protected guard={estado === 'sinConexion'}>
+        <Stack.Screen name="sin-conexion" />
+      </Stack.Protected>
+      <Stack.Protected guard={estado === 'conSesion'}>
+        <Stack.Screen name="(app)/index" />
+      </Stack.Protected>
+    </Stack>
+  );
+}
+
+export default function RootLayout() {
+  return (
+    <AuthProvider>
+      <Navegacion />
+    </AuthProvider>
+  );
+}
