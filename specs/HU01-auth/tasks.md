@@ -15,7 +15,9 @@
 
 ## A. Preparación
 
-### [ ] T01 👤 Verificar la base de datos (solo lectura)
+### [x] T01 👤 Verificar la base de datos (solo lectura)
+
+> **Resultado (2026-09-24):** RLS activo en `aceptaciones_politica` y `administradores`. Políticas de `aceptaciones_politica`: `usuario_acepta_politica` (INSERT, `with_check user_id = auth.uid()`), `usuario_ve_sus_aceptaciones` (SELECT, propio), `admin_todo` (ALL, `es_admin()`). No hay política de UPDATE para usuarios, así que el `upsert` de D-6 debe usar `ignoreDuplicates` (`ON CONFLICT DO NOTHING`), nunca `DO UPDATE`. `es_admin()` existe. El admin está en `administradores` (`user_id` 24d86481…, columna `rol = superadmin`), tiene contraseña y aún no tiene `app_metadata.role`. Con la *publishable key* (anon), la lectura devuelve `[]` y la inserción se rechaza por RLS. Conclusión: CA-15 se prueba en T20, sin esperar el bloque F.
 Confirmar que el esquema tiene lo que el diseño supone, sin modificar nada. Se ejecuta en el *SQL Editor* de Supabase (o lo corro yo si el CLI de Supabase está autenticado).
 
 ```sql
