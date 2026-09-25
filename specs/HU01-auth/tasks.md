@@ -72,9 +72,9 @@ from auth.users where email = 'flashwashlavaautos@gmail.com';
 - **Verificación:** `curl` a una ruta inexistente devuelve `{ "statusCode": 404, "message": "…" }` sin otros campos.
 - **Relacionado con:** RNF-07, RNF-08, RNF-09
 
-### [ ] T05 🤖 Dominio y puertos
+### [x] T05 🤖 Dominio y puertos
 - **Archivos:** `src/auth/domain/rol.ts`, `src/auth/domain/auth-user.ts`, `src/auth/application/auth.gateway.ts`, `src/auth/application/token-verifier.ts`.
-- Tipos `Rol`, `ROLES_REGISTRABLES`, `AuthUser`, `SessionResponse` y las dos clases abstractas (design.md §4.4).
+- Tipos `Rol`, `ROLES_REGISTRABLES`, `AuthUser`, `Sesion` (la forma de `SessionResponse`) y las dos clases abstractas (design.md §4.4).
 - **Verificación:** `npm run build`.
 
 ### [ ] T06 🤖 Verificador de JWT con JWKS
