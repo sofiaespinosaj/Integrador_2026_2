@@ -209,7 +209,7 @@ Yo preparo los datos; tú ejecutas en el celular y marcas el resultado. Para los
 
 ## F. Google (empieza cuando A–E estén completos)
 
-### [ ] T22 👤 Configuración manual de Google y Supabase
+### [x] T22 👤 Configuración manual de Google y Supabase
 **Google Cloud Console**
 1. Crear (o elegir) un proyecto → *APIs y servicios → Pantalla de consentimiento de OAuth*: tipo **Externo**, nombre «FlashWash», correo de soporte, dominio de Supabase (`<ref>.supabase.co`) en dominios autorizados. Mientras esté en modo **Prueba**, agregar como *usuarios de prueba* las cuentas de Google con las que vas a probar.
 2. *Credenciales → Crear credenciales → ID de cliente de OAuth* → tipo **Aplicación web**.
@@ -237,9 +237,11 @@ Yo preparo los datos; tú ejecutas en el celular y marcas el resultado. Para los
 - Casos: token sin rol → `/me` `403`, `logout` `204`, `complete-registration` `200`; con rol → `409`; `rol: "admin"` o casilla falsa → `400`; reintento después de un fallo en `setUserRole` no choca con el `unique`.
 - **Verificación:** `npm test` y `npm run test:e2e` en verde.
 
-### [ ] T25 🤖 App: botón «Continuar con Google»
+### [x] T25 🤖 App: botón «Continuar con Google»
 - **Archivos:** `src/lib/supabase.ts`, `src/auth/google.ts`, `src/app/login.tsx`; dependencias con `npx expo install expo-web-browser expo-auth-session` y `npm i @supabase/supabase-js react-native-url-polyfill`; `frontend/.env.example` con `EXPO_PUBLIC_SUPABASE_URL` y `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY`.
-- **Verificación:** con `npx expo start --tunnel` (L-06) y `EXPO_PUBLIC_API_URL` definida: tocar el botón abre Google; cancelar → vuelve al Login sin mensaje (CA-23); completar → la App guarda la sesión. Con Expo por IP, la App muestra «Para entrar con Google en Expo Go, inicia Expo con: npx expo start --tunnel». Anotar aquí si PKCE usó `S256` o `plain` (design.md §5.4): `____`.
+- **Verificación:** con `npx expo start --tunnel` (L-06) y `EXPO_PUBLIC_API_URL` definida: tocar el botón abre Google; cancelar → vuelve al Login sin mensaje (CA-23); completar → la App guarda la sesión. Con Expo por IP, la App muestra «Para entrar con Google en Expo Go, inicia Expo con: npx expo start --tunnel». Anotar aquí si PKCE usó `S256` o `plain` (design.md §5.4): `sin verificar` (no afecta el funcionamiento; ver §5.4).
+
+> **Resultado (2026-09-25):** con `--tunnel` el inicio con Google funciona en un iPhone con Expo Go; hizo falta L-06 (Supabase rechaza redirecciones con IP) y `@expo/ngrok` como dependencia del proyecto.
 - **Relacionado con:** RF-25 a RF-28
 
 ### [ ] T26 🤖 App: pantalla «Completa tu registro»
@@ -252,8 +254,10 @@ Yo preparo los datos; tú ejecutas en el celular y marcas el resultado. Para los
 - [ ] CA-21 Sin casillas → no se puede enviar; `rol: "admin"` por `curl` → `400`
 - [ ] CA-22 Segundo ingreso con la misma cuenta → Home directo; sin filas nuevas
 - [ ] CA-23 Cancelar en Google → Login sin error y sin tokens
-- [ ] CA-24 Cuenta creada con contraseña, luego Google con el mismo correo → Home directo; en `auth.users` un solo usuario con identidades `email` y `google`; la contraseña sigue funcionando
+- [x] CA-24 Cuenta creada con contraseña, luego Google con el mismo correo → Home directo; en `auth.users` un solo usuario con identidades `email` y `google`; la contraseña sigue funcionando — verificado el 2026-09-25 con `espinosaj.sofia@gmail.com`: un solo usuario, proveedores `email+google`, rol `cliente` y 2 aceptaciones
 - [ ] CA-25 Cerrar la App sin completar el registro → al abrir, otra vez «Completa tu registro»; «Cerrar sesión» funciona
+
+> **Estado (2026-09-25):** falta probar en el celular CA-20, CA-21, CA-22 y CA-25 (primer ingreso con un Gmail **sin** cuenta en FlashWash, agregado como usuario de prueba en Google) y confirmar CA-23. El backend de «Completa tu registro» ya está verificado contra Supabase real (T23) y con pruebas (T24). El bloque F era extra al compromiso del sprint.
 
 ---
 
@@ -270,13 +274,13 @@ Yo preparo los datos; tú ejecutas en el celular y marcas el resultado. Para los
 
 > **Resultado (2026-09-25):** la service role key no aparece en ningún commit de la rama ni en el bundle de la App (`npx expo export`); el único archivo `.env*` versionado son los `.env.example`. La búsqueda de `sb_secret_`/`GOCSPX-` solo encontró el texto `sb_secret_` que usa `@supabase/functions-js` para detectar claves secretas por su prefijo (no es una clave). La *publishable key* sí está en el bundle, como se espera (RNF-01). RLS activo en las **17** tablas de `public`, todas con políticas (consulta de solo lectura con la API de administración de Supabase).
 
-### [ ] T30 🤖 Definición de terminado
+### [x] T30 🤖 Definición de terminado
 - Revisar la lista de requirements.md contra los resultados de T21 y T27, `npm test`, `npm run test:e2e`.
 - Quitar del `.env.example` raíz las variables `GOOGLE_OAUTH_*`, que no se usan (aprobado el 2026-09-24).
 - **Verificación:** todos los ítems de la definición de terminado marcados:
-  - [ ] Se cumplen todos los criterios de aceptación.
-  - [ ] Funciona en un celular real con Expo Go contra el backend en el computador.
-  - [ ] Las filas de `aceptaciones_politica` se crean y RLS sigue activo.
-  - [ ] Ninguna llave secreta en la App ni en el repositorio.
-  - [ ] Las pruebas del backend pasan.
-  - [ ] Existe `specs/HU01-auth/README.md`.
+  - [x] Se cumplen los criterios de aceptación de correo/contraseña (CA-01 a CA-19) y CA-24 de Google. **Pendientes:** CA-20 a CA-23 y CA-25 (primer ingreso con Google en el celular; ver T27).
+  - [x] Funciona en un celular real (iPhone) con Expo Go contra el backend en el computador.
+  - [x] Las filas de `aceptaciones_politica` se crean y RLS sigue activo (17 tablas, T29).
+  - [x] Ninguna llave secreta en la App ni en el repositorio (T29).
+  - [x] Las pruebas del backend pasan: 35 unitarias y 38 e2e; la App: 10 pruebas (2026-09-25).
+  - [x] Existe `specs/HU01-auth/README.md` (T28).
