@@ -224,11 +224,13 @@ Yo preparo los datos; tú ejecutas en el celular y marcas el resultado. Para los
 - **Verificación:** me pasas la *Redirect URL* que muestra Supabase para Google (sin el secret) y confirmo que coincide con la de Google Cloud.
 - Las variables `GOOGLE_OAUTH_CLIENT_ID` / `GOOGLE_OAUTH_CLIENT_SECRET` del `.env.example` raíz **no** se usan en este diseño; en T30 propongo quitarlas.
 
-### [ ] T23 🤖 Backend: `POST /auth/complete-registration`
+### [x] T23 🤖 Backend: `POST /auth/complete-registration`
 - **Archivos:** `dto/complete-registration.dto.ts`; `auth.gateway.ts` + `supabase-auth.gateway.ts` (`getUserRole`, `setUserRole`, `upsertAceptaciones`); `auth.service.ts` (`completeRegistration`); `auth.controller.ts` con `@AllowWithoutRole()`; `@AllowWithoutRole()` también en `logout`.
 - Orden de D-6: `getUserRole` → si ya tiene rol, `409` → `upsert` de aceptaciones con el token del usuario → `setUserRole`.
 - **Verificación:** se prueba en T24 y T27.
 - **Relacionado con:** RF-30, RF-31, RF-33
+
+> **Resultado (2026-09-25):** verificado contra Supabase real (puerto 3100) con una cuenta temporal sin rol, borrada al final: `/me` → `403`; `rol: admin` o una casilla falsa → `400` sin filas; conductor → `200`, `app_metadata` conserva `provider`/`providers` y agrega `role`, 2 aceptaciones; repetido → `409`; refresh → JWT con el rol; reintento con las aceptaciones ya creadas → `200` sin duplicarlas (`ON CONFLICT DO NOTHING` pasa por RLS); logout → `204`. `insertAceptaciones` quedó idempotente (un solo método para registro y complete-registration).
 
 ### [ ] T24 🤖 Pruebas del backend para usuario sin rol
 - **Archivos:** `roles.guard.spec.ts`, `auth.service.spec.ts`, `test/auth.e2e-spec.ts` (ampliados).

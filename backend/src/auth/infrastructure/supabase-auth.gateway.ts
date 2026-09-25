@@ -90,11 +90,27 @@ export class SupabaseAuthGateway extends AuthGateway {
   async insertAceptaciones(accessToken: string, userId: string) {
     const { error } = await this.nuevoCliente(accessToken)
       .from('aceptaciones_politica')
-      .insert([
-        { user_id: userId, tipo: 'terminos', version: VERSION_POLITICAS },
-        { user_id: userId, tipo: 'privacidad', version: VERSION_POLITICAS },
-      ]);
+      // ON CONFLICT DO NOTHING: solo necesita la política de INSERT (no hay UPDATE para usuarios).
+      .upsert(
+        [
+          { user_id: userId, tipo: 'terminos', version: VERSION_POLITICAS },
+          { user_id: userId, tipo: 'privacidad', version: VERSION_POLITICAS },
+        ],
+        { onConflict: 'user_id,tipo,version', ignoreDuplicates: true },
+      );
     if (error) throw new Error(`No se pudieron insertar las aceptaciones (${error.code})`);
+  }
+
+  async getUserRole(userId: string) {
+    const { data, error } = await this.admin.auth.admin.getUserById(userId);
+    if (error) throw traducirError(error);
+    return rolDe(data.user.app_metadata);
+  }
+
+  // Supabase combina app_metadata: se conservan provider y providers.
+  async setUserRole(userId: string, rol: RolRegistrable) {
+    const { error } = await this.admin.auth.admin.updateUserById(userId, { app_metadata: { role: rol } });
+    if (error) throw traducirError(error);
   }
 
   // Con accessToken, las consultas se hacen como ese usuario y pasan por RLS (D-4).
@@ -106,8 +122,12 @@ export class SupabaseAuthGateway extends AuthGateway {
   }
 }
 
+function rolDe(appMetadata: Record<string, unknown> | undefined): Rol | null {
+  const role = appMetadata?.role as Rol | undefined;
+  return role && ROLES.includes(role) ? role : null;
+}
+
 function aSesion(session: Session): Sesion {
-  const role = session.user.app_metadata?.role as Rol | undefined;
   return {
     accessToken: session.access_token,
     refreshToken: session.refresh_token,
@@ -115,7 +135,7 @@ function aSesion(session: Session): Sesion {
     user: {
       id: session.user.id,
       email: session.user.email ?? '',
-      role: role && ROLES.includes(role) ? role : null,
+      role: rolDe(session.user.app_metadata),
     },
   };
 }

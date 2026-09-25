@@ -1,5 +1,5 @@
-import { Injectable, InternalServerErrorException, Logger } from '@nestjs/common';
-import type { Sesion } from '../domain/auth-user.js';
+import { ConflictException, Injectable, InternalServerErrorException, Logger } from '@nestjs/common';
+import type { AuthUser, Sesion } from '../domain/auth-user.js';
 import type { RolRegistrable } from '../domain/rol.js';
 import { AuthGateway } from './auth.gateway.js';
 
@@ -39,6 +39,21 @@ export class AuthService {
   // Revoca el refresh token de la sesión. El access token vive hasta su exp (L-01).
   logout(accessToken: string): Promise<void> {
     return this.gateway.signOut(accessToken);
+  }
+
+  // Primer ingreso con Google (RF-30, RF-31): aceptaciones primero y rol al final (D-6).
+  // Después la App renueva la sesión para que el JWT traiga el rol.
+  async completeRegistration(
+    user: AuthUser,
+    accessToken: string,
+    rol: RolRegistrable,
+  ): Promise<{ user: AuthUser }> {
+    if (await this.gateway.getUserRole(user.id)) {
+      throw new ConflictException('Tu registro ya está completo');
+    }
+    await this.gateway.insertAceptaciones(accessToken, user.id);
+    await this.gateway.setUserRole(user.id, rol);
+    return { user: { ...user, role: rol } };
   }
 }
 
