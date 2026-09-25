@@ -138,10 +138,12 @@ from auth.users where email = 'flashwashlavaautos@gmail.com';
 - `AppModule` real con `AuthGateway` falso y `TokenVerifier` apuntando al JWKS local (design.md §8). Todos los códigos de la tabla de design.md §4.1 para los endpoints de correo/contraseña, incluido el `429` del 6.º login.
 - **Verificación:** `npm run test:e2e` en verde, sin llamadas a Supabase real.
 
-### [ ] T15 🤖👤 Prueba de humo contra Supabase real
+### [x] T15 🤖👤 Prueba de humo contra Supabase real
 - **Archivos:** borrador de la sección «Prueba de humo» de `specs/HU01-auth/README.md` (comandos `curl` + consultas SQL).
 - Secuencia: registro → 2 filas en `aceptaciones_politica` **con RLS activo** (`relrowsecurity = true`) → login → `/me` → refresh → logout → el refresh viejo da `401`.
 - **Verificación:** tú ejecutas la secuencia y confirmas los resultados. Al final se borran los usuarios de prueba desde el panel (las aceptaciones se van con ellos por el `cascade`).
+
+> **Resultado (2026-09-24):** ejecutada con la cuenta `+humo` contra la API del puerto 3000: todos los pasos y las consultas SQL coincidieron (rol `conductor`, confirmado, 2 aceptaciones, `relrowsecurity = true` en ambas tablas). La cuenta se borró.
 
 ---
 
