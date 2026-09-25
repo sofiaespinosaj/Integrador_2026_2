@@ -127,7 +127,7 @@ from auth.users where email = 'flashwashlavaautos@gmail.com';
 - Casos: ruta `@Public`; sin cabecera; token inválido; usuario sin rol con y sin `@AllowWithoutRole` (`403` «Completa tu registro…»); `@Roles('admin')` con `cliente` (`403`) y con `admin` (pasa).
 - **Verificación:** `npm test` en verde.
 
-### [ ] T13 🤖 Pruebas unitarias del verificador y del servicio de auth
+### [x] T13 🤖 Pruebas unitarias del verificador y del servicio de auth
 - **Archivos:** `jwks-token-verifier.spec.ts`, `auth.service.spec.ts`.
 - Verificador: par de llaves ES256 generado en la prueba; firma de otra llave, `exp` vencido, `iss` o `aud` incorrectos → error; `app_metadata.role` extraído y `null` si falta.
 - Servicio (con `AuthGateway` falso): registro OK; compensación cuando falla `signIn` o `insertAceptaciones` (se llama a `deleteUser`); login; refresh; logout.
