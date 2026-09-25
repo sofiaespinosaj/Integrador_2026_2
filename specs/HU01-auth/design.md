@@ -379,15 +379,15 @@ El `ThrottlerGuard` se aplica solo en `login` y `register` con `@UseGuards`, y c
 ### 5.1 Estructura
 
 ```
-frontend/
-├── app/                              # expo-router
-│   ├── _layout.tsx                   # <AuthProvider> + Stack.Protected por estado
-│   ├── login.tsx
-│   ├── registro.tsx
-│   ├── legal/[doc].tsx               # doc = terminos | privacidad (texto provisional)
-│   ├── completar-registro.tsx
-│   └── (app)/index.tsx               # Home: HomeCliente | HomeConductor | HomeAdmin según role
+frontend/                             # Expo SDK 57; rutas en src/app/ (convención de la plantilla)
 └── src/
+    ├── app/                          # expo-router: solo pantallas y layouts
+    │   ├── _layout.tsx               # <AuthProvider> + Stack.Protected por estado
+    │   ├── login.tsx
+    │   ├── registro.tsx
+    │   ├── legal/[doc].tsx           # doc = terminos | privacidad (texto provisional)
+    │   ├── completar-registro.tsx
+    │   └── (app)/index.tsx           # Home: HomeCliente | HomeConductor | HomeAdmin según role
     ├── api/
     │   ├── client.ts                 # axios + interceptores (5.3)
     │   └── auth.ts                   # register, login, refresh, logout, completeRegistration, me

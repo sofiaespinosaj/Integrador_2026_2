@@ -149,9 +149,11 @@ from auth.users where email = 'flashwashlavaautos@gmail.com';
 
 ## D. App (correo/contraseña)
 
-### [ ] T16 🤖 Inicializar el proyecto Expo
+### [x] T16 🤖 Inicializar el proyecto Expo
 - **Archivos:** `frontend/` (generado con `npx create-expo-app@latest frontend`, luego `npm run reset-project` para quitar las pantallas de ejemplo), `frontend/.env.example`; dependencias con `npx expo install expo-secure-store` y `npm i axios`.
 - **Verificación:** `npx expo start` → escaneas el QR con Expo Go y la App abre sin errores. Confirmamos que la versión del SDK coincide con la de tu Expo Go.
+
+> **Resultado (2026-09-24):** Expo SDK 57 (plantilla con rutas en `src/app/`), `expo-doctor` 21/21, abre en Expo Go en el celular. Nota: si la CLI tiene sesión iniciada (`npx expo whoami`), Expo Go debe tener la misma cuenta; si no, usar `npx expo start --offline`.
 
 ### [ ] T17 🤖 Almacenamiento, cliente HTTP y `refrescarSesion()`
 - **Archivos:** `src/auth/tokenStorage.ts`, `src/api/client.ts` (axios, interceptores, `refrescarSesion()` con promesa compartida — D-14), `src/api/auth.ts`.
@@ -159,18 +161,18 @@ from auth.users where email = 'flashwashlavaautos@gmail.com';
 - **Relacionado con:** RF-13, RF-14, RF-16
 
 ### [ ] T18 🤖 `AuthContext`, navegación protegida y arranque
-- **Archivos:** `src/auth/AuthContext.tsx`, `app/_layout.tsx`, `app/(app)/index.tsx` (Home provisional).
+- **Archivos:** `src/auth/AuthContext.tsx`, `src/app/_layout.tsx`, `src/app/(app)/index.tsx` (Home provisional).
 - Estados `cargando | sinSesion | sinRol | conSesion` con `Stack.Protected`; arranque con `refrescarSesion()`; error de red → «No se pudo conectar con el servidor» + «Reintentar».
 - **Verificación:** sin sesión, la App abre en Login (provisional). Con la API apagada y una sesión guardada: aparece «Reintentar» y la sesión **no** se borra.
 - **Relacionado con:** RF-15, RF-17, CA-17
 
 ### [ ] T19 🤖 Pantalla de Login
-- **Archivos:** `app/login.tsx`.
+- **Archivos:** `src/app/login.tsx`.
 - **Verificación:** entrar con la cuenta creada en T09 → Home; contraseña errada → «Correo o contraseña incorrectos».
 - **Relacionado con:** CA-09, CA-10
 
 ### [ ] T20 🤖 Registro, textos legales y Home por rol
-- **Archivos:** `app/registro.tsx`, `app/legal/[doc].tsx`, `src/legal/textos.ts` (texto provisional marcado), `src/auth/validacion.ts`, `app/(app)/index.tsx` (Home cliente / conductor / admin + «Cerrar sesión» + «Probar acceso admin» solo para admin).
+- **Archivos:** `src/app/registro.tsx`, `src/app/legal/[doc].tsx`, `src/legal/textos.ts` (texto provisional marcado), `src/auth/validacion.ts`, `src/app/(app)/index.tsx` (Home cliente / conductor / admin + «Cerrar sesión» + «Probar acceso admin» solo para admin).
 - **Verificación:** registrar un cliente y un conductor desde el celular; las casillas empiezan desmarcadas; el botón no se habilita sin ambas; el admin (T02) ve «Probar acceso admin» → `200`.
 - **Relacionado con:** RF-02, RF-08, RF-23, CA-01 a CA-05, CA-07, CA-15, CA-18
 
@@ -230,12 +232,12 @@ Yo preparo los datos; tú ejecutas en el celular y marcas el resultado. Para los
 - **Verificación:** `npm test` y `npm run test:e2e` en verde.
 
 ### [ ] T25 🤖 App: botón «Continuar con Google»
-- **Archivos:** `src/lib/supabase.ts`, `src/auth/google.ts`, `app/login.tsx`; dependencias con `npx expo install expo-web-browser expo-auth-session` y `npm i @supabase/supabase-js react-native-url-polyfill`; `frontend/.env.example` con `EXPO_PUBLIC_SUPABASE_URL` y `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY`.
+- **Archivos:** `src/lib/supabase.ts`, `src/auth/google.ts`, `src/app/login.tsx`; dependencias con `npx expo install expo-web-browser expo-auth-session` y `npm i @supabase/supabase-js react-native-url-polyfill`; `frontend/.env.example` con `EXPO_PUBLIC_SUPABASE_URL` y `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY`.
 - **Verificación:** tocar el botón abre Google; cancelar → vuelve al Login sin mensaje (CA-23); completar → la App guarda la sesión. Anotar aquí si PKCE usó `S256` o `plain` (design.md §5.4): `____`.
 - **Relacionado con:** RF-25 a RF-28
 
 ### [ ] T26 🤖 App: pantalla «Completa tu registro»
-- **Archivos:** `app/completar-registro.tsx`, `src/auth/AuthContext.tsx` (acción `completarRegistro` → API → `refrescarSesion()`), `src/api/auth.ts`.
+- **Archivos:** `src/app/completar-registro.tsx`, `src/auth/AuthContext.tsx` (acción `completarRegistro` → API → `refrescarSesion()`), `src/api/auth.ts`.
 - **Verificación:** una cuenta de Google nueva ve la pantalla, elige rol, marca las casillas y llega al Home del rol.
 - **Relacionado con:** RF-29, RF-30, CA-20, CA-21, CA-25
 
