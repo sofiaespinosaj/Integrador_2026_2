@@ -1,16 +1,17 @@
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { StatusBar } from 'expo-status-bar';
-import { useState, type ComponentProps } from 'react';
+import { useEffect, useState, type ComponentProps } from 'react';
+import { router } from 'expo-router';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { authApi } from '../../api/auth';
-import { mensajeDeError } from '../../api/client';
-import type { Rol } from '../../api/tipos';
-import { useAuth } from '../../auth/AuthContext';
-import { Aviso } from '../../ui/Aviso';
-import { Boton } from '../../ui/Boton';
-import { colores, degradado, radio } from '../../ui/tema';
+import { authApi } from '@/features/auth/infrastructure/auth';
+import { mensajeDeError } from '@/core/api/client';
+import type { Rol } from '@/features/auth/domain/tipos';
+import { useAuth } from '@/features/auth/application/AuthContext';
+import { Aviso } from '@/core/ui/Aviso';
+import { Boton } from '@/core/ui/Boton';
+import { colores, degradado, radio } from '@/core/ui/tema';
 
 type Icono = ComponentProps<typeof MaterialCommunityIcons>['name'];
 
@@ -29,7 +30,7 @@ const POR_ROL: Record<Rol, { nombre: string; icono: Icono; mensaje: string }> = 
   admin: {
     nombre: 'Administrador',
     icono: 'shield-account',
-    mensaje: 'Muy pronto gestionarás la operación de FlashWash desde aquí.',
+    mensaje: 'Muy pronto gestionarás la operación de LavaCarTi desde aquí.',
   },
 };
 
@@ -40,7 +41,13 @@ export default function Home() {
   const [probando, setProbando] = useState(false);
   const [resultadoAdmin, setResultadoAdmin] = useState<{ ok: boolean; texto: string } | null>(null);
 
-  if (!user?.role) return null;
+  useEffect(() => {
+    if (user && !user.profileCompleted) {
+      router.replace('/perfil');
+    }
+  }, [user]);
+
+  if (!user?.role || !user.profileCompleted) return null;
   const rol = POR_ROL[user.role];
 
   const cerrarSesion = async () => {
@@ -61,11 +68,14 @@ export default function Home() {
     }
   };
 
+  const nombreUsuario = user.names ? user.names.split(' ')[0] : '';
+  const saludo = nombreUsuario ? `¡Hola, ${nombreUsuario}!` : '¡Hola!';
+
   return (
     <View style={styles.raiz}>
       <StatusBar style="light" />
       <LinearGradient colors={degradado} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={[styles.encabezado, { paddingTop: insets.top + 24 }]}>
-        <Text style={styles.hola}>¡Hola!</Text>
+        <Text style={styles.hola}>{saludo}</Text>
         <Text style={styles.correo} numberOfLines={1}>
           {user.email}
         </Text>
@@ -80,7 +90,7 @@ export default function Home() {
           <View style={styles.iconoTarjeta}>
             <MaterialCommunityIcons name="car-wash" size={36} color={colores.azul} />
           </View>
-          <Text style={styles.tituloTarjeta}>Bienvenido a FlashWash</Text>
+          <Text style={styles.tituloTarjeta}>Bienvenido a LavaCarTi</Text>
           <Text style={styles.textoTarjeta}>{rol.mensaje}</Text>
         </View>
 

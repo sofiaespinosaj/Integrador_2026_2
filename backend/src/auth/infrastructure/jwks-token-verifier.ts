@@ -25,11 +25,33 @@ export class JwksTokenVerifier extends TokenVerifier {
     // es el rol de Postgres (`authenticated`) y no se usa (D-2).
     const appMetadata = payload.app_metadata as { role?: unknown } | undefined;
     const role = ROLES.includes(appMetadata?.role as Rol) ? (appMetadata?.role as Rol) : null;
+    const userMetadata = payload.user_metadata as
+      | {
+          profile_completed?: unknown;
+          names?: unknown;
+          lastNames?: unknown;
+          documentNumber?: unknown;
+          birthDate?: unknown;
+          bloodType?: unknown;
+          expeditionDate?: unknown;
+          expeditionPlace?: unknown;
+          gender?: unknown;
+        }
+      | undefined;
 
     return {
       id: payload.sub,
       email: typeof payload.email === 'string' ? payload.email : '',
       role,
+      profileCompleted: Boolean(userMetadata?.profile_completed),
+      names: typeof userMetadata?.names === 'string' ? userMetadata.names : undefined,
+      lastNames: typeof userMetadata?.lastNames === 'string' ? userMetadata.lastNames : undefined,
+      documentNumber: typeof userMetadata?.documentNumber === 'string' ? userMetadata.documentNumber : undefined,
+      birthDate: typeof userMetadata?.birthDate === 'string' ? userMetadata.birthDate : undefined,
+      bloodType: typeof userMetadata?.bloodType === 'string' ? userMetadata.bloodType : undefined,
+      expeditionDate: typeof userMetadata?.expeditionDate === 'string' ? userMetadata.expeditionDate : undefined,
+      expeditionPlace: typeof userMetadata?.expeditionPlace === 'string' ? userMetadata.expeditionPlace : undefined,
+      gender: typeof userMetadata?.gender === 'string' ? userMetadata.gender : undefined,
     };
   }
 }

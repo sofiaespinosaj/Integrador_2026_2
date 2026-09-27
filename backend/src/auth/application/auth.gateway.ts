@@ -1,5 +1,16 @@
-import type { Sesion } from '../domain/auth-user.js';
+import type { AuthUser, Sesion } from '../domain/auth-user.js';
 import type { Rol, RolRegistrable } from '../domain/rol.js';
+
+export interface PerfilUsuario {
+  names: string;
+  lastNames: string;
+  documentNumber: string;
+  birthDate?: string;
+  bloodType?: string;
+  expeditionDate?: string;
+  expeditionPlace?: string;
+  gender?: string;
+}
 
 // Puerto hacia el proveedor de autenticación (Supabase Auth).
 // Los errores del proveedor se traducen a excepciones HTTP con mensajes en español (design.md §4.3).
@@ -17,4 +28,6 @@ export abstract class AuthGateway {
   // Rol actual en Supabase (no el del token, que puede estar desactualizado).
   abstract getUserRole(userId: string): Promise<Rol | null>;
   abstract setUserRole(userId: string, rol: RolRegistrable): Promise<void>;
+  abstract updateUserProfile(user: AuthUser, perfil: PerfilUsuario): Promise<void>;
 }
+

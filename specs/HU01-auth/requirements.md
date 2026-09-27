@@ -173,7 +173,7 @@
 - **Entonces** su token sigue indicando `app_metadata.role = 'cliente'` y `GET /admin/ping` sigue respondiendo `403`.
 
 **CA-20 — Primer ingreso con Google** *(RF-25, RF-26, RF-29, RF-30, RF-33)*
-- **Dado** una cuenta de Google cuyo correo no existe en FlashWash
+- **Dado** una cuenta de Google cuyo correo no existe en LavaCarTi
 - **Cuando** toco «Continuar con Google», elijo la cuenta y autorizo
 - **Entonces** vuelvo a la App y veo «Completa tu registro»; mientras tanto, `GET /me` responde `403` «Completa tu registro para continuar».
 - **Y cuando** elijo `conductor`, marco ambas casillas y envío

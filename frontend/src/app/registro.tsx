@@ -1,17 +1,17 @@
 import { Link, router } from 'expo-router';
 import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import { mensajeDeError } from '../api/client';
-import type { RolRegistrable } from '../api/tipos';
-import { useAuth } from '../auth/AuthContext';
-import { esCorreoValido, MSG_PASSWORD, PASSWORD_REGEX } from '../auth/validacion';
-import { Aviso } from '../ui/Aviso';
-import { Boton } from '../ui/Boton';
-import { CampoTexto } from '../ui/CampoTexto';
-import { Casilla } from '../ui/Casilla';
-import { FondoLavado } from '../ui/FondoLavado';
-import { SelectorRol } from '../ui/SelectorRol';
-import { colores } from '../ui/tema';
+import { mensajeDeError } from '@/core/api/client';
+import type { RolRegistrable } from '@/features/auth/domain/tipos';
+import { useAuth } from '@/features/auth/application/AuthContext';
+import { esCorreoValido, MSG_PASSWORD, PASSWORD_REGEX } from '@/features/auth/domain/validacion';
+import { Aviso } from '@/core/ui/Aviso';
+import { Boton } from '@/core/ui/Boton';
+import { CampoTexto } from '@/core/ui/CampoTexto';
+import { Casilla } from '@/core/ui/Casilla';
+import { FondoLavado } from '@/core/ui/FondoLavado';
+import { SelectorRol } from '@/core/ui/SelectorRol';
+import { colores } from '@/core/ui/tema';
 
 export default function Registro() {
   const { register } = useAuth();

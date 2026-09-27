@@ -15,8 +15,8 @@ import {
   type Session,
   type SupabaseClient,
 } from '@supabase/supabase-js';
-import { AuthGateway } from '../application/auth.gateway.js';
-import type { Sesion } from '../domain/auth-user.js';
+import { AuthGateway, type PerfilUsuario } from '../application/auth.gateway.js';
+import type { AuthUser, Sesion } from '../domain/auth-user.js';
 import { MSG_PASSWORD } from '../domain/password.js';
 import { ROLES, type Rol, type RolRegistrable } from '../domain/rol.js';
 
@@ -113,6 +113,142 @@ export class SupabaseAuthGateway extends AuthGateway {
     if (error) throw traducirError(error);
   }
 
+  async updateUserProfile(user: AuthUser, perfil: PerfilUsuario) {
+    const docNormalizado = perfil.documentNumber.trim();
+
+    // 1. Validar que el número de documento no esté ya registrado en clientes, conductores ni auth.users
+    const { data: clienteDoc } = await this.admin
+      .from('clientes')
+      .select('id, user_id')
+      .eq('cedula', docNormalizado)
+      .neq('user_id', user.id)
+      .maybeSingle();
+
+    if (clienteDoc) {
+      throw new ConflictException('Este número de documento ya se encuentra registrado con otra cuenta.');
+    }
+
+    const { data: conductorDoc } = await this.admin
+      .from('conductores')
+      .select('id, user_id')
+      .eq('cedula', docNormalizado)
+      .neq('user_id', user.id)
+      .maybeSingle();
+
+    if (conductorDoc) {
+      throw new ConflictException('Este número de documento ya se encuentra registrado con otra cuenta.');
+    }
+
+    const { data: listData, error: listError } = await this.admin.auth.admin.listUsers();
+    if (listError) throw traducirError(listError);
+
+    const docDuplicado = listData.users.some(
+      (u) => u.id !== user.id && u.user_metadata?.documentNumber?.toString().trim() === docNormalizado,
+    );
+    if (docDuplicado) {
+      throw new ConflictException('Este número de documento ya se encuentra registrado con otra cuenta.');
+    }
+
+    // 2. Determinar el rol del usuario
+    const rol = user.role ?? (await this.getUserRole(user.id));
+
+    // 3. Almacenar en la tabla respectiva según el rol
+    if (rol === 'conductor') {
+      const payloadCompleto = {
+        user_id: user.id,
+        nombre: perfil.names.trim(),
+        apellido: perfil.lastNames.trim(),
+        cedula: docNormalizado,
+        licencia_conduccion: docNormalizado,
+        estado_verificacion: 'pendiente',
+        estado_disponibilidad: 'disponible',
+        fecha_nacimiento: perfil.birthDate?.trim() || null,
+        fecha_expedicion: perfil.expeditionDate?.trim() || null,
+        lugar_expedicion: perfil.expeditionPlace?.trim() || null,
+        tipo_sangre: perfil.bloodType?.trim() || null,
+        sexo: perfil.gender?.trim() || null,
+      };
+
+      let { error: errorConductor } = await this.admin
+        .from('conductores')
+        .upsert(payloadCompleto, { onConflict: 'user_id' });
+
+      // Si las columnas nuevas aún no se han aplicado en la BD, reintentar con columnas base
+      if (errorConductor && errorConductor.message?.includes('column')) {
+        const { error: errorFallback } = await this.admin.from('conductores').upsert(
+          {
+            user_id: user.id,
+            nombre: perfil.names.trim(),
+            apellido: perfil.lastNames.trim(),
+            cedula: docNormalizado,
+            licencia_conduccion: docNormalizado,
+            estado_verificacion: 'pendiente',
+            estado_disponibilidad: 'disponible',
+          },
+          { onConflict: 'user_id' },
+        );
+        errorConductor = errorFallback;
+      }
+
+      if (errorConductor) {
+        throw new Error(`No se pudo guardar en la tabla conductores: ${errorConductor.message}`);
+      }
+    } else {
+      // Por defecto para 'cliente'
+      const payloadCompleto = {
+        user_id: user.id,
+        nombre: perfil.names.trim(),
+        apellido: perfil.lastNames.trim(),
+        cedula: docNormalizado,
+        correo: user.email,
+        fecha_nacimiento: perfil.birthDate?.trim() || null,
+        fecha_expedicion: perfil.expeditionDate?.trim() || null,
+        lugar_expedicion: perfil.expeditionPlace?.trim() || null,
+        tipo_sangre: perfil.bloodType?.trim() || null,
+        sexo: perfil.gender?.trim() || null,
+      };
+
+      let { error: errorCliente } = await this.admin
+        .from('clientes')
+        .upsert(payloadCompleto, { onConflict: 'user_id' });
+
+      // Si las columnas nuevas aún no se han aplicado en la BD, reintentar con columnas base
+      if (errorCliente && errorCliente.message?.includes('column')) {
+        const { error: errorFallback } = await this.admin.from('clientes').upsert(
+          {
+            user_id: user.id,
+            nombre: perfil.names.trim(),
+            apellido: perfil.lastNames.trim(),
+            cedula: docNormalizado,
+            correo: user.email,
+          },
+          { onConflict: 'user_id' },
+        );
+        errorCliente = errorFallback;
+      }
+
+      if (errorCliente) {
+        throw new Error(`No se pudo guardar en la tabla clientes: ${errorCliente.message}`);
+      }
+    }
+
+    // 4. Almacenar el perfil completo en user_metadata para sincronización inmediata de JWT y sesión
+    const { error } = await this.admin.auth.admin.updateUserById(user.id, {
+      user_metadata: {
+        names: perfil.names.trim(),
+        lastNames: perfil.lastNames.trim(),
+        documentNumber: docNormalizado,
+        birthDate: perfil.birthDate?.trim() || null,
+        bloodType: perfil.bloodType?.trim() || null,
+        expeditionDate: perfil.expeditionDate?.trim() || null,
+        expeditionPlace: perfil.expeditionPlace?.trim() || null,
+        gender: perfil.gender?.trim() || null,
+        profile_completed: true,
+      },
+    });
+    if (error) throw traducirError(error);
+  }
+
   // Con accessToken, las consultas se hacen como ese usuario y pasan por RLS (D-4).
   private nuevoCliente(accessToken?: string) {
     return createClient(this.url, this.publishableKey, {
@@ -128,6 +264,7 @@ function rolDe(appMetadata: Record<string, unknown> | undefined): Rol | null {
 }
 
 function aSesion(session: Session): Sesion {
+  const meta = session.user.user_metadata;
   return {
     accessToken: session.access_token,
     refreshToken: session.refresh_token,
@@ -136,6 +273,15 @@ function aSesion(session: Session): Sesion {
       id: session.user.id,
       email: session.user.email ?? '',
       role: rolDe(session.user.app_metadata),
+      profileCompleted: Boolean(meta?.profile_completed),
+      names: typeof meta?.names === 'string' ? meta.names : undefined,
+      lastNames: typeof meta?.lastNames === 'string' ? meta.lastNames : undefined,
+      documentNumber: typeof meta?.documentNumber === 'string' ? meta.documentNumber : undefined,
+      birthDate: typeof meta?.birthDate === 'string' ? meta.birthDate : undefined,
+      bloodType: typeof meta?.bloodType === 'string' ? meta.bloodType : undefined,
+      expeditionDate: typeof meta?.expeditionDate === 'string' ? meta.expeditionDate : undefined,
+      expeditionPlace: typeof meta?.expeditionPlace === 'string' ? meta.expeditionPlace : undefined,
+      gender: typeof meta?.gender === 'string' ? meta.gender : undefined,
     },
   };
 }

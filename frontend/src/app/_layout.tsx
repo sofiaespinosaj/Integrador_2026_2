@@ -1,7 +1,7 @@
 import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { useEffect } from 'react';
-import { AuthProvider, useAuth } from '../auth/AuthContext';
+import { AuthProvider, useAuth } from '@/features/auth/application/AuthContext';
 
 // El splash se mantiene hasta saber si hay sesión.
 void SplashScreen.preventAutoHideAsync();
@@ -30,7 +30,7 @@ function Navegacion() {
         <Stack.Screen name="sin-conexion" />
       </Stack.Protected>
       <Stack.Protected guard={estado === 'conSesion'}>
-        <Stack.Screen name="(app)/index" />
+        <Stack.Screen name="(app)" />
       </Stack.Protected>
     </Stack>
   );

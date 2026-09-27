@@ -177,7 +177,7 @@ describe('HU01 auth (e2e)', () => {
         .set('Authorization', await bearer(null))
         .send(COMPLETAR)
         .expect(200);
-      expect(res.body).toEqual({ user: { id: 'user-1', email: 'user-1@e2e.test', role: 'conductor' } });
+      expect(res.body).toEqual({ user: { profileCompleted: false, id: 'user-1', email: 'user-1@e2e.test', role: 'conductor' } });
       expect(gateway.insertAceptaciones).toHaveBeenCalledWith(expect.any(String), 'user-1');
       expect(gateway.setUserRole).toHaveBeenCalledWith('user-1', 'conductor');
     });

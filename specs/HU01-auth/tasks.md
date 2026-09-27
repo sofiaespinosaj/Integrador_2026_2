@@ -211,7 +211,7 @@ Yo preparo los datos; tú ejecutas en el celular y marcas el resultado. Para los
 
 ### [x] T22 👤 Configuración manual de Google y Supabase
 **Google Cloud Console**
-1. Crear (o elegir) un proyecto → *APIs y servicios → Pantalla de consentimiento de OAuth*: tipo **Externo**, nombre «FlashWash», correo de soporte, dominio de Supabase (`<ref>.supabase.co`) en dominios autorizados. Mientras esté en modo **Prueba**, agregar como *usuarios de prueba* las cuentas de Google con las que vas a probar.
+1. Crear (o elegir) un proyecto → *APIs y servicios → Pantalla de consentimiento de OAuth*: tipo **Externo**, nombre «LavaCarTi», correo de soporte, dominio de Supabase (`<ref>.supabase.co`) en dominios autorizados. Mientras esté en modo **Prueba**, agregar como *usuarios de prueba* las cuentas de Google con las que vas a probar.
 2. *Credenciales → Crear credenciales → ID de cliente de OAuth* → tipo **Aplicación web**.
    - *URI de redireccionamiento autorizados:* `https://<ref>.supabase.co/auth/v1/callback`
 3. Copiar el **Client ID** y el **Client secret**.
@@ -257,7 +257,7 @@ Yo preparo los datos; tú ejecutas en el celular y marcas el resultado. Para los
 - [x] CA-24 Cuenta creada con contraseña, luego Google con el mismo correo → Home directo; en `auth.users` un solo usuario con identidades `email` y `google`; la contraseña sigue funcionando — verificado el 2026-09-25 con `espinosaj.sofia@gmail.com`: un solo usuario, proveedores `email+google`, rol `cliente` y 2 aceptaciones
 - [ ] CA-25 Cerrar la App sin completar el registro → al abrir, otra vez «Completa tu registro»; «Cerrar sesión» funciona
 
-> **Estado (2026-09-25):** falta probar en el celular CA-20, CA-21, CA-22 y CA-25 (primer ingreso con un Gmail **sin** cuenta en FlashWash, agregado como usuario de prueba en Google) y confirmar CA-23. El backend de «Completa tu registro» ya está verificado contra Supabase real (T23) y con pruebas (T24). El bloque F era extra al compromiso del sprint.
+> **Estado (2026-09-25):** falta probar en el celular CA-20, CA-21, CA-22 y CA-25 (primer ingreso con un Gmail **sin** cuenta en LavaCarTi, agregado como usuario de prueba en Google) y confirmar CA-23. El backend de «Completa tu registro» ya está verificado contra Supabase real (T23) y con pruebas (T24). El bloque F era extra al compromiso del sprint.
 
 > **Bloqueo (2026-09-25):** Google marcó el proyecto de Google Cloud `flashwash-509712` por una posible infracción de sus condiciones (revisión automática) y deshabilitó el cliente de OAuth (`Error 401: disabled_client`). Se envió la apelación (ticket `O62G2RAZUNZOAMYKPTGQBLS6T4`; respuesta estimada en 2 días hábiles). Mientras tanto no se crean otros proyectos ni se reintenta Google. Si se aprueba, no hay que cambiar nada en Supabase ni en la App: solo retomar CA-20 a CA-23 y CA-25.
 

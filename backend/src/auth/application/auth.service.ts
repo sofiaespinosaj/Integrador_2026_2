@@ -1,7 +1,7 @@
 import { ConflictException, Injectable, InternalServerErrorException, Logger } from '@nestjs/common';
 import type { AuthUser, Sesion } from '../domain/auth-user.js';
 import type { RolRegistrable } from '../domain/rol.js';
-import { AuthGateway } from './auth.gateway.js';
+import { AuthGateway, type PerfilUsuario } from './auth.gateway.js';
 
 @Injectable()
 export class AuthService {
@@ -54,6 +54,10 @@ export class AuthService {
     await this.gateway.insertAceptaciones(accessToken, user.id);
     await this.gateway.setUserRole(user.id, rol);
     return { user: { ...user, role: rol } };
+  }
+
+  async updateProfile(user: AuthUser, perfil: PerfilUsuario): Promise<void> {
+    await this.gateway.updateUserProfile(user, perfil);
   }
 }
 

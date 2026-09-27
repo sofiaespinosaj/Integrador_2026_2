@@ -1,8 +1,8 @@
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { StyleSheet, Text, View } from 'react-native';
-import { useAuth } from '../auth/AuthContext';
-import { Boton } from '../ui/Boton';
-import { colores } from '../ui/tema';
+import { useAuth } from '@/features/auth/application/AuthContext';
+import { Boton } from '@/core/ui/Boton';
+import { colores } from '@/core/ui/tema';
 
 // Al abrir la App no se pudo validar la sesión por falta de conexión. La sesión NO se borra.
 export default function SinConexion() {
