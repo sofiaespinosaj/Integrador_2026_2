@@ -1,8 +1,8 @@
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { Stack, useLocalSearchParams } from 'expo-router';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
-import { TEXTOS_LEGALES, type DocLegal } from '../../legal/textos';
-import { colores } from '../../ui/tema';
+import { TEXTOS_LEGALES, type DocLegal } from '@/core/legal/textos';
+import { colores } from '@/core/ui/tema';
 
 export default function DocumentoLegal() {
   const { doc } = useLocalSearchParams<{ doc: string }>();

@@ -1,15 +1,15 @@
 import { Link } from 'expo-router';
 import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import { mensajeDeError } from '../api/client';
-import { MSG_ERROR_GOOGLE, MSG_GOOGLE_REQUIERE_TUNEL } from '../auth/google';
-import { MSG_GOOGLE_NO_CONFIGURADO } from '../lib/supabase';
-import { useAuth } from '../auth/AuthContext';
-import { Aviso } from '../ui/Aviso';
-import { Boton } from '../ui/Boton';
-import { CampoTexto } from '../ui/CampoTexto';
-import { FondoLavado } from '../ui/FondoLavado';
-import { colores } from '../ui/tema';
+import { mensajeDeError } from '@/core/api/client';
+import { MSG_ERROR_GOOGLE, MSG_GOOGLE_REQUIERE_TUNEL } from '@/features/auth/infrastructure/google';
+import { MSG_GOOGLE_NO_CONFIGURADO } from '@/core/lib/supabase';
+import { useAuth } from '@/features/auth/application/AuthContext';
+import { Aviso } from '@/core/ui/Aviso';
+import { Boton } from '@/core/ui/Boton';
+import { CampoTexto } from '@/core/ui/CampoTexto';
+import { FondoLavado } from '@/core/ui/FondoLavado';
+import { colores } from '@/core/ui/tema';
 
 export default function Login() {
   const { login, loginConGoogle, aviso, limpiarAviso } = useAuth();

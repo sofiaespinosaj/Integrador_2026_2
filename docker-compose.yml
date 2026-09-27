@@ -1,0 +1,35 @@
+services:
+  # Microservicio de OCR en Python con PaddleOCR
+  ocr-service:
+    build:
+      context: ./ocr_service
+      dockerfile: Dockerfile
+    container_name: lavacarti-ocr-service
+    ports:
+      - "8000:8000"
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 10s
+      timeout: 5s
+      start_period: 90s
+      retries: 5
+
+  # Backend en NestJS
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: lavacarti-backend
+    ports:
+      - "3000:3000"
+    environment:
+      - PORT=3000
+      - OCR_SERVICE_URL=http://ocr-service:8000
+    env_file:
+      - ./backend/.env
+    depends_on:
+      ocr-service:
+        condition: service_healthy
+    restart: unless-stopped
+

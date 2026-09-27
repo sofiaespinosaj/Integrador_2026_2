@@ -14,7 +14,7 @@ export const SESION: Sesion = {
   accessToken: 'access-e2e',
   refreshToken: 'refresh-e2e',
   expiresAt: 1_900_000_000,
-  user: { id: 'user-1', email: 'a@b.co', role: 'cliente' },
+  user: { profileCompleted: false, id: 'user-1', email: 'a@b.co', role: 'cliente' },
 };
 
 export function gatewayFalso() {

@@ -1,11 +1,11 @@
 {
   "expo": {
-    "name": "FlashWash",
-    "slug": "flashwash",
+    "name": "LavaCarTi",
+    "slug": "lavacarti",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
-    "scheme": "flashwash",
+    "scheme": "lavacarti",
     "userInterfaceStyle": "automatic",
     "ios": {
       "icon": "./assets/expo.icon"
@@ -34,7 +34,13 @@
         }
       ],
       "expo-secure-store",
-      "expo-web-browser"
+      "expo-web-browser",
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "LavaCarTi necesita acceder a tu cámara para escanear tu documento de identidad."
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true,

@@ -1,5 +1,5 @@
 import { ConflictException, InternalServerErrorException, Logger } from '@nestjs/common';
-import type { Sesion } from '../domain/auth-user.js';
+import type { AuthUser, Sesion } from '../domain/auth-user.js';
 import type { AuthGateway } from './auth.gateway.js';
 import { AuthService } from './auth.service.js';
 
@@ -7,7 +7,7 @@ const SESION: Sesion = {
   accessToken: 'access',
   refreshToken: 'refresh',
   expiresAt: 1_900_000_000,
-  user: { id: 'user-1', email: 'a@b.co', role: 'cliente' },
+  user: { profileCompleted: false, id: 'user-1', email: 'a@b.co', role: 'cliente' },
 };
 
 function gatewayFalso() {
@@ -20,6 +20,7 @@ function gatewayFalso() {
     insertAceptaciones: vi.fn().mockResolvedValue(undefined),
     getUserRole: vi.fn().mockResolvedValue(null),
     setUserRole: vi.fn().mockResolvedValue(undefined),
+    updateUserProfile: vi.fn().mockResolvedValue(undefined),
   };
 }
 
@@ -88,7 +89,7 @@ describe('AuthService', () => {
   });
 
   describe('completeRegistration', () => {
-    const SIN_ROL = { id: 'user-1', email: 'a@gmail.com', role: null };
+    const SIN_ROL: AuthUser = { id: 'user-1', email: 'a@gmail.com', role: null, profileCompleted: false };
 
     it('registra las aceptaciones y después asigna el rol (D-6)', async () => {
       await expect(service.completeRegistration(SIN_ROL, 'access', 'conductor')).resolves.toEqual({
@@ -124,4 +125,22 @@ describe('AuthService', () => {
       expect(gateway.setUserRole).toHaveBeenCalledTimes(2);
     });
   });
+
+  describe('updateProfile', () => {
+    it('delega en el gateway con el perfil de usuario completo', async () => {
+      const perfil = {
+        names: 'JUAN CARLOS',
+        lastNames: 'PEREZ',
+        documentNumber: '1032456789',
+        birthDate: '10-MAY-1995',
+        bloodType: 'O+',
+        expeditionDate: '02-DIC-2015',
+        expeditionPlace: 'BOGOTA D.C.',
+        gender: 'M',
+      };
+      await service.updateProfile(SESION.user, perfil);
+      expect(gateway.updateUserProfile).toHaveBeenCalledWith(SESION.user, perfil);
+    });
+  });
 });
+

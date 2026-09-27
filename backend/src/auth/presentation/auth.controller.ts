@@ -9,6 +9,7 @@ import { CompleteRegistrationDto } from './dto/complete-registration.dto.js';
 import { LoginDto } from './dto/login.dto.js';
 import { RefreshDto } from './dto/refresh.dto.js';
 import { RegisterDto } from './dto/register.dto.js';
+import { UpdateProfileDto } from './dto/update-profile.dto.js';
 
 @Controller('auth')
 export class AuthController {
@@ -58,5 +59,14 @@ export class AuthController {
     @Body() dto: CompleteRegistrationDto,
   ): Promise<{ user: AuthUser }> {
     return this.auth.completeRegistration(user, req.accessToken, dto.rol);
+  }
+
+  @Post('profile')
+  @HttpCode(HttpStatus.OK)
+  updateProfile(
+    @CurrentUser() user: AuthUser,
+    @Body() dto: UpdateProfileDto,
+  ): Promise<void> {
+    return this.auth.updateProfile(user, dto);
   }
 }
