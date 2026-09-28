@@ -68,6 +68,13 @@ export default function AppLayout() {
           ),
         }}
       />
+      
+      {/* ESTA LÍNEA OCULTA EL BOTÓN DE RESERVAR LAVADO EN LA BARRA INFERIOR */}
+      <Tabs.Screen 
+        name="reservar-lavado" 
+        options={{ href: null }} 
+      />
+      
     </Tabs>
   );
 }
