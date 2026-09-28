@@ -2,7 +2,7 @@ import { router } from 'expo-router';
 import { useState, type ComponentProps } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import { mensajeDeError } from '@/core/api/client';
+import { mensajeDeError, refrescarSesion } from '@/core/api/client';
 import { useAuth } from '@/features/auth/application/AuthContext';
 import { Aviso } from '@/core/ui/Aviso';
 import { Boton } from '@/core/ui/Boton';
@@ -10,6 +10,7 @@ import { CampoTexto } from '@/core/ui/CampoTexto';
 import { FondoLavado } from '@/core/ui/FondoLavado';
 import { colores } from '@/core/ui/tema';
 import { BotonEscanearCedula } from '@/features/ocr/presentation/BotonEscanearCedula';
+import { BotonVerificacionDidit } from '@/features/didit/presentation/BotonVerificacionDidit';
 import type { DatosExtraidos } from '@/features/ocr/domain/tipos';
 
 type Icono = ComponentProps<typeof MaterialCommunityIcons>['name'];
@@ -30,7 +31,7 @@ function ItemPerfil({ icono, etiqueta, valor }: { icono: Icono; etiqueta: string
 }
 
 export default function PerfilScreen() {
-  const { user, updateProfile, logout } = useAuth();
+  const { user, updateProfile, logout, refrescarUsuario } = useAuth();
 
   const [error, setError] = useState<string | null>(null);
   const [enviando, setEnviando] = useState(false);
@@ -146,8 +147,22 @@ export default function PerfilScreen() {
         </View>
       )}
 
-      {/* Botón de escaneo de cédula con cámara */}
-      <BotonEscanearCedula onDatosExtraidos={handleDatosExtraidos} />
+      {/* Botón de verificación de identidad biométrica con Didit */}
+      <BotonVerificacionDidit
+        texto="Verificar identidad con Didit"
+        onVerificacionExitosa={async (res) => {
+          if (res.datos_actualizados?.cedula) setNumeroCedula(res.datos_actualizados.cedula);
+          if (res.datos_actualizados?.nombre) setNombres(res.datos_actualizados.nombre);
+          if (res.datos_actualizados?.apellido) setApellidos(res.datos_actualizados.apellido);
+          setAutocompletado(true);
+          try {
+            await refrescarUsuario();
+            router.replace('/');
+          } catch {
+            // Continuar si la sesión se refresca más adelante
+          }
+        }}
+      />
 
       {/* Campos de identidad - Visibles al escanear la cédula */}
       {numeroCedula || nombres || apellidos ? (

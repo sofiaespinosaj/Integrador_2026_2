@@ -22,6 +22,7 @@ interface AuthContextValue {
   loginConGoogle: () => Promise<void>;
   completarRegistro: (rol: RolRegistrable, aceptaTerminos: boolean, aceptaPrivacidad: boolean) => Promise<void>;
   updateProfile: (datos: DatosPerfil) => Promise<void>;
+  refrescarUsuario: () => Promise<void>;
   logout: () => Promise<void>;
   reintentar: () => void;
 }
@@ -101,6 +102,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       updateProfile: async (datos) => {
         await authApi.updateProfile(datos);
         await entrar(await refrescarSesion());
+      },
+      refrescarUsuario: async () => {
+        const sesion = await refrescarSesion();
+        await entrar(sesion);
       },
       // Se borran los tokens del dispositivo aunque falle la llamada a la API (RF-18).
       logout: async () => {

@@ -13,11 +13,12 @@ import { FondoLavado } from '@/core/ui/FondoLavado';
 import { SelectorRol } from '@/core/ui/SelectorRol';
 import { colores } from '@/core/ui/tema';
 import { BotonEscanearCedula } from '@/features/ocr/presentation/BotonEscanearCedula';
+import { BotonVerificacionDidit } from '@/features/didit/presentation/BotonVerificacionDidit';
 import type { DatosExtraidos } from '@/features/ocr/domain/tipos';
 
 // Primer ingreso con Google: la cuenta existe pero no tiene rol ni aceptaciones (RF-29, RF-30).
 export default function CompletarRegistro() {
-  const { user, completarRegistro, logout } = useAuth();
+  const { user, completarRegistro, logout, refrescarUsuario } = useAuth();
   const params = useLocalSearchParams<{ numeroCedula?: string; nombres?: string; apellidos?: string }>();
 
   const [rol, setRol] = useState<RolRegistrable | null>(null);
@@ -85,8 +86,21 @@ export default function CompletarRegistro() {
         </View>
       )}
 
-      {/* Botón de escaneo de cédula con cámara */}
-      <BotonEscanearCedula onDatosExtraidos={handleDatosExtraidos} />
+      {/* Botón de verificación de identidad biométrica con Didit */}
+      <BotonVerificacionDidit
+        texto="Verificar identidad con Didit"
+        onVerificacionExitosa={async (res) => {
+          if (res.datos_actualizados?.cedula) setNumeroCedula(res.datos_actualizados.cedula);
+          if (res.datos_actualizados?.nombre) setNombres(res.datos_actualizados.nombre);
+          if (res.datos_actualizados?.apellido) setApellidos(res.datos_actualizados.apellido);
+          setAutocompletado(true);
+          try {
+            await refrescarUsuario();
+          } catch {
+            // Continuar si la sesión se refresca más adelante
+          }
+        }}
+      />
 
       {/* Campos de identidad - Visibles al escanear la cédula */}
       {(numeroCedula || nombres || apellidos) ? (
