@@ -11,6 +11,7 @@ export interface DiditExtractedData {
   nombre?: string;
   apellido?: string;
   document_number?: string;
+  personal_number?: string;
   cedula?: string;
   date_of_birth?: string;
   fecha_nacimiento?: string;

@@ -109,8 +109,9 @@ export class DiditService {
     ).toString().trim();
 
     const cedulaExt = (
-      idVerif.document_number ||
       idVerif.personal_number ||
+      ext.personal_number ||
+      idVerif.document_number ||
       ext.document_number ||
       ext.id_number ||
       ext.document_id ||

@@ -56,6 +56,7 @@ describe('DiditService', () => {
       id: 'usr_cliente_1',
       email: 'cliente@test.com',
       role: 'cliente',
+      profileCompleted: false,
     };
 
     // Simulamos la respuesta sin requerir conexión externa en pruebas unitarias
@@ -88,10 +89,43 @@ describe('DiditService', () => {
       id: 'usr_cliente_1',
       email: 'cliente@test.com',
       role: 'cliente',
+      profileCompleted: false,
     };
 
     const res = await service.verifyStatusAndSync(user, 'sess_123');
     expect(res.resultado).toBe('rechazado');
     expect(res.datos_actualizados).toBeUndefined();
+  });
+
+  it('debe priorizar personal_number sobre otros campos para cédulas nuevas', async () => {
+    (mockApiClient.getSessionDecision as any).mockResolvedValueOnce({
+      session_id: 'sess_new_id',
+      status: 'Approved',
+      decision: 'Approved',
+      extracted_data: {
+        first_name: 'SOFIA',
+        last_name: 'ESPINOSA',
+        personal_number: '1055358626',
+        document_number: 'ABC-DOC-99',
+      },
+    });
+
+    vi.spyOn((service as any).admin, 'from').mockReturnValue({
+      insert: vi.fn().mockResolvedValue({ error: null }),
+      upsert: vi.fn().mockResolvedValue({ error: null }),
+    } as any);
+
+    vi.spyOn((service as any).admin.auth.admin, 'updateUserById').mockResolvedValue({ error: null } as any);
+
+    const user: AuthUser = {
+      id: 'usr_cliente_2',
+      email: 'sofia@test.com',
+      role: 'cliente',
+      profileCompleted: false,
+    };
+
+    const res = await service.verifyStatusAndSync(user, 'sess_new_id');
+    expect(res.resultado).toBe('aprobado');
+    expect(res.datos_actualizados?.cedula).toBe('1055358626');
   });
 });
