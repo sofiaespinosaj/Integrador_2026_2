@@ -70,10 +70,12 @@
 
 > **Resultado (2026-09-30):** verificado en el puerto 3100 contra Supabase con una cuenta cliente temporal (borrada al final, sin filas huérfanas): `estado?tipo=servicio` → `{aceptada:false, versionVigente:"1.0", versionAceptada:null}`; `POST {tipo:"servicio"}` → `201` y, repetido, `201` con la misma `aceptadoAt` (no duplica); `estado` → `aceptada:true`; `POST {tipo:"terminos_conductor"}` y `estado?tipo=aviso` → `400` «Ese documento no aplica para tu cuenta»; `tipo` inexistente → `400`; `version` en el cuerpo → `400` (la pone el servidor); sin token → `401`; `pendientes` → `[]`. Falta `@PermitePoliticasPendientes()` en este controlador: llega con el guard en T09.
 
-### [ ] T07 🤖 Pruebas del contrato y entrega a HU28
+### [x] T07 🤖 Pruebas del contrato y entrega a HU28
 - **Archivos:** `aceptaciones.service.spec.ts`, `backend/test/legal.e2e-spec.ts`.
 - **Verificación:** `npm test` y `npm run test:e2e` en verde. Luego te paso el mensaje para Santiago con design.md §7.
 - **Relacionado con:** RF-34
+
+> **Resultado (2026-09-30):** `aceptaciones.service.spec.ts` (18 pruebas: estado, aceptar idempotente, pendientes por rol, tipos inválidos por rol) y `test/legal.e2e-spec.ts` (17 pruebas: `/legal` sin token 200/404, CA-16, CA-17 con `pendientes`, CA-18, `version` en el cuerpo → 400, 401 sin token, 403 sin rol), todas en verde. `crearApp` acepta repositorios legales falsos. Queda en rojo **una** prueba de HU01 que ya fallaba en `develop` antes de HU32 (`GET /me` no espera `profileCompleted`, mismo origen que el error de `tsc` en `jwt-auth.guard.spec.ts`); se corrige en T10, cuando cambia la respuesta de `/me`. **Por decisión del equipo, no se hace PR parcial y el mensaje para Santiago se envía después de unir HU32 a `develop` (paso 5 de T28).**
 
 ---
 
@@ -207,6 +209,7 @@
   2. **Inmediatamente después**, se ejecuta `npm run legal:sync` **sin exclusiones**, que activa `terminos 2.0` y `privacidad 2.0` y desactiva las `1.0`.
   3. Se comprueba: `select tipo, version, activo from documentos_legales order by 1, 2;` y un registro de prueba (2 filas `2.0`).
   4. Cualquier persona con sesión verá «Actualizamos nuestras políticas» en su próximo ingreso (CA-09).
+  5. Se envía a Santiago (HU28) el mensaje con el contrato de design.md §7.
   - Entre el paso 1 y el 2 el registro sigue funcionando con `1.0`; **no se debe ejecutar el paso 2 antes del merge**, porque rompería el registro de `develop` (T02).
 - **Verificación:** lista de la definición de terminado:
   - [ ] Los 7 documentos en `legal/`, sin marcadores salvo los de revisión legal, y enviados a revisión.

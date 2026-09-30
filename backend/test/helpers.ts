@@ -7,6 +7,8 @@ import { TokenVerifier } from '../src/auth/application/token-verifier.js';
 import type { Sesion } from '../src/auth/domain/auth-user.js';
 import type { Rol } from '../src/auth/domain/rol.js';
 import { JwksTokenVerifier } from '../src/auth/infrastructure/jwks-token-verifier.js';
+import { AceptacionesRepository } from '../src/legal/application/aceptaciones.repository.js';
+import { DocumentosRepository } from '../src/legal/application/documentos.repository.js';
 
 export const ISSUER = 'https://e2e.supabase.test/auth/v1';
 
@@ -54,14 +56,31 @@ export function emitirToken(llave: CryptoKey, role: Rol | null, sub = 'user-1') 
     .sign(llave);
 }
 
+// Repositorios del módulo legal (HU32) sustituidos, para no llegar a Supabase.
+export interface ReposLegalFalsos {
+  documentos: Partial<Record<keyof DocumentosRepository, unknown>>;
+  aceptaciones: Partial<Record<keyof AceptacionesRepository, unknown>>;
+}
+
 // AppModule real (pipes, filtro, guards, throttler) con el gateway y el verificador sustituidos.
-export async function crearApp(gateway: GatewayFalso, jwks: ReturnType<typeof createLocalJWKSet>) {
-  const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
+export async function crearApp(
+  gateway: GatewayFalso,
+  jwks: ReturnType<typeof createLocalJWKSet>,
+  legal?: ReposLegalFalsos,
+) {
+  let builder = Test.createTestingModule({ imports: [AppModule] })
     .overrideProvider(AuthGateway)
     .useValue(gateway)
     .overrideProvider(TokenVerifier)
-    .useValue(new JwksTokenVerifier(jwks, ISSUER))
-    .compile();
+    .useValue(new JwksTokenVerifier(jwks, ISSUER));
+  if (legal) {
+    builder = builder
+      .overrideProvider(DocumentosRepository)
+      .useValue(legal.documentos)
+      .overrideProvider(AceptacionesRepository)
+      .useValue(legal.aceptaciones);
+  }
+  const moduleRef = await builder.compile();
   const app: INestApplication = moduleRef.createNestApplication({ logger: false });
   await app.init();
   return app;
