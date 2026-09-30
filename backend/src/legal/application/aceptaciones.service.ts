@@ -11,6 +11,9 @@ import {
 import { AceptacionesRepository } from './aceptaciones.repository.js';
 import { DocumentosRepository } from './documentos.repository.js';
 
+// Caché del guard de re-aceptación: 60 s por usuario, se invalida al aceptar (DD-3).
+const CACHE_PENDIENTES_MS = 60_000;
+
 // Mensaje cuando falta la casilla de un documento del registro (RF-09).
 const MSG_FALTA: Record<TipoAceptable, string> = {
   terminos: 'Debes aceptar los términos y condiciones',
@@ -38,6 +41,8 @@ export interface DocumentoPendiente {
 
 @Injectable()
 export class AceptacionesService {
+  private readonly cachePendientes = new Map<string, { hasta: number; tipos: TipoAceptable[] }>();
+
   constructor(
     private readonly documentos: DocumentosRepository,
     private readonly aceptaciones: AceptacionesRepository,
@@ -55,7 +60,9 @@ export class AceptacionesService {
   async aceptar(accessToken: string, userId: string, rol: Rol, tipo: TipoDocumento): Promise<Aceptacion> {
     const aceptable = this.validarTipo(rol, tipo);
     const vigente = await this.vigente(aceptable);
-    return this.aceptaciones.registrar(accessToken, userId, aceptable, vigente.version);
+    const aceptacion = await this.aceptaciones.registrar(accessToken, userId, aceptable, vigente.version);
+    this.cachePendientes.delete(userId);
+    return aceptacion;
   }
 
   // Documentos del registro del rol cuya versión vigente no está aceptada (RF-12).
@@ -70,6 +77,16 @@ export class AceptacionesService {
       pendientes.push({ tipo, slug: vigente.slug, titulo: vigente.titulo, versionVigente: vigente.version, versionAceptada });
     }
     return pendientes;
+  }
+
+  // Solo los tipos pendientes, con caché, para PoliticasGuard (RF-13).
+  async tiposPendientes(userId: string, rol: Rol): Promise<TipoAceptable[]> {
+    const ahora = Date.now();
+    const guardado = this.cachePendientes.get(userId);
+    if (guardado && guardado.hasta > ahora) return guardado.tipos;
+    const tipos = (await this.pendientes(userId, rol)).map((p) => p.tipo);
+    this.cachePendientes.set(userId, { hasta: ahora + CACHE_PENDIENTES_MS, tipos });
+    return tipos;
   }
 
   // Alta (registro o «Completa tu registro»), antes de crear la cuenta o asignar el rol:
@@ -95,6 +112,7 @@ export class AceptacionesService {
     for (const documento of documentos) {
       await this.aceptaciones.registrar(accessToken, userId, documento.tipo as TipoAceptable, documento.version);
     }
+    this.cachePendientes.delete(userId);
   }
 
   // Tipo que no corresponde al rol (o el aviso, que no se acepta) → 400 (RF-32).

@@ -1,3 +1,4 @@
+import type { TipoAceptable } from '../../legal/domain/documento.js';
 import type { Rol } from './rol.js';
 
 export interface AuthUser {
@@ -14,6 +15,8 @@ export interface AuthUser {
   expeditionDate?: string;
   expeditionPlace?: string;
   gender?: string;
+  // Documentos del registro sin la versión vigente aceptada (HU32, RF-12). Solo en la sesión y en /me.
+  politicasPendientes?: TipoAceptable[];
 }
 
 export interface Sesion {

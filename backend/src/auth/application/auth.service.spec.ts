@@ -35,8 +35,11 @@ function aceptacionesFalso() {
   return {
     prepararAlta: vi.fn().mockResolvedValue(DOCS),
     registrarEnAlta: vi.fn().mockResolvedValue(undefined),
+    pendientes: vi.fn().mockResolvedValue([]),
   };
 }
+
+const SESION_AL_DIA: Sesion = { ...SESION, user: { ...SESION.user, politicasPendientes: [] } };
 
 describe('AuthService', () => {
   let gateway: ReturnType<typeof gatewayFalso>;
@@ -52,7 +55,7 @@ describe('AuthService', () => {
 
   describe('register', () => {
     it('crea el usuario con el rol, inicia sesión e inserta las aceptaciones con el token del usuario', async () => {
-      await expect(service.register('a@b.co', 'Lavado2026', 'conductor', ACEPTA)).resolves.toEqual(SESION);
+      await expect(service.register('a@b.co', 'Lavado2026', 'conductor', ACEPTA)).resolves.toEqual(SESION_AL_DIA);
       expect(gateway.createUser).toHaveBeenCalledWith('a@b.co', 'Lavado2026', 'conductor');
       expect(gateway.signIn).toHaveBeenCalledWith('a@b.co', 'Lavado2026');
       expect(aceptaciones.registrarEnAlta).toHaveBeenCalledWith('access', 'user-1', DOCS);
@@ -90,12 +93,12 @@ describe('AuthService', () => {
   });
 
   it('login delega en el gateway', async () => {
-    await expect(service.login('a@b.co', 'x')).resolves.toEqual(SESION);
+    await expect(service.login('a@b.co', 'x')).resolves.toEqual(SESION_AL_DIA);
     expect(gateway.signIn).toHaveBeenCalledWith('a@b.co', 'x');
   });
 
   it('refresh delega en el gateway', async () => {
-    await expect(service.refresh('refresh')).resolves.toEqual(SESION);
+    await expect(service.refresh('refresh')).resolves.toEqual(SESION_AL_DIA);
     expect(gateway.refresh).toHaveBeenCalledWith('refresh');
   });
 
@@ -109,7 +112,7 @@ describe('AuthService', () => {
 
     it('registra las aceptaciones y después asigna el rol (D-6)', async () => {
       await expect(service.completeRegistration(SIN_ROL, 'access', 'conductor', ACEPTA)).resolves.toEqual({
-        user: { ...SIN_ROL, role: 'conductor' },
+        user: { ...SIN_ROL, role: 'conductor', politicasPendientes: [] },
       });
       expect(aceptaciones.registrarEnAlta).toHaveBeenCalledWith('access', 'user-1', DOCS);
       expect(gateway.setUserRole).toHaveBeenCalledWith('user-1', 'conductor');

@@ -84,8 +84,8 @@ export const VIGENTES: Documento[] = [
 
 // Repositorios del módulo legal (HU32) en memoria, para no llegar a Supabase.
 // Las aceptaciones se guardan por usuario, sin duplicar (tipo, versión).
-export function reposLegalFalsos() {
-  const filas = new Map<string, Aceptacion[]>();
+export function reposLegalFalsos(iniciales: Record<string, Aceptacion[]> = {}) {
+  const filas = new Map<string, Aceptacion[]>(Object.entries(iniciales));
   const documentos = {
     vigentes: vi.fn(async () => VIGENTES),
     vigentePorSlug: vi.fn(async (slug: string) => (slug === SERVICIO.slug ? SERVICIO : null)),
@@ -106,6 +106,13 @@ export function reposLegalFalsos() {
   return { documentos, aceptaciones, filas };
 }
 export type ReposLegalFalsos = ReturnType<typeof reposLegalFalsos>;
+
+// Todas las versiones vigentes aceptadas: la persona no tiene nada pendiente de re-aceptar.
+export const ACEPTO_TODO: Aceptacion[] = VIGENTES.map((d) => ({
+  tipo: d.tipo as Aceptacion['tipo'],
+  version: d.version,
+  aceptadoAt: '2026-10-01T00:00:00.000Z',
+}));
 
 // AppModule real (pipes, filtro, guards, throttler) con el gateway y el verificador sustituidos.
 export async function crearApp(

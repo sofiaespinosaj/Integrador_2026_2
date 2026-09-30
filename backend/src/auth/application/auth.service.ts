@@ -27,7 +27,8 @@ export class AuthService {
     try {
       const sesion = await this.gateway.signIn(email, password);
       await this.aceptaciones.registrarEnAlta(sesion.accessToken, id, documentos);
-      return sesion;
+      // Acaba de aceptar las versiones vigentes.
+      return { ...sesion, user: { ...sesion.user, politicasPendientes: [] } };
     } catch (error) {
       this.logger.error(`Registro incompleto del usuario ${id}: ${describir(error)}`);
       await this.gateway
@@ -38,13 +39,13 @@ export class AuthService {
   }
 
   // Correo inexistente y contraseña errada dan el mismo 401 (RF-11); lo resuelve el gateway.
-  login(email: string, password: string): Promise<Sesion> {
-    return this.gateway.signIn(email, password);
+  async login(email: string, password: string): Promise<Sesion> {
+    return this.conPendientes(await this.gateway.signIn(email, password));
   }
 
   // Devuelve un par nuevo; el refresh token usado deja de servir (rota en cada uso).
-  refresh(refreshToken: string): Promise<Sesion> {
-    return this.gateway.refresh(refreshToken);
+  async refresh(refreshToken: string): Promise<Sesion> {
+    return this.conPendientes(await this.gateway.refresh(refreshToken));
   }
 
   // Revoca el refresh token de la sesión. El access token vive hasta su exp (L-01).
@@ -66,7 +67,19 @@ export class AuthService {
     const documentos = await this.aceptaciones.prepararAlta(rol, aceptaciones);
     await this.aceptaciones.registrarEnAlta(accessToken, user.id, documentos);
     await this.gateway.setUserRole(user.id, rol);
-    return { user: { ...user, role: rol } };
+    return { user: { ...user, role: rol, politicasPendientes: [] } };
+  }
+
+  // Agrega los documentos que la persona debe re-aceptar (RF-12). Sin rol no hay documentos del registro.
+  async usuarioConPendientes(user: AuthUser): Promise<AuthUser> {
+    const politicasPendientes = user.role
+      ? (await this.aceptaciones.pendientes(user.id, user.role)).map((p) => p.tipo)
+      : [];
+    return { ...user, politicasPendientes };
+  }
+
+  private async conPendientes(sesion: Sesion): Promise<Sesion> {
+    return { ...sesion, user: await this.usuarioConPendientes(sesion.user) };
   }
 
   async updateProfile(user: AuthUser, perfil: PerfilUsuario): Promise<void> {

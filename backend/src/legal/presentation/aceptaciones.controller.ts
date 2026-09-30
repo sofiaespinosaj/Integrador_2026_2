@@ -8,10 +8,13 @@ import {
   type EstadoAceptacion,
 } from '../application/aceptaciones.service.js';
 import type { Aceptacion } from '../domain/documento.js';
+import { PermitePoliticasPendientes } from './decorators/permite-politicas-pendientes.decorator.js';
 import { AceptacionDto } from './dto/aceptacion.dto.js';
 
 // Contrato de aceptaciones (design.md §5.2 y §7). Exigen rol: RolesGuard ya garantiza que no es null.
+// Se pueden usar con documentos pendientes: son las que permiten ponerse al día (RF-13).
 @Controller('aceptaciones')
+@PermitePoliticasPendientes()
 export class AceptacionesController {
   constructor(private readonly aceptaciones: AceptacionesService) {}
 

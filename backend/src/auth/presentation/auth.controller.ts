@@ -9,6 +9,7 @@ import { CompleteRegistrationDto } from './dto/complete-registration.dto.js';
 import { LoginDto } from './dto/login.dto.js';
 import { RefreshDto } from './dto/refresh.dto.js';
 import { RegisterDto } from './dto/register.dto.js';
+import { PermitePoliticasPendientes } from '../../legal/presentation/decorators/permite-politicas-pendientes.decorator.js';
 import { UpdateProfileDto } from './dto/update-profile.dto.js';
 
 @Controller('auth')
@@ -43,6 +44,7 @@ export class AuthController {
   }
 
   @Post('logout')
+  @PermitePoliticasPendientes()
   @HttpCode(HttpStatus.NO_CONTENT)
   @AllowWithoutRole()
   logout(@Req() req: RequestAutenticada): Promise<void> {
@@ -51,6 +53,7 @@ export class AuthController {
 
   // Única ruta, además de logout, que acepta cuentas sin rol (RF-33).
   @Post('complete-registration')
+  @PermitePoliticasPendientes()
   @HttpCode(HttpStatus.OK)
   @AllowWithoutRole()
   completeRegistration(

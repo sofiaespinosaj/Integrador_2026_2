@@ -6,6 +6,7 @@ import {
 import type { CryptoKey } from 'jose';
 import request from 'supertest';
 import {
+  ACEPTO_TODO,
   crearApp,
   crearLlaves,
   emitirToken,
@@ -15,6 +16,8 @@ import {
   type GatewayFalso,
   type ReposLegalFalsos,
 } from './helpers.js';
+
+const SESION_AL_DIA = { ...SESION, user: { ...SESION.user, politicasPendientes: [] } };
 
 const REGISTRO = {
   email: 'Nuevo@Correo.co ',
@@ -37,7 +40,8 @@ describe('HU01 auth (e2e)', () => {
   // App nueva en cada prueba: el contador del rate limit vive en memoria.
   beforeEach(async () => {
     gateway = gatewayFalso();
-    legal = reposLegalFalsos();
+    // user-1 ya aceptó todo, para que PoliticasGuard no interfiera con las pruebas de HU01.
+    legal = reposLegalFalsos({ 'user-1': ACEPTO_TODO });
     app = await crearApp(gateway, jwks, legal);
   });
   afterEach(() => app.close());
@@ -49,7 +53,7 @@ describe('HU01 auth (e2e)', () => {
   describe('POST /auth/register', () => {
     it('201: normaliza el correo, crea la cuenta y devuelve la sesión', async () => {
       const res = await http().post('/auth/register').send(REGISTRO).expect(201);
-      expect(res.body).toEqual(SESION);
+      expect(res.body).toEqual(SESION_AL_DIA);
       expect(gateway.createUser).toHaveBeenCalledWith('nuevo@correo.co', 'Lavado2026', 'cliente');
       expect(legal.aceptaciones.registrar.mock.calls).toEqual([
         [SESION.accessToken, 'user-1', 'terminos', '2.0'],
@@ -103,7 +107,7 @@ describe('HU01 auth (e2e)', () => {
 
     it('200 con la sesión', async () => {
       const res = await http().post('/auth/login').send(LOGIN).expect(200);
-      expect(res.body).toEqual(SESION);
+      expect(res.body).toEqual(SESION_AL_DIA);
     });
 
     it('401 con el mismo mensaje cuando las credenciales no sirven', async () => {
@@ -140,7 +144,7 @@ describe('HU01 auth (e2e)', () => {
   describe('POST /auth/refresh', () => {
     it('200 con el par nuevo', async () => {
       const res = await http().post('/auth/refresh').send({ refreshToken: 'r1' }).expect(200);
-      expect(res.body).toEqual(SESION);
+      expect(res.body).toEqual(SESION_AL_DIA);
       expect(gateway.refresh).toHaveBeenCalledWith('r1');
     });
 
@@ -183,8 +187,10 @@ describe('HU01 auth (e2e)', () => {
         .set('Authorization', await bearer(null))
         .send(COMPLETAR)
         .expect(200);
-      expect(res.body).toEqual({ user: { profileCompleted: false, id: 'user-1', email: 'user-1@e2e.test', role: 'conductor' } });
-      expect(legal.filas.get('user-1')?.map((a) => `${a.tipo} ${a.version}`)).toEqual([
+      expect(res.body).toEqual({
+        user: { profileCompleted: false, id: 'user-1', email: 'user-1@e2e.test', role: 'conductor', politicasPendientes: [] },
+      });
+      expect(legal.aceptaciones.registrar.mock.calls.map(([, , tipo, version]) => `${tipo} ${version}`)).toEqual([
         'terminos_conductor 1.0',
         'privacidad 2.0',
         'antecedentes 1.0',
