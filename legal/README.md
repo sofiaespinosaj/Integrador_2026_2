@@ -24,20 +24,23 @@ Fuente única de verdad de los documentos legales de la Plataforma (HU32). Cada 
 ### Decisiones de negocio
 `[TARIFA DE DESPLAZAMIENTO]`, `[PLAZO DE REEMBOLSO]`, `[PLAZO PARA RECLAMAR DAÑOS]`, los `[PLAZO]` de conservación de la política de datos (cuenta, inspecciones, chat, GPS, antecedentes, PQRS, aceptaciones), `[VIGENCIA DE LA BASE DE DATOS]`, `[PROVEEDOR DE CONSULTA DE ANTECEDENTES]`, `[PERIODICIDAD DE LA CONSULTA]`, `[CRITERIOS DE APROBACIÓN]` de conductores, qué pasa si el cliente no está en la recogida (`[DEFINIR]` en la política de servicio) y si la consulta de antecedentes la hace un proveedor o el equipo (`[DEFINIR]`).
 
-### [VERIFICAR] (23 en total)
+### [VERIFICAR] (22 en total)
 | Documento | Qué verificar |
 |---|---|
 | Todos | Número exacto de los artículos del Decreto 1377 de 2013 dentro del DUR 1074 de 2015 |
-| Términos de clientes | Ley 527 arts. 5 y 14; documentos exigidos para circular (SOAT); plazo y procedimiento de reversión del pago (Ley 1480, art. 51); plazo de respuesta a PQRS de consumo |
+| Términos de clientes | Ley 527 arts. 5 y 14; documentos exigidos para circular (SOAT); plazo y procedimiento de reversión del pago (Ley 1480, art. 51); plazo de 15 días hábiles para PQRS (Ley 1755 de 2015, art. 32) |
 | Términos de conductores | Ley 527; categoría de licencia requerida; que la ubicación no se registre fuera del servicio (contrastar con la implementación) |
-| Política de datos | Decreto 1377 arts. 6, 8, 24 y 25; países de Google y Mercado Pago; plazo contable (Código de Comercio, art. 60); Ley 2300 de 2023; obligación de inscribir en el RNBD (Decreto 090 de 2018) |
+| Política de datos | Decreto 1377 arts. 6, 8, 24 y 25; países de Google y Mercado Pago; plazo contable (Código de Comercio, art. 60); obligación de inscribir en el RNBD (Decreto 090 de 2018) |
 | Aviso de privacidad | Decreto 1377 arts. 14 y 15 |
 | Autorización biométricos | Decreto 1377 art. 25 (contrato de transmisión) |
 | Autorización antecedentes | País del proveedor de consultas |
 | Política de servicio | Excepción del retracto para servicios ya iniciados (Ley 1480, art. 47); reversión del pago (art. 51) |
 
 ### [REVISIÓN LEGAL] (12 en total)
-Naturaleza de la relación con los conductores (**obligatoria**), remuneración y seguridad social; límites de responsabilidad por daños y objetos (riesgo de cláusula abusiva, Ley 1480 arts. 42 y 43); responsabilidad y seguros en accidentes; procedimiento de suspensión; criterios y proporcionalidad de la consulta de antecedentes y si son dato sensible; nivel adecuado de protección de cada país; cobro al cliente que no acepta el reporte inicial; cliente ausente en la recogida; retracto frente a la regla de cancelación de 2 horas.
+Naturaleza de la relación con los conductores (**obligatoria**), remuneración y seguridad social; límites de responsabilidad por daños y objetos (riesgo de cláusula abusiva, Ley 1480 arts. 42 y 43); responsabilidad y seguros en accidentes; procedimiento de suspensión; criterios y proporcionalidad de la consulta de antecedentes y si son dato sensible; nivel adecuado de protección de cada país; procedimiento y tiempo de respuesta cuando el cliente no está de acuerdo con el reporte inicial; cliente ausente en la recogida; retracto frente a la regla de cancelación de 2 horas.
+
+### Mejoras futuras
+- **Comunicaciones comerciales** (recordatorios de lavado, promociones): hoy no se envían y la política lo dice expresamente. Cuando exista la función, se agrega como finalidad nueva con **su propia autorización opcional** (casilla no premarcada, tipo nuevo en `aceptaciones_politica`), revisando la Ley 2300 de 2023 (horarios y canales de contacto) **[VERIFICAR]** alcance.
 
 ### Tareas del equipo (👤)
 - Firmar un **contrato de transmisión** (o el DPA) con Supabase, Didit, Google, Mercado Pago y el proveedor de antecedentes. Didit ofrece su DPA a solicitud (hello@didit.me).

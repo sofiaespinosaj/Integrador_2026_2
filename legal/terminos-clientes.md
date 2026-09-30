@@ -96,7 +96,7 @@ Podemos **suspender o cerrar tu cuenta** si incumples estos términos. Te avisar
 ## 13. Peticiones, quejas, reclamos y sugerencias (PQRS)
 
 - Canales: la sección **PQRS de la app** y el correo **[CORREO DE ATENCIÓN AL CLIENTE]**.
-- Te daremos un número de radicado y responderemos en un plazo máximo de **15 días hábiles** **[VERIFICAR]** (Ley 1480 de 2011 y normas concordantes).
+- Te daremos un número de radicado y responderemos en un plazo máximo de **15 días hábiles**, según el derecho de petición ante particulares (Ley 1755 de 2015, art. 32 **[VERIFICAR]**).
 - Si no estás de acuerdo con la respuesta, puedes acudir a la **Superintendencia de Industria y Comercio (SIC)**.
 
 Las solicitudes sobre tus **datos personales** siguen los plazos especiales de la Política de tratamiento de datos personales.

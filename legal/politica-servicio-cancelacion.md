@@ -23,7 +23,9 @@ Al solicitar un servicio aceptas que:
 
 - El conductor toma fotos del vehículo, registra el kilometraje y anota observaciones.
 - Tú lo revisas en la app. Si algo no coincide (por ejemplo, un rayón que no se anotó), **corrígelo** antes de aceptarlo.
-- Si **no aceptas** el reporte, el servicio no continúa y se trata como una **cancelación con el conductor ya asignado** (sección 3). **[REVISIÓN LEGAL]** confirmar que este cobro es razonable cuando el cliente no acepta el reporte por desacuerdo con su contenido.
+- Si **no estás de acuerdo** con el contenido del reporte y no puedes resolverlo corrigiéndolo, el caso **pasa a revisión**: primero con el conductor en el sitio y, si no se resuelve, con un **administrador** de la Plataforma. Mientras tanto el vehículo no se traslada, y **no se cobra la tarifa de desplazamiento** por ese desacuerdo.
+- La tarifa de desplazamiento **solo se cobra** si **no respondes** a la revisión del reporte o **abandonas el proceso sin justificación** dentro de **[DEFINIR]** minutos.
+- **[REVISIÓN LEGAL]** Confirmar el procedimiento de revisión y el tiempo para responder.
 
 ## 3. Cancelación por parte del cliente
 

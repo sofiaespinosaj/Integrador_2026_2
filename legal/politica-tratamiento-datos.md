@@ -85,7 +85,8 @@ Sobre tus datos sensibles:
 | PQRS | Atender y responder tus solicitudes |
 | Pagos | Cobrar el servicio, hacer reembolsos y facturar |
 | Calificaciones | Mejorar la calidad del servicio y asignar conductores |
-| Comunicaciones comerciales (recordatorios de lavado, promociones) | **Solo si nos das tu autorización para ello**, que puedes retirar en cualquier momento. Respetamos los horarios y canales de la Ley 2300 de 2023 **[VERIFICAR]** alcance |
+
+**No enviamos comunicaciones comerciales** (promociones o recordatorios de lavado). Si en el futuro ofrecemos esa opción, te pediremos una autorización separada y opcional.
 
 No usamos tus datos para finalidades distintas sin pedirte una nueva autorización.
 

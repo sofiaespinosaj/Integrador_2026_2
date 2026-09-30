@@ -297,7 +297,8 @@ A un **encargado** se le hace una **transmisión** (no una transferencia). Para 
 | Comercio electrónico | Ley 1480, arts. 49 a 54 | Términos (identificación del proveedor, precios, PQRS, reversión del pago) |
 | Derecho de retracto | Ley 1480, art. 47 | Política de servicio y cancelación (no aplica a servicios cuya prestación ya empezó con el acuerdo del consumidor **[VERIFICAR]**) |
 | Validez de la aceptación electrónica | Ley 527 de 1999, arts. 5 y 14 **[VERIFICAR]** | Términos; registro de aceptaciones |
-| Horarios y canales de contacto publicitario | Ley 2300 de 2023 **[VERIFICAR]** alcance | Política de tratamiento (finalidad de comunicaciones comerciales) |
+| Horarios y canales de contacto publicitario | Ley 2300 de 2023 **[VERIFICAR]** alcance | **No aplica en esta versión:** no se envían comunicaciones comerciales (la política lo declara). Mejora futura con autorización opcional propia |
+| Plazo de respuesta a PQRS | Ley 1755 de 2015, art. 32 **[VERIFICAR]** (derecho de petición ante particulares) | Términos de clientes, sección 13 |
 | Autoridad de control | SIC | Política de tratamiento (derecho de queja) |
 | Conservación limitada de biométricos | Ley 1581, art. 4 (finalidad) y art. 11 del Decreto 1377 **[VERIFICAR]** | RF-20 a RF-22 (30 días) |
 
@@ -363,6 +364,6 @@ A un **encargado** se le hace una **transmisión** (no una transferencia). Para 
 | RL-5 | **[REVISIÓN LEGAL OBLIGATORIA]** Naturaleza de la relación entre los conductores y la plataforma (independiente, laboral u otra). |
 | RL-6 | Si hay finalidad legítima para guardar el tipo de sangre; si no, eliminarlo (principio de finalidad y necesidad). |
 | RL-7 | Que los datos de identidad no queden en un campo que el usuario puede modificar (`user_metadata`) si se presentan como verificados. |
-| RL-8 | Alcance de la Ley 2300 de 2023 para los recordatorios de lavado por correo o notificación. |
+| RL-8 | ~~Alcance de la Ley 2300 de 2023 para los recordatorios de lavado.~~ Aplazado: las comunicaciones comerciales salieron del alcance (mejora futura). |
 | RL-9 | Aplicación del derecho de retracto (Ley 1480, art. 47) a un servicio agendado que aún no ha empezado. |
 | RL-10 | Responsabilidad por la custodia del vehículo y los objetos dejados en él; seguros aplicables. |
