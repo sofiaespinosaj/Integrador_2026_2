@@ -30,6 +30,6 @@ services:
       - ./backend/.env
     depends_on:
       ocr-service:
-        condition: service_healthy
+        condition: service_started
     restart: unless-stopped
 

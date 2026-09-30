@@ -3,7 +3,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState, type ComponentProps } from 'react';
 import { router } from 'expo-router';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { authApi } from '@/features/auth/infrastructure/auth';
 import { mensajeDeError } from '@/core/api/client';
@@ -42,12 +42,22 @@ export default function Home() {
   const [resultadoAdmin, setResultadoAdmin] = useState<{ ok: boolean; texto: string } | null>(null);
 
   useEffect(() => {
-    if (user && !user.profileCompleted) {
-      router.replace('/perfil');
+    if (user) {
+      if (!user.role) {
+        router.replace('/completar-registro');
+      } else if (!user.profileCompleted) {
+        router.replace('/perfil');
+      }
     }
   }, [user]);
 
-  if (!user?.role || !user.profileCompleted) return null;
+  if (!user?.role || !user.profileCompleted) {
+    return (
+      <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: colores.fondo }}>
+        <ActivityIndicator size="large" color={colores.azul} />
+      </View>
+    );
+  }
   const rol = POR_ROL[user.role];
 
   const cerrarSesion = async () => {

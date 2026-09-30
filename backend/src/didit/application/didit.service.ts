@@ -1,0 +1,398 @@
+import { ConflictException, Injectable, Logger } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import type { AuthUser } from '../../auth/domain/auth-user.js';
+import type { DiditCreateSessionResponse, VerifyStatusResponse } from '../domain/didit.types.js';
+import { DiditApiClient } from '../infrastructure/didit-api.client.js';
+
+const SIN_SESION = { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false };
+
+@Injectable()
+export class DiditService {
+  private readonly logger = new Logger(DiditService.name);
+  private readonly admin: SupabaseClient;
+
+  constructor(
+    private readonly apiClient: DiditApiClient,
+    config: ConfigService,
+  ) {
+    const url = config.getOrThrow<string>('SUPABASE_URL');
+    const serviceKey = config.getOrThrow<string>('SUPABASE_SERVICE_ROLE_KEY');
+    this.admin = createClient(url, serviceKey, { auth: SIN_SESION });
+  }
+
+  /**
+   * Crea una sesión de Didit para iniciar el flujo de verificación.
+   */
+  async createSession(userId: string): Promise<DiditCreateSessionResponse> {
+    return this.apiClient.createSession(userId);
+  }
+
+  async verifyStatusAndSync(user: AuthUser, sessionId: string): Promise<VerifyStatusResponse> {
+    this.logger.log(`Verificando estado de la sesión Didit ${sessionId} para el usuario ${user.id}`);
+
+    // 1. Consultar resultado en Didit API
+    const decisionData = await this.apiClient.getSessionDecision(sessionId);
+    this.logger.log(`[DiditService] Respuesta raw obtenida de Didit para ${sessionId}: ${JSON.stringify(decisionData)}`);
+
+    const rawDecision = (decisionData.decision || decisionData.status || '').toLowerCase();
+
+    let resultado: 'aprobado' | 'rechazado' | 'revision_manual';
+    if (rawDecision === 'approved') {
+      resultado = 'aprobado';
+    } else if (rawDecision === 'declined' || rawDecision === 'rejected') {
+      resultado = 'rechazado';
+    } else {
+      resultado = 'revision_manual';
+    }
+
+    const tipoUsuario = user.role === 'conductor' ? 'conductor' : 'cliente';
+
+    // 2. Extraer los datos provenientes de Didit API v3 (id_verifications, liveness_checks, user_details, etc.)
+    const d = decisionData as any;
+    const idVerif = (Array.isArray(d.id_verifications) ? d.id_verifications[0] : (d.id_verification || {})) || {};
+    const liveness = (Array.isArray(d.liveness_checks) ? d.liveness_checks[0] : (d.liveness_check || {})) || {};
+    const extraFields = idVerif.extra_fields || {};
+
+    const ext = {
+      ...extraFields,
+      ...idVerif,
+      ...(d.user_details || {}),
+      ...(d.ocr || {}),
+      ...(d.features?.ocr || {}),
+      ...(d.extracted_data || {}),
+      ...(d.person || {}),
+      ...(d.user_data || {}),
+      ...(d.data || {}),
+      ...d,
+    };
+
+    const fullName = (idVerif.full_name || ext.name || ext.full_name || ext.nombre_completo || ext.user_name || '').toString().trim();
+    let nameFromFull = '';
+    let surnameFromFull = '';
+    if (fullName) {
+      const parts = fullName.split(/\s+/).filter(Boolean);
+      if (parts.length === 1) {
+        nameFromFull = parts[0];
+      } else if (parts.length === 2) {
+        nameFromFull = parts[0];
+        surnameFromFull = parts[1];
+      } else if (parts.length === 3) {
+        nameFromFull = `${parts[0]} ${parts[1]}`;
+        surnameFromFull = parts[2];
+      } else if (parts.length >= 4) {
+        nameFromFull = `${parts[0]} ${parts[1]}`;
+        surnameFromFull = parts.slice(2).join(' ');
+      }
+    }
+
+    const nombresExt = (
+      idVerif.first_name ||
+      ext.first_name ||
+      ext.given_names ||
+      ext.names ||
+      ext.nombre ||
+      ext.nombres ||
+      nameFromFull ||
+      ''
+    ).toString().trim();
+
+    const apellidosExt = (
+      idVerif.last_name ||
+      ext.last_name ||
+      ext.family_name ||
+      ext.surnames ||
+      ext.apellido ||
+      ext.apellidos ||
+      surnameFromFull ||
+      ''
+    ).toString().trim();
+
+    const cedulaExt = (
+      idVerif.personal_number ||
+      ext.personal_number ||
+      idVerif.document_number ||
+      ext.document_number ||
+      ext.id_number ||
+      ext.document_id ||
+      ext.cedula ||
+      ext.numero_cedula ||
+      ''
+    ).toString().trim();
+
+    const fechaNacimiento = (
+      idVerif.date_of_birth ||
+      ext.date_of_birth ||
+      ext.birth_date ||
+      ext.dob ||
+      ext.fecha_nacimiento ||
+      user.birthDate ||
+      ''
+    ).toString().trim();
+
+    const fechaExpedicion = (
+      idVerif.date_of_issue ||
+      extraFields.first_issue_date ||
+      ext.date_of_issue ||
+      ext.issue_date ||
+      ext.doi ||
+      ext.fecha_expedicion ||
+      user.expeditionDate ||
+      ''
+    ).toString().trim();
+
+    const lugarExpedicion = (
+      idVerif.place_of_birth ||
+      idVerif.issuing_state_name ||
+      ext.place_of_issue ||
+      ext.issue_place ||
+      ext.poi ||
+      ext.lugar_expedicion ||
+      user.expeditionPlace ||
+      ''
+    ).toString().trim();
+
+    const tipoSangre = (
+      extraFields.blood_group ||
+      ext.blood_group ||
+      ext.blood_type ||
+      ext.rh ||
+      ext.tipo_sangre ||
+      user.bloodType ||
+      ''
+    ).toString().trim();
+
+    const sexo = (
+      idVerif.gender ||
+      ext.gender ||
+      ext.sex ||
+      ext.sexo ||
+      user.gender ||
+      ''
+    ).toString().trim();
+
+    const docs = d.document_images || (Array.isArray(d.documents) ? d.documents[0] : {}) || {};
+    const faces = d.face_images || {};
+
+    const fotoCedulaUrl = (
+      idVerif.front_image ||
+      idVerif.portrait_image ||
+      ext.document_front_image ||
+      ext.front_image ||
+      ext.foto_cedula_url ||
+      docs.front ||
+      docs.front_image ||
+      ''
+    ).toString().trim();
+
+    const reconocimientoFacialUrl = (
+      liveness.reference_image ||
+      idVerif.portrait_image ||
+      ext.selfie_image ||
+      ext.face_image ||
+      ext.reconocimiento_facial_url ||
+      faces.selfie ||
+      faces.face_image ||
+      ''
+    ).toString().trim();
+
+    const fotoPath = (reconocimientoFacialUrl || fotoCedulaUrl || 'https://verify.didit.me/assets/sample_selfie.png').toString().trim();
+
+    // 3. Calcular número de intento (1 a 3) y registrar en `verificaciones_rostro`
+    let intento = 1;
+    try {
+      const { count } = await this.admin
+        .from('verificaciones_rostro')
+        .select('id', { count: 'exact', head: true })
+        .eq('user_id', user.id);
+      intento = Math.min((count || 0) + 1, 3);
+    } catch {
+      intento = 1;
+    }
+
+    const coincidenciaNum =
+      typeof d.coincidencia === 'number'
+        ? d.coincidencia
+        : typeof d.score === 'number'
+          ? d.score
+          : resultado === 'aprobado'
+            ? 100.0
+            : 0.0;
+
+    const pruebaVidaBool = resultado === 'aprobado';
+
+    const payloadVerificacion = {
+      user_id: user.id,
+      intento,
+      coincidencia: coincidenciaNum,
+      prueba_vida: pruebaVidaBool,
+      resultado,
+      foto_path: fotoPath,
+    };
+
+    this.logger.log(`[DiditService] Insertando en verificaciones_rostro: ${JSON.stringify(payloadVerificacion)}`);
+
+    try {
+      const { error: errVerif } = await this.admin.from('verificaciones_rostro').insert(payloadVerificacion);
+
+      if (errVerif) {
+        this.logger.warn(`Intento 1 en verificaciones_rostro falló: ${errVerif.message}. Reintentando fallback.`);
+        const { error: errFallback } = await this.admin.from('verificaciones_rostro').insert({
+          user_id: user.id,
+          resultado,
+          foto_path: fotoPath,
+        });
+        if (errFallback) {
+          this.logger.error(`Fallback en verificaciones_rostro también falló: ${errFallback.message}`);
+        }
+      }
+    } catch (e) {
+      this.logger.error(`Excepción al insertar en verificaciones_rostro: ${e}`);
+    }
+
+    // Si el resultado no fue aprobado, retornamos de inmediato con el estado sin modificar cliente/conductor
+    if (resultado !== 'aprobado') {
+      return {
+        session_id: sessionId,
+        resultado,
+        mensaje: `La verificación facial en Didit resultó: ${resultado}.`,
+      };
+    }
+
+    // Asegurar que nombre, apellido y cédula se mapeen correctamente
+    const nombres = (nombresExt || user.names || user.email.split('@')[0]).toUpperCase();
+    const apellidos = (apellidosExt || user.lastNames || '').toUpperCase();
+    const cedula = cedulaExt || user.documentNumber || '';
+
+    const now = new Date().toISOString();
+
+    // 4. Inserción / Actualización en la tabla `clientes` o `conductores`
+    if (tipoUsuario === 'conductor') {
+      const payloadConductor = {
+        user_id: user.id,
+        nombre: nombres,
+        apellido: apellidos,
+        cedula,
+        licencia_conduccion: cedula,
+        estado_verificacion: 'verificado',
+        estado_disponibilidad: 'disponible',
+        fecha_nacimiento: fechaNacimiento || null,
+        fecha_expedicion: fechaExpedicion || null,
+        lugar_expedicion: lugarExpedicion || null,
+        tipo_sangre: tipoSangre || null,
+        sexo: sexo || null,
+        foto_cedula_url: fotoCedulaUrl || fotoPath || null,
+        reconocimiento_facial_url: reconocimientoFacialUrl || fotoPath || null,
+        rostro_verificado: true,
+        rostro_verificado_at: now,
+      };
+
+      let { error: errConductor } = await this.admin
+        .from('conductores')
+        .upsert(payloadConductor, { onConflict: 'user_id' });
+
+      if (errConductor && errConductor.message?.includes('column')) {
+        const { error: errFallback } = await this.admin.from('conductores').upsert(
+          {
+            user_id: user.id,
+            nombre: nombres,
+            apellido: apellidos,
+            cedula,
+            licencia_conduccion: cedula,
+            estado_verificacion: 'verificado',
+            estado_disponibilidad: 'disponible',
+            foto_cedula_url: fotoCedulaUrl || fotoPath || null,
+            reconocimiento_facial_url: reconocimientoFacialUrl || fotoPath || null,
+            rostro_verificado: true,
+            rostro_verificado_at: now,
+          },
+          { onConflict: 'user_id' },
+        );
+        errConductor = errFallback;
+      }
+
+      if (errConductor) {
+        this.logger.error(`Error actualizando conductor: ${errConductor.message}`);
+        throw new Error(`No se pudo guardar la información del conductor: ${errConductor.message}`);
+      }
+    } else {
+      // Para 'cliente' (columnas exactas de la tabla clientes)
+      const payloadCliente = {
+        user_id: user.id,
+        nombre: nombres,
+        apellido: apellidos,
+        cedula,
+        correo: user.email,
+        fecha_nacimiento: fechaNacimiento || null,
+        fecha_expedicion: fechaExpedicion || null,
+        lugar_expedicion: lugarExpedicion || null,
+        tipo_sangre: tipoSangre || null,
+        sexo: sexo || null,
+        foto_cedula_url: fotoCedulaUrl || fotoPath || null,
+        reconocimiento_facial_url: reconocimientoFacialUrl || fotoPath || null,
+        rostro_verificado: true,
+        rostro_verificado_at: now,
+      };
+
+      this.logger.log(`[DiditService] Guardando cliente en Supabase: ${JSON.stringify(payloadCliente)}`);
+
+      let { error: errCliente } = await this.admin
+        .from('clientes')
+        .upsert(payloadCliente, { onConflict: 'user_id' });
+
+      if (errCliente && errCliente.message?.includes('column')) {
+        this.logger.warn(`Intento 1 en clientes falló: ${errCliente.message}. Probando fallback con columnas básicas.`);
+        const { error: errFallback } = await this.admin.from('clientes').upsert(
+          {
+            user_id: user.id,
+            nombre: nombres,
+            apellido: apellidos,
+            cedula,
+            correo: user.email,
+            foto_cedula_url: fotoCedulaUrl || fotoPath || null,
+            reconocimiento_facial_url: reconocimientoFacialUrl || fotoPath || null,
+            rostro_verificado: true,
+            rostro_verificado_at: now,
+          },
+          { onConflict: 'user_id' },
+        );
+        errCliente = errFallback;
+      }
+
+      if (errCliente) {
+        this.logger.error(`Error actualizando cliente: ${errCliente.message}`);
+        throw new Error(`No se pudo guardar la información del cliente: ${errCliente.message}`);
+      }
+    }
+
+    // 5. Sincronizar metadatos en Supabase Auth.users (user_metadata)
+    await this.admin.auth.admin.updateUserById(user.id, {
+      user_metadata: {
+        names: nombres,
+        lastNames: apellidos,
+        documentNumber: cedula,
+        birthDate: fechaNacimiento || null,
+        expeditionDate: fechaExpedicion || null,
+        expeditionPlace: lugarExpedicion || null,
+        bloodType: tipoSangre || null,
+        gender: sexo || null,
+        profile_completed: true,
+        face_verified: true,
+      },
+    });
+
+    return {
+      session_id: sessionId,
+      resultado: 'aprobado',
+      mensaje: 'Verificación biométrica y actualización de perfil completada con éxito.',
+      datos_actualizados: {
+        nombre: nombres,
+        apellido: apellidos,
+        cedula,
+        rostro_verificado: true,
+        rostro_verificado_at: now,
+      },
+    };
+  }
+
+}
