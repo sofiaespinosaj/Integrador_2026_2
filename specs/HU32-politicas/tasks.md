@@ -55,10 +55,12 @@
 - **Archivos:** `backend/src/legal/domain/documento.ts` (tipos, documentos del registro por rol), `application/documentos.repository.ts`, `application/aceptaciones.repository.ts`, `infrastructure/supabase-*.ts`, `legal.module.ts`.
 - **Verificación:** `npm run build` y lint.
 
-### [ ] T05 🤖 `GET /legal` y `GET /legal/:documento` (públicos)
+### [x] T05 🤖 `GET /legal` y `GET /legal/:documento` (públicos)
 - **Archivos:** `backend/src/legal/presentation/legal.controller.ts`.
 - **Verificación:** con `curl` y sin token: `/legal` lista los 7; `/legal/politica-servicio-cancelacion` → `200` con `version` y `contenido`; `/legal/no-existe` → `404` «No encontramos ese documento».
 - **Relacionado con:** RF-03, RF-05, CA-11
+
+> **Resultado (2026-09-30):** verificado en el puerto 3100 sin token: `/legal` lista 7 documentos vigentes; `/legal/politica-servicio-cancelacion` → `200` con `tipo`, `version`, `vigenteDesde`, `titulo` y `contenido`; `/legal/no-existe` → `404` «No encontramos ese documento». **Transitorio:** mientras `terminos 1.0` y `privacidad 1.0` sigan activas (hasta el paso de integración de T28), aparecen con el slug de relleno de la migración (`terminos-1.0`, `privacidad-1.0`) y sin texto; el visor de la app (T20) debe tolerarlo.
 
 ### [ ] T06 🤖 `GET /aceptaciones/estado`, `GET /aceptaciones/pendientes` y `POST /aceptaciones`
 - **Archivos:** `backend/src/legal/application/aceptaciones.service.ts`, `presentation/aceptaciones.controller.ts`, DTO.
