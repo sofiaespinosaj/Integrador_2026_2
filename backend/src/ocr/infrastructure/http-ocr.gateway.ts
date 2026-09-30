@@ -44,8 +44,8 @@ export class HttpOCRGateway implements OCRGateway {
       });
 
       if (!response.ok) {
-        const errorText = await response.text();
-        this.logger.error(`Error de respuesta desde el microservicio OCR (${response.status}): ${errorText}`);
+        // Sin el cuerpo: puede traer el texto leído de la cédula (H-6).
+        this.logger.error(`Error de respuesta desde el microservicio OCR (${response.status})`);
         throw new BadGatewayException('El microservicio de OCR devolvió un error al procesar la imagen.');
       }
 
@@ -65,7 +65,7 @@ export class HttpOCRGateway implements OCRGateway {
           documentType: result.data.document_type || 'UNKNOWN',
           confidence: result.data.confidence,
         };
-        this.logger.log(`Datos extraídos por OCR: ${JSON.stringify(mappedData)}`);
+        this.logger.log(`OCR completado: ${mappedData.documentType}, confianza ${mappedData.confidence ?? 'sin dato'}`);
       }
 
       return {

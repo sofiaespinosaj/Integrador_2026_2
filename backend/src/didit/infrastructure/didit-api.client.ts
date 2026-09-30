@@ -47,9 +47,9 @@ export class DiditApiClient {
       });
 
       if (!response.ok) {
-        const errorText = await response.text();
-        this.logger.error(`Error de Didit API al crear sesión (${response.status}): ${errorText}`);
-        throw new InternalServerErrorException(`Error de Didit API al crear sesión (${response.status}): ${errorText}`);
+        // Sin el cuerpo de la respuesta, ni en el log ni para la app (H-6).
+        this.logger.error(`Error de Didit API al crear sesión (${response.status})`);
+        throw new InternalServerErrorException(`Error de Didit API al crear sesión (${response.status})`);
       }
 
       const data = (await response.json()) as DiditCreateSessionResponse;
@@ -87,16 +87,13 @@ export class DiditApiClient {
       });
 
       if (!response.ok) {
-        const errorBody = await response.text();
-        this.logger.error(`Didit API devolvió código ${response.status} para sesión ${sessionId}: ${errorBody}`);
+        this.logger.error(`Didit API devolvió código ${response.status} para sesión ${sessionId}`);
         throw new InternalServerErrorException(
           `Didit API devolvió error (${response.status}) al consultar la sesión ${sessionId}.`,
         );
       }
 
-      const data = (await response.json()) as DiditSessionDecisionResponse;
-      this.logger.log(`[DiditApiClient] Respuesta JSON de Didit API (${sessionId}): ${JSON.stringify(data)}`);
-      return data;
+      return (await response.json()) as DiditSessionDecisionResponse;
     } catch (error) {
       if (error instanceof InternalServerErrorException) {
         throw error;

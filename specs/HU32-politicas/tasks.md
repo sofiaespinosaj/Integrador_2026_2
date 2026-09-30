@@ -114,10 +114,18 @@
 > **Resultado (2026-09-30):** `AuthUser` (lo que sale del token) queda en `id`, `email` y `role`; la sesión y `/me` devuelven `UsuarioSesion` con `profileCompleted` (hay fila en `clientes`/`conductores`), `identidadVerificada` (`rostro_verificado`), los datos de identidad **de la tabla** y `politicasPendientes`. `JwksTokenVerifier` y `aSesion` ya no leen `user_metadata`; se quitó el chequeo de cédula duplicada contra `user_metadata` (S-3). Como el token ya no trae datos de identidad, se quitó también el respaldo `user.*` en `didit.service.ts` (S-2); el rechazo por dato faltante, los logs y la edad siguen en T12. Verificado en el puerto 3100 (cuenta y fila temporales borradas): la persona escribió `profile_completed:true`, `names` y `documentNumber` en su `user_metadata` con la clave pública y renovó la sesión → `profileCompleted:false`, `identidadVerificada:false` y sin cédula (CA-20); tras `POST /auth/profile` → `profileCompleted:true`, `identidadVerificada:false` y el nombre de la tabla. `tsc` queda limpio (se fue el error heredado de `develop`); unitarias 108/108, e2e 67/67.
 > **Efecto al integrar (esperado):** quien tenga `profile_completed` en `user_metadata` pero no fila en su tabla volverá a ver «Completa tu perfil». La app sigue leyendo `user_metadata` en `google.ts` y mostrando los datos del JWT en `perfil.tsx` hasta T22 (S-1 y S-4 en la app).
 
-### [ ] T12 🤖 Didit: sin respaldo en `user_metadata`, sin imagen de ejemplo, logs sin datos personales, `session_id` y edad
+### [x] T12 🤖 Didit: sin respaldo en `user_metadata`, sin imagen de ejemplo, logs sin datos personales, `session_id` y edad
 - **Archivos:** `backend/src/didit/application/didit.service.ts`, `didit-api.client.ts`, `backend/src/ocr/infrastructure/http-ocr.gateway.ts` (log).
 - **Verificación:** pruebas (T14); revisión de que ningún `logger` imprime nombres, cédula, fechas ni URLs.
 - **Relacionado con:** RF-23, RF-24, RF-27, RF-35, H-6, H-11
+
+> **Resultado (2026-09-30):**
+> - **Logs (H-6):** ya no se imprimen la respuesta de Didit, los datos que se guardan en `verificaciones_rostro`/`clientes`, el cuerpo de los errores de Didit y del OCR, los datos extraídos por el OCR ni el nombre del archivo subido; solo quedan estados, códigos HTTP, IDs de sesión y de usuario. El cuerpo del error de Didit tampoco se devuelve a la app.
+> - **Rastro de H-7 y S-2:** sin `sample_selfie.png`; un «aprobado» sin imágenes o sin nombres, apellidos, cédula o fecha de nacimiento legible responde `502` y **no** registra nada ni marca a nadie como verificado. Sin respaldo con el correo para el nombre.
+> - **Edad (RF-35, D-5):** `didit/domain/edad.ts` entiende `1998-04-12` y `10-MAY-1995` (meses en español e inglés) y calcula la edad con el día de Colombia; menos de 18 años, o el aviso `MIN_AGE_NOT_REACHED` de Didit → `rechazado` (se registra el intento, no se completa el perfil).
+> - **H-11:** `didit_session_id` se guarda en `verificaciones_rostro` (también en el reintento).
+> - Se quitaron los avisos de `oxlint` de `didit.service.ts`. Se completó el ejemplo de la prueba de `personal_number` (fecha e imagen), que con la regla nueva ya no era un aprobado válido. Unitarias 108/108, e2e 67/67. Las pruebas nuevas van en T14; la prueba con Didit real, en T24.
+> - **Texto del mensaje de edad:** CA-19 decía «FlashWash es solo para mayores de 18 años», pero en la Fase 2 se dejó `[NOMBRE COMERCIAL]` porque FlashWash es una marca existente. Se usa uno neutro: «Solo pueden usar el servicio personas mayores de 18 años.» Se ajusta cuando se defina el nombre (T27).
 
 ### [ ] T13 🤖 `@RequiereAceptacion('biometria')` en Didit y OCR
 - **Archivos:** `backend/src/legal/presentation/requiere-aceptacion.guard.ts`, `didit.controller.ts`, `ocr.controller.ts` (deja de ser `@Public()`).

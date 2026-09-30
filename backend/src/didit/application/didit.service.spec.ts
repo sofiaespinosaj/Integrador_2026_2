@@ -105,6 +105,8 @@ describe('DiditService', () => {
         last_name: 'ESPINOSA',
         personal_number: '1055358626',
         document_number: 'ABC-DOC-99',
+        date_of_birth: '1995-05-10',
+        selfie_image: 'https://didit.me/selfie.jpg',
       },
     });
 
