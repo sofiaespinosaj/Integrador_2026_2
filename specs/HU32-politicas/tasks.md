@@ -51,7 +51,7 @@
 
 ## B. Contrato para HU28 (semana 1)
 
-### [ ] T04 🤖 Dominio y repositorios del módulo `legal`
+### [x] T04 🤖 Dominio y repositorios del módulo `legal`
 - **Archivos:** `backend/src/legal/domain/documento.ts` (tipos, documentos del registro por rol), `application/documentos.repository.ts`, `application/aceptaciones.repository.ts`, `infrastructure/supabase-*.ts`, `legal.module.ts`.
 - **Verificación:** `npm run build` y lint.
 
