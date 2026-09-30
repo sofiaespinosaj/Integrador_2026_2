@@ -128,4 +128,29 @@ describe('DiditService', () => {
     expect(res.resultado).toBe('aprobado');
     expect(res.datos_actualizados?.cedula).toBe('1055358626');
   });
+
+  it('(H-7) debe rechazar si vendor_data no coincide con el usuario autenticado', async () => {
+    (mockApiClient.getSessionDecision as any).mockResolvedValueOnce({
+      session_id: 'sess_ajena',
+      status: 'Approved',
+      decision: 'Approved',
+      vendor_data: 'usr_otro_usuario',
+      extracted_data: {
+        first_name: 'ATACANTE',
+        last_name: 'MALICIOSO',
+        document_number: '999999999',
+      },
+    });
+
+    const user: AuthUser = {
+      id: 'usr_victima',
+      email: 'victima@test.com',
+      role: 'cliente',
+      profileCompleted: false,
+    };
+
+    await expect(service.verifyStatusAndSync(user, 'sess_ajena')).rejects.toThrow(
+      'Esta sesión de verificación no pertenece a tu cuenta',
+    );
+  });
 });

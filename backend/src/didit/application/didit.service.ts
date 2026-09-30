@@ -1,4 +1,4 @@
-import { ConflictException, Injectable, Logger } from '@nestjs/common';
+import { ConflictException, ForbiddenException, Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import type { AuthUser } from '../../auth/domain/auth-user.js';
@@ -34,6 +34,20 @@ export class DiditService {
     // 1. Consultar resultado en Didit API
     const decisionData = await this.apiClient.getSessionDecision(sessionId);
     this.logger.log(`[DiditService] Respuesta raw obtenida de Didit para ${sessionId}: ${JSON.stringify(decisionData)}`);
+
+    // SEGURIDAD (H-7): Verificar que la sesión pertenece al usuario autenticado.
+    // vendor_data contiene el user.id que se envió al crear la sesión.
+    // Sin esta validación, un atacante podría enviar el session_id de otra persona
+    // y obtener los datos de identidad de esa persona en su propia cuenta.
+    const vendorData = (decisionData as any).vendor_data;
+    if (vendorData && vendorData !== user.id) {
+      this.logger.error(
+        `[SEGURIDAD] El usuario ${user.id} intentó consultar la sesión ${sessionId} que pertenece a ${vendorData}`,
+      );
+      throw new ForbiddenException(
+        'Esta sesión de verificación no pertenece a tu cuenta. No puedes consultar sesiones de otros usuarios.',
+      );
+    }
 
     const rawDecision = (decisionData.decision || decisionData.status || '').toLowerCase().trim();
 
