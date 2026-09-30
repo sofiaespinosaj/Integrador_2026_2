@@ -76,6 +76,31 @@ describe('HU01 auth (e2e)', () => {
       expect(gateway.createUser).not.toHaveBeenCalled();
     });
 
+    it('201 conductor: registra sus 3 documentos con la versión vigente (CA-02)', async () => {
+      await http()
+        .post('/auth/register')
+        .send({ ...REGISTRO, rol: 'conductor', aceptaciones: ['terminos_conductor', 'privacidad', 'antecedentes'] })
+        .expect(201);
+      expect(legal.aceptaciones.registrar.mock.calls.map(([, , tipo, version]) => `${tipo} ${version}`)).toEqual([
+        'terminos_conductor 1.0',
+        'privacidad 2.0',
+        'antecedentes 1.0',
+      ]);
+    });
+
+    it.each([
+      ['conductor con los documentos de cliente', { rol: 'conductor' }, 'Debes aceptar los términos y condiciones para conductores'],
+      ['cliente con un documento de más', { aceptaciones: ['terminos', 'privacidad', 'servicio'] }, 'Ese documento no aplica para tu cuenta'],
+      ['tipo inexistente', { aceptaciones: ['terminos', 'privacidad', 'nada'] }, 'El tipo de documento no existe'],
+      ['sin aceptaciones', { aceptaciones: undefined }, 'Debes aceptar los documentos del registro'],
+      ['formato de HU01', { aceptaciones: undefined, aceptaTerminos: true }, 'El campo "aceptaTerminos" no está permitido'],
+    ])('400 %s, sin crear la cuenta (CA-04)', async (_caso, cambio, mensaje) => {
+      const res = await http().post('/auth/register').send({ ...REGISTRO, ...cambio }).expect(400);
+      expect(res.body).toEqual({ statusCode: 400, message: mensaje });
+      expect(gateway.createUser).not.toHaveBeenCalled();
+      expect(legal.aceptaciones.registrar).not.toHaveBeenCalled();
+    });
+
     it('409 si el correo ya existe', async () => {
       gateway.createUser.mockRejectedValue(new ConflictException('Ya existe una cuenta con este correo'));
       const res = await http().post('/auth/register').send(REGISTRO).expect(409);
@@ -233,7 +258,13 @@ describe('HU01 auth (e2e)', () => {
   describe('GET /me', () => {
     it('200 con id, email y rol tomados del token', async () => {
       const res = await http().get('/me').set('Authorization', await bearer('conductor')).expect(200);
-      expect(res.body).toEqual({ id: 'user-1', email: 'user-1@e2e.test', role: 'conductor' });
+      expect(res.body).toEqual({
+        id: 'user-1',
+        email: 'user-1@e2e.test',
+        role: 'conductor',
+        profileCompleted: false,
+        politicasPendientes: [],
+      });
     });
 
     it('401 sin token', async () => {
@@ -249,6 +280,58 @@ describe('HU01 auth (e2e)', () => {
     it('403 para una cuenta sin rol (RF-33)', async () => {
       const res = await http().get('/me').set('Authorization', await bearer(null)).expect(403);
       expect(res.body).toEqual({ statusCode: 403, message: 'Completa tu registro para continuar' });
+    });
+  });
+
+  describe('re-aceptación (RF-12, RF-13, CA-08, CA-09)', () => {
+    // user-1 (cliente) aceptó las 1.0 y ahora están vigentes las 2.0.
+    beforeEach(async () => {
+      await app.close();
+      legal = reposLegalFalsos({
+        'user-1': [
+          { tipo: 'terminos', version: '1.0', aceptadoAt: '2026-01-01T00:00:00.000Z' },
+          { tipo: 'privacidad', version: '1.0', aceptadoAt: '2026-01-01T00:00:00.000Z' },
+        ],
+      });
+      app = await crearApp(gateway, jwks, legal);
+    });
+
+    it('login y refresh traen los documentos pendientes', async () => {
+      const login = await http().post('/auth/login').send({ email: 'a@b.co', password: 'Lavado2026' }).expect(200);
+      expect(login.body.user.politicasPendientes).toEqual(['terminos', 'privacidad']);
+      const refresh = await http().post('/auth/refresh').send({ refreshToken: 'refresh-e2e' }).expect(200);
+      expect(refresh.body.user.politicasPendientes).toEqual(['terminos', 'privacidad']);
+    });
+
+    it('versión nueva → /me 403 → acepta ambas → /me 200 (sin servicio ni biometria)', async () => {
+      const auth = await bearer('cliente');
+      const bloqueado = await http().get('/me').set('Authorization', auth).expect(403);
+      expect(bloqueado.body).toEqual({ statusCode: 403, message: 'Debes aceptar la nueva versión de nuestras políticas' });
+
+      for (const tipo of ['terminos', 'privacidad']) {
+        await http().post('/aceptaciones').set('Authorization', auth).send({ tipo }).expect(201);
+      }
+
+      const res = await http().get('/me').set('Authorization', auth).expect(200);
+      expect(res.body.politicasPendientes).toEqual([]);
+    });
+
+    it('aceptar solo una no basta', async () => {
+      const auth = await bearer('cliente');
+      await http().post('/aceptaciones').set('Authorization', auth).send({ tipo: 'terminos' }).expect(201);
+      await http().get('/me').set('Authorization', auth).expect(403);
+    });
+
+    it('con pendientes puede leer los documentos, consultar pendientes y cerrar sesión', async () => {
+      const auth = await bearer('cliente');
+      await http().get('/legal/politica-servicio-cancelacion').set('Authorization', auth).expect(200);
+      const pendientes = await http().get('/aceptaciones/pendientes').set('Authorization', auth).expect(200);
+      expect(pendientes.body.map((p: { tipo: string }) => p.tipo)).toEqual(['terminos', 'privacidad']);
+      await http().post('/auth/logout').set('Authorization', auth).expect(204);
+    });
+
+    it('admin no tiene documentos del registro: nunca queda bloqueado', async () => {
+      await http().get('/admin/ping').set('Authorization', await bearer('admin')).expect(200);
     });
   });
 

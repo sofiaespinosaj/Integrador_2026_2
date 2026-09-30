@@ -1,4 +1,4 @@
-import { BadRequestException, NotFoundException } from '@nestjs/common';
+import { BadRequestException, InternalServerErrorException, NotFoundException } from '@nestjs/common';
 import type { Aceptacion, Documento, TipoDocumento } from '../domain/documento.js';
 import type { AceptacionesRepository } from './aceptaciones.repository.js';
 import { AceptacionesService } from './aceptaciones.service.js';
@@ -161,6 +161,88 @@ describe('AceptacionesService', () => {
     it('admin no tiene documentos de registro: lista vacía', async () => {
       const { service } = servicioCon();
       await expect(service.pendientes('u1', 'admin')).resolves.toEqual([]);
+    });
+  });
+
+  describe('prepararAlta (RF-09, RF-11)', () => {
+    it('cliente con sus 2 documentos: devuelve las versiones vigentes, en el orden del registro', async () => {
+      const { service } = servicioCon();
+      const docs = await service.prepararAlta('cliente', ['privacidad', 'terminos']);
+      expect(docs.map((d) => `${d.tipo} ${d.version}`)).toEqual(['terminos 2.0', 'privacidad 2.0']);
+    });
+
+    it('conductor con sus 3 documentos', async () => {
+      const { service } = servicioCon();
+      const docs = await service.prepararAlta('conductor', ['terminos_conductor', 'privacidad', 'antecedentes']);
+      expect(docs.map((d) => d.tipo)).toEqual(['terminos_conductor', 'privacidad', 'antecedentes']);
+    });
+
+    it.each([
+      ['cliente', ['terminos'], 'Debes aceptar la política de tratamiento de datos personales'],
+      ['cliente', [], 'Debes aceptar los términos y condiciones'],
+      ['conductor', ['terminos', 'privacidad', 'antecedentes'], 'Debes aceptar los términos y condiciones para conductores'],
+      ['conductor', ['terminos_conductor', 'privacidad'], 'Debes aceptar la autorización de consulta de antecedentes'],
+      ['cliente', ['terminos', 'privacidad', 'servicio'], 'Ese documento no aplica para tu cuenta'],
+      ['cliente', ['terminos', 'privacidad', 'biometria'], 'Ese documento no aplica para tu cuenta'],
+    ] as const)('400 para %s con %j', async (rol, aceptaciones, mensaje) => {
+      const { service, documentos } = servicioCon();
+      const intento = service.prepararAlta(rol, [...aceptaciones]);
+      await expect(intento).rejects.toThrow(BadRequestException);
+      await expect(intento).rejects.toThrow(mensaje);
+      expect(documentos.vigentePorTipo).not.toHaveBeenCalled();
+    });
+
+    it('500 si un documento del registro no tiene versión vigente', async () => {
+      const { service, documentos } = servicioCon();
+      documentos.vigentePorTipo.mockResolvedValueOnce(null);
+      await expect(service.prepararAlta('cliente', ['terminos', 'privacidad'])).rejects.toThrow(
+        InternalServerErrorException,
+      );
+    });
+  });
+
+  describe('registrarEnAlta (RF-10)', () => {
+    it('registra cada documento con su versión y el token de la persona', async () => {
+      const { service, aceptaciones } = servicioCon();
+      await service.registrarEnAlta('token', 'u1', [VIGENTES.terminos!, VIGENTES.privacidad!]);
+      expect(aceptaciones.registrar.mock.calls).toEqual([
+        ['token', 'u1', 'terminos', '2.0'],
+        ['token', 'u1', 'privacidad', '2.0'],
+      ]);
+    });
+  });
+
+  describe('tiposPendientes (caché de PoliticasGuard, DD-3)', () => {
+    afterEach(() => vi.useRealTimers());
+
+    it('usa la caché durante 60 s y consulta de nuevo después', async () => {
+      vi.useFakeTimers();
+      const { service, aceptaciones } = servicioCon();
+      await expect(service.tiposPendientes('u1', 'cliente')).resolves.toEqual(['terminos', 'privacidad']);
+      await service.tiposPendientes('u1', 'cliente');
+      expect(aceptaciones.deUsuario).toHaveBeenCalledTimes(1);
+
+      vi.advanceTimersByTime(60_001);
+      await service.tiposPendientes('u1', 'cliente');
+      expect(aceptaciones.deUsuario).toHaveBeenCalledTimes(2);
+    });
+
+    it('la caché es por persona', async () => {
+      const { service, aceptaciones } = servicioCon();
+      await service.tiposPendientes('u1', 'cliente');
+      await service.tiposPendientes('u2', 'cliente');
+      expect(aceptaciones.deUsuario).toHaveBeenCalledTimes(2);
+    });
+
+    it.each([
+      ['aceptar', (s: AceptacionesService) => s.aceptar('token', 'u1', 'cliente', 'terminos')],
+      ['registrarEnAlta', (s: AceptacionesService) => s.registrarEnAlta('token', 'u1', [VIGENTES.terminos!])],
+    ] as const)('%s invalida la caché de esa persona', async (_caso, accion) => {
+      const { service, aceptaciones } = servicioCon();
+      await service.tiposPendientes('u1', 'cliente');
+      await accion(service);
+      await service.tiposPendientes('u1', 'cliente');
+      expect(aceptaciones.deUsuario).toHaveBeenCalledTimes(2);
     });
   });
 });

@@ -1,4 +1,4 @@
-import { ConflictException, InternalServerErrorException, Logger } from '@nestjs/common';
+import { BadRequestException, ConflictException, InternalServerErrorException, Logger } from '@nestjs/common';
 import type { AuthUser, Sesion } from '../domain/auth-user.js';
 import type { AuthGateway } from './auth.gateway.js';
 import type { AceptacionesService } from '../../legal/application/aceptaciones.service.js';
@@ -54,6 +54,16 @@ describe('AuthService', () => {
   });
 
   describe('register', () => {
+    it('valida las aceptaciones antes de crear la cuenta; si faltan, no crea nada (RF-09)', async () => {
+      aceptaciones.prepararAlta.mockRejectedValue(new BadRequestException('Debes aceptar los términos y condiciones'));
+      await expect(service.register('a@b.co', 'Lavado2026', 'cliente', ['privacidad'])).rejects.toThrow(
+        BadRequestException,
+      );
+      expect(aceptaciones.prepararAlta).toHaveBeenCalledWith('cliente', ['privacidad']);
+      expect(gateway.createUser).not.toHaveBeenCalled();
+      expect(aceptaciones.registrarEnAlta).not.toHaveBeenCalled();
+    });
+
     it('crea el usuario con el rol, inicia sesión e inserta las aceptaciones con el token del usuario', async () => {
       await expect(service.register('a@b.co', 'Lavado2026', 'conductor', ACEPTA)).resolves.toEqual(SESION_AL_DIA);
       expect(gateway.createUser).toHaveBeenCalledWith('a@b.co', 'Lavado2026', 'conductor');
@@ -97,6 +107,20 @@ describe('AuthService', () => {
     expect(gateway.signIn).toHaveBeenCalledWith('a@b.co', 'x');
   });
 
+  it('login agrega los documentos pendientes de re-aceptar (RF-12)', async () => {
+    aceptaciones.pendientes.mockResolvedValue([{ tipo: 'privacidad' }]);
+    const sesion = await service.login('a@b.co', 'x');
+    expect(sesion.user.politicasPendientes).toEqual(['privacidad']);
+    expect(aceptaciones.pendientes).toHaveBeenCalledWith('user-1', 'cliente');
+  });
+
+  it('una cuenta sin rol no tiene pendientes y no se consultan', async () => {
+    gateway.signIn.mockResolvedValue({ ...SESION, user: { ...SESION.user, role: null } });
+    const sesion = await service.login('a@b.co', 'x');
+    expect(sesion.user.politicasPendientes).toEqual([]);
+    expect(aceptaciones.pendientes).not.toHaveBeenCalled();
+  });
+
   it('refresh delega en el gateway', async () => {
     await expect(service.refresh('refresh')).resolves.toEqual(SESION_AL_DIA);
     expect(gateway.refresh).toHaveBeenCalledWith('refresh');
@@ -109,6 +133,13 @@ describe('AuthService', () => {
 
   describe('completeRegistration', () => {
     const SIN_ROL: AuthUser = { id: 'user-1', email: 'a@gmail.com', role: null, profileCompleted: false };
+
+    it('si faltan aceptaciones, 400 sin registrar nada ni asignar el rol', async () => {
+      aceptaciones.prepararAlta.mockRejectedValue(new BadRequestException('Debes aceptar los términos y condiciones'));
+      await expect(service.completeRegistration(SIN_ROL, 'access', 'cliente', [])).rejects.toThrow(BadRequestException);
+      expect(aceptaciones.registrarEnAlta).not.toHaveBeenCalled();
+      expect(gateway.setUserRole).not.toHaveBeenCalled();
+    });
 
     it('registra las aceptaciones y después asigna el rol (D-6)', async () => {
       await expect(service.completeRegistration(SIN_ROL, 'access', 'conductor', ACEPTA)).resolves.toEqual({
