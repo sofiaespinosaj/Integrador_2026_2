@@ -39,11 +39,13 @@
 >
 > **Efecto no previsto:** con las versiones 1.0 inactivas, el registro de HU01 que aún corre en `develop` (inserta `1.0`) queda rechazado por RLS. Arreglo propuesto: reactivar las 1.0 hasta integrar HU32, y que `legal:sync` permita excluir `terminos` y `privacidad` (T03).
 
-### [ ] T03 🤖 Script `npm run legal:sync`
+### [x] T03 🤖 Script `npm run legal:sync`
 - **Archivos:** `backend/scripts/legal-sync.ts`, `backend/scripts/legal-sync.spec.ts` (parser), `backend/package.json` (script).
 - Lee `legal/*.md` (sin `README.md`), toma título y versión, inserta la versión nueva como activa y desactiva la anterior; **falla** si el contenido cambió sin subir la versión (design.md §5.7).
 - **Opción `--excluir terminos,privacidad`:** sincroniza todo menos esos tipos. Mientras HU32 no esté en `develop`, se usa **siempre** con esa opción, para no desactivar `terminos 1.0` y `privacidad 1.0`, que el registro de HU01 en `develop` todavía necesita (efecto descubierto en T02). Opción `--simular`: muestra el plan sin escribir.
 - **Verificación:** pruebas del parser y del plan (versión, título, contenido cambiado sin versión → error, exclusiones). Ejecución real contra Supabase con `--excluir terminos,privacidad`: quedan activos los 5 documentos nuevos en `1.0`, y `terminos 1.0` y `privacidad 1.0` **siguen activos**; una segunda ejecución no cambia nada.
+
+> **Resultado (2026-09-30):** 11 pruebas en verde (`scripts/legal-sync.spec.ts`), incluida la lectura de los 7 documentos reales. Ejecución real con `--excluir terminos,privacidad`: quedaron activos `antecedentes`, `aviso`, `biometria`, `servicio` y `terminos_conductor` en 1.0, y `terminos 1.0` y `privacidad 1.0` siguen activos; la segunda ejecución no cambió nada. Se ejecuta con `node` directamente (Node 22.19 ejecuta TypeScript sin compilar). Nota: `tsc` y `oxlint` ya reportaban un error y avisos en `develop` (`jwt-auth.guard.spec.ts`, `didit.service.ts`), ajenos al script; se corrigen en T11 y T12.
 
 ---
 
