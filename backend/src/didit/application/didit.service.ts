@@ -1,4 +1,4 @@
-import { ConflictException, Injectable, Logger } from '@nestjs/common';
+import { ConflictException, ForbiddenException, Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import type { AuthUser } from '../../auth/domain/auth-user.js';
@@ -35,15 +35,43 @@ export class DiditService {
     const decisionData = await this.apiClient.getSessionDecision(sessionId);
     this.logger.log(`[DiditService] Respuesta raw obtenida de Didit para ${sessionId}: ${JSON.stringify(decisionData)}`);
 
-    const rawDecision = (decisionData.decision || decisionData.status || '').toLowerCase();
+    // SEGURIDAD (H-7): Verificar que la sesión pertenece al usuario autenticado.
+    // vendor_data contiene el user.id que se envió al crear la sesión.
+    // Sin esta validación, un atacante podría enviar el session_id de otra persona
+    // y obtener los datos de identidad de esa persona en su propia cuenta.
+    const vendorData = (decisionData as any).vendor_data;
+    if (vendorData && vendorData !== user.id) {
+      this.logger.error(
+        `[SEGURIDAD] El usuario ${user.id} intentó consultar la sesión ${sessionId} que pertenece a ${vendorData}`,
+      );
+      throw new ForbiddenException(
+        'Esta sesión de verificación no pertenece a tu cuenta. No puedes consultar sesiones de otros usuarios.',
+      );
+    }
 
-    let resultado: 'aprobado' | 'rechazado' | 'revision_manual';
+    const rawDecision = (decisionData.decision || decisionData.status || '').toLowerCase().trim();
+
+    let resultado: 'aprobado' | 'rechazado' | 'revision_manual' | 'no_iniciado' | 'en_proceso';
+    let mensaje: string;
+
     if (rawDecision === 'approved') {
       resultado = 'aprobado';
-    } else if (rawDecision === 'declined' || rawDecision === 'rejected') {
+      mensaje = 'Verificación biométrica completada con éxito.';
+    } else if (rawDecision === 'not started' || rawDecision === 'not_started' || rawDecision === 'created') {
+      resultado = 'no_iniciado';
+      mensaje = 'No has completado el proceso de verificación en Didit. Abre la página de Didit y realiza el escaneo de tu cédula y prueba de vida.';
+    } else if (rawDecision === 'in progress' || rawDecision === 'in_progress' || rawDecision === 'pending') {
+      resultado = 'en_proceso';
+      mensaje = 'La verificación aún está en proceso en Didit. Por favor completa los pasos en la página de Didit.';
+    } else if (rawDecision === 'declined' || rawDecision === 'rejected' || rawDecision === 'failed' || rawDecision === 'expired') {
       resultado = 'rechazado';
-    } else {
+      mensaje = 'La verificación fue rechazada por Didit. Por favor intenta de nuevo asegurándote de contar con buena iluminación y datos legibles.';
+    } else if (rawDecision === 'in review' || rawDecision === 'needs review' || rawDecision === 'in_review') {
       resultado = 'revision_manual';
+      mensaje = 'Tu verificación requiere revisión manual por parte del equipo de soporte.';
+    } else {
+      resultado = 'no_iniciado';
+      mensaje = 'No se ha completado la validación en Didit. Por favor ingresa a la página de Didit y realiza la verificación.';
     }
 
     const tipoUsuario = user.role === 'conductor' ? 'conductor' : 'cliente';
@@ -255,7 +283,7 @@ export class DiditService {
       return {
         session_id: sessionId,
         resultado,
-        mensaje: `La verificación facial en Didit resultó: ${resultado}.`,
+        mensaje,
       };
     }
 

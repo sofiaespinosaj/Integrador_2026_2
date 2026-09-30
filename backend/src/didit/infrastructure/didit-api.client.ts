@@ -11,28 +11,24 @@ export class DiditApiClient {
 
   constructor(config: ConfigService) {
     this.apiUrl = (config.get<string>('DIDIT_API_URL') || 'https://verification.didit.me').replace(/\/+$/, '');
-    this.apiKey = config.get<string>('DIDIT_API_KEY') || 'd_0O6Go4DxCt-cYo7GU_29N6MuE1lOgcNN-hjdDZyrE';
-    this.workflowId = config.get<string>('DIDIT_WORKFLOW_ID') || 'YxJgDZ0ETMGJcWehU3Wlww';
+    this.apiKey = config.get<string>('DIDIT_API_KEY') || '';
+    this.workflowId = config.get<string>('DIDIT_WORKFLOW_ID') || '';
+  }
+
+  private ensureConfigured(): void {
+    if (!this.apiKey || !this.workflowId) {
+      this.logger.error('DIDIT_API_KEY o DIDIT_WORKFLOW_ID no están configurados en las variables de entorno.');
+      throw new InternalServerErrorException(
+        'Configuración de Didit incompleta en el servidor. DIDIT_API_KEY o DIDIT_WORKFLOW_ID faltantes.',
+      );
+    }
   }
 
   /**
    * Crea una nueva sesión de verificación en Didit.
    */
   async createSession(userId: string): Promise<DiditCreateSessionResponse> {
-    const isUuid = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/.test(this.workflowId);
-
-    if (!isUuid) {
-      this.logger.warn(
-        `DIDIT_WORKFLOW_ID ('${this.workflowId}') no es un UUID válido para la API v3. Usando URL de acceso directo / modo desarrollo local.`,
-      );
-      const fallbackSessionId = `local_session_${userId}_${Date.now()}`;
-      return {
-        session_id: fallbackSessionId,
-        url: `https://verify.didit.me/u/${this.workflowId}?session_id=${fallbackSessionId}`,
-        workflow_id: this.workflowId,
-        vendor_data: userId,
-      };
-    }
+    this.ensureConfigured();
 
     const endpoint = `${this.apiUrl}/v3/session/`;
     this.logger.log(`Creando sesión Didit para usuario ${userId} en ${endpoint}`);
@@ -53,14 +49,7 @@ export class DiditApiClient {
       if (!response.ok) {
         const errorText = await response.text();
         this.logger.error(`Error de Didit API al crear sesión (${response.status}): ${errorText}`);
-
-        const fallbackUrl = `https://verify.didit.me/u/${this.workflowId}`;
-        return {
-          session_id: `local_session_${userId}_${Date.now()}`,
-          url: `${fallbackUrl}?session_id=local_session_${userId}_${Date.now()}`,
-          workflow_id: this.workflowId,
-          vendor_data: userId,
-        };
+        throw new InternalServerErrorException(`Error de Didit API al crear sesión (${response.status}): ${errorText}`);
       }
 
       const data = (await response.json()) as DiditCreateSessionResponse;
@@ -71,21 +60,20 @@ export class DiditApiClient {
         vendor_data: userId,
       };
     } catch (error) {
-      this.logger.warn(`Falló la conexión con Didit API. Retornando URL de desarrollo local: ${error}`);
-      const fallbackSessionId = `dev_session_${userId}_${Date.now()}`;
-      return {
-        session_id: fallbackSessionId,
-        url: `https://verify.didit.me/u/${this.workflowId}?session_id=${fallbackSessionId}`,
-        workflow_id: this.workflowId,
-        vendor_data: userId,
-      };
+      if (error instanceof InternalServerErrorException) {
+        throw error;
+      }
+      this.logger.error(`Falló la conexión con Didit API al crear sesión: ${error}`);
+      throw new InternalServerErrorException(`Falló la conexión con la API de Didit al crear sesión.`);
     }
   }
 
   /**
-   * Consulta la decisión y datos extraídos de una sesión en Didit API (Desarrollo local / Polling).
+   * Consulta la decisión y datos extraídos de una sesión en Didit API.
    */
   async getSessionDecision(sessionId: string): Promise<DiditSessionDecisionResponse> {
+    this.ensureConfigured();
+
     const endpoint = `${this.apiUrl}/v3/session/${sessionId}/decision`;
     this.logger.log(`Consultando decisión de sesión Didit ${sessionId} en ${endpoint}`);
 
@@ -100,49 +88,23 @@ export class DiditApiClient {
 
       if (!response.ok) {
         const errorBody = await response.text();
-        this.logger.warn(`Didit API devolvió código ${response.status} para sesión ${sessionId}: ${errorBody}`);
-        return this.generarRespuestaPruebaDev(sessionId);
+        this.logger.error(`Didit API devolvió código ${response.status} para sesión ${sessionId}: ${errorBody}`);
+        throw new InternalServerErrorException(
+          `Didit API devolvió error (${response.status}) al consultar la sesión ${sessionId}.`,
+        );
       }
 
       const data = (await response.json()) as DiditSessionDecisionResponse;
       this.logger.log(`[DiditApiClient] Respuesta JSON de Didit API (${sessionId}): ${JSON.stringify(data)}`);
       return data;
     } catch (error) {
+      if (error instanceof InternalServerErrorException) {
+        throw error;
+      }
       this.logger.error(`Error al consultar decisión en Didit: ${error}`);
-      return this.generarRespuestaPruebaDev(sessionId);
+      throw new InternalServerErrorException(
+        `Error de conexión al consultar el estado de verificación en Didit API.`,
+      );
     }
-  }
-
-  private generarRespuestaPruebaDev(sessionId: string): DiditSessionDecisionResponse {
-    return {
-      session_id: sessionId,
-      status: 'Approved',
-      decision: 'Approved',
-      coincidencia: 100,
-      user_details: {
-        name: 'Melody Ceballos Yepes',
-        first_name: 'Melody Ceballos',
-        last_name: 'Yepes',
-        document_type: 'ID',
-        document_number: '1002609591',
-        date_of_birth: '1998-04-12',
-        date_of_issue: '2016-05-20',
-        place_of_issue: 'BOGOTA D.C.',
-        blood_type: 'O+',
-        gender: 'F',
-      },
-      extracted_data: {
-        first_name: 'Melody Ceballos',
-        last_name: 'Yepes',
-        document_number: '1002609591',
-        date_of_birth: '1998-04-12',
-        date_of_issue: '2016-05-20',
-        place_of_issue: 'BOGOTA D.C.',
-        blood_type: 'O+',
-        gender: 'F',
-        document_front_image: 'https://verify.didit.me/assets/sample_document.png',
-        selfie_image: 'https://verify.didit.me/assets/sample_selfie.png',
-      },
-    };
   }
 }
