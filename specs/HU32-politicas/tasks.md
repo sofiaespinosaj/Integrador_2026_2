@@ -134,10 +134,17 @@
 
 > **Resultado (2026-09-30):** `@RequiereAceptacion(tipo)` + `RequiereAceptacionGuard` global (después de `PoliticasGuard`; solo actúa en rutas con el decorador, así Didit y OCR no importan el módulo legal) y `AceptacionesService.aceptoVigente`. Puesto en todo `DiditController` y en `POST /ocr/process-id`, que deja de ser `@Public()`. Verificado en el puerto 3100 con una cuenta cliente temporal (borrada, sin filas): sin autorización, `/didit/session`, `/didit/verify-status` y `/ocr/process-id` → `403` «Debes autorizar el tratamiento de tus datos biométricos antes de verificar tu identidad» y **ninguna** llamada a Didit ni al OCR en el log (los guards corren antes del interceptor que lee el archivo); OCR sin token → `401`; tras `POST /aceptaciones {tipo:"biometria"}`, `verify-status` llega a Didit (sesión inventada → 404 de Didit, sin crear sesiones reales) y el OCR procesa la imagen. La app ya envía el token al OCR (`core/api/client.ts`), así que el escaneo sigue funcionando una vez autorizado (T23 pone la autorización antes del botón).
 
-### [ ] T14 🤖 Pruebas de seguridad, Didit y edad
+### [x] T14 🤖 Pruebas de seguridad, Didit y edad
 - **Archivos:** `didit.service.spec.ts`, `jwks-token-verifier.spec.ts`, `requiere-aceptacion.guard.spec.ts`, e2e.
 - **Verificación:** en verde; incluye 17 años → rechazado (formatos `1998-04-12` y `10-MAY-1995`), aviso `MIN_AGE_NOT_REACHED` → rechazado y sin imágenes → error.
 - **Relacionado con:** CA-19, CA-20
+
+> **Resultado (2026-09-30):** unitarias **142/142** y e2e **71/71** en verde; `tsc` y `oxlint` limpios en `src` y `test`.
+> - `edad.spec.ts`: formatos `1998-04-12`, `10-MAY-1995`, meses en español e inglés, fechas imposibles (`2001-02-30`) → no se entienden; el cumpleaños 18 con el día de Colombia (a las 11 p. m. del día anterior aún tiene 17).
+> - `didit.service.spec.ts` (reloj simulado): aprobado completo guarda `didit_session_id` y la foto real; 17 años (`2009-05-10`, `10-MAY-2009`, un día antes de cumplir 18) → `rechazado`, sin tocar `clientes` ni `user_metadata`; el día que cumple 18 → aprobado; `MIN_AGE_NOT_REACHED` → rechazado con el mensaje de edad; sin imágenes → error sin registrar nada; sin nombres, apellidos, cédula o fecha legible → error; los logs no contienen nombre, cédula, fecha, URLs ni correo.
+> - `requiere-aceptacion.guard.spec.ts` y e2e de CA-06: sin autorización, Didit y OCR → `403` sin llamar a `DiditApiClient` ni a `OCRGateway`; OCR sin token → `401`; con la autorización vigente funcionan; una autorización de una versión anterior no sirve.
+> - CA-20 quedó probada en T11 (`jwks-token-verifier.spec.ts` y e2e de `/me`).
+> - Observación: con documentos del registro pendientes, `PoliticasGuard` responde primero (403 de re-aceptación) y luego `RequiereAceptacionGuard`; es el orden del diseño (§5.4).
 
 ---
 

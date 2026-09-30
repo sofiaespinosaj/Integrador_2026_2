@@ -1,8 +1,10 @@
 import type { INestApplication } from '@nestjs/common';
 import type { CryptoKey } from 'jose';
 import request from 'supertest';
-import type { Documento } from '../src/legal/domain/documento.js';
-import { crearApp, crearLlaves, emitirToken, gatewayFalso, reposLegalFalsos, SERVICIO, VIGENTES } from './helpers.js';
+import { DiditApiClient } from '../src/didit/infrastructure/didit-api.client.js';
+import type { Documento, TipoDocumento } from '../src/legal/domain/documento.js';
+import { OCRGateway } from '../src/ocr/domain/ocr.gateway.js';
+import { ACEPTO_TODO, crearApp, crearLlaves, emitirToken, gatewayFalso, reposLegalFalsos, SERVICIO, VIGENTES } from './helpers.js';
 
 describe('HU32 legal y aceptaciones (e2e)', () => {
   let llave: CryptoKey;
@@ -107,6 +109,71 @@ describe('HU32 legal y aceptaciones (e2e)', () => {
 
     it('403 sin rol', async () => {
       await http().get('/aceptaciones/pendientes').set('Authorization', await bearer(null)).expect(403);
+    });
+  });
+
+  describe('autorización biométrica en Didit y OCR (RF-16, CA-06)', () => {
+    const BIOMETRIA: Documento = {
+      tipo: 'biometria',
+      slug: 'autorizacion-biometricos',
+      titulo: 'Autorización biométricos',
+      version: '1.0',
+      vigenteDesde: '2026-10-01',
+    };
+    const PNG = Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+      'base64',
+    );
+    let crearSesion: ReturnType<typeof vi.spyOn>;
+    let extraer: ReturnType<typeof vi.spyOn>;
+
+    beforeEach(() => {
+      // Al día con los documentos del registro, para que solo actúe la autorización biométrica.
+      repos.filas.set('user-1', [...ACEPTO_TODO]);
+      repos.documentos.vigentePorTipo.mockImplementation(async (tipo: TipoDocumento) =>
+        tipo === 'biometria' ? BIOMETRIA : (VIGENTES.find((d) => d.tipo === tipo) ?? null),
+      );
+      crearSesion = vi
+        .spyOn(app.get(DiditApiClient), 'createSession')
+        .mockResolvedValue({ session_id: 'sess_e2e', url: 'https://verify.didit.me/x' } as never);
+      extraer = vi
+        .spyOn(app.get(OCRGateway), 'extractFromImage')
+        .mockResolvedValue({ success: true, message: 'ok', data: null } as never);
+    });
+
+    const ocr = () => http().post('/ocr/process-id').attach('file', PNG, { filename: 'c.png', contentType: 'image/png' });
+    const MSG = 'Debes autorizar el tratamiento de tus datos biométricos antes de verificar tu identidad';
+
+    it('sin autorización: 403 y no se contacta a Didit ni al OCR', async () => {
+      const auth = await bearer('cliente');
+      const didit = await http().post('/didit/session').set('Authorization', auth).expect(403);
+      expect(didit.body).toEqual({ statusCode: 403, message: MSG });
+      await http().post('/didit/verify-status').set('Authorization', auth).send({ session_id: 'x' }).expect(403);
+      const res = await ocr().set('Authorization', auth).expect(403);
+      expect(res.body).toEqual({ statusCode: 403, message: MSG });
+      expect(crearSesion).not.toHaveBeenCalled();
+      expect(extraer).not.toHaveBeenCalled();
+    });
+
+    it('el OCR ya no es público: 401 sin token', async () => {
+      await ocr().expect(401);
+      expect(extraer).not.toHaveBeenCalled();
+    });
+
+    it('con la autorización vigente: Didit y el OCR funcionan', async () => {
+      const auth = await bearer('conductor');
+      await http().post('/aceptaciones').set('Authorization', auth).send({ tipo: 'biometria' }).expect(201);
+      const sesion = await http().post('/didit/session').set('Authorization', auth).expect(200);
+      expect(sesion.body.session_id).toBe('sess_e2e');
+      await ocr().set('Authorization', auth).expect(200);
+      expect(crearSesion).toHaveBeenCalledWith('user-1');
+      expect(extraer).toHaveBeenCalledTimes(1);
+    });
+
+    it('una autorización de una versión anterior no sirve', async () => {
+      repos.filas.set('user-1', [...ACEPTO_TODO, { tipo: 'biometria', version: '0.9', aceptadoAt: '2026-01-01T00:00:00.000Z' }]);
+      await http().post('/didit/session').set('Authorization', await bearer('cliente')).expect(403);
+      expect(crearSesion).not.toHaveBeenCalled();
     });
   });
 });
