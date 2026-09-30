@@ -1,0 +1,200 @@
+# HU32 — Políticas legales y aceptación · Tareas
+
+- **Requisitos:** [requirements.md](requirements.md) · **Diseño:** [design.md](design.md) · **Documentos:** [legal/](../../legal/)
+- **Estado:** Borrador para aprobación (Fase 4 SDD)
+- **Rama:** `feature/HU32-politicas` · un commit por tarea (Conventional Commits)
+
+**Cómo leer esta lista**
+- Las tareas van **en orden**, una a la vez, de 1 a 3 horas cada una.
+- 👤 = la haces tú (ejecutar la migración, configurar servicios externos, completar datos, enviar a revisión). 🤖 = la hago yo.
+- **Semana 1 = bloque B:** el contrato de rutas para HU28 se entrega primero, para que Santiago pueda avanzar.
+- Las verificaciones que tocan la base real usan cuentas de prueba (`+hu32…`) que se borran al final de cada tarea.
+
+---
+
+## A. Base de datos y documentos
+
+### [ ] T01 🤖 Escribir la migración
+- **Archivos:** `supabase/migrations/20261001000000_hu32_politicas.sql` (design.md §4).
+- **Verificación:** revisión del SQL contigo. **No se ejecuta en esta tarea.**
+
+### [ ] T02 👤 Revisar y ejecutar la migración — **requiere tu aprobación explícita**
+1. Antes de ejecutar, en el SQL Editor (solo lectura):
+   ```sql
+   select tipo, version, count(*) from public.aceptaciones_politica group by 1, 2 order by 1, 2;
+   ```
+   Si aparece alguna fila `biometria`, avísame antes de seguir: `legal/autorizacion-biometricos.md` pasa a 2.0 (design.md §4, notas).
+2. Ejecutar el archivo de T01 completo en el SQL Editor.
+3. Comprobación:
+   ```sql
+   select tipo, version, activo from public.documentos_legales order by 1, 2;          -- terminos 1.0 y privacidad 1.0 inactivas
+   select relname, relrowsecurity from pg_class where relname in ('documentos_legales','aceptaciones_politica','verificaciones_rostro');  -- true
+   select pg_get_constraintdef(oid) from pg_constraint where conname = 'aceptaciones_politica_tipo_check';
+   ```
+- **Relacionado con:** RNF-01, DD-1, H-11
+
+### [ ] T03 🤖 Script `npm run legal:sync`
+- **Archivos:** `backend/scripts/legal-sync.ts`, `backend/scripts/legal-sync.spec.ts` (parser), `backend/package.json` (script).
+- Lee `legal/*.md` (sin `README.md`), toma título y versión, inserta la versión nueva como activa y desactiva la anterior; **falla** si el contenido cambió sin subir la versión (design.md §5.7).
+- **Verificación:** pruebas del parser (versión, título, contenido cambiado sin versión → error). Ejecución real contra Supabase: los 7 documentos quedan activos (`terminos 2.0`, `privacidad 2.0`, el resto `1.0`); una segunda ejecución no cambia nada.
+
+---
+
+## B. Contrato para HU28 (semana 1)
+
+### [ ] T04 🤖 Dominio y repositorios del módulo `legal`
+- **Archivos:** `backend/src/legal/domain/documento.ts` (tipos, documentos del registro por rol), `application/documentos.repository.ts`, `application/aceptaciones.repository.ts`, `infrastructure/supabase-*.ts`, `legal.module.ts`.
+- **Verificación:** `npm run build` y lint.
+
+### [ ] T05 🤖 `GET /legal` y `GET /legal/:documento` (públicos)
+- **Archivos:** `backend/src/legal/presentation/legal.controller.ts`.
+- **Verificación:** con `curl` y sin token: `/legal` lista los 7; `/legal/politica-servicio-cancelacion` → `200` con `version` y `contenido`; `/legal/no-existe` → `404` «No encontramos ese documento».
+- **Relacionado con:** RF-03, RF-05, CA-11
+
+### [ ] T06 🤖 `GET /aceptaciones/estado`, `GET /aceptaciones/pendientes` y `POST /aceptaciones`
+- **Archivos:** `backend/src/legal/application/aceptaciones.service.ts`, `presentation/aceptaciones.controller.ts`, DTO.
+- La versión la pone el servidor; aceptar dos veces no duplica; tipo que no corresponde al rol → `400`.
+- **Verificación:** contra Supabase con una cuenta cliente de prueba: `estado?tipo=servicio` → `{aceptada:false, versionVigente:"1.0", versionAceptada:null}`; `POST {tipo:"servicio"}` → `201`; `estado` → `aceptada:true`; `POST {tipo:"terminos_conductor"}` → `400`.
+- **Relacionado con:** RF-30 a RF-33, CA-16, CA-18
+
+### [ ] T07 🤖 Pruebas del contrato y entrega a HU28
+- **Archivos:** `aceptaciones.service.spec.ts`, `backend/test/legal.e2e-spec.ts`.
+- **Verificación:** `npm test` y `npm run test:e2e` en verde. Luego te paso el mensaje para Santiago con design.md §7.
+- **Relacionado con:** RF-34
+
+---
+
+## C. Registro y re-aceptación
+
+### [ ] T08 🤖 Registro con `aceptaciones[]` y versiones vigentes
+- **Archivos:** `backend/src/auth/presentation/dto/register.dto.ts`, `complete-registration.dto.ts`, `auth.service.ts`, `supabase-auth.gateway.ts` (quita la versión fija `1.0`).
+- **Verificación:** registro de cliente → 2 filas (`terminos 2.0`, `privacidad 2.0`); de conductor → 3 filas; sin un documento → `400` y sin cuenta.
+- **Relacionado con:** RF-08 a RF-11, CA-01, CA-02, CA-04
+
+### [ ] T09 🤖 `PoliticasGuard` y `politicasPendientes` en la sesión
+- **Archivos:** `backend/src/legal/presentation/politicas.guard.ts`, `decorators/permite-politicas-pendientes.decorator.ts`, `app.module.ts` (guard global), `auth.service.ts` (sesión).
+- **Verificación:** una cuenta que solo aceptó `1.0` → login con `politicasPendientes: ["terminos","privacidad"]`; `GET /me` → `403`; tras aceptar ambas → `200`. `servicio` y `biometria` nunca aparecen como pendientes.
+- **Relacionado con:** RF-12, RF-13, CA-08, CA-09, CA-17
+
+### [ ] T10 🤖 Pruebas de registro y re-aceptación
+- **Archivos:** `politicas.guard.spec.ts`, ampliación de `auth.service.spec.ts` y `test/auth.e2e-spec.ts`.
+- **Verificación:** unitarias y e2e en verde.
+
+---
+
+## D. Seguridad, identidad y edad
+
+### [ ] T11 🤖 Identidad y «perfil completo» desde las tablas (S-1, S-3, S-4)
+- **Archivos:** `backend/src/auth/infrastructure/jwks-token-verifier.ts` (sin `user_metadata`), `supabase-auth.gateway.ts` (perfil desde `clientes`/`conductores`; sin chequeo de cédula en `user_metadata`), `auth.service.ts`, `me.controller.ts`, `domain/auth-user.ts` (`identidadVerificada`).
+- **Verificación:** en una cuenta de prueba, escribir `profile_completed:true` y una cédula en `user_metadata` con la clave pública y renovar la sesión → sigue `profileCompleted:false` y la cédula no aparece.
+- **Relacionado con:** RF-26, RF-28, RF-29, CA-20
+
+### [ ] T12 🤖 Didit: sin respaldo en `user_metadata`, sin imagen de ejemplo, logs sin datos personales, `session_id` y edad
+- **Archivos:** `backend/src/didit/application/didit.service.ts`, `didit-api.client.ts`, `backend/src/ocr/infrastructure/http-ocr.gateway.ts` (log).
+- **Verificación:** pruebas (T14); revisión de que ningún `logger` imprime nombres, cédula, fechas ni URLs.
+- **Relacionado con:** RF-23, RF-24, RF-27, RF-35, H-6, H-11
+
+### [ ] T13 🤖 `@RequiereAceptacion('biometria')` en Didit y OCR
+- **Archivos:** `backend/src/legal/presentation/requiere-aceptacion.guard.ts`, `didit.controller.ts`, `ocr.controller.ts` (deja de ser `@Public()`).
+- **Verificación:** sin autorización → `POST /didit/session` y `POST /ocr/process-id` responden `403` sin contactar Didit ni el OCR; sin token, el OCR → `401`; con autorización → funcionan como antes.
+- **Relacionado con:** RF-16, CA-06
+
+### [ ] T14 🤖 Pruebas de seguridad, Didit y edad
+- **Archivos:** `didit.service.spec.ts`, `jwks-token-verifier.spec.ts`, `requiere-aceptacion.guard.spec.ts`, e2e.
+- **Verificación:** en verde; incluye 17 años → rechazado (formatos `1998-04-12` y `10-MAY-1995`), aviso `MIN_AGE_NOT_REACHED` → rechazado y sin imágenes → error.
+- **Relacionado con:** CA-19, CA-20
+
+---
+
+## E. Retención de 30 días
+
+### [ ] T15 🤖 `deleteSession` y `RetencionBiometricosService`
+- **Archivos:** `backend/src/didit/infrastructure/didit-api.client.ts` (`deleteSession`), `backend/src/retencion/retencion-biometricos.service.ts`, `retencion.module.ts`.
+- **Verificación:** pruebas en T17.
+- **Relacionado con:** RF-20 a RF-22
+
+### [ ] T16 🤖 Programación diaria y al arrancar
+- **Archivos:** `backend/src/retencion/retencion.scheduler.ts`, `app.module.ts`, `.env.example` (`RETENCION_BIOMETRICOS_DIAS`); dependencia `@nestjs/schedule`.
+- **Verificación:** al arrancar el backend, el log muestra «Retención: N verificaciones procesadas» sin datos personales.
+
+### [ ] T17 🤖 Pruebas de retención con fecha simulada
+- **Archivos:** `retencion-biometricos.service.spec.ts`.
+- **Verificación:** 30 días → borra URLs, pide el borrado a Didit y marca `fotos_eliminadas_at`, sin cambiar `resultado`; 29 días → no toca nada; error de Didit → deja `borrado_error` y reintenta la siguiente vez; `404` de Didit → cuenta como borrado.
+- **Relacionado con:** CA-13, CA-14, RNF-05
+
+---
+
+## F. URL pública
+
+### [ ] T18 🤖 Build del sitio legal
+- **Archivos:** `legal/site/build.mjs` (Markdown → HTML, con la versión y la leyenda de borrador visibles), `vercel.json`.
+- **Verificación:** `node legal/site/build.mjs` genera `legal/site/dist/<slug>.html` para los 7 documentos y un índice; se abren bien en el navegador.
+
+### [ ] T19 👤 Publicar el sitio
+- Crear el proyecto en **Vercel** conectado al repositorio (build de T18). Si el repositorio es de una **organización** y el plan gratuito no lo permite: **Cloudflare Pages** o **Netlify** con el mismo build.
+- Copiar la URL en `[URL PÚBLICA DE LOS DOCUMENTOS]` (en `legal/`) y en `EXPO_PUBLIC_LEGAL_URL`.
+- **Verificación:** abrir la URL desde **datos móviles**, sin sesión (CA-10).
+
+---
+
+## G. App
+
+### [ ] T20 🤖 Visor de documentos y eliminación de los textos provisionales
+- **Archivos:** `frontend/src/app/legal/[doc].tsx`, `frontend/src/core/legal/useDocumentos.ts`, `core/legal/AvisoPrivacidad.tsx`; se borra `core/legal/textos.ts`; dependencia `react-native-markdown-display`.
+- **Verificación:** los 7 documentos se ven con versión y fecha; ya no aparece «Texto provisional».
+- **Relacionado con:** RF-06, RF-07, CA-15
+
+### [ ] T21 🤖 Casillas por rol en el registro y en «Completa tu registro»
+- **Archivos:** `frontend/src/app/registro.tsx`, `completar-registro.tsx`, `features/auth/infrastructure/auth.ts`.
+- **Verificación:** cliente ve 2 casillas y conductor 3, todas sin marcar; «Crear cuenta» se habilita solo con todas.
+- **Relacionado con:** RF-08, CA-01 a CA-03
+
+### [ ] T22 🤖 Estados `politicasPendientes` y `sinVerificar` y sus pantallas
+- **Archivos:** `features/auth/application/AuthContext.tsx`, `app/_layout.tsx`, `app/aceptar-politicas.tsx`, `app/verifica-identidad.tsx`, `features/auth/infrastructure/google.ts` (refresca con la API), `features/auth/domain/tipos.ts`, `app/(app)/index.tsx` y `(app)/perfil.tsx` (usan `identidadVerificada` de la sesión).
+- **Verificación:** manual en T24.
+- **Relacionado con:** RF-12, RF-14, RF-37, CA-21
+
+### [ ] T23 🤖 `ConAutorizacionBiometrica`
+- **Archivos:** `frontend/src/features/legal/ConAutorizacionBiometrica.tsx`, uso en `verifica-identidad.tsx` y `perfil.tsx`. **Sin modificar** `BotonVerificacionDidit` ni `BotonEscanearCedula` por dentro.
+- **Verificación:** manual en T24; `tsc` y lint limpios.
+- **Relacionado con:** RF-15, RF-17, RF-18, CA-05, CA-07
+
+---
+
+## H. Pruebas y cierre
+
+### [ ] T24 👤🤖 Pruebas manuales en Expo Go
+- [ ] Registro de cliente: 2 casillas sin marcar, aviso de privacidad visible (CA-01, CA-03).
+- [ ] Registro de conductor: 3 casillas (CA-02).
+- [ ] Visor: los 7 documentos con versión y fecha. **Revisar cómo se ven las tablas** de la política de datos (secciones 4, 6, 9 y 10): que no se corten ni se desborden en el ancho del celular (CA-15).
+- [ ] Cuenta con políticas `1.0` → «Actualizamos nuestras políticas» → aceptar → sigue (CA-08, CA-09).
+- [ ] Cuenta sin verificar → «Verifica tu identidad» → autorización biométrica sin marcar → Didit (CA-05, CA-21).
+- [ ] No autorizar → mensaje de que es facultativo y la consecuencia; «Cerrar sesión» funciona (CA-07).
+- [ ] Perfil muestra el estado de verificación con datos de la API.
+- [ ] Menor de edad: si el modo de prueba de Didit lo permite (CA-19).
+- [ ] URL pública desde datos móviles (CA-10).
+
+### [ ] T25 🤖 Prueba contra Supabase: RLS rechaza una versión no vigente
+- Con la clave pública y el token de una cuenta de prueba, insertar directo en `aceptaciones_politica` una versión inactiva (`privacidad 1.0`) → RLS lo rechaza (CA-12).
+
+### [ ] T26 👤 Consola de Didit
+- Restricción de edad por país: **Colombia, mínimo 18, *Decline***.
+- Retención de datos: **1 mes**; retención de plantillas biométricas: **desactivada**.
+- **Rotar la API key** y compartir la nueva solo por privado (H-8).
+
+### [ ] T27 👤 Datos de la empresa y revisión legal
+- Completar los marcadores de `legal/` (lista en `legal/README.md`) y decidir los plazos y tarifas.
+- Firmar o solicitar los contratos de transmisión o DPA (Supabase, Didit, Google, Mercado Pago, proveedor de antecedentes).
+- Enviar los 7 documentos a revisión de Credilondon o de un abogado.
+
+### [ ] T28 🤖 README de la HU y definición de terminado
+- **Archivos:** `specs/HU32-politicas/README.md` (cómo sincronizar documentos, publicar una versión nueva, probar la retención y el contrato para HU28), nota en `specs/HU32-politicas/requirements.md` sobre HU06 (RF-38).
+- **Verificación:** lista de la definición de terminado:
+  - [ ] Los 7 documentos en `legal/`, sin marcadores salvo los de revisión legal, y enviados a revisión.
+  - [ ] Se ven en la app y en la URL pública sin sesión.
+  - [ ] Cada aceptación en `aceptaciones_politica` con tipo, versión, fecha y hora; RLS activo.
+  - [ ] Un cambio de versión obliga a re-aceptar.
+  - [ ] La autorización biométrica se registra antes de cualquier llamada a Didit.
+  - [ ] La retención borra las fotos a los 30 días (probada con fecha simulada).
+  - [ ] Ya no existen los textos provisionales de HU01.
+  - [ ] Las pruebas del backend pasan.

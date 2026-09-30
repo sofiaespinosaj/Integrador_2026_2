@@ -1,7 +1,7 @@
 # HU32 — Políticas legales y aceptación · Diseño
 
 - **Requisitos:** [requirements.md](requirements.md) (aprobado 2026-09-30) · **Documentos:** [legal/](../../legal/) (Fase 2 aprobada)
-- **Estado:** Borrador para aprobación (Fase 3 SDD)
+- **Estado:** Aprobado (Fase 3 SDD) el 2026-09-30, con los ajustes de migración, estado `sinVerificar`, alternativa a Vercel y prueba de tablas.
 - **Base:** `develop` @ `ecf40c4`
 
 ## 1. Vista general
@@ -178,11 +178,20 @@ alter table public.documentos_legales enable row level security;
 create policy documentos_legales_lectura on public.documentos_legales
   for select to anon, authenticated using (activo);
 
--- 2. Versiones provisionales de HU01 (inactivas) para que las aceptaciones existentes cumplan la FK
-insert into public.documentos_legales (tipo, version, slug, titulo, contenido_md, vigente_desde, activo) values
-  ('terminos',   '1.0', 'terminos-clientes',          'Términos y condiciones (provisional)',  '(texto provisional de HU01, reemplazado)', '2026-09-24', false),
-  ('privacidad', '1.0', 'politica-tratamiento-datos', 'Política de privacidad (provisional)', '(texto provisional de HU01, reemplazado)', '2026-09-24', false);
--- [VERIFICAR] antes de ejecutar: si hay filas 'biometria' en aceptaciones_politica, agregar aquí su versión.
+-- 2. Registrar como INACTIVAS todas las combinaciones (tipo, version) ya aceptadas,
+--    para que las aceptaciones existentes cumplan la FK del paso 3.
+--    (Al 2026-09-30 solo existen terminos 1.0 y privacidad 1.0, 11 filas cada una.)
+insert into public.documentos_legales (tipo, version, slug, titulo, contenido_md, vigente_desde, activo)
+select distinct
+  a.tipo,
+  a.version,
+  a.tipo || '-' || a.version,
+  'Versión anterior (' || a.tipo || ' ' || a.version || ')',
+  '(texto anterior a HU32; ya no está vigente)',
+  min(a.aceptado_at) over (partition by a.tipo, a.version),
+  false
+from public.aceptaciones_politica a
+on conflict (tipo, version) do nothing;
 
 -- 3. Tipos nuevos y versión obligatoria de un documento existente
 alter table public.aceptaciones_politica drop constraint aceptaciones_politica_tipo_check;
@@ -213,7 +222,10 @@ create index verificaciones_rostro_retencion
   on public.verificaciones_rostro (created_at) where fotos_eliminadas_at is null;
 ```
 
-**Nota:** las políticas existentes `usuario_ve_sus_aceptaciones` y `admin_todo` no cambian.
+**Notas:**
+- Las políticas existentes `usuario_ve_sus_aceptaciones` y `admin_todo` no cambian.
+- **Versión inicial de `biometria`:** la consulta del 2026-09-30 no encontró aceptaciones `biometria` guardadas, así que la autorización biométrica definitiva empieza en **1.0**. Si antes de ejecutar la migración apareciera alguna, se sube `legal/autorizacion-biometricos.md` a **2.0** (igual que `terminos` y `privacidad`), para que nadie quede como si hubiera aceptado un texto que no leyó. La tarea T02 lo vuelve a comprobar.
+- El `slug` de las filas inactivas no se usa para mostrar documentos: `GET /legal/:documento` solo lee filas activas.
 
 ## 5. Backend
 
@@ -339,20 +351,31 @@ class EstadoQueryDto {
 | `core/legal/AvisoPrivacidad.tsx` (nuevo) | Bloque corto con el aviso de privacidad y enlace a la política (RF-07) |
 | `registro.tsx` y `completar-registro.tsx` | Casillas **no premarcadas** según el rol elegido: cliente 2, conductor 3; envían `aceptaciones: [...]`; muestran `AvisoPrivacidad` |
 | `app/aceptar-politicas.tsx` (nuevo) | Estado `politicasPendientes`: «Actualizamos nuestras políticas», una casilla por documento pendiente, «Aceptar y continuar» y «Cerrar sesión» |
+| `app/verifica-identidad.tsx` (nuevo) | Estado `sinVerificar`: «Verifica tu identidad», con `ConAutorizacionBiometrica` envolviendo `BotonVerificacionDidit` (y `BotonEscanearCedula` si se mantiene el OCR propio), «Cerrar sesión»; al terminar, `refrescarSesion()` |
 | `features/legal/ConAutorizacionBiometrica.tsx` (nuevo) | Envuelve a `BotonVerificacionDidit` y `BotonEscanearCedula` en `perfil.tsx` (DD-5). Sin autorización muestra la explicación y la casilla; con ella muestra el botón original |
 
 ### 6.2 Estados (`AuthContext`)
 
-`Estado = 'cargando' | 'sinConexion' | 'sinSesion' | 'sinRol' | 'politicasPendientes' | 'conSesion'`
+`Estado = 'cargando' | 'sinConexion' | 'sinSesion' | 'sinRol' | 'politicasPendientes' | 'sinVerificar' | 'conSesion'`
 
-`entrar(sesion)`: sin rol → `sinRol`; con `politicasPendientes.length > 0` → `politicasPendientes`; si no → `conSesion`. En `_layout.tsx`, `Stack.Protected guard={estado === 'politicasPendientes'}` muestra `aceptar-politicas` y `legal/[doc]`.
+`entrar(sesion)`, en este orden:
+1. Sin rol → `sinRol` («Completa tu registro»).
+2. Con `politicasPendientes.length > 0` → `politicasPendientes` («Actualizamos nuestras políticas»).
+3. Con `identidadVerificada === false` → **`sinVerificar`**: pantalla obligatoria **«Verifica tu identidad»** (`app/verifica-identidad.tsx`), con `ConAutorizacionBiometrica` envolviendo los botones de Didit y de cédula, más «Cerrar sesión».
+4. Si no → `conSesion`.
+
+En `_layout.tsx` cada estado tiene su `Stack.Protected`: `politicasPendientes` → `aceptar-politicas` y `legal/[doc]`; `sinVerificar` → `verifica-identidad` y `legal/[doc]`. Al terminar la verificación, la app llama a `refrescarSesion()` y pasa a `conSesion`.
+
+**Perfil** sigue mostrando el estado de la verificación (verificada o no) con los datos que vienen de la API, pero ya no es el lugar donde se obliga a verificar.
+
+**Para otras HU:** la app no es la única barrera. **HU06 (solicitar servicio) debe exigir en su endpoint `identidadVerificada = true`**, leída de `clientes`/`conductores` en el backend (no de la app ni de `user_metadata`), y responder `403` si no se cumple.
 
 **Google:** `google.ts` deja de armar el usuario desde `user_metadata`; después del canje guarda los tokens y llama a `refrescarSesion()` para recibir el usuario calculado por la API (S-1).
 
 ### 6.3 Coordinación con HU02 y HU31
 
 - Los componentes `BotonEscanearCedula` y `BotonVerificacionDidit` **no se modifican por dentro**.
-- **Decisión que necesito (DS-1):** hoy `completar-registro.tsx` muestra esos dos botones a una cuenta **sin rol**, pero `RolesGuard` responde `403` a cualquier ruta de Didit sin rol, así que **ya no funcionan ahí**. Propongo **quitar los botones de «Completa tu registro»** y dejar la verificación solo en **Perfil**, donde la cuenta ya tiene rol y el wrapper de autorización biométrica aplica igual para todos.
+- **DS-1 (aprobado):** «Completa tu registro» no tiene botones de verificación; en `develop` ya los quitó el commit `a434768`. La verificación se hace en la pantalla obligatoria **«Verifica tu identidad»** (estado `sinVerificar`, §6.2), que usa los mismos componentes de HU02 y HU31 envueltos en `ConAutorizacionBiometrica`. Perfil solo muestra el estado.
 
 ## 7. Contrato para HU28 (estable desde la primera semana)
 
@@ -389,6 +412,7 @@ Dependencias nuevas: backend `@nestjs/schedule`; app `react-native-markdown-disp
 
 - **Ejecutar la migración** en Supabase después de aprobarla.
 - **Vercel:** crear el proyecto conectado al repositorio privado, con el comando de build del sitio legal (se deja listo en el repo), y copiar la URL en `[URL PÚBLICA DE LOS DOCUMENTOS]` y `EXPO_PUBLIC_LEGAL_URL`.
+  - **Si el repositorio pertenece a una organización de GitHub** y el plan gratuito de Vercel no permite conectarlo, la alternativa es **Cloudflare Pages** o **Netlify**, con el **mismo build** (un comando que genera HTML estático en una carpeta).
 - **Didit (consola):** restricción de edad para Colombia (mínimo 18, *Decline*), retención de 1 mes, sin retención de plantillas biométricas, y **rotar la API key**.
 - Completar los marcadores de la empresa en `legal/` y enviar a revisión legal.
 
@@ -399,7 +423,7 @@ Dependencias nuevas: backend `@nestjs/schedule`; app `react-native-markdown-disp
 | Unitarias | `AceptacionesService` (estado, aceptar idempotente, pendientes por rol, tipos inválidos por rol), `PoliticasGuard` y `RequiereAceptacionGuard`, validación de edad (formatos `1998-04-12` y `10-MAY-1995`), `RetencionBiometricosService` con **fecha simulada** (30 días sí, 29 no, error de Didit reintenta, `404` de Didit cuenta como borrado), parser de `legal-sync` (versión, contenido cambiado sin versión) |
 | e2e | `GET /legal` y `/legal/:doc` sin token (200/404); registro de cliente (2 filas) y conductor (3); registro sin un documento → 400; `estado`/`POST /aceptaciones` (contrato HU28, CA-16 a CA-18); re-aceptación: versión nueva → `/me` 403 → aceptar → 200; Didit y OCR sin `biometria` → 403; perfil no se completa editando `user_metadata` (CA-20) |
 | Contra Supabase real | La migración: RLS rechaza insertar una versión no activa con la clave pública (CA-12) |
-| Manual (Expo Go) | Lista en `tasks.md`: casillas, visor, re-aceptación, autorización biométrica antes de Didit y de la cámara, menor de edad (si Didit lo permite en su modo de prueba), URL pública desde datos móviles |
+| Manual (Expo Go) | Lista en `tasks.md`: casillas, visor (incluido **cómo se ven las tablas** de la política de datos: secciones 4, 6, 9 y 10), re-aceptación, «Verifica tu identidad», autorización biométrica antes de Didit y de la cámara, menor de edad (si Didit lo permite en su modo de prueba), URL pública desde datos móviles |
 
 ## 11. Trazabilidad
 
@@ -416,5 +440,6 @@ Dependencias nuevas: backend `@nestjs/schedule`; app `react-native-markdown-disp
 | RF-20 a RF-22, RF-20b | DD-6, DD-7, §5.6, columnas de §4, §9 |
 | RF-23 a RF-25 | §5.1 cambios en didit y ocr; §8 |
 | RF-26 a RF-29 | DD-8, §5.5, §6.2 |
+| RF-37, RF-38 | §6.2 (`sinVerificar`, nota para HU06) |
 | RF-30 a RF-34 | §5.2, §7 |
 | RF-35, RF-36 | §3.3, §5.1 (didit), §9 (consola de Didit) |

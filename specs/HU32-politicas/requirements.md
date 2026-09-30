@@ -125,6 +125,10 @@ A un **encargado** se le hace una **transmisión** (no una transferencia). Para 
 - **RF-13** — Mientras tenga documentos obligatorios pendientes, la API solo debe permitirle consultar los documentos, registrar aceptaciones, completar el registro y cerrar sesión; cualquier otra ruta protegida debe responder `403` con el mensaje «Debes aceptar la nueva versión de nuestras políticas».
 - **RF-14** — La pantalla de re-aceptación debe explicar qué documento cambió, mostrar la versión nueva y ofrecer «Cerrar sesión» como alternativa.
 
+### Verificación de identidad obligatoria
+- **RF-37** — Mientras la persona tenga rol y las políticas al día pero su identidad no esté verificada (`identidadVerificada = false`, leído de `clientes`/`conductores`), la app debe llevarla a una pantalla obligatoria «Verifica tu identidad» antes de dejarla continuar (estado `sinVerificar`).
+- **RF-38** — Las HU que usan el servicio deben exigir la identidad verificada en su endpoint; en particular, **HU06 (solicitar servicio) debe responder `403` si `identidadVerificada` es `false`** (se documenta para esa HU).
+
 ### Aceptaciones para otras HU (contrato estable desde la primera semana)
 - **RF-30** — El sistema debe exponer `GET /aceptaciones/estado?tipo=<tipo>` para la persona autenticada, que responda `{ aceptada, versionVigente, versionAceptada }` (`versionAceptada` es `null` si nunca aceptó).
 - **RF-31** — El sistema debe exponer `POST /aceptaciones` con cuerpo `{ tipo }`, que registre la aceptación de la **versión vigente** que pone el servidor, con fecha y hora del servidor, y responda con la versión registrada.
@@ -256,6 +260,11 @@ A un **encargado** se le hace una **transmisión** (no una transferencia). Para 
 - **Dado** una cuenta sin verificación de identidad
 - **Cuando** la persona escribe `profile_completed: true` (y una cédula cualquiera) en su `user_metadata` con la clave pública y renueva la sesión
 - **Entonces** la API y la app la siguen tratando como perfil incompleto, y la cédula escrita no aparece como verificada en ninguna parte.
+
+**CA-21 — Verificación obligatoria**
+- **Dado** un cliente con rol y políticas al día, sin identidad verificada
+- **Cuando** abre la app
+- **Entonces** ve «Verifica tu identidad» (no el Home), con la autorización biométrica antes de los botones de Didit y de cédula; al verificarse, entra al Home.
 
 **CA-15 — Textos provisionales eliminados**
 - **Entonces** ya no existe `frontend/src/core/legal/textos.ts` ni el aviso «Texto provisional».
