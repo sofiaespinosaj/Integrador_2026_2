@@ -22,9 +22,6 @@ export abstract class AuthGateway {
   abstract refresh(refreshToken: string): Promise<Sesion>;
   // Revoca el refresh token de la sesión a la que pertenece el access token.
   abstract signOut(accessToken: string): Promise<void>;
-  // Inserta términos y privacidad v1.0 con el token del propio usuario, pasando por RLS (D-4).
-  // Idempotente: si ya existen, no hace nada (permite reintentar complete-registration, D-6).
-  abstract insertAceptaciones(accessToken: string, userId: string): Promise<void>;
   // Rol actual en Supabase (no el del token, que puede estar desactualizado).
   abstract getUserRole(userId: string): Promise<Rol | null>;
   abstract setUserRole(userId: string, rol: RolRegistrable): Promise<void>;

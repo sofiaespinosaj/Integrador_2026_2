@@ -10,22 +10,24 @@ import {
   crearLlaves,
   emitirToken,
   gatewayFalso,
+  reposLegalFalsos,
   SESION,
   type GatewayFalso,
+  type ReposLegalFalsos,
 } from './helpers.js';
 
 const REGISTRO = {
   email: 'Nuevo@Correo.co ',
   password: 'Lavado2026',
   rol: 'cliente',
-  aceptaTerminos: true,
-  aceptaPrivacidad: true,
+  aceptaciones: ['terminos', 'privacidad'],
 };
 
 describe('HU01 auth (e2e)', () => {
   let llave: CryptoKey;
   let jwks: Awaited<ReturnType<typeof crearLlaves>>['jwks'];
   let gateway: GatewayFalso;
+  let legal: ReposLegalFalsos;
   let app: INestApplication;
 
   beforeAll(async () => {
@@ -35,7 +37,8 @@ describe('HU01 auth (e2e)', () => {
   // App nueva en cada prueba: el contador del rate limit vive en memoria.
   beforeEach(async () => {
     gateway = gatewayFalso();
-    app = await crearApp(gateway, jwks);
+    legal = reposLegalFalsos();
+    app = await crearApp(gateway, jwks, legal);
   });
   afterEach(() => app.close());
 
@@ -48,12 +51,15 @@ describe('HU01 auth (e2e)', () => {
       const res = await http().post('/auth/register').send(REGISTRO).expect(201);
       expect(res.body).toEqual(SESION);
       expect(gateway.createUser).toHaveBeenCalledWith('nuevo@correo.co', 'Lavado2026', 'cliente');
-      expect(gateway.insertAceptaciones).toHaveBeenCalledWith(SESION.accessToken, 'user-1');
+      expect(legal.aceptaciones.registrar.mock.calls).toEqual([
+        [SESION.accessToken, 'user-1', 'terminos', '2.0'],
+        [SESION.accessToken, 'user-1', 'privacidad', '2.0'],
+      ]);
     });
 
     it.each([
-      ['sin términos', { aceptaTerminos: false }, 'Debes aceptar los términos y condiciones'],
-      ['sin privacidad', { aceptaPrivacidad: undefined }, 'Debes aceptar la política de privacidad'],
+      ['sin términos', { aceptaciones: ['privacidad'] }, 'Debes aceptar los términos y condiciones'],
+      ['sin privacidad', { aceptaciones: ['terminos'] }, 'Debes aceptar la política de tratamiento de datos personales'],
       ['rol admin', { rol: 'admin' }, 'El rol debe ser cliente o conductor'],
       ['contraseña corta', { password: 'abc123' }, 'La contraseña debe tener mínimo 8 caracteres e incluir letras y números'],
       ['contraseña sin números', { password: 'abcdefgh' }, 'La contraseña debe tener mínimo 8 caracteres e incluir letras y números'],
@@ -73,7 +79,7 @@ describe('HU01 auth (e2e)', () => {
     });
 
     it('500 y borra el usuario si fallan las aceptaciones (RF-05)', async () => {
-      gateway.insertAceptaciones.mockRejectedValue(new Error('RLS'));
+      legal.aceptaciones.registrar.mockRejectedValue(new Error('RLS'));
       const res = await http().post('/auth/register').send(REGISTRO).expect(500);
       expect(res.body).toEqual({
         statusCode: 500,
@@ -169,7 +175,7 @@ describe('HU01 auth (e2e)', () => {
   });
 
   describe('POST /auth/complete-registration', () => {
-    const COMPLETAR = { rol: 'conductor', aceptaTerminos: true, aceptaPrivacidad: true };
+    const COMPLETAR = { rol: 'conductor', aceptaciones: ['terminos_conductor', 'privacidad', 'antecedentes'] };
 
     it('200 para una cuenta sin rol: registra aceptaciones y asigna el rol', async () => {
       const res = await http()
@@ -178,7 +184,11 @@ describe('HU01 auth (e2e)', () => {
         .send(COMPLETAR)
         .expect(200);
       expect(res.body).toEqual({ user: { profileCompleted: false, id: 'user-1', email: 'user-1@e2e.test', role: 'conductor' } });
-      expect(gateway.insertAceptaciones).toHaveBeenCalledWith(expect.any(String), 'user-1');
+      expect(legal.filas.get('user-1')?.map((a) => `${a.tipo} ${a.version}`)).toEqual([
+        'terminos_conductor 1.0',
+        'privacidad 2.0',
+        'antecedentes 1.0',
+      ]);
       expect(gateway.setUserRole).toHaveBeenCalledWith('user-1', 'conductor');
     });
 
@@ -195,8 +205,8 @@ describe('HU01 auth (e2e)', () => {
 
     it.each([
       ['rol admin', { rol: 'admin' }, 'El rol debe ser cliente o conductor'],
-      ['sin términos', { aceptaTerminos: false }, 'Debes aceptar los términos y condiciones'],
-      ['sin privacidad', { aceptaPrivacidad: undefined }, 'Debes aceptar la política de privacidad'],
+      ['sin términos', { aceptaciones: ['privacidad', 'antecedentes'] }, 'Debes aceptar los términos y condiciones para conductores'],
+      ['sin privacidad', { aceptaciones: ['terminos_conductor', 'antecedentes'] }, 'Debes aceptar la política de tratamiento de datos personales'],
       ['campo extra role', { role: 'admin' }, 'El campo "role" no está permitido'],
     ])('400 %s, sin asignar rol', async (_caso, cambio, mensaje) => {
       const res = await http()
@@ -205,7 +215,7 @@ describe('HU01 auth (e2e)', () => {
         .send({ ...COMPLETAR, ...cambio })
         .expect(400);
       expect(res.body).toEqual({ statusCode: 400, message: mensaje });
-      expect(gateway.insertAceptaciones).not.toHaveBeenCalled();
+      expect(legal.aceptaciones.registrar).not.toHaveBeenCalled();
       expect(gateway.setUserRole).not.toHaveBeenCalled();
     });
 

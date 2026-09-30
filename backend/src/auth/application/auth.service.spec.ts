@@ -1,6 +1,8 @@
 import { ConflictException, InternalServerErrorException, Logger } from '@nestjs/common';
 import type { AuthUser, Sesion } from '../domain/auth-user.js';
 import type { AuthGateway } from './auth.gateway.js';
+import type { AceptacionesService } from '../../legal/application/aceptaciones.service.js';
+import type { Documento, TipoDocumento } from '../../legal/domain/documento.js';
 import { AuthService } from './auth.service.js';
 
 const SESION: Sesion = {
@@ -17,54 +19,68 @@ function gatewayFalso() {
     signIn: vi.fn().mockResolvedValue(SESION),
     refresh: vi.fn().mockResolvedValue(SESION),
     signOut: vi.fn().mockResolvedValue(undefined),
-    insertAceptaciones: vi.fn().mockResolvedValue(undefined),
     getUserRole: vi.fn().mockResolvedValue(null),
     setUserRole: vi.fn().mockResolvedValue(undefined),
     updateUserProfile: vi.fn().mockResolvedValue(undefined),
   };
 }
 
+const ACEPTA: TipoDocumento[] = ['terminos', 'privacidad'];
+const DOCS: Documento[] = [
+  { tipo: 'terminos', slug: 'terminos-clientes', titulo: 'Términos', version: '2.0', vigenteDesde: '2026-10-01' },
+  { tipo: 'privacidad', slug: 'politica-tratamiento-datos', titulo: 'Privacidad', version: '2.0', vigenteDesde: '2026-10-01' },
+];
+
+function aceptacionesFalso() {
+  return {
+    prepararAlta: vi.fn().mockResolvedValue(DOCS),
+    registrarEnAlta: vi.fn().mockResolvedValue(undefined),
+  };
+}
+
 describe('AuthService', () => {
   let gateway: ReturnType<typeof gatewayFalso>;
+  let aceptaciones: ReturnType<typeof aceptacionesFalso>;
   let service: AuthService;
 
   beforeEach(() => {
     gateway = gatewayFalso();
-    service = new AuthService(gateway as unknown as AuthGateway);
+    aceptaciones = aceptacionesFalso();
+    service = new AuthService(gateway as unknown as AuthGateway, aceptaciones as unknown as AceptacionesService);
     vi.spyOn(Logger.prototype, 'error').mockImplementation(() => {});
   });
 
   describe('register', () => {
     it('crea el usuario con el rol, inicia sesión e inserta las aceptaciones con el token del usuario', async () => {
-      await expect(service.register('a@b.co', 'Lavado2026', 'conductor')).resolves.toEqual(SESION);
+      await expect(service.register('a@b.co', 'Lavado2026', 'conductor', ACEPTA)).resolves.toEqual(SESION);
       expect(gateway.createUser).toHaveBeenCalledWith('a@b.co', 'Lavado2026', 'conductor');
       expect(gateway.signIn).toHaveBeenCalledWith('a@b.co', 'Lavado2026');
-      expect(gateway.insertAceptaciones).toHaveBeenCalledWith('access', 'user-1');
+      expect(aceptaciones.registrarEnAlta).toHaveBeenCalledWith('access', 'user-1', DOCS);
       expect(gateway.deleteUser).not.toHaveBeenCalled();
     });
 
     it('si el correo ya existe, propaga el 409 sin borrar nada', async () => {
       gateway.createUser.mockRejectedValue(new ConflictException('Ya existe una cuenta con este correo'));
-      await expect(service.register('a@b.co', 'Lavado2026', 'cliente')).rejects.toThrow(ConflictException);
+      await expect(service.register('a@b.co', 'Lavado2026', 'cliente', ACEPTA)).rejects.toThrow(ConflictException);
       expect(gateway.signIn).not.toHaveBeenCalled();
       expect(gateway.deleteUser).not.toHaveBeenCalled();
     });
 
     it.each([
-      ['falla el inicio de sesión', 'signIn'],
-      ['falla la inserción de aceptaciones', 'insertAceptaciones'],
+      ['falla el inicio de sesión', (g: ReturnType<typeof gatewayFalso>) => g.signIn],
+      ['falla la inserción de aceptaciones', () => aceptaciones.registrarEnAlta],
     ] as const)('si %s, borra el usuario creado y responde 500 (RF-05)', async (_caso, paso) => {
-      gateway[paso].mockRejectedValue(new Error('falla'));
-      const promesa = service.register('a@b.co', 'Lavado2026', 'cliente');
+      paso(gateway).mockRejectedValue(new Error('falla'));
+      const promesa = service.register('a@b.co', 'Lavado2026', 'cliente', ACEPTA);
       await expect(promesa).rejects.toThrow(InternalServerErrorException);
       await expect(promesa).rejects.toThrow('No se pudo completar el registro. Intenta de nuevo');
       expect(gateway.deleteUser).toHaveBeenCalledWith('user-1');
     });
 
     it('si además falla el borrado, responde igual 500 (y lo registra en el log)', async () => {
-      gateway.insertAceptaciones.mockRejectedValue(new Error('falla'));
+      aceptaciones.registrarEnAlta.mockRejectedValue(new Error('falla'));
       gateway.deleteUser.mockRejectedValue(new Error('también falla'));
-      await expect(service.register('a@b.co', 'Lavado2026', 'cliente')).rejects.toThrow(
+      await expect(service.register('a@b.co', 'Lavado2026', 'cliente', ACEPTA)).rejects.toThrow(
         InternalServerErrorException,
       );
       expect(Logger.prototype.error).toHaveBeenCalledWith(
@@ -92,36 +108,36 @@ describe('AuthService', () => {
     const SIN_ROL: AuthUser = { id: 'user-1', email: 'a@gmail.com', role: null, profileCompleted: false };
 
     it('registra las aceptaciones y después asigna el rol (D-6)', async () => {
-      await expect(service.completeRegistration(SIN_ROL, 'access', 'conductor')).resolves.toEqual({
+      await expect(service.completeRegistration(SIN_ROL, 'access', 'conductor', ACEPTA)).resolves.toEqual({
         user: { ...SIN_ROL, role: 'conductor' },
       });
-      expect(gateway.insertAceptaciones).toHaveBeenCalledWith('access', 'user-1');
+      expect(aceptaciones.registrarEnAlta).toHaveBeenCalledWith('access', 'user-1', DOCS);
       expect(gateway.setUserRole).toHaveBeenCalledWith('user-1', 'conductor');
-      const ordenAceptaciones = gateway.insertAceptaciones.mock.invocationCallOrder[0];
+      const ordenAceptaciones = aceptaciones.registrarEnAlta.mock.invocationCallOrder[0];
       const ordenRol = gateway.setUserRole.mock.invocationCallOrder[0];
       expect(ordenAceptaciones).toBeLessThan(ordenRol);
     });
 
     it('409 si la cuenta ya tiene rol en Supabase, sin tocar nada (RF-31)', async () => {
       gateway.getUserRole.mockResolvedValue('cliente');
-      await expect(service.completeRegistration(SIN_ROL, 'access', 'conductor')).rejects.toThrow(
+      await expect(service.completeRegistration(SIN_ROL, 'access', 'conductor', ACEPTA)).rejects.toThrow(
         'Tu registro ya está completo',
       );
-      expect(gateway.insertAceptaciones).not.toHaveBeenCalled();
+      expect(aceptaciones.registrarEnAlta).not.toHaveBeenCalled();
       expect(gateway.setUserRole).not.toHaveBeenCalled();
     });
 
     it('si fallan las aceptaciones, no asigna el rol (la cuenta sigue sin rol)', async () => {
-      gateway.insertAceptaciones.mockRejectedValue(new Error('RLS'));
-      await expect(service.completeRegistration(SIN_ROL, 'access', 'cliente')).rejects.toThrow('RLS');
+      aceptaciones.registrarEnAlta.mockRejectedValue(new Error('RLS'));
+      await expect(service.completeRegistration(SIN_ROL, 'access', 'cliente', ACEPTA)).rejects.toThrow('RLS');
       expect(gateway.setUserRole).not.toHaveBeenCalled();
     });
 
     it('un reintento después de fallar la asignación del rol vuelve a intentar todo', async () => {
       gateway.setUserRole.mockRejectedValueOnce(new Error('falla'));
-      await expect(service.completeRegistration(SIN_ROL, 'access', 'cliente')).rejects.toThrow('falla');
-      await expect(service.completeRegistration(SIN_ROL, 'access', 'cliente')).resolves.toBeDefined();
-      expect(gateway.insertAceptaciones).toHaveBeenCalledTimes(2);
+      await expect(service.completeRegistration(SIN_ROL, 'access', 'cliente', ACEPTA)).rejects.toThrow('falla');
+      await expect(service.completeRegistration(SIN_ROL, 'access', 'cliente', ACEPTA)).resolves.toBeDefined();
+      expect(aceptaciones.registrarEnAlta).toHaveBeenCalledTimes(2);
       expect(gateway.setUserRole).toHaveBeenCalledTimes(2);
     });
   });

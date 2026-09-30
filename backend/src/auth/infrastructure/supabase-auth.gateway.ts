@@ -24,8 +24,6 @@ const MSG_CREDENCIALES = 'Correo o contraseña incorrectos';
 const MSG_SESION_EXPIRADA = 'Tu sesión expiró. Inicia sesión de nuevo';
 const MSG_RATE_LIMIT = 'Demasiados intentos. Intenta de nuevo en unos minutos';
 
-const VERSION_POLITICAS = '1.0';
-
 // Clientes sin sesión propia: cada operación usa uno nuevo para no mezclar sesiones (D-7).
 const SIN_SESION = { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false };
 
@@ -85,20 +83,6 @@ export class SupabaseAuthGateway extends AuthGateway {
     if (error && error.code !== 'session_not_found' && !isAuthSessionMissingError(error)) {
       throw traducirError(error);
     }
-  }
-
-  async insertAceptaciones(accessToken: string, userId: string) {
-    const { error } = await this.nuevoCliente(accessToken)
-      .from('aceptaciones_politica')
-      // ON CONFLICT DO NOTHING: solo necesita la política de INSERT (no hay UPDATE para usuarios).
-      .upsert(
-        [
-          { user_id: userId, tipo: 'terminos', version: VERSION_POLITICAS },
-          { user_id: userId, tipo: 'privacidad', version: VERSION_POLITICAS },
-        ],
-        { onConflict: 'user_id,tipo,version', ignoreDuplicates: true },
-      );
-    if (error) throw new Error(`No se pudieron insertar las aceptaciones (${error.code})`);
   }
 
   async getUserRole(userId: string) {
@@ -249,12 +233,8 @@ export class SupabaseAuthGateway extends AuthGateway {
     if (error) throw traducirError(error);
   }
 
-  // Con accessToken, las consultas se hacen como ese usuario y pasan por RLS (D-4).
-  private nuevoCliente(accessToken?: string) {
-    return createClient(this.url, this.publishableKey, {
-      auth: SIN_SESION,
-      global: accessToken ? { headers: { Authorization: `Bearer ${accessToken}` } } : undefined,
-    });
+  private nuevoCliente() {
+    return createClient(this.url, this.publishableKey, { auth: SIN_SESION });
   }
 }
 

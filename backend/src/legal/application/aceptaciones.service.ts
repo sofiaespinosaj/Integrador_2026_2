@@ -1,5 +1,5 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
-import type { Rol } from '../../auth/domain/rol.js';
+import { BadRequestException, Injectable, InternalServerErrorException, NotFoundException } from '@nestjs/common';
+import type { Rol, RolRegistrable } from '../../auth/domain/rol.js';
 import {
   ACEPTABLES_POR_ROL,
   DOCUMENTOS_REGISTRO,
@@ -10,6 +10,16 @@ import {
 } from '../domain/documento.js';
 import { AceptacionesRepository } from './aceptaciones.repository.js';
 import { DocumentosRepository } from './documentos.repository.js';
+
+// Mensaje cuando falta la casilla de un documento del registro (RF-09).
+const MSG_FALTA: Record<TipoAceptable, string> = {
+  terminos: 'Debes aceptar los términos y condiciones',
+  terminos_conductor: 'Debes aceptar los términos y condiciones para conductores',
+  privacidad: 'Debes aceptar la política de tratamiento de datos personales',
+  antecedentes: 'Debes aceptar la autorización de consulta de antecedentes',
+  biometria: 'Debes aceptar la autorización de datos biométricos',
+  servicio: 'Debes aceptar la política de servicio y cancelación',
+};
 
 export interface EstadoAceptacion {
   aceptada: boolean;
@@ -60,6 +70,31 @@ export class AceptacionesService {
       pendientes.push({ tipo, slug: vigente.slug, titulo: vigente.titulo, versionVigente: vigente.version, versionAceptada });
     }
     return pendientes;
+  }
+
+  // Alta (registro o «Completa tu registro»), antes de crear la cuenta o asignar el rol:
+  // las aceptaciones deben ser exactamente los documentos del registro del rol (RF-09),
+  // y se devuelven sus versiones vigentes, que pone el servidor (RF-11).
+  async prepararAlta(rol: RolRegistrable, aceptaciones: TipoDocumento[]): Promise<Documento[]> {
+    const requeridos = DOCUMENTOS_REGISTRO[rol];
+    const falta = requeridos.find((tipo) => !aceptaciones.includes(tipo));
+    if (falta) throw new BadRequestException(MSG_FALTA[falta]);
+    const requeridosComoDocumento: readonly TipoDocumento[] = requeridos;
+    if (aceptaciones.some((tipo) => !requeridosComoDocumento.includes(tipo))) {
+      throw new BadRequestException('Ese documento no aplica para tu cuenta');
+    }
+    const vigentes = await Promise.all(requeridos.map((tipo) => this.documentos.vigentePorTipo(tipo)));
+    if (vigentes.some((d) => !d)) {
+      throw new InternalServerErrorException('No se pudo completar el registro. Intenta de nuevo');
+    }
+    return vigentes as Documento[];
+  }
+
+  // Registra las aceptaciones del alta con el token de la persona (RF-10). Idempotente (reintentos de Google).
+  async registrarEnAlta(accessToken: string, userId: string, documentos: Documento[]): Promise<void> {
+    for (const documento of documentos) {
+      await this.aceptaciones.registrar(accessToken, userId, documento.tipo as TipoAceptable, documento.version);
+    }
   }
 
   // Tipo que no corresponde al rol (o el aviso, que no se acepta) → 400 (RF-32).

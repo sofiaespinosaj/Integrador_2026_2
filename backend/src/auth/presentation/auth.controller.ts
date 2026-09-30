@@ -21,7 +21,7 @@ export class AuthController {
   @UseGuards(ThrottlerGuard)
   @SkipThrottle({ login: true })
   register(@Body() dto: RegisterDto): Promise<Sesion> {
-    return this.auth.register(dto.email, dto.password, dto.rol);
+    return this.auth.register(dto.email, dto.password, dto.rol, dto.aceptaciones);
   }
 
   // 5 intentos cada 15 minutos por IP; al exceder, 429 sin llamar a Supabase (RF-12).
@@ -58,7 +58,7 @@ export class AuthController {
     @Req() req: RequestAutenticada,
     @Body() dto: CompleteRegistrationDto,
   ): Promise<{ user: AuthUser }> {
-    return this.auth.completeRegistration(user, req.accessToken, dto.rol);
+    return this.auth.completeRegistration(user, req.accessToken, dto.rol, dto.aceptaciones);
   }
 
   @Post('profile')

@@ -9,6 +9,7 @@ import type { Rol } from '../src/auth/domain/rol.js';
 import { JwksTokenVerifier } from '../src/auth/infrastructure/jwks-token-verifier.js';
 import { AceptacionesRepository } from '../src/legal/application/aceptaciones.repository.js';
 import { DocumentosRepository } from '../src/legal/application/documentos.repository.js';
+import type { Aceptacion, Documento, DocumentoConContenido, TipoDocumento } from '../src/legal/domain/documento.js';
 
 export const ISSUER = 'https://e2e.supabase.test/auth/v1';
 
@@ -26,7 +27,6 @@ export function gatewayFalso() {
     signIn: vi.fn().mockResolvedValue(SESION),
     refresh: vi.fn().mockResolvedValue(SESION),
     signOut: vi.fn().mockResolvedValue(undefined),
-    insertAceptaciones: vi.fn().mockResolvedValue(undefined),
     getUserRole: vi.fn().mockResolvedValue(null),
     setUserRole: vi.fn().mockResolvedValue(undefined),
   };
@@ -56,31 +56,73 @@ export function emitirToken(llave: CryptoKey, role: Rol | null, sub = 'user-1') 
     .sign(llave);
 }
 
-// Repositorios del módulo legal (HU32) sustituidos, para no llegar a Supabase.
-export interface ReposLegalFalsos {
-  documentos: Partial<Record<keyof DocumentosRepository, unknown>>;
-  aceptaciones: Partial<Record<keyof AceptacionesRepository, unknown>>;
+export const SERVICIO: DocumentoConContenido = {
+  tipo: 'servicio',
+  slug: 'politica-servicio-cancelacion',
+  titulo: 'Política de servicio y cancelación',
+  version: '1.0',
+  vigenteDesde: '2026-10-01',
+  contenido: '# Política de servicio y cancelación',
+};
+
+const doc = (tipo: TipoDocumento, slug: string, version: string): Documento => ({
+  tipo,
+  slug,
+  titulo: slug,
+  version,
+  vigenteDesde: '2026-10-01',
+});
+
+// Versiones vigentes de las pruebas (sin biometria, para probar el 404 de «sin versión vigente»).
+export const VIGENTES: Documento[] = [
+  doc('terminos', 'terminos-clientes', '2.0'),
+  doc('terminos_conductor', 'terminos-conductores', '1.0'),
+  doc('privacidad', 'politica-tratamiento-datos', '2.0'),
+  doc('antecedentes', 'autorizacion-antecedentes-conductores', '1.0'),
+  { tipo: SERVICIO.tipo, slug: SERVICIO.slug, titulo: SERVICIO.titulo, version: SERVICIO.version, vigenteDesde: SERVICIO.vigenteDesde },
+];
+
+// Repositorios del módulo legal (HU32) en memoria, para no llegar a Supabase.
+// Las aceptaciones se guardan por usuario, sin duplicar (tipo, versión).
+export function reposLegalFalsos() {
+  const filas = new Map<string, Aceptacion[]>();
+  const documentos = {
+    vigentes: vi.fn(async () => VIGENTES),
+    vigentePorSlug: vi.fn(async (slug: string) => (slug === SERVICIO.slug ? SERVICIO : null)),
+    vigentePorTipo: vi.fn(async (tipo: TipoDocumento) => VIGENTES.find((d) => d.tipo === tipo) ?? null),
+  };
+  const aceptaciones = {
+    deUsuario: vi.fn(async (userId: string) => filas.get(userId) ?? []),
+    registrar: vi.fn(async (_token: string, userId: string, tipo: Aceptacion['tipo'], version: string) => {
+      const delUsuario = filas.get(userId) ?? [];
+      let fila = delUsuario.find((a) => a.tipo === tipo && a.version === version);
+      if (!fila) {
+        fila = { tipo, version, aceptadoAt: '2026-10-01T15:04:05.000Z' };
+        filas.set(userId, [...delUsuario, fila]);
+      }
+      return fila;
+    }),
+  };
+  return { documentos, aceptaciones, filas };
 }
+export type ReposLegalFalsos = ReturnType<typeof reposLegalFalsos>;
 
 // AppModule real (pipes, filtro, guards, throttler) con el gateway y el verificador sustituidos.
 export async function crearApp(
   gateway: GatewayFalso,
   jwks: ReturnType<typeof createLocalJWKSet>,
-  legal?: ReposLegalFalsos,
+  legal: ReposLegalFalsos = reposLegalFalsos(),
 ) {
-  let builder = Test.createTestingModule({ imports: [AppModule] })
+  const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
     .overrideProvider(AuthGateway)
     .useValue(gateway)
     .overrideProvider(TokenVerifier)
-    .useValue(new JwksTokenVerifier(jwks, ISSUER));
-  if (legal) {
-    builder = builder
-      .overrideProvider(DocumentosRepository)
-      .useValue(legal.documentos)
-      .overrideProvider(AceptacionesRepository)
-      .useValue(legal.aceptaciones);
-  }
-  const moduleRef = await builder.compile();
+    .useValue(new JwksTokenVerifier(jwks, ISSUER))
+    .overrideProvider(DocumentosRepository)
+    .useValue(legal.documentos)
+    .overrideProvider(AceptacionesRepository)
+    .useValue(legal.aceptaciones)
+    .compile();
   const app: INestApplication = moduleRef.createNestApplication({ logger: false });
   await app.init();
   return app;

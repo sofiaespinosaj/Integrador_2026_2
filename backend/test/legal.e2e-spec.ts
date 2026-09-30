@@ -1,51 +1,13 @@
 import type { INestApplication } from '@nestjs/common';
 import type { CryptoKey } from 'jose';
 import request from 'supertest';
-import type { Aceptacion, Documento, DocumentoConContenido, TipoDocumento } from '../src/legal/domain/documento.js';
-import { crearApp, crearLlaves, emitirToken, gatewayFalso } from './helpers.js';
-
-const SERVICIO: DocumentoConContenido = {
-  tipo: 'servicio',
-  slug: 'politica-servicio-cancelacion',
-  titulo: 'Política de servicio y cancelación',
-  version: '1.0',
-  vigenteDesde: '2026-10-01',
-  contenido: '# Política de servicio y cancelación',
-};
-
-const VIGENTES: Documento[] = [
-  { tipo: 'terminos', slug: 'terminos-clientes', titulo: 'Términos', version: '2.0', vigenteDesde: '2026-10-01' },
-  { tipo: 'privacidad', slug: 'politica-tratamiento-datos', titulo: 'Privacidad', version: '2.0', vigenteDesde: '2026-10-01' },
-  SERVICIO,
-];
-
-// Repositorios en memoria: las aceptaciones se guardan por usuario, sin duplicar (tipo, versión).
-function reposLegal() {
-  const filas = new Map<string, Aceptacion[]>();
-  const documentos = {
-    vigentes: vi.fn(async () => VIGENTES.map(({ tipo, slug, titulo, version, vigenteDesde }) => ({ tipo, slug, titulo, version, vigenteDesde }))),
-    vigentePorSlug: vi.fn(async (slug: string) => (slug === SERVICIO.slug ? SERVICIO : null)),
-    vigentePorTipo: vi.fn(async (tipo: TipoDocumento) => VIGENTES.find((d) => d.tipo === tipo) ?? null),
-  };
-  const aceptaciones = {
-    deUsuario: vi.fn(async (userId: string) => filas.get(userId) ?? []),
-    registrar: vi.fn(async (_token: string, userId: string, tipo: Aceptacion['tipo'], version: string) => {
-      const delUsuario = filas.get(userId) ?? [];
-      let fila = delUsuario.find((a) => a.tipo === tipo && a.version === version);
-      if (!fila) {
-        fila = { tipo, version, aceptadoAt: '2026-10-01T15:04:05.000Z' };
-        filas.set(userId, [...delUsuario, fila]);
-      }
-      return fila;
-    }),
-  };
-  return { documentos, aceptaciones, filas };
-}
+import type { Documento } from '../src/legal/domain/documento.js';
+import { crearApp, crearLlaves, emitirToken, gatewayFalso, reposLegalFalsos, SERVICIO, VIGENTES } from './helpers.js';
 
 describe('HU32 legal y aceptaciones (e2e)', () => {
   let llave: CryptoKey;
   let jwks: Awaited<ReturnType<typeof crearLlaves>>['jwks'];
-  let repos: ReturnType<typeof reposLegal>;
+  let repos: ReturnType<typeof reposLegalFalsos>;
   let app: INestApplication;
 
   beforeAll(async () => {
@@ -53,7 +15,7 @@ describe('HU32 legal y aceptaciones (e2e)', () => {
   });
 
   beforeEach(async () => {
-    repos = reposLegal();
+    repos = reposLegalFalsos();
     app = await crearApp(gatewayFalso(), jwks, repos);
   });
   afterEach(() => app.close());
@@ -64,11 +26,7 @@ describe('HU32 legal y aceptaciones (e2e)', () => {
   describe('documentos públicos (CA-11)', () => {
     it('GET /legal sin token lista los vigentes', async () => {
       const res = await http().get('/legal').expect(200);
-      expect(res.body.map((d: Documento) => d.slug)).toEqual([
-        'terminos-clientes',
-        'politica-tratamiento-datos',
-        'politica-servicio-cancelacion',
-      ]);
+      expect(res.body.map((d: Documento) => d.slug)).toEqual(VIGENTES.map((d) => d.slug));
     });
 
     it('GET /legal/:documento sin token devuelve texto, versión y vigencia', async () => {

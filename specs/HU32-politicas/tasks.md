@@ -81,10 +81,12 @@
 
 ## C. Registro y re-aceptación
 
-### [ ] T08 🤖 Registro con `aceptaciones[]` y versiones vigentes
+### [x] T08 🤖 Registro con `aceptaciones[]` y versiones vigentes
 - **Archivos:** `backend/src/auth/presentation/dto/register.dto.ts`, `complete-registration.dto.ts`, `auth.service.ts`, `supabase-auth.gateway.ts` (quita la versión fija `1.0`).
 - **Verificación:** registro de cliente → 2 filas (`terminos 2.0`, `privacidad 2.0`); de conductor → 3 filas; sin un documento → `400` y sin cuenta.
 - **Relacionado con:** RF-08 a RF-11, CA-01, CA-02, CA-04
+
+> **Resultado (2026-09-30):** `register` y `complete-registration` reciben `aceptaciones: TipoDocumento[]`; `AceptacionesService.prepararAlta` valida **antes** de crear la cuenta o asignar el rol (falta uno → `400` con el nombre del documento; uno que no es del registro del rol → `400`) y trae las versiones vigentes; `registrarEnAlta` las inserta con el token de la persona. Se quitó `insertAceptaciones` y la versión fija `1.0` del gateway. Verificado en el puerto 3100 contra Supabase (cuentas temporales borradas, sin filas huérfanas): cliente → 2 filas, conductor → 3 filas, cada una con la versión vigente y la hora del servidor; sin privacidad o sin antecedentes → `400` y **ninguna cuenta creada**; el formato viejo (`aceptaTerminos`) → `400`. Las filas quedan en `1.0` porque `terminos`/`privacidad` `2.0` se activan en el paso de integración de T28; allí se comprueba el `2.0`. **La app deja de poder registrarse contra esta rama hasta T21** (sigue enviando `aceptaTerminos`/`aceptaPrivacidad`). Pruebas existentes adaptadas (unitarias 81/81; e2e todo en verde salvo la de `/me` que ya fallaba, T10).
 
 ### [ ] T09 🤖 `PoliticasGuard` y `politicasPendientes` en la sesión
 - **Archivos:** `backend/src/legal/presentation/politicas.guard.ts`, `decorators/permite-politicas-pendientes.decorator.ts`, `app.module.ts` (guard global), `auth.service.ts` (sesión).

@@ -1,5 +1,7 @@
 import { ConflictException, Injectable, InternalServerErrorException, Logger } from '@nestjs/common';
 import type { AuthUser, Sesion } from '../domain/auth-user.js';
+import type { TipoDocumento } from '../../legal/domain/documento.js';
+import { AceptacionesService } from '../../legal/application/aceptaciones.service.js';
 import type { RolRegistrable } from '../domain/rol.js';
 import { AuthGateway, type PerfilUsuario } from './auth.gateway.js';
 
@@ -7,15 +9,24 @@ import { AuthGateway, type PerfilUsuario } from './auth.gateway.js';
 export class AuthService {
   private readonly logger = new Logger(AuthService.name);
 
-  constructor(private readonly gateway: AuthGateway) {}
+  constructor(
+    private readonly gateway: AuthGateway,
+    private readonly aceptaciones: AceptacionesService,
+  ) {}
 
-  // design.md §3.1: crear usuario con rol → iniciar sesión → registrar aceptaciones.
+  // design.md §3.1: validar aceptaciones → crear usuario con rol → iniciar sesión → registrar aceptaciones.
   // Si algo falla después de crear el usuario, se borra para no dejar una cuenta a medias (RF-05, D-5).
-  async register(email: string, password: string, rol: RolRegistrable): Promise<Sesion> {
+  async register(
+    email: string,
+    password: string,
+    rol: RolRegistrable,
+    aceptaciones: TipoDocumento[],
+  ): Promise<Sesion> {
+    const documentos = await this.aceptaciones.prepararAlta(rol, aceptaciones);
     const { id } = await this.gateway.createUser(email, password, rol);
     try {
       const sesion = await this.gateway.signIn(email, password);
-      await this.gateway.insertAceptaciones(sesion.accessToken, id);
+      await this.aceptaciones.registrarEnAlta(sesion.accessToken, id, documentos);
       return sesion;
     } catch (error) {
       this.logger.error(`Registro incompleto del usuario ${id}: ${describir(error)}`);
@@ -47,11 +58,13 @@ export class AuthService {
     user: AuthUser,
     accessToken: string,
     rol: RolRegistrable,
+    aceptaciones: TipoDocumento[],
   ): Promise<{ user: AuthUser }> {
     if (await this.gateway.getUserRole(user.id)) {
       throw new ConflictException('Tu registro ya está completo');
     }
-    await this.gateway.insertAceptaciones(accessToken, user.id);
+    const documentos = await this.aceptaciones.prepararAlta(rol, aceptaciones);
+    await this.aceptaciones.registrarEnAlta(accessToken, user.id, documentos);
     await this.gateway.setUserRole(user.id, rol);
     return { user: { ...user, role: rol } };
   }
