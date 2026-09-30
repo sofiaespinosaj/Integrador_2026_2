@@ -13,7 +13,7 @@ describe('DiditService', () => {
     mockApiClient = {
       createSession: vi.fn().mockResolvedValue({
         session_id: 'sess_123',
-        url: 'https://verify.didit.me/u/YxJgDZ0ETMGJcWehU3Wlww?session_id=sess_123',
+        url: 'https://verify.didit.me/u/test-workflow-id?session_id=sess_123',
       }),
       getSessionDecision: vi.fn().mockResolvedValue({
         session_id: 'sess_123',

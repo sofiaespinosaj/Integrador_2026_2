@@ -73,15 +73,29 @@ export function BotonVerificacionDidit({
         if (onVerificacionExitosa) {
           onVerificacionExitosa(resultado);
         }
-      } else if (resultado.resultado === 'rechazado') {
-        setEstadoMensaje('La verificación fue rechazada. Intenta de nuevo.');
+      } else if (resultado.resultado === 'no_iniciado' || resultado.resultado === 'en_proceso') {
+        const msg =
+          resultado.mensaje ||
+          'No has completado la validación en la página de Didit. Por favor vuelve a abrir la verificación e ingresa tu cédula y prueba de vida.';
+        setEstadoMensaje(msg);
         setEsError(true);
         if (onVerificacionFallida) {
-          onVerificacionFallida(resultado.mensaje);
+          onVerificacionFallida(msg);
+        }
+      } else if (resultado.resultado === 'rechazado') {
+        const msg = resultado.mensaje || 'La verificación fue rechazada por Didit. Por favor intenta de nuevo.';
+        setEstadoMensaje(msg);
+        setEsError(true);
+        if (onVerificacionFallida) {
+          onVerificacionFallida(msg);
         }
       } else {
-        setEstadoMensaje('Verificación en revisión manual.');
+        const msg = resultado.mensaje || 'La verificación requiere revisión manual por soporte.';
+        setEstadoMensaje(msg);
         setEsError(false);
+        if (onVerificacionFallida) {
+          onVerificacionFallida(msg);
+        }
       }
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'No se pudo consultar el resultado de Didit';

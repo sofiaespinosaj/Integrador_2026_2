@@ -54,7 +54,7 @@ export interface VerifyStatusDto {
 
 export interface VerifyStatusResponse {
   session_id: string;
-  resultado: 'aprobado' | 'rechazado' | 'revision_manual';
+  resultado: 'aprobado' | 'rechazado' | 'revision_manual' | 'no_iniciado' | 'en_proceso';
   mensaje: string;
   datos_actualizados?: Record<string, unknown>;
 }
