@@ -42,7 +42,8 @@
 ### [ ] T03 🤖 Script `npm run legal:sync`
 - **Archivos:** `backend/scripts/legal-sync.ts`, `backend/scripts/legal-sync.spec.ts` (parser), `backend/package.json` (script).
 - Lee `legal/*.md` (sin `README.md`), toma título y versión, inserta la versión nueva como activa y desactiva la anterior; **falla** si el contenido cambió sin subir la versión (design.md §5.7).
-- **Verificación:** pruebas del parser (versión, título, contenido cambiado sin versión → error). Ejecución real contra Supabase: los 7 documentos quedan activos (`terminos 2.0`, `privacidad 2.0`, el resto `1.0`); una segunda ejecución no cambia nada.
+- **Opción `--excluir terminos,privacidad`:** sincroniza todo menos esos tipos. Mientras HU32 no esté en `develop`, se usa **siempre** con esa opción, para no desactivar `terminos 1.0` y `privacidad 1.0`, que el registro de HU01 en `develop` todavía necesita (efecto descubierto en T02). Opción `--simular`: muestra el plan sin escribir.
+- **Verificación:** pruebas del parser y del plan (versión, título, contenido cambiado sin versión → error, exclusiones). Ejecución real contra Supabase con `--excluir terminos,privacidad`: quedan activos los 5 documentos nuevos en `1.0`, y `terminos 1.0` y `privacidad 1.0` **siguen activos**; una segunda ejecución no cambia nada.
 
 ---
 
@@ -193,8 +194,14 @@
 - Firmar o solicitar los contratos de transmisión o DPA (Supabase, Didit, Google, Mercado Pago, proveedor de antecedentes).
 - Enviar los 7 documentos a revisión de Credilondon o de un abogado.
 
-### [ ] T28 🤖 README de la HU y definición de terminado
-- **Archivos:** `specs/HU32-politicas/README.md` (cómo sincronizar documentos, publicar una versión nueva, probar la retención y el contrato para HU28), nota en `specs/HU32-politicas/requirements.md` sobre HU06 (RF-38).
+### [ ] T28 🤖 README de la HU, paso de integración y definición de terminado
+- **Archivos:** `specs/HU32-politicas/README.md` (cómo sincronizar documentos, publicar una versión nueva, probar la retención, el contrato para HU28 y el **paso de integración**), nota en `specs/HU32-politicas/requirements.md` sobre HU06 (RF-38).
+- **Paso de integración (en el mismo momento en que se une HU32 a `develop`):**
+  1. Se hace el merge de `feature/HU32-politicas` en `develop` (PR aprobado).
+  2. **Inmediatamente después**, se ejecuta `npm run legal:sync` **sin exclusiones**, que activa `terminos 2.0` y `privacidad 2.0` y desactiva las `1.0`.
+  3. Se comprueba: `select tipo, version, activo from documentos_legales order by 1, 2;` y un registro de prueba (2 filas `2.0`).
+  4. Cualquier persona con sesión verá «Actualizamos nuestras políticas» en su próximo ingreso (CA-09).
+  - Entre el paso 1 y el 2 el registro sigue funcionando con `1.0`; **no se debe ejecutar el paso 2 antes del merge**, porque rompería el registro de `develop` (T02).
 - **Verificación:** lista de la definición de terminado:
   - [ ] Los 7 documentos en `legal/`, sin marcadores salvo los de revisión legal, y enviados a revisión.
   - [ ] Se ven en la app y en la URL pública sin sesión.
