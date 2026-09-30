@@ -79,6 +79,14 @@ export class AceptacionesService {
     return pendientes;
   }
 
+  // ¿Aceptó la versión vigente de ese documento? Sin versión vigente, nadie la aceptó (RequiereAceptacionGuard, RF-16).
+  async aceptoVigente(userId: string, tipo: TipoAceptable): Promise<boolean> {
+    const vigente = await this.documentos.vigentePorTipo(tipo);
+    if (!vigente) return false;
+    const aceptadas = await this.aceptaciones.deUsuario(userId);
+    return aceptadas.some((a) => a.tipo === tipo && a.version === vigente.version);
+  }
+
   // Solo los tipos pendientes, con caché, para PoliticasGuard (RF-13).
   async tiposPendientes(userId: string, rol: Rol): Promise<TipoAceptable[]> {
     const ahora = Date.now();

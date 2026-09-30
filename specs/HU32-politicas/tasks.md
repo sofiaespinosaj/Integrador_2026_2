@@ -127,10 +127,12 @@
 > - Se quitaron los avisos de `oxlint` de `didit.service.ts`. Se completó el ejemplo de la prueba de `personal_number` (fecha e imagen), que con la regla nueva ya no era un aprobado válido. Unitarias 108/108, e2e 67/67. Las pruebas nuevas van en T14; la prueba con Didit real, en T24.
 > - **Texto del mensaje de edad:** CA-19 decía «FlashWash es solo para mayores de 18 años», pero en la Fase 2 se dejó `[NOMBRE COMERCIAL]` porque FlashWash es una marca existente. Se usa uno neutro: «Solo pueden usar el servicio personas mayores de 18 años.» Se ajusta cuando se defina el nombre (T27).
 
-### [ ] T13 🤖 `@RequiereAceptacion('biometria')` en Didit y OCR
+### [x] T13 🤖 `@RequiereAceptacion('biometria')` en Didit y OCR
 - **Archivos:** `backend/src/legal/presentation/requiere-aceptacion.guard.ts`, `didit.controller.ts`, `ocr.controller.ts` (deja de ser `@Public()`).
 - **Verificación:** sin autorización → `POST /didit/session` y `POST /ocr/process-id` responden `403` sin contactar Didit ni el OCR; sin token, el OCR → `401`; con autorización → funcionan como antes.
 - **Relacionado con:** RF-16, CA-06
+
+> **Resultado (2026-09-30):** `@RequiereAceptacion(tipo)` + `RequiereAceptacionGuard` global (después de `PoliticasGuard`; solo actúa en rutas con el decorador, así Didit y OCR no importan el módulo legal) y `AceptacionesService.aceptoVigente`. Puesto en todo `DiditController` y en `POST /ocr/process-id`, que deja de ser `@Public()`. Verificado en el puerto 3100 con una cuenta cliente temporal (borrada, sin filas): sin autorización, `/didit/session`, `/didit/verify-status` y `/ocr/process-id` → `403` «Debes autorizar el tratamiento de tus datos biométricos antes de verificar tu identidad» y **ninguna** llamada a Didit ni al OCR en el log (los guards corren antes del interceptor que lee el archivo); OCR sin token → `401`; tras `POST /aceptaciones {tipo:"biometria"}`, `verify-status` llega a Didit (sesión inventada → 404 de Didit, sin crear sesiones reales) y el OCR procesa la imagen. La app ya envía el token al OCR (`core/api/client.ts`), así que el escaneo sigue funcionando una vez autorizado (T23 pone la autorización antes del botón).
 
 ### [ ] T14 🤖 Pruebas de seguridad, Didit y edad
 - **Archivos:** `didit.service.spec.ts`, `jwks-token-verifier.spec.ts`, `requiere-aceptacion.guard.spec.ts`, e2e.
