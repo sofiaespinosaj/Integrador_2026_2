@@ -20,7 +20,7 @@
 
 > **Resultado (2026-09-30):** probada en un Postgres desechable (PGlite) con una réplica de las tablas afectadas tal como están en Supabase: se aplica completa en una transacción; registra `terminos 1.0` y `privacidad 1.0` como inactivas; RLS sigue activo en las 3 tablas; 11/11 comprobaciones: una sola versión activa por tipo, tipo desconocido rechazado, se acepta la versión activa, se rechaza la inactiva, la inexistente y la de otra persona, la re-aceptación de 1.0 a 2.0 funciona, `aviso` no es aceptable y `anon` solo lee versiones activas.
 
-### [ ] T02 👤 Revisar y ejecutar la migración — **requiere tu aprobación explícita**
+### [x] T02 👤 Revisar y ejecutar la migración — **requiere tu aprobación explícita**
 1. Antes de ejecutar, en el SQL Editor (solo lectura):
    ```sql
    select tipo, version, count(*) from public.aceptaciones_politica group by 1, 2 order by 1, 2;
@@ -34,6 +34,10 @@
    select pg_get_constraintdef(oid) from pg_constraint where conname = 'aceptaciones_politica_tipo_check';
    ```
 - **Relacionado con:** RNF-01, DD-1, H-11
+
+> **Resultado (2026-09-30):** comprobación previa: solo `privacidad 1.0` y `terminos 1.0` (11 filas cada una), sin `biometria`. Migración ejecutada en el SQL Editor. Verificado por API (solo lectura): `documentos_legales` con las dos versiones 1.0 inactivas, `CHECK` ampliado, FK `(tipo, version)`, política de inserción con versión activa, 4 columnas nuevas en `verificaciones_rostro` y RLS activo en las 3 tablas.
+>
+> **Efecto no previsto:** con las versiones 1.0 inactivas, el registro de HU01 que aún corre en `develop` (inserta `1.0`) queda rechazado por RLS. Arreglo propuesto: reactivar las 1.0 hasta integrar HU32, y que `legal:sync` permita excluir `terminos` y `privacidad` (T03).
 
 ### [ ] T03 🤖 Script `npm run legal:sync`
 - **Archivos:** `backend/scripts/legal-sync.ts`, `backend/scripts/legal-sync.spec.ts` (parser), `backend/package.json` (script).
