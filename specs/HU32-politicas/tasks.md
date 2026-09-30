@@ -62,11 +62,13 @@
 
 > **Resultado (2026-09-30):** verificado en el puerto 3100 sin token: `/legal` lista 7 documentos vigentes; `/legal/politica-servicio-cancelacion` → `200` con `tipo`, `version`, `vigenteDesde`, `titulo` y `contenido`; `/legal/no-existe` → `404` «No encontramos ese documento». **Transitorio:** mientras `terminos 1.0` y `privacidad 1.0` sigan activas (hasta el paso de integración de T28), aparecen con el slug de relleno de la migración (`terminos-1.0`, `privacidad-1.0`) y sin texto; el visor de la app (T20) debe tolerarlo.
 
-### [ ] T06 🤖 `GET /aceptaciones/estado`, `GET /aceptaciones/pendientes` y `POST /aceptaciones`
+### [x] T06 🤖 `GET /aceptaciones/estado`, `GET /aceptaciones/pendientes` y `POST /aceptaciones`
 - **Archivos:** `backend/src/legal/application/aceptaciones.service.ts`, `presentation/aceptaciones.controller.ts`, DTO.
 - La versión la pone el servidor; aceptar dos veces no duplica; tipo que no corresponde al rol → `400`.
 - **Verificación:** contra Supabase con una cuenta cliente de prueba: `estado?tipo=servicio` → `{aceptada:false, versionVigente:"1.0", versionAceptada:null}`; `POST {tipo:"servicio"}` → `201`; `estado` → `aceptada:true`; `POST {tipo:"terminos_conductor"}` → `400`.
 - **Relacionado con:** RF-30 a RF-33, CA-16, CA-18
+
+> **Resultado (2026-09-30):** verificado en el puerto 3100 contra Supabase con una cuenta cliente temporal (borrada al final, sin filas huérfanas): `estado?tipo=servicio` → `{aceptada:false, versionVigente:"1.0", versionAceptada:null}`; `POST {tipo:"servicio"}` → `201` y, repetido, `201` con la misma `aceptadoAt` (no duplica); `estado` → `aceptada:true`; `POST {tipo:"terminos_conductor"}` y `estado?tipo=aviso` → `400` «Ese documento no aplica para tu cuenta»; `tipo` inexistente → `400`; `version` en el cuerpo → `400` (la pone el servidor); sin token → `401`; `pendientes` → `[]`. Falta `@PermitePoliticasPendientes()` en este controlador: llega con el guard en T09.
 
 ### [ ] T07 🤖 Pruebas del contrato y entrega a HU28
 - **Archivos:** `aceptaciones.service.spec.ts`, `backend/test/legal.e2e-spec.ts`.
