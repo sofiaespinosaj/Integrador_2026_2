@@ -328,6 +328,7 @@ A un **encargado** se le hace una **transmisión** (no una transferencia). Para 
 
 | Marcador | Dónde aparece |
 |---|---|
+| `[NOMBRE COMERCIAL]` | Todos (la instrucción dice «FlashWash», la app muestra «LavaCarTi» y «FlashWash» es una marca existente) |
 | `[RAZÓN SOCIAL]` | Todos los documentos |
 | `[NIT]` | Todos |
 | `[DOMICILIO]` (ciudad) | Todos |
@@ -341,6 +342,12 @@ A un **encargado** se le hace una **transmisión** (no una transferencia). Para 
 | `[PROVEEDOR DE CONSULTA DE ANTECEDENTES]` | Términos de conductores, autorización de antecedentes |
 | `[TARIFA DE DESPLAZAMIENTO]` o dónde se informa | Política de servicio y cancelación |
 | `[FECHA DE ENTRADA EN VIGENCIA]` | Todos |
+| `[PLAZO PARA RECLAMAR DAÑOS]`, `[PLAZO DE REEMBOLSO]` | Términos de clientes, política de servicio |
+| `[PLAZO]` de conservación por tipo de dato | Política de tratamiento, autorización de antecedentes |
+| `[MODELO DE REMUNERACIÓN DEL CONDUCTOR]`, `[DEFINIR CON ASESORÍA LEGAL]` | Términos de conductores |
+| `[CRITERIOS DE APROBACIÓN]`, `[PERIODICIDAD DE LA CONSULTA]` | Términos de conductores, autorización de antecedentes |
+| `[NÚMERO O FECHA DE INSCRIPCIÓN]` (RNBD) | Política de tratamiento |
+| `[DEFINIR]` cliente ausente en la recogida; quién hace la consulta de antecedentes | Política de servicio, autorización de antecedentes |
 | `[VIGENCIA DE LA BASE DE DATOS]` | Política de tratamiento |
 
 ---
