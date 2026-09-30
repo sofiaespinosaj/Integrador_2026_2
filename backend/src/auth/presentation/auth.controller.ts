@@ -1,7 +1,7 @@
 import { Body, Controller, HttpCode, HttpStatus, Post, Req, UseGuards } from '@nestjs/common';
 import { SkipThrottle, ThrottlerGuard } from '@nestjs/throttler';
 import { AuthService } from '../application/auth.service.js';
-import type { AuthUser, Sesion } from '../domain/auth-user.js';
+import type { AuthUser, Sesion, UsuarioSesion } from '../domain/auth-user.js';
 import { AllowWithoutRole } from './decorators/allow-without-role.decorator.js';
 import { CurrentUser, type RequestAutenticada } from './decorators/current-user.decorator.js';
 import { Public } from './decorators/public.decorator.js';
@@ -60,7 +60,7 @@ export class AuthController {
     @CurrentUser() user: AuthUser,
     @Req() req: RequestAutenticada,
     @Body() dto: CompleteRegistrationDto,
-  ): Promise<{ user: AuthUser }> {
+  ): Promise<{ user: UsuarioSesion }> {
     return this.auth.completeRegistration(user, req.accessToken, dto.rol, dto.aceptaciones);
   }
 

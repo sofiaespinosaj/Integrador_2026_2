@@ -56,7 +56,6 @@ describe('DiditService', () => {
       id: 'usr_cliente_1',
       email: 'cliente@test.com',
       role: 'cliente',
-      profileCompleted: false,
     };
 
     // Simulamos la respuesta sin requerir conexión externa en pruebas unitarias
@@ -89,7 +88,6 @@ describe('DiditService', () => {
       id: 'usr_cliente_1',
       email: 'cliente@test.com',
       role: 'cliente',
-      profileCompleted: false,
     };
 
     const res = await service.verifyStatusAndSync(user, 'sess_123');
@@ -121,7 +119,6 @@ describe('DiditService', () => {
       id: 'usr_cliente_2',
       email: 'sofia@test.com',
       role: 'cliente',
-      profileCompleted: false,
     };
 
     const res = await service.verifyStatusAndSync(user, 'sess_new_id');
@@ -146,7 +143,6 @@ describe('DiditService', () => {
       id: 'usr_victima',
       email: 'victima@test.com',
       role: 'cliente',
-      profileCompleted: false,
     };
 
     await expect(service.verifyStatusAndSync(user, 'sess_ajena')).rejects.toThrow(

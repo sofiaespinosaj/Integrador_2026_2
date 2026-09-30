@@ -154,7 +154,6 @@ export class DiditService {
       ext.birth_date ||
       ext.dob ||
       ext.fecha_nacimiento ||
-      user.birthDate ||
       ''
     ).toString().trim();
 
@@ -165,7 +164,6 @@ export class DiditService {
       ext.issue_date ||
       ext.doi ||
       ext.fecha_expedicion ||
-      user.expeditionDate ||
       ''
     ).toString().trim();
 
@@ -176,7 +174,6 @@ export class DiditService {
       ext.issue_place ||
       ext.poi ||
       ext.lugar_expedicion ||
-      user.expeditionPlace ||
       ''
     ).toString().trim();
 
@@ -186,7 +183,6 @@ export class DiditService {
       ext.blood_type ||
       ext.rh ||
       ext.tipo_sangre ||
-      user.bloodType ||
       ''
     ).toString().trim();
 
@@ -195,7 +191,6 @@ export class DiditService {
       ext.gender ||
       ext.sex ||
       ext.sexo ||
-      user.gender ||
       ''
     ).toString().trim();
 
@@ -288,9 +283,9 @@ export class DiditService {
     }
 
     // Asegurar que nombre, apellido y cédula se mapeen correctamente
-    const nombres = (nombresExt || user.names || user.email.split('@')[0]).toUpperCase();
-    const apellidos = (apellidosExt || user.lastNames || '').toUpperCase();
-    const cedula = cedulaExt || user.documentNumber || '';
+    const nombres = (nombresExt || user.email.split('@')[0]).toUpperCase();
+    const apellidos = (apellidosExt || '').toUpperCase();
+    const cedula = cedulaExt || '';
 
     const now = new Date().toISOString();
 

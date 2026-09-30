@@ -1,15 +1,15 @@
 import { BadRequestException, ConflictException, InternalServerErrorException, Logger } from '@nestjs/common';
-import type { AuthUser, Sesion } from '../domain/auth-user.js';
+import type { AuthUser, Sesion, SesionAuth } from '../domain/auth-user.js';
 import type { AuthGateway } from './auth.gateway.js';
 import type { AceptacionesService } from '../../legal/application/aceptaciones.service.js';
 import type { Documento, TipoDocumento } from '../../legal/domain/documento.js';
 import { AuthService } from './auth.service.js';
 
-const SESION: Sesion = {
+const SESION: SesionAuth = {
   accessToken: 'access',
   refreshToken: 'refresh',
   expiresAt: 1_900_000_000,
-  user: { profileCompleted: false, id: 'user-1', email: 'a@b.co', role: 'cliente' },
+  user: { id: 'user-1', email: 'a@b.co', role: 'cliente' },
 };
 
 function gatewayFalso() {
@@ -22,6 +22,7 @@ function gatewayFalso() {
     getUserRole: vi.fn().mockResolvedValue(null),
     setUserRole: vi.fn().mockResolvedValue(undefined),
     updateUserProfile: vi.fn().mockResolvedValue(undefined),
+    getPerfil: vi.fn().mockResolvedValue(null),
   };
 }
 
@@ -39,7 +40,7 @@ function aceptacionesFalso() {
   };
 }
 
-const SESION_AL_DIA: Sesion = { ...SESION, user: { ...SESION.user, politicasPendientes: [] } };
+const SESION_AL_DIA: Sesion = { ...SESION, user: { ...SESION.user, profileCompleted: false, identidadVerificada: false, politicasPendientes: [] } };
 
 describe('AuthService', () => {
   let gateway: ReturnType<typeof gatewayFalso>;
@@ -121,6 +122,36 @@ describe('AuthService', () => {
     expect(aceptaciones.pendientes).not.toHaveBeenCalled();
   });
 
+  describe('perfil e identidad desde las tablas (DD-8, RF-26)', () => {
+    it('con fila en su tabla: perfil completo, identidad y datos de la tabla', async () => {
+      gateway.getPerfil.mockResolvedValue({ identidadVerificada: true, names: 'SOFIA', documentNumber: '1032456789' });
+      const sesion = await service.login('a@b.co', 'x');
+      expect(gateway.getPerfil).toHaveBeenCalledWith('user-1', 'cliente');
+      expect(sesion.user).toEqual({
+        id: 'user-1',
+        email: 'a@b.co',
+        role: 'cliente',
+        profileCompleted: true,
+        identidadVerificada: true,
+        names: 'SOFIA',
+        documentNumber: '1032456789',
+        politicasPendientes: [],
+      });
+    });
+
+    it('con fila pero sin verificar: perfil completo e identidad sin verificar', async () => {
+      gateway.getPerfil.mockResolvedValue({ identidadVerificada: false, names: 'SOFIA' });
+      const sesion = await service.refresh('refresh');
+      expect(sesion.user).toMatchObject({ profileCompleted: true, identidadVerificada: false });
+    });
+
+    it('sin rol no consulta el perfil', async () => {
+      gateway.signIn.mockResolvedValue({ ...SESION, user: { ...SESION.user, role: null } });
+      await service.login('a@b.co', 'x');
+      expect(gateway.getPerfil).not.toHaveBeenCalled();
+    });
+  });
+
   it('refresh delega en el gateway', async () => {
     await expect(service.refresh('refresh')).resolves.toEqual(SESION_AL_DIA);
     expect(gateway.refresh).toHaveBeenCalledWith('refresh');
@@ -132,7 +163,7 @@ describe('AuthService', () => {
   });
 
   describe('completeRegistration', () => {
-    const SIN_ROL: AuthUser = { id: 'user-1', email: 'a@gmail.com', role: null, profileCompleted: false };
+    const SIN_ROL: AuthUser = { id: 'user-1', email: 'a@gmail.com', role: null };
 
     it('si faltan aceptaciones, 400 sin registrar nada ni asignar el rol', async () => {
       aceptaciones.prepararAlta.mockRejectedValue(new BadRequestException('Debes aceptar los términos y condiciones'));
@@ -143,7 +174,7 @@ describe('AuthService', () => {
 
     it('registra las aceptaciones y después asigna el rol (D-6)', async () => {
       await expect(service.completeRegistration(SIN_ROL, 'access', 'conductor', ACEPTA)).resolves.toEqual({
-        user: { ...SIN_ROL, role: 'conductor', politicasPendientes: [] },
+        user: { ...SIN_ROL, role: 'conductor', profileCompleted: false, identidadVerificada: false, politicasPendientes: [] },
       });
       expect(aceptaciones.registrarEnAlta).toHaveBeenCalledWith('access', 'user-1', DOCS);
       expect(gateway.setUserRole).toHaveBeenCalledWith('user-1', 'conductor');

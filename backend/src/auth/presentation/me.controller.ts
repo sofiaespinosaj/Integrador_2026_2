@@ -1,6 +1,6 @@
 import { Controller, Get } from '@nestjs/common';
 import { AuthService } from '../application/auth.service.js';
-import type { AuthUser } from '../domain/auth-user.js';
+import type { AuthUser, UsuarioSesion } from '../domain/auth-user.js';
 import { CurrentUser } from './decorators/current-user.decorator.js';
 
 @Controller('me')
@@ -9,7 +9,7 @@ export class MeController {
 
   // Cualquier usuario autenticado con rol (RF-22). Con documentos pendientes responde 403 (PoliticasGuard).
   @Get()
-  me(@CurrentUser() user: AuthUser): Promise<AuthUser> {
-    return this.auth.usuarioConPendientes(user);
+  me(@CurrentUser() user: AuthUser): Promise<UsuarioSesion> {
+    return this.auth.usuarioDeSesion(user);
   }
 }

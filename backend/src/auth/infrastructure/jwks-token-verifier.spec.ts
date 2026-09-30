@@ -36,11 +36,10 @@ describe('JwksTokenVerifier', () => {
       id: 'user-1',
       email: 'a@b.co',
       role: 'cliente',
-      profileCompleted: false,
     });
   });
 
-  it('extrae correctamente todos los campos de perfil desde user_metadata', async () => {
+  it('ignora user_metadata: la persona lo puede editar (S-1, CA-20)', async () => {
     const t = await token({
       email: 'a@b.co',
       role: 'authenticated',
@@ -57,20 +56,7 @@ describe('JwksTokenVerifier', () => {
         gender: 'F',
       },
     });
-    await expect(verifier.verify(t)).resolves.toEqual({
-      id: 'user-1',
-      email: 'a@b.co',
-      role: 'cliente',
-      profileCompleted: true,
-      names: 'SOFIA',
-      lastNames: 'ESPINOSA',
-      documentNumber: '1032456789',
-      birthDate: '10-MAY-1995',
-      bloodType: 'O+',
-      expeditionDate: '02-DIC-2015',
-      expeditionPlace: 'BOGOTA D.C.',
-      gender: 'F',
-    });
+    await expect(verifier.verify(t)).resolves.toEqual({ id: 'user-1', email: 'a@b.co', role: 'cliente' });
   });
 
   it('ignora el claim role de primer nivel (rol de Postgres): sin app_metadata.role → null', async () => {

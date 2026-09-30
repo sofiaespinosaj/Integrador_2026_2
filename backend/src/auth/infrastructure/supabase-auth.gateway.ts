@@ -16,7 +16,7 @@ import {
   type SupabaseClient,
 } from '@supabase/supabase-js';
 import { AuthGateway, type PerfilUsuario } from '../application/auth.gateway.js';
-import type { AuthUser, Sesion } from '../domain/auth-user.js';
+import type { AuthUser, PerfilGuardado, SesionAuth } from '../domain/auth-user.js';
 import { MSG_PASSWORD } from '../domain/password.js';
 import { ROLES, type Rol, type RolRegistrable } from '../domain/rol.js';
 
@@ -100,7 +100,7 @@ export class SupabaseAuthGateway extends AuthGateway {
   async updateUserProfile(user: AuthUser, perfil: PerfilUsuario) {
     const docNormalizado = perfil.documentNumber.trim();
 
-    // 1. Validar que el número de documento no esté ya registrado en clientes, conductores ni auth.users
+    // 1. Validar que el número de documento no esté ya registrado en clientes ni conductores (S-3)
     const { data: clienteDoc } = await this.admin
       .from('clientes')
       .select('id, user_id')
@@ -120,16 +120,6 @@ export class SupabaseAuthGateway extends AuthGateway {
       .maybeSingle();
 
     if (conductorDoc) {
-      throw new ConflictException('Este número de documento ya se encuentra registrado con otra cuenta.');
-    }
-
-    const { data: listData, error: listError } = await this.admin.auth.admin.listUsers();
-    if (listError) throw traducirError(listError);
-
-    const docDuplicado = listData.users.some(
-      (u) => u.id !== user.id && u.user_metadata?.documentNumber?.toString().trim() === docNormalizado,
-    );
-    if (docDuplicado) {
       throw new ConflictException('Este número de documento ya se encuentra registrado con otra cuenta.');
     }
 
@@ -233,6 +223,31 @@ export class SupabaseAuthGateway extends AuthGateway {
     if (error) throw traducirError(error);
   }
 
+  async getPerfil(userId: string, rol: Rol): Promise<PerfilGuardado | null> {
+    if (rol === 'admin') return null;
+    const { data, error } = await this.admin
+      .from(rol === 'conductor' ? 'conductores' : 'clientes')
+      .select(
+        'nombre, apellido, cedula, fecha_nacimiento, tipo_sangre, fecha_expedicion, lugar_expedicion, sexo, rostro_verificado',
+      )
+      .eq('user_id', userId)
+      .maybeSingle();
+    if (error) throw new Error(`No se pudo leer el perfil (${error.code})`);
+    if (!data) return null;
+    const texto = (v: unknown) => (typeof v === 'string' && v !== '' ? v : undefined);
+    return {
+      identidadVerificada: data.rostro_verificado === true,
+      names: texto(data.nombre),
+      lastNames: texto(data.apellido),
+      documentNumber: texto(data.cedula),
+      birthDate: texto(data.fecha_nacimiento),
+      bloodType: texto(data.tipo_sangre),
+      expeditionDate: texto(data.fecha_expedicion),
+      expeditionPlace: texto(data.lugar_expedicion),
+      gender: texto(data.sexo),
+    };
+  }
+
   private nuevoCliente() {
     return createClient(this.url, this.publishableKey, { auth: SIN_SESION });
   }
@@ -243,8 +258,8 @@ function rolDe(appMetadata: Record<string, unknown> | undefined): Rol | null {
   return role && ROLES.includes(role) ? role : null;
 }
 
-function aSesion(session: Session): Sesion {
-  const meta = session.user.user_metadata;
+// Solo tokens, id, correo y rol: el perfil lo agrega AuthService desde las tablas (S-1).
+function aSesion(session: Session): SesionAuth {
   return {
     accessToken: session.access_token,
     refreshToken: session.refresh_token,
@@ -253,15 +268,6 @@ function aSesion(session: Session): Sesion {
       id: session.user.id,
       email: session.user.email ?? '',
       role: rolDe(session.user.app_metadata),
-      profileCompleted: Boolean(meta?.profile_completed),
-      names: typeof meta?.names === 'string' ? meta.names : undefined,
-      lastNames: typeof meta?.lastNames === 'string' ? meta.lastNames : undefined,
-      documentNumber: typeof meta?.documentNumber === 'string' ? meta.documentNumber : undefined,
-      birthDate: typeof meta?.birthDate === 'string' ? meta.birthDate : undefined,
-      bloodType: typeof meta?.bloodType === 'string' ? meta.bloodType : undefined,
-      expeditionDate: typeof meta?.expeditionDate === 'string' ? meta.expeditionDate : undefined,
-      expeditionPlace: typeof meta?.expeditionPlace === 'string' ? meta.expeditionPlace : undefined,
-      gender: typeof meta?.gender === 'string' ? meta.gender : undefined,
     },
   };
 }

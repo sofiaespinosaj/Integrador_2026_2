@@ -3,7 +3,7 @@ import {
   type INestApplication,
   UnauthorizedException,
 } from '@nestjs/common';
-import type { CryptoKey } from 'jose';
+import { SignJWT, type CryptoKey } from 'jose';
 import request from 'supertest';
 import {
   ACEPTO_TODO,
@@ -11,13 +11,14 @@ import {
   crearLlaves,
   emitirToken,
   gatewayFalso,
+  ISSUER,
   reposLegalFalsos,
   SESION,
   type GatewayFalso,
   type ReposLegalFalsos,
 } from './helpers.js';
 
-const SESION_AL_DIA = { ...SESION, user: { ...SESION.user, politicasPendientes: [] } };
+const SESION_AL_DIA = { ...SESION, user: { ...SESION.user, profileCompleted: false, identidadVerificada: false, politicasPendientes: [] } };
 
 const REGISTRO = {
   email: 'Nuevo@Correo.co ',
@@ -213,7 +214,7 @@ describe('HU01 auth (e2e)', () => {
         .send(COMPLETAR)
         .expect(200);
       expect(res.body).toEqual({
-        user: { profileCompleted: false, id: 'user-1', email: 'user-1@e2e.test', role: 'conductor', politicasPendientes: [] },
+        user: { id: 'user-1', email: 'user-1@e2e.test', role: 'conductor', profileCompleted: false, identidadVerificada: false, politicasPendientes: [] },
       });
       expect(legal.aceptaciones.registrar.mock.calls.map(([, , tipo, version]) => `${tipo} ${version}`)).toEqual([
         'terminos_conductor 1.0',
@@ -263,8 +264,29 @@ describe('HU01 auth (e2e)', () => {
         email: 'user-1@e2e.test',
         role: 'conductor',
         profileCompleted: false,
+        identidadVerificada: false,
         politicasPendientes: [],
       });
+    });
+
+    it('perfil e identidad salen de la tabla, no de user_metadata del token (CA-20)', async () => {
+      gateway.getPerfil.mockResolvedValue({ identidadVerificada: false, names: 'DE LA TABLA' });
+      const token = await new SignJWT({
+        email: 'user-1@e2e.test',
+        role: 'authenticated',
+        app_metadata: { role: 'cliente' },
+        user_metadata: { profile_completed: true, names: 'EDITADO', documentNumber: '999' },
+      })
+        .setProtectedHeader({ alg: 'ES256', kid: 'e2e' })
+        .setSubject('user-1')
+        .setIssuer(ISSUER)
+        .setAudience('authenticated')
+        .setIssuedAt()
+        .setExpirationTime('1h')
+        .sign(llave);
+      const res = await http().get('/me').set('Authorization', `Bearer ${token}`).expect(200);
+      expect(res.body).toMatchObject({ profileCompleted: true, identidadVerificada: false, names: 'DE LA TABLA' });
+      expect(res.body.documentNumber).toBeUndefined();
     });
 
     it('401 sin token', async () => {

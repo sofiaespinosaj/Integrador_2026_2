@@ -106,10 +106,13 @@
 
 ## D. Seguridad, identidad y edad
 
-### [ ] T11 🤖 Identidad y «perfil completo» desde las tablas (S-1, S-3, S-4)
+### [x] T11 🤖 Identidad y «perfil completo» desde las tablas (S-1, S-3, S-4)
 - **Archivos:** `backend/src/auth/infrastructure/jwks-token-verifier.ts` (sin `user_metadata`), `supabase-auth.gateway.ts` (perfil desde `clientes`/`conductores`; sin chequeo de cédula en `user_metadata`), `auth.service.ts`, `me.controller.ts`, `domain/auth-user.ts` (`identidadVerificada`).
 - **Verificación:** en una cuenta de prueba, escribir `profile_completed:true` y una cédula en `user_metadata` con la clave pública y renovar la sesión → sigue `profileCompleted:false` y la cédula no aparece.
 - **Relacionado con:** RF-26, RF-28, RF-29, CA-20
+
+> **Resultado (2026-09-30):** `AuthUser` (lo que sale del token) queda en `id`, `email` y `role`; la sesión y `/me` devuelven `UsuarioSesion` con `profileCompleted` (hay fila en `clientes`/`conductores`), `identidadVerificada` (`rostro_verificado`), los datos de identidad **de la tabla** y `politicasPendientes`. `JwksTokenVerifier` y `aSesion` ya no leen `user_metadata`; se quitó el chequeo de cédula duplicada contra `user_metadata` (S-3). Como el token ya no trae datos de identidad, se quitó también el respaldo `user.*` en `didit.service.ts` (S-2); el rechazo por dato faltante, los logs y la edad siguen en T12. Verificado en el puerto 3100 (cuenta y fila temporales borradas): la persona escribió `profile_completed:true`, `names` y `documentNumber` en su `user_metadata` con la clave pública y renovó la sesión → `profileCompleted:false`, `identidadVerificada:false` y sin cédula (CA-20); tras `POST /auth/profile` → `profileCompleted:true`, `identidadVerificada:false` y el nombre de la tabla. `tsc` queda limpio (se fue el error heredado de `develop`); unitarias 108/108, e2e 67/67.
+> **Efecto al integrar (esperado):** quien tenga `profile_completed` en `user_metadata` pero no fila en su tabla volverá a ver «Completa tu perfil». La app sigue leyendo `user_metadata` en `google.ts` y mostrando los datos del JWT en `perfil.tsx` hasta T22 (S-1 y S-4 en la app).
 
 ### [ ] T12 🤖 Didit: sin respaldo en `user_metadata`, sin imagen de ejemplo, logs sin datos personales, `session_id` y edad
 - **Archivos:** `backend/src/didit/application/didit.service.ts`, `didit-api.client.ts`, `backend/src/ocr/infrastructure/http-ocr.gateway.ts` (log).

@@ -32,7 +32,7 @@ describe('PoliticasGuard', () => {
   });
 
   const con = (metodo: string, role: Rol | null, clase: new () => object = Rutas) =>
-    contextoDe(clase, metodo, { user: { profileCompleted: false, id: 'u1', email: 'a@b.co', role } });
+    contextoDe(clase, metodo, { user: { id: 'u1', email: 'a@b.co', role } });
 
   it('deja pasar una ruta @Public() sin consultar nada', async () => {
     await expect(guard.canActivate(contextoDe(Rutas, 'publica', {}))).resolves.toBe(true);

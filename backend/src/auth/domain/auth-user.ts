@@ -1,12 +1,16 @@
 import type { TipoAceptable } from '../../legal/domain/documento.js';
 import type { Rol } from './rol.js';
 
+// Lo que se sabe de la persona por su token. Nada de user_metadata: la persona lo puede editar (S-1, RF-26).
 export interface AuthUser {
   id: string;
   email: string;
   // null = cuenta sin rol (p. ej. primer ingreso con Google), RF-33.
   role: Rol | null;
-  profileCompleted: boolean;
+}
+
+// Datos de identidad, leídos de clientes/conductores (las escribe solo el backend, DD-8).
+export interface PerfilIdentidad {
   names?: string;
   lastNames?: string;
   documentNumber?: string;
@@ -15,14 +19,32 @@ export interface AuthUser {
   expeditionDate?: string;
   expeditionPlace?: string;
   gender?: string;
-  // Documentos del registro sin la versión vigente aceptada (HU32, RF-12). Solo en la sesión y en /me.
-  politicasPendientes?: TipoAceptable[];
 }
 
-export interface Sesion {
+// Perfil guardado de la persona; null en el gateway si aún no tiene fila en clientes/conductores.
+export interface PerfilGuardado extends PerfilIdentidad {
+  identidadVerificada: boolean;
+}
+
+// Usuario que devuelven la sesión y /me (design.md §5.5).
+export interface UsuarioSesion extends AuthUser, PerfilIdentidad {
+  // Existe su fila en clientes/conductores.
+  profileCompleted: boolean;
+  // rostro_verificado en esa fila (Didit).
+  identidadVerificada: boolean;
+  // Documentos del registro sin la versión vigente aceptada (RF-12).
+  politicasPendientes: TipoAceptable[];
+}
+
+// Tokens del proveedor de autenticación, antes de agregar el perfil.
+export interface SesionAuth {
   accessToken: string;
   refreshToken: string;
   // Segundos desde epoch en que vence el access token.
   expiresAt: number;
   user: AuthUser;
+}
+
+export interface Sesion extends SesionAuth {
+  user: UsuarioSesion;
 }

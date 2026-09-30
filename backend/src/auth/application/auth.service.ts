@@ -1,5 +1,5 @@
 import { ConflictException, Injectable, InternalServerErrorException, Logger } from '@nestjs/common';
-import type { AuthUser, Sesion } from '../domain/auth-user.js';
+import type { AuthUser, Sesion, SesionAuth, UsuarioSesion } from '../domain/auth-user.js';
 import type { TipoDocumento } from '../../legal/domain/documento.js';
 import { AceptacionesService } from '../../legal/application/aceptaciones.service.js';
 import type { RolRegistrable } from '../domain/rol.js';
@@ -27,8 +27,11 @@ export class AuthService {
     try {
       const sesion = await this.gateway.signIn(email, password);
       await this.aceptaciones.registrarEnAlta(sesion.accessToken, id, documentos);
-      // Acaba de aceptar las versiones vigentes.
-      return { ...sesion, user: { ...sesion.user, politicasPendientes: [] } };
+      // Cuenta nueva: sin perfil todavía y con las versiones vigentes recién aceptadas.
+      return {
+        ...sesion,
+        user: { ...sesion.user, profileCompleted: false, identidadVerificada: false, politicasPendientes: [] },
+      };
     } catch (error) {
       this.logger.error(`Registro incompleto del usuario ${id}: ${describir(error)}`);
       await this.gateway
@@ -40,12 +43,12 @@ export class AuthService {
 
   // Correo inexistente y contraseña errada dan el mismo 401 (RF-11); lo resuelve el gateway.
   async login(email: string, password: string): Promise<Sesion> {
-    return this.conPendientes(await this.gateway.signIn(email, password));
+    return this.conPerfil(await this.gateway.signIn(email, password));
   }
 
   // Devuelve un par nuevo; el refresh token usado deja de servir (rota en cada uso).
   async refresh(refreshToken: string): Promise<Sesion> {
-    return this.conPendientes(await this.gateway.refresh(refreshToken));
+    return this.conPerfil(await this.gateway.refresh(refreshToken));
   }
 
   // Revoca el refresh token de la sesión. El access token vive hasta su exp (L-01).
@@ -60,26 +63,38 @@ export class AuthService {
     accessToken: string,
     rol: RolRegistrable,
     aceptaciones: TipoDocumento[],
-  ): Promise<{ user: AuthUser }> {
+  ): Promise<{ user: UsuarioSesion }> {
     if (await this.gateway.getUserRole(user.id)) {
       throw new ConflictException('Tu registro ya está completo');
     }
     const documentos = await this.aceptaciones.prepararAlta(rol, aceptaciones);
     await this.aceptaciones.registrarEnAlta(accessToken, user.id, documentos);
     await this.gateway.setUserRole(user.id, rol);
-    return { user: { ...user, role: rol, politicasPendientes: [] } };
+    return { user: await this.usuarioDeSesion({ ...user, role: rol }) };
   }
 
-  // Agrega los documentos que la persona debe re-aceptar (RF-12). Sin rol no hay documentos del registro.
-  async usuarioConPendientes(user: AuthUser): Promise<AuthUser> {
-    const politicasPendientes = user.role
-      ? (await this.aceptaciones.pendientes(user.id, user.role)).map((p) => p.tipo)
-      : [];
-    return { ...user, politicasPendientes };
+  // Usuario de la sesión y de /me: perfil e identidad desde clientes/conductores (DD-8, RF-26)
+  // y documentos por re-aceptar (RF-12). Sin rol no hay perfil ni documentos del registro.
+  async usuarioDeSesion(user: AuthUser): Promise<UsuarioSesion> {
+    if (!user.role) {
+      return { ...user, profileCompleted: false, identidadVerificada: false, politicasPendientes: [] };
+    }
+    const [perfil, pendientes] = await Promise.all([
+      this.gateway.getPerfil(user.id, user.role),
+      this.aceptaciones.pendientes(user.id, user.role),
+    ]);
+    const { identidadVerificada = false, ...datos } = perfil ?? {};
+    return {
+      ...datos,
+      ...user,
+      profileCompleted: perfil !== null,
+      identidadVerificada,
+      politicasPendientes: pendientes.map((p) => p.tipo),
+    };
   }
 
-  private async conPendientes(sesion: Sesion): Promise<Sesion> {
-    return { ...sesion, user: await this.usuarioConPendientes(sesion.user) };
+  private async conPerfil(sesion: SesionAuth): Promise<Sesion> {
+    return { ...sesion, user: await this.usuarioDeSesion(sesion.user) };
   }
 
   async updateProfile(user: AuthUser, perfil: PerfilUsuario): Promise<void> {

@@ -4,7 +4,7 @@ import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT, type CryptoKey 
 import { AppModule } from '../src/app.module.js';
 import { AuthGateway } from '../src/auth/application/auth.gateway.js';
 import { TokenVerifier } from '../src/auth/application/token-verifier.js';
-import type { Sesion } from '../src/auth/domain/auth-user.js';
+import type { SesionAuth } from '../src/auth/domain/auth-user.js';
 import type { Rol } from '../src/auth/domain/rol.js';
 import { JwksTokenVerifier } from '../src/auth/infrastructure/jwks-token-verifier.js';
 import { AceptacionesRepository } from '../src/legal/application/aceptaciones.repository.js';
@@ -13,11 +13,12 @@ import type { Aceptacion, Documento, DocumentoConContenido, TipoDocumento } from
 
 export const ISSUER = 'https://e2e.supabase.test/auth/v1';
 
-export const SESION: Sesion = {
+// Lo que devuelve el gateway (sin perfil); la API agrega el perfil desde las tablas.
+export const SESION: SesionAuth = {
   accessToken: 'access-e2e',
   refreshToken: 'refresh-e2e',
   expiresAt: 1_900_000_000,
-  user: { profileCompleted: false, id: 'user-1', email: 'a@b.co', role: 'cliente' },
+  user: { id: 'user-1', email: 'a@b.co', role: 'cliente' },
 };
 
 export function gatewayFalso() {
@@ -29,6 +30,7 @@ export function gatewayFalso() {
     signOut: vi.fn().mockResolvedValue(undefined),
     getUserRole: vi.fn().mockResolvedValue(null),
     setUserRole: vi.fn().mockResolvedValue(undefined),
+    getPerfil: vi.fn().mockResolvedValue(null),
   };
 }
 export type GatewayFalso = ReturnType<typeof gatewayFalso>;
