@@ -14,9 +14,11 @@
 
 ## A. Base de datos y documentos
 
-### [ ] T01 🤖 Escribir la migración
+### [x] T01 🤖 Escribir la migración
 - **Archivos:** `supabase/migrations/20261001000000_hu32_politicas.sql` (design.md §4).
 - **Verificación:** revisión del SQL contigo. **No se ejecuta en esta tarea.**
+
+> **Resultado (2026-09-30):** probada en un Postgres desechable (PGlite) con una réplica de las tablas afectadas tal como están en Supabase: se aplica completa en una transacción; registra `terminos 1.0` y `privacidad 1.0` como inactivas; RLS sigue activo en las 3 tablas; 11/11 comprobaciones: una sola versión activa por tipo, tipo desconocido rechazado, se acepta la versión activa, se rechaza la inactiva, la inexistente y la de otra persona, la re-aceptación de 1.0 a 2.0 funciona, `aviso` no es aceptable y `anon` solo lee versiones activas.
 
 ### [ ] T02 👤 Revisar y ejecutar la migración — **requiere tu aprobación explícita**
 1. Antes de ejecutar, en el SQL Editor (solo lectura):
