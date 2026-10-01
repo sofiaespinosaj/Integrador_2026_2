@@ -12,9 +12,11 @@ import { Casilla } from '@/core/ui/Casilla';
 import { FondoLavado } from '@/core/ui/FondoLavado';
 import { SelectorRol } from '@/core/ui/SelectorRol';
 import { colores } from '@/core/ui/tema';
+import { useDocumentos } from '@/core/legal/useDocumentos';
 
 export default function Registro() {
   const { register } = useAuth();
+  const { deTipo } = useDocumentos();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [rol, setRol] = useState<RolRegistrable | null>(null);
@@ -78,13 +80,13 @@ export default function Registro() {
 
       <Casilla marcada={aceptaTerminos} onCambiar={setAceptaTerminos}>
         Acepto los{' '}
-        <Text style={styles.enlace} onPress={() => router.push({ pathname: '/legal/[doc]', params: { doc: 'terminos' } })}>
+        <Text style={styles.enlace} onPress={() => router.push({ pathname: '/legal/[doc]', params: { doc: deTipo('terminos')?.slug ?? 'terminos-clientes' } })}>
           términos y condiciones
         </Text>
       </Casilla>
       <Casilla marcada={aceptaPrivacidad} onCambiar={setAceptaPrivacidad}>
         Acepto la{' '}
-        <Text style={styles.enlace} onPress={() => router.push({ pathname: '/legal/[doc]', params: { doc: 'privacidad' } })}>
+        <Text style={styles.enlace} onPress={() => router.push({ pathname: '/legal/[doc]', params: { doc: deTipo('privacidad')?.slug ?? 'politica-tratamiento-datos' } })}>
           política de privacidad
         </Text>
       </Casilla>

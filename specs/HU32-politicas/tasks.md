@@ -191,11 +191,18 @@
 
 ## G. App
 
-### [ ] T20 🤖 Visor de documentos y eliminación de los textos provisionales
+### [x] T20 🤖 Visor de documentos y eliminación de los textos provisionales
 - **Archivos:** `frontend/src/app/legal/[doc].tsx`, `frontend/src/core/legal/useDocumentos.ts`, `core/legal/AvisoPrivacidad.tsx`; se borra `core/legal/textos.ts`; dependencia `react-native-markdown-display`.
 - **Verificación:** los 7 documentos se ven con versión y fecha; ya no aparece «Texto provisional».
 - **Relacionado con:** RF-06, RF-07, CA-15
 - **Configuración:** `EXPO_PUBLIC_LEGAL_URL=https://lavado-legal.vercel.app` (definida en T19) en `frontend/.env.example` y en el `.env.local` de cada quien, para el enlace «Ver en la web» (`<URL>/<slug>`).
+
+> **Resultado (2026-10-01):**
+> - **Visor** `app/legal/[doc].tsx`: `doc` es el **slug** que devuelve `GET /legal`; muestra título, «Versión x · Vigente desde 30 de septiembre de 2026» (`core/legal/fecha.ts`, en hora de Colombia y sin `Intl`), el Markdown con `react-native-markdown-display` (la leyenda de borrador y las casillas «☐ Autorizo» como citas destacadas, tablas con bordes) y «Ver en la web» si hay `EXPO_PUBLIC_LEGAL_URL`. Error de la API (p. ej. `404` «No encontramos ese documento») con «Reintentar».
+> - `core/legal/documentos.ts` (tipos y llamadas), `core/legal/useDocumentos.ts` (una carga de `GET /legal` por sesión de la app, `deTipo(tipo)`), `core/legal/AvisoPrivacidad.tsx` (bloque con enlaces al aviso y a la política; se ubica en las pantallas en T21 y T22). Se borró `core/legal/textos.ts` (CA-15): ya no existen `TEXTOS_LEGALES` ni «Texto provisional». En `registro.tsx` y `completar-registro.tsx` los enlaces usan el slug vigente de `useDocumentos` (las casillas por rol llegan en T21).
+> - **Dependencia:** `react-native-markdown-display` 7.0.2 (MIT, JS puro, compatible con Expo Go), instalada con npm 11. `npm audit` marca `markdown-it` (≤ 14.3.0, también en la bifurcación mantenida); el visor solo procesa nuestros documentos de `legal/`, nunca texto de usuarios, así que no hay entrada maliciosa que explotar. La bifurcación `@ronradtke/…` se descartó porque agrega un paquete nativo de íconos, riesgoso en Expo Go.
+> - **Verificado** con la app en web (Expo, puerto 8090) contra la API en el puerto 3100, en Edge a 390 px: política de servicio (con su tabla de cancelación), autorización de antecedentes (tabla y «☐ Autorizo»), aviso 1.1 y `privacidad-1.0` se ven con versión y fecha; `no-existe` → «No encontramos ese documento». Las tablas de 2 columnas se leen bien en el ancho de un teléfono. `tsc` limpio, `eslint` sin errores nuevos (quedan 5 avisos que ya existían en `perfil.tsx` y `useOCR.test.ts`), pruebas 15/15.
+> - **Pendiente para T24:** la política de tratamiento de datos (5 tablas, una de 3 columnas) solo se puede ver en la app después del paso de integración de T28, porque hoy la versión activa de `privacidad` es la `1.0` de relleno; revisar ahí cómo se ven sus tablas en Expo Go.
 
 ### [ ] T21 🤖 Casillas por rol en el registro y en «Completa tu registro»
 - **Archivos:** `frontend/src/app/registro.tsx`, `completar-registro.tsx`, `features/auth/infrastructure/auth.ts`.
@@ -250,6 +257,7 @@
   - En Vercel (proyecto `lavado-legal`), cambiar la rama de producción de `feature/HU32-politicas` a `develop` y comprobar que https://lavado-legal.vercel.app sigue respondiendo.
   5. Se envía a Santiago (HU28) el mensaje con el contrato de design.md §7.
   - Entre el paso 1 y el 2 el registro sigue funcionando con `1.0`; **no se debe ejecutar el paso 2 antes del merge**, porque rompería el registro de `develop` (T02).
+- **Nota para el equipo (en el README de la HU):** agregar `EXPO_PUBLIC_LEGAL_URL=https://lavado-legal.vercel.app` al `frontend/.env.local` de cada quien (ya está en `frontend/.env.example`); sin ella el visor funciona, pero no muestra «Ver en la web».
 - **Nota para el equipo (en el README de la HU):** usar **npm 11** al instalar dependencias (`npx npm@11 install <paquete>` o actualizar npm). Con npm 10.9 el `package-lock.json` cambia solo (agrega o quita entradas opcionales, por ejemplo `vite-tsconfig-paths/node_modules/typescript`) y aparecen diferencias que nadie hizo.
 - **Verificación:** lista de la definición de terminado:
   - [ ] Los 7 documentos en `legal/`, sin marcadores salvo los de revisión legal, y enviados a revisión.
