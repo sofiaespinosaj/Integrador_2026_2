@@ -9,6 +9,7 @@ import type { Rol } from '../src/auth/domain/rol.js';
 import { JwksTokenVerifier } from '../src/auth/infrastructure/jwks-token-verifier.js';
 import { AceptacionesRepository } from '../src/legal/application/aceptaciones.repository.js';
 import { DocumentosRepository } from '../src/legal/application/documentos.repository.js';
+import { RetencionBiometricosService } from '../src/retencion/application/retencion-biometricos.service.js';
 import type { Aceptacion, Documento, DocumentoConContenido, TipoDocumento } from '../src/legal/domain/documento.js';
 
 export const ISSUER = 'https://e2e.supabase.test/auth/v1';
@@ -131,6 +132,9 @@ export async function crearApp(
     .useValue(legal.documentos)
     .overrideProvider(AceptacionesRepository)
     .useValue(legal.aceptaciones)
+    // La retención corre al arrancar; en las pruebas e2e no hay Supabase real.
+    .overrideProvider(RetencionBiometricosService)
+    .useValue({ ejecutar: vi.fn().mockResolvedValue({ procesadas: 0, completas: 0, conError: 0 }) })
     .compile();
   const app: INestApplication = moduleRef.createNestApplication({ logger: false });
   await app.init();
