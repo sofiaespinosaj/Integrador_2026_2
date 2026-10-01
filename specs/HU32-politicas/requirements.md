@@ -112,7 +112,7 @@ A un **encargado** se le hace una **transmisión** (no una transferencia). Para 
 
 ### Visor en la app
 - **RF-06** — La app debe mostrar cada documento vigente en un visor, con su versión y fecha de vigencia, en lugar de los textos provisionales de la HU01, que se eliminan.
-- **RF-07** — Cuando la app muestra datos que se van a recoger (registro, «Completa tu registro», verificación de identidad), debe mostrar el **aviso de privacidad** con un enlace a la política completa.
+- **RF-07** — Cuando la app empieza a recoger datos de la persona (**registro** y **«Completa tu registro»**), debe mostrar el **aviso de privacidad** con un enlace a la política completa, una sola vez en ese recorrido. En la **verificación de identidad** ese papel lo cumple la autorización de datos biométricos (qué datos, que son sensibles y facultativos, dónde se tratan y cuánto se conservan, con enlace al documento completo), para no repetir el aviso en cada pantalla.
 
 ### Aceptación en el registro
 - **RF-08** — Cuando una persona se registra (correo y contraseña, o «Completa tu registro» con Google), la app debe mostrar una casilla **no premarcada** por cada documento del registro de su rol (§4: cliente → términos y política de tratamiento; conductor → términos de conductores, política de tratamiento y autorización de antecedentes), cada una con enlace a su documento.

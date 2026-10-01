@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { mensajeDeError } from '@/core/api/client';
-import { AvisoPrivacidad } from '@/core/legal/AvisoPrivacidad';
 import { Aviso } from '@/core/ui/Aviso';
 import { Boton } from '@/core/ui/Boton';
 import { FondoLavado } from '@/core/ui/FondoLavado';
@@ -37,7 +36,6 @@ export default function VerificaIdentidad() {
         Para prestar el servicio con seguridad verificamos que eres quien dices ser y que eres mayor de edad,
         con una foto de tu cédula, una foto de tu rostro y una prueba de vida.
       </Text>
-      <AvisoPrivacidad />
       {error ? <Aviso texto={error} /> : null}
 
       <ConAutorizacionBiometrica>

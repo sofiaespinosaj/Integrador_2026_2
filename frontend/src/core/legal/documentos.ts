@@ -33,9 +33,3 @@ export async function obtenerDocumento(slug: string): Promise<DocumentoConConten
   const { data } = await api.get<DocumentoConContenido>(`/legal/${encodeURIComponent(slug)}`);
   return data;
 }
-
-// Enlace al mismo documento en el sitio público, si la app lo conoce (EXPO_PUBLIC_LEGAL_URL, T19).
-export function urlPublica(slug: string): string | null {
-  const base = process.env.EXPO_PUBLIC_LEGAL_URL?.replace(/\/+$/, '');
-  return base ? `${base}/${slug}` : null;
-}

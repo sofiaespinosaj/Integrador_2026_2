@@ -351,7 +351,7 @@ class EstadoQueryDto {
 | `core/legal/AvisoPrivacidad.tsx` (nuevo) | Bloque corto con el aviso de privacidad y enlace a la política (RF-07) |
 | `registro.tsx` y `completar-registro.tsx` | Casillas **no premarcadas** según el rol elegido: cliente 2, conductor 3; envían `aceptaciones: [...]`; muestran `AvisoPrivacidad` |
 | `app/aceptar-politicas.tsx` (nuevo) | Estado `politicasPendientes`: «Actualizamos nuestras políticas», una casilla por documento pendiente, «Aceptar y continuar» y «Cerrar sesión» |
-| `app/verifica-identidad.tsx` (nuevo) | Estado `sinVerificar`: «Verifica tu identidad», con `ConAutorizacionBiometrica` envolviendo `BotonVerificacionDidit` (y `BotonEscanearCedula` si se mantiene el OCR propio), «Cerrar sesión»; al terminar, `refrescarSesion()` |
+| `app/verifica-identidad.tsx` (nuevo) | Estado `sinVerificar`: «Verifica tu identidad», con `ConAutorizacionBiometrica` (que ya informa qué datos y para qué; ahí no se repite `AvisoPrivacidad`) envolviendo `BotonVerificacionDidit` (y `BotonEscanearCedula` si se mantiene el OCR propio), «Cerrar sesión»; al terminar, `refrescarSesion()` |
 | `features/legal/ConAutorizacionBiometrica.tsx` (nuevo) | Envuelve a `BotonVerificacionDidit` y `BotonEscanearCedula` en `perfil.tsx` (DD-5). Sin autorización muestra la explicación y la casilla; con ella muestra el botón original |
 
 ### 6.2 Estados (`AuthContext`)
