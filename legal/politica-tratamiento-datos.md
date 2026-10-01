@@ -2,7 +2,6 @@
 
 - **Versión:** 2.0
 - **Vigente desde:** [FECHA DE ENTRADA EN VIGENCIA]
-- **Reemplaza:** el texto provisional de la versión 1.0
 
 > **Borrador para revisión legal. No publicar sin revisión de la empresa aliada o de un abogado.**
 
@@ -74,7 +73,7 @@ Sobre tus datos sensibles:
 | Datos | Finalidad |
 |---|---|
 | Cuenta | Crear y proteger tu cuenta, permitirte ingresar y probar qué políticas aceptaste y cuándo |
-| Identidad y biométricos | Verificar que eres quien dices ser, que eres mayor de edad y prevenir la suplantación y el fraude |
+| Identidad y biométricos | Verificar que eres quien dices ser, que eres mayor de edad y prevenir la suplantación y el fraude, y registrar tu nombre y número de cédula verificados en tu perfil |
 | Contacto | Comunicarnos contigo sobre tus servicios, tus PQRS y cambios en estas políticas |
 | Vehículo | Identificar el vehículo que se recoge, se lava y se devuelve |
 | Servicio y ubicación de recogida y entrega | Programar, prestar y dar seguimiento al servicio |

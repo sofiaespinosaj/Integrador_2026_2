@@ -2,7 +2,6 @@
 
 - **Versión:** 2.0
 - **Vigente desde:** [FECHA DE ENTRADA EN VIGENCIA]
-- **Reemplaza:** los textos provisionales de la versión 1.0
 
 > **Borrador para revisión legal. No publicar sin revisión de la empresa aliada o de un abogado.**
 
@@ -76,7 +75,7 @@ Antes de llevarse tu vehículo, el conductor registra un **reporte de estado ini
 - Antes de confirmar el servicio verás el **precio total**, con impuestos incluidos, y el detalle de lo que incluye.
 - Los pagos se procesan con **Mercado Pago**. La Plataforma **no guarda los datos de tu tarjeta**.
 - Si lo pides, te expediremos **factura electrónica** con los datos que nos indiques.
-- Si un pago se hizo por fraude, sin tu autorización, o el servicio no se prestó, puedes pedir la **reversión del pago** según la Ley 1480, art. 51 **[VERIFICAR]** plazo y procedimiento.
+- Si un pago se hizo por fraude, sin tu autorización, o el servicio no se prestó, puedes pedir la **reversión del pago**; el procedimiento está en la **Política de servicio y cancelación**.
 
 ## 10. Cancelaciones
 

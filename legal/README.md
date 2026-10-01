@@ -11,7 +11,7 @@ Fuente única de verdad de los documentos legales de la Plataforma (HU32). Cada 
 | [terminos-clientes.md](terminos-clientes.md) | 2.0 | `terminos` | Cliente, al registrarse | Servicio, requisitos (mayor de 18, verificación), obligaciones, reporte de estado inicial obligatorio, custodia, daños y reclamaciones, precios y pagos con Mercado Pago, PQRS, cambios, ley colombiana |
 | [terminos-conductores.md](terminos-conductores.md) | 1.0 | `terminos_conductor` | Conductor, al registrarse | Requisitos (licencia, verificación, antecedentes, aprobación), obligaciones durante la custodia, GPS y cámara, confidencialidad de datos de clientes, causales de suspensión. **La naturaleza de la relación queda para revisión legal obligatoria** |
 | [politica-tratamiento-datos.md](politica-tratamiento-datos.md) | 2.0 | `privacidad` | Cliente y conductor, al registrarse | Contenido mínimo del Decreto 1377: responsable, datos por rol, datos sensibles, finalidades, menores, prueba de la autorización, encargados y transmisiones internacionales, conservación (fotos biométricas 30 días), seguridad, derechos, consultas (10 + 5 días hábiles) y reclamos (15 + 8), eliminación de cuenta, RNBD, cambios y vigencia |
-| [aviso-privacidad.md](aviso-privacidad.md) | 1.0 | No se acepta | Se muestra donde se recogen datos | Versión corta: responsable, finalidades, datos sensibles y carácter facultativo, encargados, derechos y enlace a la política |
+| [aviso-privacidad.md](aviso-privacidad.md) | 1.2 | No se acepta | Se muestra donde se recogen datos | Versión corta: responsable, finalidades, datos sensibles y carácter facultativo, encargados, derechos y enlace a la política |
 | [autorizacion-biometricos.md](autorizacion-biometricos.md) | 1.0 | `biometria` | Cliente y conductor, justo antes de la foto de la cédula o del rostro | Autorización separada: qué datos (cédula, rostro, prueba de vida), que son sensibles, que es facultativo y la consecuencia de no autorizar, finalidad, Didit en la UE, borrado a los 30 días |
 | [autorizacion-antecedentes-conductores.md](autorizacion-antecedentes-conductores.md) | 1.0 | `antecedentes` | Conductor, al registrarse | Qué se consulta en RUNT, Policía Nacional y SIMIT, para qué, revisión humana, periodicidad, conservación y derechos |
 | [politica-servicio-cancelacion.md](politica-servicio-cancelacion.md) | 1.0 | `servicio` | Cliente, antes de su **primera solicitud** (control de HU28) | Aceptación previa del reporte inicial, cancelación (≥ 2 h sin cobro; < 2 h con conductor asignado, cobro de desplazamiento; no se cancela después de la recogida), cancelación por la Plataforma, reembolsos, retracto y reversión del pago |
@@ -30,7 +30,7 @@ Ya definida: la URL pública de los documentos es **https://lavado-legal.vercel.
 | Documento | Qué verificar |
 |---|---|
 | Todos | Número exacto de los artículos del Decreto 1377 de 2013 dentro del DUR 1074 de 2015 |
-| Términos de clientes | Ley 527 arts. 5 y 14; documentos exigidos para circular (SOAT); plazo y procedimiento de reversión del pago (Ley 1480, art. 51); plazo de 15 días hábiles para PQRS (Ley 1755 de 2015, art. 32) |
+| Términos de clientes | Ley 527 arts. 5 y 14; documentos exigidos para circular (SOAT); plazo de 15 días hábiles para PQRS (Ley 1755 de 2015, art. 32) |
 | Términos de conductores | Ley 527; categoría de licencia requerida; que la ubicación no se registre fuera del servicio (contrastar con la implementación) |
 | Política de datos | Decreto 1377 arts. 6, 8, 24 y 25; países de Google y Mercado Pago; plazo contable (Código de Comercio, art. 60); obligación de inscribir en el RNBD (Decreto 090 de 2018) |
 | Aviso de privacidad | Decreto 1377 arts. 14 y 15 |
@@ -40,6 +40,15 @@ Ya definida: la URL pública de los documentos es **https://lavado-legal.vercel.
 
 ### [REVISIÓN LEGAL] (12 en total)
 Naturaleza de la relación con los conductores (**obligatoria**), remuneración y seguridad social; límites de responsabilidad por daños y objetos (riesgo de cláusula abusiva, Ley 1480 arts. 42 y 43); responsabilidad y seguros en accidentes; procedimiento de suspensión; criterios y proporcionalidad de la consulta de antecedentes y si son dato sensible; nivel adecuado de protección de cada país; procedimiento y tiempo de respuesta cuando el cliente no está de acuerdo con el reporte inicial; cliente ausente en la recogida; retracto frente a la regla de cancelación de 2 horas.
+
+### Afirmaciones que dependen del producto (confirmar antes de publicar)
+Los documentos describen el producto completo. Estas frases solo son ciertas cuando otra pieza del sistema las cumple:
+- **«El tipo de sangre no lo guardamos»** (política de datos §5, aviso, autorización biométrica): hoy se guarda en `clientes`/`conductores` y en `user_metadata`. Depende de la **HU aparte** que lo quita (hallazgos H-4 y H-5 de HU32).
+- **PQRS en la app** con el tipo «Datos personales» y número de radicado (política de datos §13, términos §13, aviso y autorizaciones): depende de la HU de PQRS.
+- **Eliminar la cuenta desde la app** (política de datos §14).
+- **Ubicación solo durante un servicio activo** (términos de conductores §5), **chat, calificaciones, inspecciones, pagos y vehículos** (política de datos §4): dependen de sus HU.
+- **«Almacenamiento privado con enlaces firmados y temporales»** (política de datos §11): hoy las URL de las fotos las entrega Didit; confirmar cómo se guardan y sirven cuando exista almacenamiento propio.
+- Los plazos `[PLAZO]` de la política de datos (§10) y de la autorización de antecedentes (§6) deben decidirse **con el mismo valor** donde hablan de lo mismo.
 
 ### Mejoras futuras
 - **Comunicaciones comerciales** (recordatorios de lavado, promociones): hoy no se envían y la política lo dice expresamente. Cuando exista la función, se agrega como finalidad nueva con **su propia autorización opcional** (casilla no premarcada, tipo nuevo en `aceptaciones_politica`), revisando la Ley 2300 de 2023 (horarios y canales de contacto) **[VERIFICAR]** alcance.
