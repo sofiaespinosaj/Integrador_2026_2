@@ -6,6 +6,6 @@ import { DiditController } from './presentation/didit.controller.js';
 @Module({
   controllers: [DiditController],
   providers: [DiditService, DiditApiClient],
-  exports: [DiditService],
+  exports: [DiditService, DiditApiClient],
 })
 export class DiditModule {}

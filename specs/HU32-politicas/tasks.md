@@ -150,10 +150,12 @@
 
 ## E. Retención de 30 días
 
-### [ ] T15 🤖 `deleteSession` y `RetencionBiometricosService`
+### [x] T15 🤖 `deleteSession` y `RetencionBiometricosService`
 - **Archivos:** `backend/src/didit/infrastructure/didit-api.client.ts` (`deleteSession`), `backend/src/retencion/retencion-biometricos.service.ts`, `retencion.module.ts`.
 - **Verificación:** pruebas en T17.
 - **Relacionado con:** RF-20 a RF-22
+
+> **Resultado (2026-10-01):** `DiditApiClient.deleteSession` (`404` cuenta como borrada; otro error → `HTTP <código>` o «sin conexión con Didit»). `RetencionBiometricosService.ejecutar(ahora)` con el puerto `RetencionRepository` (`retencion/application`) y `SupabaseRetencionRepository` (`retencion/infrastructure`), para poder probarlo con fecha simulada. Por cada verificación vencida: vacía `foto_path` (la columna no admite `null`), borra las URLs de cédula y rostro en `clientes`/`conductores` si su `rostro_verificado_at` es igual de antiguo, borra `identidad/<user_id>/*`, pide el borrado a Didit si hay `didit_session_id` y marca `fotos_eliminadas_at`/`borrado_didit_at`. Lo nuestro se borra aunque Didit falle; en ese caso queda `borrado_error` y sin `fotos_eliminadas_at`, para reintentar. Log solo con conteos e IDs de verificación. Verificado contra Supabase con filas desechables de una cuenta temporal (borradas después): la de 31 días quedó sin foto, con `fotos_eliminadas_at` y `borrado_didit_at`, y Didit (simulado) recibió su `session_id`; la de 29 días no se tocó; las URLs de `clientes` quedaron en `null` con `rostro_verificado` intacto; una segunda ejecución no procesó nada. Hoy ninguna verificación real tiene 30 días (la más antigua es del 28-sep-2026).
 
 ### [ ] T16 🤖 Programación diaria y al arrancar
 - **Archivos:** `backend/src/retencion/retencion.scheduler.ts`, `app.module.ts`, `.env.example` (`RETENCION_BIOMETRICOS_DIAS`); dependencia `@nestjs/schedule`.

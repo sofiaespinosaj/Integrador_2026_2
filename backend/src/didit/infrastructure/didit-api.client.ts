@@ -104,4 +104,22 @@ export class DiditApiClient {
       );
     }
   }
+
+  /**
+   * Borra la sesión en Didit: imágenes, datos extraídos y plantilla facial (RF-20, DD-7).
+   * 404 = ya no existe, cuenta como borrada. Cualquier otro error se lanza con un código corto.
+   */
+  async deleteSession(sessionId: string): Promise<void> {
+    this.ensureConfigured();
+    let response: Response;
+    try {
+      response = await fetch(`${this.apiUrl}/v3/session/${encodeURIComponent(sessionId)}/delete/`, {
+        method: 'DELETE',
+        headers: { 'x-api-key': this.apiKey },
+      });
+    } catch {
+      throw new Error('sin conexión con Didit');
+    }
+    if (!response.ok && response.status !== 404) throw new Error(`HTTP ${response.status}`);
+  }
 }

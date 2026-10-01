@@ -6,6 +6,7 @@ import { AuthModule } from './auth/auth.module.js';
 import { OCRModule } from './ocr/ocr.module.js';
 import { DiditModule } from './didit/didit.module.js';
 import { LegalModule } from './legal/legal.module.js';
+import { RetencionModule } from './retencion/retencion.module.js';
 import { PoliticasGuard } from './legal/presentation/politicas.guard.js';
 import { RequiereAceptacionGuard } from './legal/presentation/requiere-aceptacion.guard.js';
 import { JwtAuthGuard } from './auth/presentation/guards/jwt-auth.guard.js';
@@ -34,6 +35,7 @@ import { validateEnv } from './config/env.validation.js';
     OCRModule,
     DiditModule,
     LegalModule,
+    RetencionModule,
   ],
   providers: [
     // Registrados aquí (no en main.ts) para que también apliquen en las pruebas e2e.
