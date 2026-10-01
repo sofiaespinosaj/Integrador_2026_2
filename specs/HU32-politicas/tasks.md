@@ -239,18 +239,23 @@
 ## H. Pruebas y cierre
 
 ### [ ] T24 👤🤖 Pruebas manuales en Expo Go
-- [ ] Registro de cliente: 2 casillas sin marcar, aviso de privacidad visible (CA-01, CA-03).
-- [ ] Registro de conductor: 3 casillas (CA-02).
-- [ ] Visor: los 7 documentos con versión y fecha. **Revisar cómo se ven las tablas** de la política de datos (secciones 4, 6, 9 y 10): que no se corten ni se desborden en el ancho del celular (CA-15).
-- [ ] Cuenta con políticas `1.0` → «Actualizamos nuestras políticas» → aceptar → sigue (CA-08, CA-09).
-- [ ] Cuenta sin verificar → «Verifica tu identidad» → autorización biométrica sin marcar → Didit (CA-05, CA-21).
-- [ ] No autorizar → mensaje de que es facultativo y la consecuencia; «Cerrar sesión» funciona (CA-07).
-- [ ] Perfil muestra el estado de verificación con datos de la API.
-- [ ] Menor de edad: si el modo de prueba de Didit lo permite (CA-19).
-- [ ] URL pública desde datos móviles (CA-10).
+**Estado al 2026-10-01** (🤖 = ya verificado por Claude en la app web, a 369 px, contra la API; 👤 = falta hacerlo en el celular; ⏳ = depende del paso de integración de T28 o de T26):
+- [x] 🤖 Registro de cliente: 2 casillas sin marcar, aviso de privacidad visible (CA-01, CA-03) — T21.
+- [x] 🤖 Registro de conductor: 3 casillas (CA-02) — T21.
+- [ ] 👤 Visor: los 7 documentos con versión y fecha (CA-15). 🤖 Ya se ve cada uno y las **tablas** de la política de datos (secciones 4, 6, 9 y 10) y de la política de servicio y la autorización de antecedentes caben en 369 px, sin desplazamiento horizontal ni palabras partidas (ancho de columna según su contenido, texto de 14 px: `core/legal/tablas.ts`). Falta mirarlo en el celular.
+- [ ] ⏳ Cuenta con políticas `1.0` → «Actualizamos nuestras políticas» → aceptar → sigue (CA-08, CA-09): necesita `terminos 2.0` y `privacidad 2.0` activas, o sea **después de T28**. La mecánica de la pantalla ya se probó con una cuenta sin aceptaciones (T22).
+- [ ] 👤 Cuenta sin verificar → «Verifica tu identidad» → autorización biométrica sin marcar → Didit → Home (CA-05, CA-21). 🤖 Verificado hasta el botón de Didit y el paso a Home con la verificación ya registrada; falta la verificación real con Didit (la redirección al Home se corrigió en `dcd3a66`).
+- [x] 🤖 No autorizar → mensaje de que es facultativo y la consecuencia; «Cerrar sesión» funciona (CA-07) — T23.
+- [ ] 👤 Perfil muestra el estado de verificación con datos de la API (después de verificar con Didit: «Identidad Verificada» y los datos).
+- [ ] ⏳ Menor de edad (CA-19): necesita la restricción de edad en la consola de Didit (**T26**) y que su modo de prueba permita una persona menor. La regla de 18 años del backend ya está probada con pruebas unitarias.
+- [x] 👤 URL pública desde datos móviles (CA-10) — T19.
 
-### [ ] T25 🤖 Prueba contra Supabase: RLS rechaza una versión no vigente
+**Pruebas que dependen de T28:** la re-aceptación con `2.0` (arriba); comprobar en la app que los términos y la política de datos muestran su versión «2.0» y el botón «Ver en la web» (hoy esos dos documentos son `1.0` provisionales y sin enlace web); un registro de prueba con las filas `terminos 2.0` y `privacidad 2.0` (paso 3 de T28); y que las cuentas que aceptaron `1.0` vean «Actualizamos nuestras políticas» (CA-09). **Dependen de T26:** la edad (CA-19) y la retención de 1 mes en Didit. **Dependen de T27:** las fechas «Vigente desde» reales (hoy se ve la fecha en que se cargó cada documento) y los marcadores `[...]` de los textos.
+
+### [x] T25 🤖 Prueba contra Supabase: RLS rechaza una versión no vigente
 - Con la clave pública y el token de una cuenta de prueba, insertar directo en `aceptaciones_politica` una versión inactiva (`privacidad 1.0`) → RLS lo rechaza (CA-12).
+
+> **Resultado (2026-10-01):** `npm run test:rls` (desde `backend/`, script `scripts/probar-rls-hu32.mjs`) corre **15 comprobaciones** contra Supabase real con dos cuentas temporales y un documento inactivo temporal (se borran al terminar; sin filas restantes): una versión **inactiva que existe** y una que **no existe** → rechazadas (`42501`); `aviso` no se acepta (`23514`); la versión **vigente** → aceptada; aceptar a nombre de **otra persona** y sin sesión → rechazado; modificar o borrar la propia aceptación → no afecta ninguna fila (la prueba no se puede alterar); leer las aceptaciones de otra persona → ninguna; `documentos_legales` sin sesión solo muestra versiones activas; un usuario **no puede** publicar, alterar ni desactivar documentos. **15/15.** Se puede repetir en cualquier momento, también después del paso de integración de T28.
 
 ### [ ] T26 👤 Consola de Didit
 - Restricción de edad por país: **Colombia, mínimo 18, *Decline***.

@@ -20,7 +20,8 @@
     "test:cov": "vitest run --coverage",
     "test:debug": "vitest --inspect-brk --no-file-parallelism",
     "test:e2e": "vitest run --config ./vitest.config.e2e.ts",
-    "legal:sync": "node scripts/legal-sync.ts"
+    "legal:sync": "node scripts/legal-sync.ts",
+    "test:rls": "node scripts/probar-rls-hu32.mjs"
   },
   "dependencies": {
     "@nestjs/common": "^12.0.1",
