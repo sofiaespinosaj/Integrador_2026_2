@@ -23,7 +23,14 @@ function Navegacion() {
       <Stack.Protected guard={estado === 'sinRol'}>
         <Stack.Screen name="completar-registro" />
       </Stack.Protected>
-      <Stack.Protected guard={estado === 'sinSesion' || estado === 'cargando' || estado === 'sinRol'}>
+      <Stack.Protected guard={estado === 'politicasPendientes'}>
+        <Stack.Screen name="aceptar-politicas" />
+      </Stack.Protected>
+      <Stack.Protected guard={estado === 'sinVerificar'}>
+        <Stack.Screen name="verifica-identidad" />
+      </Stack.Protected>
+      {/* Los documentos se pueden leer en cualquier estado con conexión (también desde el perfil). */}
+      <Stack.Protected guard={estado !== 'sinConexion'}>
         <Stack.Screen name="legal/[doc]" />
       </Stack.Protected>
       <Stack.Protected guard={estado === 'sinConexion'}>

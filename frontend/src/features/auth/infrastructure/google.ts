@@ -1,9 +1,9 @@
 import * as AuthSession from 'expo-auth-session';
 import * as WebBrowser from 'expo-web-browser';
-import type { Rol, Sesion } from '@/features/auth/domain/tipos';
+import type { Sesion } from '@/features/auth/domain/tipos';
+import { refrescarSesion } from '@/core/api/client';
 import { obtenerSupabase } from '@/core/lib/supabase';
-
-const ROLES: Rol[] = ['cliente', 'conductor', 'admin'];
+import { tokenStorage } from './tokenStorage';
 export const MSG_ERROR_GOOGLE = 'No se pudo iniciar sesión con Google. Intenta de nuevo';
 export const MSG_GOOGLE_REQUIERE_TUNEL =
   'Para entrar con Google en Expo Go, inicia Expo con: npx expo start --tunnel';
@@ -37,17 +37,9 @@ export async function iniciarSesionConGoogle(): Promise<Sesion | null> {
   const { data: canje, error: errorCanje } = await supabase.auth.exchangeCodeForSession(code);
   if (errorCanje || !canje.session) throw new Error(MSG_ERROR_GOOGLE);
 
-  const { session } = canje;
-  const role = session.user.app_metadata?.role as Rol | undefined;
-  return {
-    accessToken: session.access_token,
-    refreshToken: session.refresh_token,
-    expiresAt: session.expires_at ?? Math.floor(Date.now() / 1000) + session.expires_in,
-    user: {
-      id: session.user.id,
-      email: session.user.email ?? '',
-      role: role && ROLES.includes(role) ? role : null,
-      profileCompleted: session.user.user_metadata?.profile_completed ?? false,
-    },
-  };
+  // El perfil, la verificación y las políticas pendientes los decide la API desde sus tablas,
+  // nunca user_metadata, que la persona puede editar (HU32, S-1). Se guardan los tokens de
+  // Google y se renueva una vez con la API, que devuelve la sesión completa.
+  await tokenStorage.set(canje.session.access_token, canje.session.refresh_token);
+  return refrescarSesion();
 }

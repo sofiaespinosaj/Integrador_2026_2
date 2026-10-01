@@ -5,9 +5,10 @@ import type { TipoDocumento } from '@/core/legal/documentos';
 import type { AuthUser, RolRegistrable, Sesion } from '@/features/auth/domain/tipos';
 import { iniciarSesionConGoogle } from '@/features/auth/infrastructure/google';
 import { tokenStorage } from '@/features/auth/infrastructure/tokenStorage';
+import { estadoDe, type Estado } from '@/features/auth/domain/estado';
 
-// cargando: arranque · sinConexion: no se pudo validar la sesión por falta de red (design.md §5.2)
-export type Estado = 'cargando' | 'sinConexion' | 'sinSesion' | 'sinRol' | 'conSesion';
+export type { Estado };
+
 
 const MSG_EXPIRADA = 'Tu sesión expiró. Inicia sesión de nuevo';
 
@@ -43,11 +44,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   // Los tokens ya están guardados (por refrescarSesion o por aplicarSesion).
-  // Sin rol (primer ingreso con Google) → «Completa tu registro» (RF-29).
   const entrar = useCallback(async (sesion: Sesion) => {
     setUser(sesion.user);
     setAviso(null);
-    setEstado(sesion.user.role ? 'conSesion' : 'sinRol');
+    setEstado(estadoDe(sesion.user));
   }, []);
 
   const aplicarSesion = useCallback(

@@ -45,13 +45,13 @@ export default function Home() {
     if (user) {
       if (!user.role) {
         router.replace('/completar-registro');
-      } else if (!user.profileCompleted) {
+      } else if (user.role !== 'admin' && !user.identidadVerificada) {
         router.replace('/perfil');
       }
     }
   }, [user]);
 
-  if (!user?.role || !user.profileCompleted) {
+  if (!user?.role || (user.role !== 'admin' && !user.identidadVerificada)) {
     return (
       <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: colores.fondo }}>
         <ActivityIndicator size="large" color={colores.azul} />
