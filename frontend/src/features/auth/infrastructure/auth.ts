@@ -1,12 +1,13 @@
 import { api } from '@/core/api/client';
+import type { TipoDocumento } from '@/core/legal/documentos';
 import type { AuthUser, RolRegistrable, Sesion } from '@/features/auth/domain/tipos';
 
 export interface DatosRegistro {
   email: string;
   password: string;
   rol: RolRegistrable;
-  aceptaTerminos: boolean;
-  aceptaPrivacidad: boolean;
+  // Documentos del registro del rol que la persona marcó; la versión la pone la API (HU32, RF-11).
+  aceptaciones: TipoDocumento[];
 }
 
 export interface DatosPerfil {

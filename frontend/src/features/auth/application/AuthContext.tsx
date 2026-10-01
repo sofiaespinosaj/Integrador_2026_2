@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { authApi, type DatosPerfil, type DatosRegistro } from '@/features/auth/infrastructure/auth';
 import { alExpirarSesion, refrescarSesion, SesionExpirada } from '@/core/api/client';
+import type { TipoDocumento } from '@/core/legal/documentos';
 import type { AuthUser, RolRegistrable, Sesion } from '@/features/auth/domain/tipos';
 import { iniciarSesionConGoogle } from '@/features/auth/infrastructure/google';
 import { tokenStorage } from '@/features/auth/infrastructure/tokenStorage';
@@ -20,7 +21,7 @@ interface AuthContextValue {
   register: (datos: DatosRegistro) => Promise<void>;
   // No hace nada si la persona cancela en la pantalla de Google.
   loginConGoogle: () => Promise<void>;
-  completarRegistro: (rol: RolRegistrable, aceptaTerminos: boolean, aceptaPrivacidad: boolean) => Promise<void>;
+  completarRegistro: (rol: RolRegistrable, aceptaciones: TipoDocumento[]) => Promise<void>;
   updateProfile: (datos: DatosPerfil) => Promise<void>;
   refrescarUsuario: () => Promise<void>;
   logout: () => Promise<void>;
@@ -95,8 +96,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (sesion) await aplicarSesion(sesion);
       },
       // Después de asignar el rol se renueva la sesión para que el JWT lo traiga (RF-30).
-      completarRegistro: async (rol, aceptaTerminos, aceptaPrivacidad) => {
-        await authApi.completeRegistration({ rol, aceptaTerminos, aceptaPrivacidad });
+      completarRegistro: async (rol, aceptaciones) => {
+        await authApi.completeRegistration({ rol, aceptaciones });
         await entrar(await refrescarSesion());
       },
       updateProfile: async (datos) => {

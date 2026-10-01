@@ -1,4 +1,3 @@
-import { router } from 'expo-router';
 import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { mensajeDeError } from '@/core/api/client';
@@ -6,33 +5,43 @@ import type { RolRegistrable } from '@/features/auth/domain/tipos';
 import { useAuth } from '@/features/auth/application/AuthContext';
 import { Aviso } from '@/core/ui/Aviso';
 import { Boton } from '@/core/ui/Boton';
-import { Casilla } from '@/core/ui/Casilla';
 import { FondoLavado } from '@/core/ui/FondoLavado';
 import { SelectorRol } from '@/core/ui/SelectorRol';
 import { colores } from '@/core/ui/tema';
-import { useDocumentos } from '@/core/legal/useDocumentos';
+import { CasillasRegistro } from '@/core/legal/CasillasRegistro';
+import type { TipoDocumento } from '@/core/legal/documentos';
+import { aceptoTodo } from '@/core/legal/registro';
 
 // Primer ingreso con Google: la cuenta existe pero no tiene rol ni aceptaciones (RF-29, RF-30).
 export default function CompletarRegistro() {
   const { user, completarRegistro, logout } = useAuth();
-  const { deTipo } = useDocumentos();
 
-  const [rol, setRol] = useState<RolRegistrable | null>(null);
-  // No premarcadas (RF-02).
-  const [aceptaTerminos, setAceptaTerminos] = useState(false);
-  const [aceptaPrivacidad, setAceptaPrivacidad] = useState(false);
+  const [rol, setRolElegido] = useState<RolRegistrable | null>(null);
+  // No premarcadas (RF-08). Al cambiar de rol cambian los documentos, así que se desmarcan todas.
+  const [marcadas, setMarcadas] = useState<ReadonlySet<TipoDocumento>>(new Set());
+  const setRol = (nuevo: RolRegistrable) => {
+    setRolElegido(nuevo);
+    setMarcadas(new Set());
+  };
+  const marcar = (tipo: TipoDocumento, marcada: boolean) =>
+    setMarcadas((actuales) => {
+      const siguientes = new Set(actuales);
+      if (marcada) siguientes.add(tipo);
+      else siguientes.delete(tipo);
+      return siguientes;
+    });
   const [error, setError] = useState<string | null>(null);
   const [enviando, setEnviando] = useState(false);
   const [saliendo, setSaliendo] = useState(false);
 
-  const valido = rol !== null && aceptaTerminos && aceptaPrivacidad;
+  const valido = aceptoTodo(rol, marcadas);
 
   const continuar = async () => {
     if (!rol) return;
     setEnviando(true);
     setError(null);
     try {
-      await completarRegistro(rol, aceptaTerminos, aceptaPrivacidad);
+      await completarRegistro(rol, [...marcadas]);
     } catch (e) {
       setError(mensajeDeError(e));
       setEnviando(false);
@@ -53,18 +62,7 @@ export default function CompletarRegistro() {
 
       <SelectorRol valor={rol} onCambiar={setRol} />
 
-      <Casilla marcada={aceptaTerminos} onCambiar={setAceptaTerminos}>
-        Acepto los{' '}
-        <Text style={styles.enlace} onPress={() => router.push({ pathname: '/legal/[doc]', params: { doc: deTipo('terminos')?.slug ?? 'terminos-clientes' } })}>
-          términos y condiciones
-        </Text>
-      </Casilla>
-      <Casilla marcada={aceptaPrivacidad} onCambiar={setAceptaPrivacidad}>
-        Acepto la{' '}
-        <Text style={styles.enlace} onPress={() => router.push({ pathname: '/legal/[doc]', params: { doc: deTipo('privacidad')?.slug ?? 'politica-tratamiento-datos' } })}>
-          política de privacidad
-        </Text>
-      </Casilla>
+      <CasillasRegistro rol={rol} marcadas={marcadas} onCambiar={marcar} />
 
       <View style={styles.botones}>
         <Boton texto="Continuar" onPress={continuar} cargando={enviando} deshabilitado={!valido || saliendo} />
