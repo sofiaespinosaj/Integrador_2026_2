@@ -29,15 +29,17 @@ function Navegacion() {
       <Stack.Protected guard={estado === 'sinVerificar'}>
         <Stack.Screen name="verifica-identidad" />
       </Stack.Protected>
-      {/* Los documentos se pueden leer en cualquier estado con conexión (también desde el perfil). */}
-      <Stack.Protected guard={estado !== 'sinConexion'}>
-        <Stack.Screen name="legal/[doc]" />
-      </Stack.Protected>
       <Stack.Protected guard={estado === 'sinConexion'}>
         <Stack.Screen name="sin-conexion" />
       </Stack.Protected>
       <Stack.Protected guard={estado === 'conSesion'}>
         <Stack.Screen name="(app)" />
+      </Stack.Protected>
+      {/* Los documentos se pueden leer en cualquier estado con conexión (también desde el perfil).
+          Va de último: al cambiar de estado, la app abre la primera pantalla permitida, y el visor
+          sin documento no debe ser esa pantalla (antes, al verificarse, quedaba en /legal/undefined). */}
+      <Stack.Protected guard={estado !== 'sinConexion'}>
+        <Stack.Screen name="legal/[doc]" />
       </Stack.Protected>
     </Stack>
   );
