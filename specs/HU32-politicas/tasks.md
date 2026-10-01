@@ -163,10 +163,12 @@
 
 > **Resultado (2026-10-01):** `@nestjs/schedule` 12.0.2 instalado con `npx npm@11 install`; queda en `package.json` y en `package-lock.json` (con sus dependencias `cron`, `luxon` y `@types/luxon`). Antes de instalar se descartó del `package-lock.json` un cambio sin commit que venía de antes (una entrada opcional `vite-tsconfig-paths/node_modules/typescript` que genera npm 10); quedó guardado como parche y npm 11 no la volvió a generar. `ScheduleModule.forRoot()` en `app.module.ts`; `RetencionScheduler` con `@Cron('0 3 * * *', { timeZone: 'America/Bogota' })` y `onApplicationBootstrap` sin bloquear el arranque; si falla, lo registra y se reintenta en la siguiente ejecución. `RETENCION_BIOMETRICOS_DIAS=30` en `backend/.env.example` (si no es un entero mayor que 0, la API no arranca). En las e2e la retención se sustituye por un doble, porque no hay Supabase real. Verificado en el puerto 3100: al arrancar, el log muestra «Retención: 0 verificaciones procesadas (0 completas, 0 con error)», sin datos personales (hoy ninguna verificación tiene 30 días).
 
-### [ ] T17 🤖 Pruebas de retención con fecha simulada
+### [x] T17 🤖 Pruebas de retención con fecha simulada
 - **Archivos:** `retencion-biometricos.service.spec.ts`.
 - **Verificación:** 30 días → borra URLs, pide el borrado a Didit y marca `fotos_eliminadas_at`, sin cambiar `resultado`; 29 días → no toca nada; error de Didit → deja `borrado_error` y reintenta la siguiente vez; `404` de Didit → cuenta como borrado.
 - **Relacionado con:** CA-13, CA-14, RNF-05
+
+> **Resultado (2026-10-01):** unitarias **161/161** y e2e **71/71** en verde; `tsc` y `oxlint` limpios. `retencion-biometricos.service.spec.ts` usa un «hoy» simulado (`2026-11-15`) y un repositorio en memoria con la misma regla que la consulta real: 30 días → vacía la foto, borra las del perfil y del bucket, pide el borrado a Didit y marca `fotos_eliminadas_at`/`borrado_didit_at` sin cambiar `resultado` (CA-13); 29 días y 29 días 23 h 59 min → no toca nada (CA-14); procesa todo lo vencido, no solo lo del día; error de Didit → borra lo nuestro, deja `borrado_error`, no marca `fotos_eliminadas_at` y al día siguiente reintenta y queda registrado (RF-22); sin `session_id` (verificaciones anteriores a HU32) → se borra sin llamar a Didit; un error en una verificación no detiene las demás; una segunda ejecución no repite; respeta `RETENCION_BIOMETRICOS_DIAS` y rechaza valores no válidos; el log solo lleva conteos (sin URLs, usuarios ni sesiones). `didit-api.client.spec.ts`: `deleteSession` llama a `DELETE /v3/session/{id}/delete/`, `404` cuenta como borrada, otro código → `HTTP <código>`, sin red → error corto. `retencion.scheduler.spec.ts`: corre al arrancar y, si falla, lo registra sin romper.
 
 ---
 

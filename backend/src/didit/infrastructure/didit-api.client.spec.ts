@@ -105,4 +105,34 @@ describe('DiditApiClient', () => {
     expect(res.decision).toBe('Approved');
     expect(res.extracted_data?.document_number).toBe('1098765432');
   });
+
+  describe('deleteSession (retención, RF-20)', () => {
+    it('llama a DELETE /v3/session/{id}/delete/ con la API key', async () => {
+      const client = new DiditApiClient(mockConfigService as ConfigService);
+      global.fetch = vi.fn().mockResolvedValue({ ok: true, status: 200 } as any);
+      await expect(client.deleteSession('sess_1')).resolves.toBeUndefined();
+      expect(global.fetch).toHaveBeenCalledWith('https://verification.didit.me/v3/session/sess_1/delete/', {
+        method: 'DELETE',
+        headers: { 'x-api-key': 'test_api_key' },
+      });
+    });
+
+    it('404 cuenta como borrada (la sesión ya no existe)', async () => {
+      const client = new DiditApiClient(mockConfigService as ConfigService);
+      global.fetch = vi.fn().mockResolvedValue({ ok: false, status: 404 } as any);
+      await expect(client.deleteSession('sess_1')).resolves.toBeUndefined();
+    });
+
+    it('otro error de Didit se lanza con el código HTTP', async () => {
+      const client = new DiditApiClient(mockConfigService as ConfigService);
+      global.fetch = vi.fn().mockResolvedValue({ ok: false, status: 500 } as any);
+      await expect(client.deleteSession('sess_1')).rejects.toThrow('HTTP 500');
+    });
+
+    it('sin conexión se lanza un error corto', async () => {
+      const client = new DiditApiClient(mockConfigService as ConfigService);
+      global.fetch = vi.fn().mockRejectedValue(new Error('ECONNRESET'));
+      await expect(client.deleteSession('sess_1')).rejects.toThrow('sin conexión con Didit');
+    });
+  });
 });
