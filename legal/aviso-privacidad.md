@@ -1,6 +1,6 @@
 # Aviso de privacidad
 
-- **Versión:** 1.0
+- **Versión:** 1.1
 - **Vigente desde:** [FECHA DE ENTRADA EN VIGENCIA]
 
 > **Borrador para revisión legal. No publicar sin revisión de la empresa aliada o de un abogado.**
@@ -17,6 +17,6 @@
 
 **Tus derechos:** conocer, actualizar, rectificar y suprimir tus datos, pedir prueba de tu autorización, revocarla, ser informado de su uso y quejarte ante la **Superintendencia de Industria y Comercio** (Ley 1581 de 2012, art. 8). Puedes ejercerlos en la sección **PQRS de la app** o en **[CORREO DE PROTECCIÓN DE DATOS]**.
 
-**Política completa:** la **Política de tratamiento de datos personales** está en la app y en **[URL PÚBLICA DE LOS DOCUMENTOS]/politica-tratamiento-datos**.
+**Política completa:** la **Política de tratamiento de datos personales** está en la app y en **https://lavado-legal.vercel.app/politica-tratamiento-datos**.
 
 *Contenido según el Decreto 1377 de 2013, arts. 14 y 15 **[VERIFICAR]** (compilado en el DUR 1074 de 2015).*

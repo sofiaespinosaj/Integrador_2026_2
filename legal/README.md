@@ -19,7 +19,9 @@ Fuente única de verdad de los documentos legales de la Plataforma (HU32). Cada 
 ## Pendientes antes de publicar
 
 ### Datos de la empresa (los completa el equipo)
-`[NOMBRE COMERCIAL]` (la instrucción dice «FlashWash», pero la app muestra «LavaCarTi» y «FlashWash» es una marca existente), `[RAZÓN SOCIAL]`, `[NIT]`, `[DOMICILIO]`, `[DIRECCIÓN FÍSICA]`, `[TELÉFONO DE CONTACTO]`, `[CORREO DE ATENCIÓN AL CLIENTE]`, `[CORREO DE PROTECCIÓN DE DATOS]`, `[REPRESENTANTE LEGAL]`, `[ÁREA O PERSONA RESPONSABLE DE DATOS]`, `[FECHA DE ENTRADA EN VIGENCIA]`, `[URL PÚBLICA DE LOS DOCUMENTOS]`.
+`[NOMBRE COMERCIAL]` (la instrucción dice «FlashWash», pero la app muestra «LavaCarTi» y «FlashWash» es una marca existente), `[RAZÓN SOCIAL]`, `[NIT]`, `[DOMICILIO]`, `[DIRECCIÓN FÍSICA]`, `[TELÉFONO DE CONTACTO]`, `[CORREO DE ATENCIÓN AL CLIENTE]`, `[CORREO DE PROTECCIÓN DE DATOS]`, `[REPRESENTANTE LEGAL]`, `[ÁREA O PERSONA RESPONSABLE DE DATOS]`, `[FECHA DE ENTRADA EN VIGENCIA]`.
+
+Ya definida: la URL pública de los documentos es **https://lavado-legal.vercel.app** (HU32, T19); el aviso de privacidad la cita desde su versión 1.1.
 
 ### Decisiones de negocio
 `[TARIFA DE DESPLAZAMIENTO]`, `[PLAZO DE REEMBOLSO]`, `[PLAZO PARA RECLAMAR DAÑOS]`, los `[PLAZO]` de conservación de la política de datos (cuenta, inspecciones, chat, GPS, antecedentes, PQRS, aceptaciones), `[VIGENCIA DE LA BASE DE DATOS]`, `[PROVEEDOR DE CONSULTA DE ANTECEDENTES]`, `[PERIODICIDAD DE LA CONSULTA]`, `[CRITERIOS DE APROBACIÓN]` de conductores, qué pasa si el cliente no está en la recogida (`[DEFINIR]` en la política de servicio) y si la consulta de antecedentes la hace un proveedor o el equipo (`[DEFINIR]`).

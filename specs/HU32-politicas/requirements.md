@@ -348,7 +348,7 @@ A un **encargado** se le hace una **transmisión** (no una transferencia). Para 
 | `[CORREO DE ATENCIÓN AL CLIENTE]` | Términos, política de servicio |
 | `[REPRESENTANTE LEGAL]` | Política de tratamiento |
 | `[ÁREA O PERSONA RESPONSABLE DE DATOS]` | Política de tratamiento |
-| `[URL PÚBLICA DE LOS DOCUMENTOS]` | Aviso, autorizaciones, términos |
+| `[URL PÚBLICA DE LOS DOCUMENTOS]` | **Definida en T19:** `https://lavado-legal.vercel.app`. Solo la citaba el aviso de privacidad (versión 1.1) |
 | `[PROVEEDOR DE CONSULTA DE ANTECEDENTES]` | Términos de conductores, autorización de antecedentes |
 | `[TARIFA DE DESPLAZAMIENTO]` o dónde se informa | Política de servicio y cancelación |
 | `[FECHA DE ENTRADA EN VIGENCIA]` | Todos |
