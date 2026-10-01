@@ -223,10 +223,14 @@
 > - `tsc` limpio, `eslint` sin avisos nuevos, pruebas 25/25 (`estado.test.ts`: orden de los estados, perfil guardado sin verificar no alcanza, admin).
 > - **Verificado en la app web** (puerto 8090, API en el 3100) con una cuenta cliente temporal sin aceptaciones (borrada después): login → `/aceptar-politicas` con 2 casillas sin marcar y botón deshabilitado (también con 1 de 2); con 2 de 2 → acepta (filas `terminos 1.0` y `privacidad 1.0`) → `/verifica-identidad`; abrir `/` a mano sigue mostrando «Verifica tu identidad»; «Cerrar sesión» → `/login`. Mientras no se integre (T28), los títulos de `terminos`/`privacidad` son los de relleno de la migración («Versión anterior (terminos 1.0)»). Falta en T24: la verificación real con Didit hasta el Home, en Expo Go.
 
-### [ ] T23 🤖 `ConAutorizacionBiometrica`
+### [x] T23 🤖 `ConAutorizacionBiometrica`
 - **Archivos:** `frontend/src/features/legal/ConAutorizacionBiometrica.tsx`, uso en `verifica-identidad.tsx` y `perfil.tsx`. **Sin modificar** `BotonVerificacionDidit` ni `BotonEscanearCedula` por dentro.
 - **Verificación:** manual en T24; `tsc` y lint limpios.
 - **Relacionado con:** RF-15, RF-17, RF-18, CA-05, CA-07
+
+> **Resultado (2026-10-01):** `features/legal/ConAutorizacionBiometrica.tsx` consulta `GET /aceptaciones/estado?tipo=biometria`: si ya autorizó muestra el botón original; si no, una tarjeta con qué datos se tratan, que son sensibles y facultativos, Didit en la UE, borrado a 30 días, enlace a la autorización completa y una casilla **sin marcar**; «Autorizar y continuar» registra `biometria` con `POST /aceptaciones` y solo entonces aparece el botón; «Ahora no» explica que es facultativo y que sin ella no se puede verificar la identidad ni usar el servicio (RF-17), con «Cerrar sesión» en la pantalla. Envuelve a `BotonVerificacionDidit` en `verifica-identidad.tsx` y en `perfil.tsx`; **sin cambios** dentro de `features/didit` ni `features/ocr` (RF-18). `BotonEscanearCedula` no se usa hoy en ninguna pantalla (ya estaba así), así que no hubo que envolverlo; si se vuelve a mostrar, va dentro del mismo componente. `tsc` limpio, `eslint` sin avisos nuevos, pruebas 25/25.
+> **Verificado en la app web** (8090, API en el 3100) con una cuenta cliente temporal (borrada): en «Verifica tu identidad» aparece la autorización con la casilla sin marcar, «Autorizar y continuar» deshabilitado y **sin** botón de Didit; «Ahora no» muestra el aviso de RF-17 y sigue sin botón; al marcar y autorizar se registra `biometria 1.0` y aparece «Verificar identidad con Didit»; al recargar la app ya no la vuelve a pedir. Ninguna llamada a `/didit/` en toda la prueba (no se creó ninguna sesión real). Falta en T24: el flujo completo con Didit en Expo Go.
+> **Nota de pruebas:** en Windows, Metro (Expo) a veces no detecta archivos cambiados por herramientas externas; si la app no muestra un cambio, reiniciar con `npx expo start --clear` (en Expo Go basta recargar).
 
 ---
 

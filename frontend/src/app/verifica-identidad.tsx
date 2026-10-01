@@ -8,6 +8,7 @@ import { FondoLavado } from '@/core/ui/FondoLavado';
 import { colores } from '@/core/ui/tema';
 import { useAuth } from '@/features/auth/application/AuthContext';
 import { BotonVerificacionDidit } from '@/features/didit/presentation/BotonVerificacionDidit';
+import { ConAutorizacionBiometrica } from '@/features/legal/ConAutorizacionBiometrica';
 
 // Estado sinVerificar (HU32, RF-37, CA-21): antes del Home la persona verifica su identidad.
 export default function VerificaIdentidad() {
@@ -39,7 +40,9 @@ export default function VerificaIdentidad() {
       <AvisoPrivacidad />
       {error ? <Aviso texto={error} /> : null}
 
-      <BotonVerificacionDidit texto="Verificar identidad con Didit" onVerificacionExitosa={alVerificar} />
+      <ConAutorizacionBiometrica>
+        <BotonVerificacionDidit texto="Verificar identidad con Didit" onVerificacionExitosa={alVerificar} />
+      </ConAutorizacionBiometrica>
 
       <View style={styles.botones}>
         <Boton texto="Cerrar sesión" variante="secundario" onPress={cerrarSesion} cargando={saliendo} />
