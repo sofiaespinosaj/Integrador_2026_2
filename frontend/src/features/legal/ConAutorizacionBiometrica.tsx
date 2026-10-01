@@ -120,7 +120,8 @@ const styles = StyleSheet.create({
   },
   cargando: { marginVertical: 16 },
   titulo: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 8 },
-  tituloTexto: { fontSize: 16, fontWeight: '700', color: colores.azulProfundo },
+  // flex: 1 para que el título se parta en dos líneas en vez de salirse del recuadro.
+  tituloTexto: { flex: 1, fontSize: 16, fontWeight: '700', color: colores.azulProfundo },
   texto: { fontSize: 14, lineHeight: 21, color: colores.texto, marginBottom: 8 },
   negrita: { fontWeight: '700' },
   enlace: { fontSize: 14, fontWeight: '700', color: colores.azul, marginBottom: 12 },
