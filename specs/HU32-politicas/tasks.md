@@ -174,9 +174,11 @@
 
 ## F. URL pública
 
-### [ ] T18 🤖 Build del sitio legal
+### [x] T18 🤖 Build del sitio legal
 - **Archivos:** `legal/site/build.mjs` (Markdown → HTML, con la versión y la leyenda de borrador visibles), `vercel.json`.
 - **Verificación:** `node legal/site/build.mjs` genera `legal/site/dist/<slug>.html` para los 7 documentos y un índice; se abren bien en el navegador.
+
+> **Resultado (2026-10-01):** `legal/site/` con su propio `package.json` y `package-lock.json` (`marked` 18.0.14, licencia MIT, sin dependencias; instalado con npm 11) y `build.mjs`: lee `legal/*.md` (menos `README.md`), exige los 7 y el encabezado (título, versión, vigencia), y escribe `dist/<slug>.html` + `index.html`. Cada página muestra «Versión x · Vigente desde …» y la **leyenda de borrador con su texto exacto** como aviso destacado; las tablas se desplazan en pantallas angostas; modo claro y oscuro; sin recursos externos. Vacía `dist/` en lugar de borrarla (en Windows falla si la carpeta está abierta). `vercel.json` en la raíz: `framework: null`, `installCommand: npm ci --prefix legal/site`, `buildCommand: npm run build --prefix legal/site`, `outputDirectory: legal/site/dist`, `cleanUrls: true` (así `/politica-tratamiento-datos` funciona sin `.html`, como lo cita el aviso de privacidad). Verificado con los mismos comandos de Vercel desde la raíz y con capturas en Edge: 7 páginas + índice, 8 tablas (5 en la política de datos), a 375 px de ancho todo cabe y las tablas anchas se desplazan dentro de su caja; en claro y en oscuro se leen bien. `dist/` y `node_modules/` ya los ignora el `.gitignore` de la raíz.
 
 ### [ ] T19 👤 Publicar el sitio
 - Crear el proyecto en **Vercel** conectado al repositorio (build de T18). Si el repositorio es de una **organización** y el plan gratuito no lo permite: **Cloudflare Pages** o **Netlify** con el mismo build.
@@ -244,6 +246,7 @@
   4. Cualquier persona con sesión verá «Actualizamos nuestras políticas» en su próximo ingreso (CA-09).
   5. Se envía a Santiago (HU28) el mensaje con el contrato de design.md §7.
   - Entre el paso 1 y el 2 el registro sigue funcionando con `1.0`; **no se debe ejecutar el paso 2 antes del merge**, porque rompería el registro de `develop` (T02).
+- **Nota para el equipo (en el README de la HU):** usar **npm 11** al instalar dependencias (`npx npm@11 install <paquete>` o actualizar npm). Con npm 10.9 el `package-lock.json` cambia solo (agrega o quita entradas opcionales, por ejemplo `vite-tsconfig-paths/node_modules/typescript`) y aparecen diferencias que nadie hizo.
 - **Verificación:** lista de la definición de terminado:
   - [ ] Los 7 documentos en `legal/`, sin marcadores salvo los de revisión legal, y enviados a revisión.
   - [ ] Se ven en la app y en la URL pública sin sesión.
