@@ -1,6 +1,8 @@
 import { router } from 'expo-router';
-import { StyleSheet, Text } from 'react-native';
+import { ActivityIndicator, StyleSheet, Text } from 'react-native';
 import type { RolRegistrable } from '@/features/auth/domain/tipos';
+import { Aviso } from '@/core/ui/Aviso';
+import { Boton } from '@/core/ui/Boton';
 import { Casilla } from '@/core/ui/Casilla';
 import { colores } from '@/core/ui/tema';
 import { AvisoPrivacidad } from './AvisoPrivacidad';
@@ -23,31 +25,38 @@ interface Props {
 }
 
 // Aviso de privacidad y una casilla NO premarcada por cada documento del registro del rol (RF-07, RF-08).
+// Las casillas solo aparecen con todos sus documentos cargados: aceptar sin poder leer el documento
+// no es una autorización informada (Ley 1581, art. 9), así que si la carga falla se avisa y se puede reintentar.
 export function CasillasRegistro({ rol, marcadas, onCambiar }: Props) {
-  const { deTipo } = useDocumentos();
+  const { deTipo, cargando, error, reintentar } = useDocumentos();
+  const requeridos = rol ? DOCUMENTOS_REGISTRO[rol] : [];
+  const faltantes = requeridos.some((tipo) => !deTipo(tipo));
 
   return (
     <>
       <AvisoPrivacidad />
       {rol === null ? (
         <Text style={styles.ayuda}>Elige cómo vas a usar la app para ver los documentos que debes aceptar.</Text>
+      ) : cargando ? (
+        <ActivityIndicator color={colores.azul} style={styles.cargando} />
+      ) : error || faltantes ? (
+        <>
+          <Aviso texto={error ?? 'No pudimos cargar todos los documentos que debes aceptar.'} />
+          <Boton texto="Reintentar" variante="secundario" onPress={reintentar} />
+        </>
       ) : (
-        DOCUMENTOS_REGISTRO[rol].map((tipo) => {
+        requeridos.map((tipo) => {
           const [antes, enlace] = CASILLAS[tipo] ?? ['Acepto ', tipo];
-          const documento = deTipo(tipo);
+          const documento = deTipo(tipo)!;
           return (
             <Casilla key={tipo} marcada={marcadas.has(tipo)} onCambiar={(marcada) => onCambiar(tipo, marcada)}>
               {antes}
-              {documento ? (
-                <Text
-                  style={styles.enlace}
-                  onPress={() => router.push({ pathname: '/legal/[doc]', params: { doc: documento.slug } })}
-                >
-                  {enlace}
-                </Text>
-              ) : (
-                enlace
-              )}
+              <Text
+                style={styles.enlace}
+                onPress={() => router.push({ pathname: '/legal/[doc]', params: { doc: documento.slug } })}
+              >
+                {enlace}
+              </Text>
             </Casilla>
           );
         })
@@ -58,5 +67,6 @@ export function CasillasRegistro({ rol, marcadas, onCambiar }: Props) {
 
 const styles = StyleSheet.create({
   ayuda: { fontSize: 14, color: colores.textoSuave, marginBottom: 14 },
+  cargando: { marginVertical: 16 },
   enlace: { color: colores.azul, fontWeight: '700' },
 });
