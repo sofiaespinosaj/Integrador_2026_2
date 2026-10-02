@@ -1,7 +1,7 @@
 import { Body, Controller, HttpCode, HttpStatus, Post, Req, UseGuards } from '@nestjs/common';
 import { SkipThrottle, ThrottlerGuard } from '@nestjs/throttler';
 import { AuthService } from '../application/auth.service.js';
-import type { AuthUser, Sesion } from '../domain/auth-user.js';
+import type { AuthUser, Sesion, UsuarioSesion } from '../domain/auth-user.js';
 import { AllowWithoutRole } from './decorators/allow-without-role.decorator.js';
 import { CurrentUser, type RequestAutenticada } from './decorators/current-user.decorator.js';
 import { Public } from './decorators/public.decorator.js';
@@ -9,6 +9,7 @@ import { CompleteRegistrationDto } from './dto/complete-registration.dto.js';
 import { LoginDto } from './dto/login.dto.js';
 import { RefreshDto } from './dto/refresh.dto.js';
 import { RegisterDto } from './dto/register.dto.js';
+import { PermitePoliticasPendientes } from '../../legal/presentation/decorators/permite-politicas-pendientes.decorator.js';
 import { UpdateProfileDto } from './dto/update-profile.dto.js';
 
 @Controller('auth')
@@ -21,7 +22,7 @@ export class AuthController {
   @UseGuards(ThrottlerGuard)
   @SkipThrottle({ login: true })
   register(@Body() dto: RegisterDto): Promise<Sesion> {
-    return this.auth.register(dto.email, dto.password, dto.rol);
+    return this.auth.register(dto.email, dto.password, dto.rol, dto.aceptaciones);
   }
 
   // 5 intentos cada 15 minutos por IP; al exceder, 429 sin llamar a Supabase (RF-12).
@@ -43,6 +44,7 @@ export class AuthController {
   }
 
   @Post('logout')
+  @PermitePoliticasPendientes()
   @HttpCode(HttpStatus.NO_CONTENT)
   @AllowWithoutRole()
   logout(@Req() req: RequestAutenticada): Promise<void> {
@@ -51,14 +53,15 @@ export class AuthController {
 
   // Única ruta, además de logout, que acepta cuentas sin rol (RF-33).
   @Post('complete-registration')
+  @PermitePoliticasPendientes()
   @HttpCode(HttpStatus.OK)
   @AllowWithoutRole()
   completeRegistration(
     @CurrentUser() user: AuthUser,
     @Req() req: RequestAutenticada,
     @Body() dto: CompleteRegistrationDto,
-  ): Promise<{ user: AuthUser }> {
-    return this.auth.completeRegistration(user, req.accessToken, dto.rol);
+  ): Promise<{ user: UsuarioSesion }> {
+    return this.auth.completeRegistration(user, req.accessToken, dto.rol, dto.aceptaciones);
   }
 
   @Post('profile')

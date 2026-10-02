@@ -26,7 +26,8 @@ export class ProcessIdImageUseCase {
       throw new BadRequestException('La imagen no debe superar los 5MB.');
     }
 
-    this.logger.log(`Enviando imagen "${file.originalname}" (${file.size} bytes) al microservicio de OCR...`);
+    // Sin el nombre del archivo: lo elige la persona y puede traer datos personales (H-6).
+    this.logger.log(`Enviando imagen (${file.size} bytes) al microservicio de OCR...`);
     return this.ocrGateway.extractFromImage(file.buffer, file.originalname || 'document.jpg', file.mimetype);
   }
 }

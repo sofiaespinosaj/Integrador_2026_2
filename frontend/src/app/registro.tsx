@@ -1,4 +1,4 @@
-import { Link, router } from 'expo-router';
+import { Link } from 'expo-router';
 import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { mensajeDeError } from '@/core/api/client';
@@ -8,31 +8,43 @@ import { esCorreoValido, MSG_PASSWORD, PASSWORD_REGEX } from '@/features/auth/do
 import { Aviso } from '@/core/ui/Aviso';
 import { Boton } from '@/core/ui/Boton';
 import { CampoTexto } from '@/core/ui/CampoTexto';
-import { Casilla } from '@/core/ui/Casilla';
 import { FondoLavado } from '@/core/ui/FondoLavado';
 import { SelectorRol } from '@/core/ui/SelectorRol';
 import { colores } from '@/core/ui/tema';
+import { CasillasRegistro } from '@/core/legal/CasillasRegistro';
+import type { TipoDocumento } from '@/core/legal/documentos';
+import { aceptoTodo } from '@/core/legal/registro';
 
 export default function Registro() {
   const { register } = useAuth();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [rol, setRol] = useState<RolRegistrable | null>(null);
-  // No premarcadas (RF-02).
-  const [aceptaTerminos, setAceptaTerminos] = useState(false);
-  const [aceptaPrivacidad, setAceptaPrivacidad] = useState(false);
+  const [rol, setRolElegido] = useState<RolRegistrable | null>(null);
+  // No premarcadas (RF-08). Al cambiar de rol cambian los documentos, así que se desmarcan todas.
+  const [marcadas, setMarcadas] = useState<ReadonlySet<TipoDocumento>>(new Set());
+  const setRol = (nuevo: RolRegistrable) => {
+    setRolElegido(nuevo);
+    setMarcadas(new Set());
+  };
+  const marcar = (tipo: TipoDocumento, marcada: boolean) =>
+    setMarcadas((actuales) => {
+      const siguientes = new Set(actuales);
+      if (marcada) siguientes.add(tipo);
+      else siguientes.delete(tipo);
+      return siguientes;
+    });
   const [error, setError] = useState<string | null>(null);
   const [enviando, setEnviando] = useState(false);
 
   const passwordValida = PASSWORD_REGEX.test(password);
-  const valido = esCorreoValido(email) && passwordValida && rol !== null && aceptaTerminos && aceptaPrivacidad;
+  const valido = esCorreoValido(email) && passwordValida && aceptoTodo(rol, marcadas);
 
   const crearCuenta = async () => {
     if (!rol) return;
     setEnviando(true);
     setError(null);
     try {
-      await register({ email, password, rol, aceptaTerminos, aceptaPrivacidad });
+      await register({ email, password, rol, aceptaciones: [...marcadas] });
     } catch (e) {
       setError(mensajeDeError(e));
       setEnviando(false);
@@ -76,18 +88,7 @@ export default function Registro() {
 
       <SelectorRol valor={rol} onCambiar={setRol} />
 
-      <Casilla marcada={aceptaTerminos} onCambiar={setAceptaTerminos}>
-        Acepto los{' '}
-        <Text style={styles.enlace} onPress={() => router.push({ pathname: '/legal/[doc]', params: { doc: 'terminos' } })}>
-          términos y condiciones
-        </Text>
-      </Casilla>
-      <Casilla marcada={aceptaPrivacidad} onCambiar={setAceptaPrivacidad}>
-        Acepto la{' '}
-        <Text style={styles.enlace} onPress={() => router.push({ pathname: '/legal/[doc]', params: { doc: 'privacidad' } })}>
-          política de privacidad
-        </Text>
-      </Casilla>
+      <CasillasRegistro rol={rol} marcadas={marcadas} onCambiar={marcar} />
 
       <View style={styles.boton}>
         <Boton texto="Crear cuenta" onPress={crearCuenta} cargando={enviando} deshabilitado={!valido} />

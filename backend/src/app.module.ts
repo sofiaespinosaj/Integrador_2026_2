@@ -1,10 +1,15 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { APP_FILTER, APP_GUARD, APP_PIPE } from '@nestjs/core';
+import { ScheduleModule } from '@nestjs/schedule';
 import { ThrottlerModule } from '@nestjs/throttler';
 import { AuthModule } from './auth/auth.module.js';
 import { OCRModule } from './ocr/ocr.module.js';
 import { DiditModule } from './didit/didit.module.js';
+import { LegalModule } from './legal/legal.module.js';
+import { RetencionModule } from './retencion/retencion.module.js';
+import { PoliticasGuard } from './legal/presentation/politicas.guard.js';
+import { RequiereAceptacionGuard } from './legal/presentation/requiere-aceptacion.guard.js';
 import { JwtAuthGuard } from './auth/presentation/guards/jwt-auth.guard.js';
 import { RolesGuard } from './auth/presentation/guards/roles.guard.js';
 import { HttpExceptionFilter } from './common/http-exception.filter.js';
@@ -27,17 +32,23 @@ import { validateEnv } from './config/env.validation.js';
       ],
       errorMessage: 'Demasiados intentos. Intenta de nuevo en unos minutos',
     }),
+    // Tareas programadas (retención de biométricos, HU32).
+    ScheduleModule.forRoot(),
     AuthModule,
     OCRModule,
     DiditModule,
+    LegalModule,
+    RetencionModule,
   ],
   providers: [
     // Registrados aquí (no en main.ts) para que también apliquen en las pruebas e2e.
     { provide: APP_PIPE, useFactory: crearValidationPipe },
     { provide: APP_FILTER, useClass: HttpExceptionFilter },
-    // Guards globales, en este orden: primero el token, después el rol (D-8).
+    // Guards globales, en este orden: primero el token, después el rol (D-8) la re-aceptación y @RequiereAceptacion (HU32).
     { provide: APP_GUARD, useClass: JwtAuthGuard },
     { provide: APP_GUARD, useClass: RolesGuard },
+    { provide: APP_GUARD, useClass: PoliticasGuard },
+    { provide: APP_GUARD, useClass: RequiereAceptacionGuard },
   ],
 })
 export class AppModule {}

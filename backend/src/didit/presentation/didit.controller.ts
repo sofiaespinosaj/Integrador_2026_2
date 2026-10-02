@@ -1,6 +1,7 @@
 import { Body, Controller, HttpCode, HttpStatus, Post } from '@nestjs/common';
 import { CurrentUser } from '../../auth/presentation/decorators/current-user.decorator.js';
 import type { AuthUser } from '../../auth/domain/auth-user.js';
+import { RequiereAceptacion } from '../../legal/presentation/decorators/requiere-aceptacion.decorator.js';
 import { DiditService } from '../application/didit.service.js';
 import type { DiditCreateSessionResponse, VerifyStatusResponse } from '../domain/didit.types.js';
 import { IsNotEmpty, IsString } from 'class-validator';
@@ -11,7 +12,9 @@ export class VerifyStatusRequestBody {
   session_id!: string;
 }
 
+// Antes de cualquier llamada a Didit, la autorización biométrica vigente (RF-16, DD-5).
 @Controller('didit')
+@RequiereAceptacion('biometria')
 export class DiditController {
   constructor(private readonly diditService: DiditService) {}
 

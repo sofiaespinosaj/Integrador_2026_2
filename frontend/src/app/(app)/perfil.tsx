@@ -11,6 +11,7 @@ import { FondoLavado } from '@/core/ui/FondoLavado';
 import { colores } from '@/core/ui/tema';
 import { BotonEscanearCedula } from '@/features/ocr/presentation/BotonEscanearCedula';
 import { BotonVerificacionDidit } from '@/features/didit/presentation/BotonVerificacionDidit';
+import { ConAutorizacionBiometrica } from '@/features/legal/ConAutorizacionBiometrica';
 import type { DatosExtraidos } from '@/features/ocr/domain/tipos';
 
 type Icono = ComponentProps<typeof MaterialCommunityIcons>['name'];
@@ -96,15 +97,22 @@ export default function PerfilScreen() {
       user.gender === 'F' ? 'Femenino (F)' : user.gender === 'M' ? 'Masculino (M)' : user.gender;
 
     return (
-      <FondoLavado titulo="Mi Perfil" subtitulo="Información personal verificada">
-        {/* Badge de identidad verificada */}
-        <View style={styles.badgeVerificado}>
-          <MaterialCommunityIcons name="shield-check" size={22} color="#2E7D32" />
-          <View style={{ flex: 1 }}>
-            <Text style={styles.badgeTitulo}>Identidad Verificada</Text>
-            <Text style={styles.badgeSubtitulo}>Documento oficial registrado en LavaCarTi</Text>
+      <FondoLavado
+        titulo="Mi Perfil"
+        subtitulo={user.identidadVerificada ? 'Información personal verificada' : 'Información personal'}
+      >
+        {/* Estado de la verificación: los datos vienen de la API (clientes/conductores), no del token (S-4) */}
+        {user.identidadVerificada ? (
+          <View style={styles.badgeVerificado}>
+            <MaterialCommunityIcons name="shield-check" size={22} color="#2E7D32" />
+            <View style={{ flex: 1 }}>
+              <Text style={styles.badgeTitulo}>Identidad Verificada</Text>
+              <Text style={styles.badgeSubtitulo}>Documento oficial registrado en LavaCarTi</Text>
+            </View>
           </View>
-        </View>
+        ) : (
+          <Aviso tipo="info" texto="Tu identidad todavía no está verificada." />
+        )}
 
         {/* Tarjeta con los datos de sólo lectura */}
         <View style={styles.seccionDatos}>
@@ -147,22 +155,24 @@ export default function PerfilScreen() {
         </View>
       )}
 
-      {/* Botón de verificación de identidad biométrica con Didit */}
-      <BotonVerificacionDidit
-        texto="Verificar identidad con Didit"
-        onVerificacionExitosa={async (res) => {
-          if (res.datos_actualizados?.cedula) setNumeroCedula(res.datos_actualizados.cedula);
-          if (res.datos_actualizados?.nombre) setNombres(res.datos_actualizados.nombre);
-          if (res.datos_actualizados?.apellido) setApellidos(res.datos_actualizados.apellido);
-          setAutocompletado(true);
-          try {
-            await refrescarUsuario();
-            router.replace('/');
-          } catch {
-            // Continuar si la sesión se refresca más adelante
-          }
-        }}
-      />
+      {/* Botón de verificación de identidad biométrica con Didit, después de la autorización biométrica (HU32) */}
+      <ConAutorizacionBiometrica>
+        <BotonVerificacionDidit
+          texto="Verificar identidad con Didit"
+          onVerificacionExitosa={async (res) => {
+            if (res.datos_actualizados?.cedula) setNumeroCedula(res.datos_actualizados.cedula);
+            if (res.datos_actualizados?.nombre) setNombres(res.datos_actualizados.nombre);
+            if (res.datos_actualizados?.apellido) setApellidos(res.datos_actualizados.apellido);
+            setAutocompletado(true);
+            try {
+              await refrescarUsuario();
+              router.replace('/');
+            } catch {
+              // Continuar si la sesión se refresca más adelante
+            }
+          }}
+        />
+      </ConAutorizacionBiometrica>
 
       {/* Campos de identidad - Visibles al escanear la cédula */}
       {numeroCedula || nombres || apellidos ? (

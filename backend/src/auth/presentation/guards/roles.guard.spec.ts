@@ -22,7 +22,7 @@ class Rutas {
 
 const guard = new RolesGuard(new Reflector());
 const con = (metodo: string, role: Rol | null) =>
-  contextoDe(Rutas, metodo, { user: { profileCompleted: false, id: 'u1', email: 'a@b.co', role } });
+  contextoDe(Rutas, metodo, { user: { id: 'u1', email: 'a@b.co', role } });
 
 describe('RolesGuard', () => {
   it('deja pasar una ruta @Public() aunque no haya usuario', () => {

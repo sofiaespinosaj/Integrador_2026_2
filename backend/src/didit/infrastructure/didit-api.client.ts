@@ -47,9 +47,9 @@ export class DiditApiClient {
       });
 
       if (!response.ok) {
-        const errorText = await response.text();
-        this.logger.error(`Error de Didit API al crear sesión (${response.status}): ${errorText}`);
-        throw new InternalServerErrorException(`Error de Didit API al crear sesión (${response.status}): ${errorText}`);
+        // Sin el cuerpo de la respuesta, ni en el log ni para la app (H-6).
+        this.logger.error(`Error de Didit API al crear sesión (${response.status})`);
+        throw new InternalServerErrorException(`Error de Didit API al crear sesión (${response.status})`);
       }
 
       const data = (await response.json()) as DiditCreateSessionResponse;
@@ -87,16 +87,13 @@ export class DiditApiClient {
       });
 
       if (!response.ok) {
-        const errorBody = await response.text();
-        this.logger.error(`Didit API devolvió código ${response.status} para sesión ${sessionId}: ${errorBody}`);
+        this.logger.error(`Didit API devolvió código ${response.status} para sesión ${sessionId}`);
         throw new InternalServerErrorException(
           `Didit API devolvió error (${response.status}) al consultar la sesión ${sessionId}.`,
         );
       }
 
-      const data = (await response.json()) as DiditSessionDecisionResponse;
-      this.logger.log(`[DiditApiClient] Respuesta JSON de Didit API (${sessionId}): ${JSON.stringify(data)}`);
-      return data;
+      return (await response.json()) as DiditSessionDecisionResponse;
     } catch (error) {
       if (error instanceof InternalServerErrorException) {
         throw error;
@@ -106,5 +103,23 @@ export class DiditApiClient {
         `Error de conexión al consultar el estado de verificación en Didit API.`,
       );
     }
+  }
+
+  /**
+   * Borra la sesión en Didit: imágenes, datos extraídos y plantilla facial (RF-20, DD-7).
+   * 404 = ya no existe, cuenta como borrada. Cualquier otro error se lanza con un código corto.
+   */
+  async deleteSession(sessionId: string): Promise<void> {
+    this.ensureConfigured();
+    let response: Response;
+    try {
+      response = await fetch(`${this.apiUrl}/v3/session/${encodeURIComponent(sessionId)}/delete/`, {
+        method: 'DELETE',
+        headers: { 'x-api-key': this.apiKey },
+      });
+    } catch {
+      throw new Error('sin conexión con Didit');
+    }
+    if (!response.ok && response.status !== 404) throw new Error(`HTTP ${response.status}`);
   }
 }

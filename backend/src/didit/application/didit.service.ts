@@ -1,11 +1,14 @@
-import { ConflictException, ForbiddenException, Injectable, Logger } from '@nestjs/common';
+import { BadGatewayException, ForbiddenException, Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import type { AuthUser } from '../../auth/domain/auth-user.js';
 import type { DiditCreateSessionResponse, VerifyStatusResponse } from '../domain/didit.types.js';
+import { EDAD_MINIMA, edadEn, parsearFechaNacimiento } from '../domain/edad.js';
 import { DiditApiClient } from '../infrastructure/didit-api.client.js';
 
 const SIN_SESION = { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false };
+
+const MSG_MENOR_DE_EDAD = `Solo pueden usar el servicio personas mayores de ${EDAD_MINIMA} años.`;
 
 @Injectable()
 export class DiditService {
@@ -33,7 +36,6 @@ export class DiditService {
 
     // 1. Consultar resultado en Didit API
     const decisionData = await this.apiClient.getSessionDecision(sessionId);
-    this.logger.log(`[DiditService] Respuesta raw obtenida de Didit para ${sessionId}: ${JSON.stringify(decisionData)}`);
 
     // SEGURIDAD (H-7): Verificar que la sesión pertenece al usuario autenticado.
     // vendor_data contiene el user.id que se envió al crear la sesión.
@@ -50,6 +52,8 @@ export class DiditService {
     }
 
     const rawDecision = (decisionData.decision || decisionData.status || '').toLowerCase().trim();
+    // Solo el estado: la respuesta trae datos personales (H-6, RF-23).
+    this.logger.log(`Decisión de Didit para la sesión ${sessionId}: ${rawDecision || 'sin decisión'}`);
 
     let resultado: 'aprobado' | 'rechazado' | 'revision_manual' | 'no_iniciado' | 'en_proceso';
     let mensaje: string;
@@ -85,13 +89,13 @@ export class DiditService {
     const ext = {
       ...extraFields,
       ...idVerif,
-      ...(d.user_details || {}),
-      ...(d.ocr || {}),
-      ...(d.features?.ocr || {}),
-      ...(d.extracted_data || {}),
-      ...(d.person || {}),
-      ...(d.user_data || {}),
-      ...(d.data || {}),
+      ...d.user_details,
+      ...d.ocr,
+      ...d.features?.ocr,
+      ...d.extracted_data,
+      ...d.person,
+      ...d.user_data,
+      ...d.data,
       ...d,
     };
 
@@ -154,7 +158,6 @@ export class DiditService {
       ext.birth_date ||
       ext.dob ||
       ext.fecha_nacimiento ||
-      user.birthDate ||
       ''
     ).toString().trim();
 
@@ -165,7 +168,6 @@ export class DiditService {
       ext.issue_date ||
       ext.doi ||
       ext.fecha_expedicion ||
-      user.expeditionDate ||
       ''
     ).toString().trim();
 
@@ -176,7 +178,6 @@ export class DiditService {
       ext.issue_place ||
       ext.poi ||
       ext.lugar_expedicion ||
-      user.expeditionPlace ||
       ''
     ).toString().trim();
 
@@ -186,7 +187,6 @@ export class DiditService {
       ext.blood_type ||
       ext.rh ||
       ext.tipo_sangre ||
-      user.bloodType ||
       ''
     ).toString().trim();
 
@@ -195,7 +195,6 @@ export class DiditService {
       ext.gender ||
       ext.sex ||
       ext.sexo ||
-      user.gender ||
       ''
     ).toString().trim();
 
@@ -224,7 +223,29 @@ export class DiditService {
       ''
     ).toString().trim();
 
-    const fotoPath = (reconocimientoFacialUrl || fotoCedulaUrl || 'https://verify.didit.me/assets/sample_selfie.png').toString().trim();
+    // Nunca una imagen de ejemplo en lugar de la de la persona (rastro de H-7, RF-24).
+    const fotoPath = reconocimientoFacialUrl || fotoCedulaUrl;
+
+    // Con la restricción de edad de Didit, la decisión llega rechazada con el aviso MIN_AGE_NOT_REACHED (D-5).
+    if (JSON.stringify(d).includes('MIN_AGE_NOT_REACHED')) {
+      resultado = 'rechazado';
+      mensaje = MSG_MENOR_DE_EDAD;
+    }
+
+    // «Aprobado» solo cuenta con imágenes y datos obligatorios de Didit (RF-24, RF-27) y mayoría de edad (RF-35).
+    if (resultado === 'aprobado') {
+      if (!fotoPath) {
+        throw new BadGatewayException('Didit no devolvió las imágenes de la verificación. Intenta de nuevo.');
+      }
+      const nacimiento = parsearFechaNacimiento(fechaNacimiento);
+      if (!nombresExt || !apellidosExt || !cedulaExt || !nacimiento) {
+        throw new BadGatewayException('Didit no devolvió todos tus datos de identidad. Intenta de nuevo.');
+      }
+      if (edadEn(nacimiento, new Date()) < EDAD_MINIMA) {
+        resultado = 'rechazado';
+        mensaje = MSG_MENOR_DE_EDAD;
+      }
+    }
 
     // 3. Calcular número de intento (1 a 3) y registrar en `verificaciones_rostro`
     let intento = 1;
@@ -256,9 +277,10 @@ export class DiditService {
       prueba_vida: pruebaVidaBool,
       resultado,
       foto_path: fotoPath,
+      didit_session_id: sessionId,
     };
 
-    this.logger.log(`[DiditService] Insertando en verificaciones_rostro: ${JSON.stringify(payloadVerificacion)}`);
+    this.logger.log(`Registrando verificación de la sesión ${sessionId}: ${resultado} (intento ${intento})`);
 
     try {
       const { error: errVerif } = await this.admin.from('verificaciones_rostro').insert(payloadVerificacion);
@@ -269,6 +291,7 @@ export class DiditService {
           user_id: user.id,
           resultado,
           foto_path: fotoPath,
+          didit_session_id: sessionId,
         });
         if (errFallback) {
           this.logger.error(`Fallback en verificaciones_rostro también falló: ${errFallback.message}`);
@@ -288,9 +311,9 @@ export class DiditService {
     }
 
     // Asegurar que nombre, apellido y cédula se mapeen correctamente
-    const nombres = (nombresExt || user.names || user.email.split('@')[0]).toUpperCase();
-    const apellidos = (apellidosExt || user.lastNames || '').toUpperCase();
-    const cedula = cedulaExt || user.documentNumber || '';
+    const nombres = nombresExt.toUpperCase();
+    const apellidos = apellidosExt.toUpperCase();
+    const cedula = cedulaExt;
 
     const now = new Date().toISOString();
 
@@ -361,8 +384,6 @@ export class DiditService {
         rostro_verificado: true,
         rostro_verificado_at: now,
       };
-
-      this.logger.log(`[DiditService] Guardando cliente en Supabase: ${JSON.stringify(payloadCliente)}`);
 
       let { error: errCliente } = await this.admin
         .from('clientes')
