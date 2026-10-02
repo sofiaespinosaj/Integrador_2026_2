@@ -247,20 +247,22 @@
 - [ ] 👤 Cuenta sin verificar → «Verifica tu identidad» → autorización biométrica sin marcar → Didit → Home (CA-05, CA-21). 🤖 Verificado hasta el botón de Didit y el paso a Home con la verificación ya registrada; falta la verificación real con Didit (la redirección al Home se corrigió en `dcd3a66`).
 - [x] 🤖 No autorizar → mensaje de que es facultativo y la consecuencia; «Cerrar sesión» funciona (CA-07) — T23.
 - [ ] 👤 Perfil muestra el estado de verificación con datos de la API (después de verificar con Didit: «Identidad Verificada» y los datos).
-- [ ] ⏳ Menor de edad (CA-19): necesita la restricción de edad en la consola de Didit (**T26**) y que su modo de prueba permita una persona menor. La regla de 18 años del backend ya está probada con pruebas unitarias.
+- [x] Menor de edad (CA-19): cubierta con la captura de la consola de Didit (restricción de edad, T26) y las pruebas unitarias de la regla de 18 años; no se hace prueba real con una persona menor (decisión de la usuaria, 2026-10-01).
 - [x] 👤 URL pública desde datos móviles (CA-10) — T19.
 
-**Pruebas que dependen de T28:** la re-aceptación con `2.0` (arriba); comprobar en la app que los términos y la política de datos muestran su versión «2.0» y el botón «Ver en la web» (hoy esos dos documentos son `1.0` provisionales y sin enlace web); un registro de prueba con las filas `terminos 2.0` y `privacidad 2.0` (paso 3 de T28); y que las cuentas que aceptaron `1.0` vean «Actualizamos nuestras políticas» (CA-09). **Dependen de T26:** la edad (CA-19) y la retención de 1 mes en Didit. **Dependen de T27:** las fechas «Vigente desde» reales (hoy se ve la fecha en que se cargó cada documento) y los marcadores `[...]` de los textos.
+**Pruebas que dependen de T28:** la re-aceptación con `2.0` (arriba); comprobar en la app que los términos y la política de datos muestran su versión «2.0» y el botón «Ver en la web» (hoy esos dos documentos son `1.0` provisionales y sin enlace web); un registro de prueba con las filas `terminos 2.0` y `privacidad 2.0` (paso 3 de T28); y que las cuentas que aceptaron `1.0` vean «Actualizamos nuestras políticas» (CA-09). **T26 ya está cerrada** (edad, retención de 1 mes, sin plantillas, llave rotada). **Dependen de T27, que la usuaria decidió no esperar para T28:** las fechas «Vigente desde» reales (hoy se ve la fecha en que se cargó cada documento) y los marcadores `[...]` de los textos.
 
 ### [x] T25 🤖 Prueba contra Supabase: RLS rechaza una versión no vigente
 - Con la clave pública y el token de una cuenta de prueba, insertar directo en `aceptaciones_politica` una versión inactiva (`privacidad 1.0`) → RLS lo rechaza (CA-12).
 
 > **Resultado (2026-10-01):** `npm run test:rls` (desde `backend/`, script `scripts/probar-rls-hu32.mjs`) corre **15 comprobaciones** contra Supabase real con dos cuentas temporales y un documento inactivo temporal (se borran al terminar; sin filas restantes): una versión **inactiva que existe** y una que **no existe** → rechazadas (`42501`); `aviso` no se acepta (`23514`); la versión **vigente** → aceptada; aceptar a nombre de **otra persona** y sin sesión → rechazado; modificar o borrar la propia aceptación → no afecta ninguna fila (la prueba no se puede alterar); leer las aceptaciones de otra persona → ninguna; `documentos_legales` sin sesión solo muestra versiones activas; un usuario **no puede** publicar, alterar ni desactivar documentos. **15/15.** Se puede repetir en cualquier momento, también después del paso de integración de T28.
 
-### [ ] T26 👤 Consola de Didit
+### [x] T26 👤 Consola de Didit
 - Restricción de edad por país: **Colombia, mínimo 18, *Decline***.
 - Retención de datos: **1 mes**; retención de plantillas biométricas: **desactivada**.
 - **Rotar la API key** y compartir la nueva solo por privado (H-8).
+
+> **Resultado (2026-10-01):** Melody configuró en la consola de Didit: restricción de edad **Colombia, mínimo 18, *Decline***; retención de datos en el mínimo (**1 mes**); retención de **plantillas biométricas desactivada**; **webhook vacío** (nuestro flujo no usa webhook: el backend consulta la decisión de la sesión directamente con `GET /v3/session/{id}/decision` desde `POST /didit/verify-status`, así que no hay ruta ni secreto de webhook que configurar); y confirmó que los datos se tratan en **Europa**. La **llave anterior** (la que estuvo en el historial del repositorio y se pegó en un chat) fue **rotada y revocada**; la nueva se está cargando en el `.env` y en Docker de la usuaria y se comparte con el resto solo por privado. Respaldo para las 6 verificaciones anteriores a HU32, que no tienen `didit_session_id`: la retención de 1 mes de la consola. **CA-19** (menor de 18) se da por cubierta con la **captura de la consola** (restricción de edad) y las **pruebas unitarias** del backend (17 años en `1998-04-12` y `10-MAY-1995`, y el aviso `MIN_AGE_NOT_REACHED`); no se hace prueba real con una persona menor. Pendiente solo de la usuaria: que cada integrante use la llave nueva en su `.env` (el flujo de Didit falla con la anterior).
 
 ### [ ] T27 👤 Datos de la empresa y revisión legal
 - Completar los marcadores de `legal/` (lista en `legal/README.md`) y decidir los plazos y tarifas.
@@ -282,7 +284,7 @@
 - **Nota para el equipo (en el README de la HU):** agregar `EXPO_PUBLIC_LEGAL_URL=https://lavado-legal.vercel.app` al `frontend/.env.local` de cada quien (ya está en `frontend/.env.example`); sin ella el visor funciona, pero no muestra «Ver en la web».
 - **Nota para el equipo (en el README de la HU):** usar **npm 11** al instalar dependencias (`npx npm@11 install <paquete>` o actualizar npm). Con npm 10.9 el `package-lock.json` cambia solo (agrega o quita entradas opcionales, por ejemplo `vite-tsconfig-paths/node_modules/typescript`) y aparecen diferencias que nadie hizo.
 - **Verificación:** lista de la definición de terminado:
-  - [ ] Los 7 documentos en `legal/`, sin marcadores salvo los de revisión legal, y enviados a revisión.
+  - [ ] Los 7 documentos en `legal/`, sin marcadores salvo los de revisión legal, y enviados a revisión. **Decisión (2026-10-01): T28 no espera a T27.** Se integra con los borradores tal como están (con sus marcadores `[...]` y la leyenda de borrador); este punto queda abierto hasta que la empresa aliada o un abogado los revise, y al publicar cada versión definitiva se sube su versión y se corre `legal:sync`.
   - [ ] Se ven en la app y en la URL pública sin sesión.
   - [ ] Cada aceptación en `aceptaciones_politica` con tipo, versión, fecha y hora; RLS activo.
   - [ ] Un cambio de versión obliga a re-aceptar.
