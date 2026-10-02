@@ -1,0 +1,12 @@
+{
+  "name": "sitio-legal",
+  "private": true,
+  "description": "Genera el sitio estático público de los documentos legales (HU32, T18).",
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs"
+  },
+  "dependencies": {
+    "marked": "18.0.14"
+  }
+}
