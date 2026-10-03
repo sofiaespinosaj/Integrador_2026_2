@@ -13,6 +13,7 @@ import { BotonEscanearCedula } from '@/features/ocr/presentation/BotonEscanearCe
 import { BotonVerificacionDidit } from '@/features/didit/presentation/BotonVerificacionDidit';
 import { ConAutorizacionBiometrica } from '@/features/legal/ConAutorizacionBiometrica';
 import type { DatosExtraidos } from '@/features/ocr/domain/tipos';
+import { Pressable } from 'react-native';
 
 type Icono = ComponentProps<typeof MaterialCommunityIcons>['name'];
 
@@ -131,6 +132,19 @@ export default function PerfilScreen() {
         <Text style={styles.avisoBloqueado}>
           <MaterialCommunityIcons name="lock-outline" size={14} color={colores.textoSuave} /> Los datos oficiales de identidad no pueden ser modificados.
         </Text>
+
+        {/* Acceso a registrar vehículo (HU03) — solo cuando tiene identidad verificada */}
+        {user.identidadVerificada && (
+          <Pressable
+            style={styles.botonAgregarVehiculo}
+            onPress={() => router.push('/escanear-tarjeta' as never)}
+            accessibilityRole="button"
+            accessibilityLabel="Agregar vehículo"
+          >
+            <MaterialCommunityIcons name="car-outline" size={22} color={colores.blanco} />
+            <Text style={styles.botonAgregarVehiculoTexto}>Agregar Vehículo</Text>
+          </Pressable>
+        )}
 
         <View style={styles.botones}>
           <Boton texto="Cerrar sesión" variante="secundario" onPress={cerrarSesion} cargando={saliendo} />
@@ -332,5 +346,25 @@ const styles = StyleSheet.create({
     marginBottom: 6,
     textAlign: 'center',
   },
+
+  botonAgregarVehiculo: {
+    backgroundColor: colores.azulMedio,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 10,
+    paddingVertical: 14,
+    borderRadius: 16,
+    elevation: 4,
+    shadowColor: colores.azulProfundo,
+    shadowOpacity: 0.2,
+    shadowRadius: 8,
+  },
+  botonAgregarVehiculoTexto: {
+    color: colores.blanco,
+    fontWeight: '800',
+    fontSize: 16,
+  },
 });
+
 

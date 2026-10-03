@@ -34,6 +34,7 @@ function Navegacion() {
       </Stack.Protected>
       <Stack.Protected guard={estado === 'conSesion'}>
         <Stack.Screen name="(app)" />
+        <Stack.Screen name="escanear-tarjeta" />
       </Stack.Protected>
       {/* Los documentos se pueden leer en cualquier estado con conexión (también desde el perfil).
           Va de último: al cambiar de estado, la app abre la primera pantalla permitida, y el visor

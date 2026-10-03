@@ -29,10 +29,27 @@ class OCREngine:
             )
             logger.info("Modelo PaddleOCR cargado exitosamente en memoria.")
 
-    def process_image_bytes(self, image_bytes: bytes) -> List[Tuple[str, float]]:
+    def _format_ocr_results(self, ocr_results) -> List[Tuple[str, float]]:
+        extracted_lines: List[Tuple[str, float]] = []
+        if not ocr_results or ocr_results[0] is None:
+            return extracted_lines
+        for line in ocr_results[0]:
+            _, (text, score) = line
+            cleaned_text = text.strip()
+            if cleaned_text:
+                extracted_lines.append((cleaned_text, float(score)))
+        return extracted_lines
+
+    def process_image_bytes(
+        self, image_bytes: bytes, crop_portrait_center: bool = True
+    ) -> List[Tuple[str, float]]:
         """
         Recibe los bytes de una imagen, los decodifica usando OpenCV
         y ejecuta la inferencia de PaddleOCR.
+        
+        Si la imagen es vertical (formato celular con documento horizontal en el centro),
+        recorta la franja central para maximizar la resolución de lectura de caracteres
+        pequeños (como el número de motor) y eliminar ruidos de fondo.
         
         Retorna una lista de tuplas: [(texto, confianza), ...]
         """
@@ -46,24 +63,26 @@ class OCREngine:
         if img is None:
             raise ValueError("No se pudo decodificar la imagen provista.")
 
-        logger.info(f"Procesando imagen con dimensiones: {img.shape[1]}x{img.shape[0]}")
+        h, w = img.shape[:2]
+        logger.info(f"Procesando imagen con dimensiones: {w}x{h}")
 
-        # Ejecutar OCR con clasificación de orientación
+        # Si la imagen es marcadamente vertical (celular con tarjeta apaisada en el centro)
+        if crop_portrait_center and h > w * 1.25:
+            logger.info("Imagen vertical detectada: extrayendo franja central de la tarjeta...")
+            y1 = max(0, int(h * 0.18))
+            y2 = min(h, int(h * 0.82))
+            img_crop = img[y1:y2, :]
+            
+            ocr_results = self._ocr.ocr(img_crop, cls=True)
+            extracted = self._format_ocr_results(ocr_results)
+            if len(extracted) >= 5:
+                logger.info(f"Franja central exitosa: {len(extracted)} líneas detectadas.")
+                return extracted
+            logger.info("Franja central arrojó pocas líneas, reintentando con imagen completa...")
+
+        # Ejecutar OCR en la imagen completa
         ocr_results = self._ocr.ocr(img, cls=True)
-
-        extracted_lines: List[Tuple[str, float]] = []
-
-        if not ocr_results or ocr_results[0] is None:
-            logger.warning("No se detectó ningún texto en la imagen.")
-            return extracted_lines
-
-        for line in ocr_results[0]:
-            # Cada línea viene en formato: [box_points, (text, confidence)]
-            _, (text, score) = line
-            cleaned_text = text.strip()
-            if cleaned_text:
-                extracted_lines.append((cleaned_text, float(score)))
-
+        extracted_lines = self._format_ocr_results(ocr_results)
         logger.info(f"Se extrajeron {len(extracted_lines)} líneas de texto.")
         return extracted_lines
 
