@@ -44,3 +44,38 @@ export interface ResultadoOCRTarjeta {
   rawText?: string[];
   alertas?: string[];
 }
+
+export interface VehiculoRegistrado {
+  id: string;
+  clienteId: string;
+  placa: string;
+  marca: string | null;
+  linea: string | null;
+  modelo: number | null;
+  color: string | null;
+  claseVehiculo: string | null;
+  tipoCarroceria: string | null;
+  combustible: string | null;
+  servicio: string | null;
+  cilindraje: string | null;
+  capacidadPasajeros: number | null;
+  numeroMotor: string | null;
+  vin: string | null;
+  chasis: string | null;
+  licenciaTransito: string | null;
+  propietarioNombres: string | null;
+  cedulaPropietario: string | null;
+  autoridadTransito: string | null;
+  fechaMatricula: string | null;
+  fechaExpedicion: string | null;
+  declaracionImportacion: string | null;
+  limitacionPropiedad: string | null;
+  puertas: number | null;
+  potenciaHp: string | null;
+  confianzaOcr: number | null;
+  tarjetaPropiedadUrl: string | null;
+  tieneSeguro: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+

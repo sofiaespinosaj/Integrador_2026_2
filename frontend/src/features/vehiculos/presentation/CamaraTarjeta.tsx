@@ -62,9 +62,9 @@ export function CamaraTarjeta({
   }
 
   const zoomOpciones = [
-    { label: '1x',   valor: 0 },
+    { label: '1x', valor: 0 },
     { label: '1.5x', valor: 0.08 },
-    { label: '2x',   valor: 0.16 },
+    { label: '2x', valor: 0.16 },
   ];
 
   if (!permiso) {
@@ -183,7 +183,7 @@ export function CamaraTarjeta({
               <Text style={styles.textoAnalizandoTitulo}>¡Foto capturada!</Text>
               <Text style={styles.textoAnalizandoSub}>
                 {lado === 'frente'
-                  ? 'Analizando el frente de la tarjeta con PaddleOCR...'
+                  ? 'Analizando el frente de la tarjeta ...'
                   : 'Analizando el reverso (organismo, fechas y limitación a la propiedad)...'}
               </Text>
 
@@ -277,22 +277,9 @@ export function CamaraTarjeta({
           </View>
         )}
 
-        {/* Controles superiores: linterna + zoom */}
+        {/* Controles superiores: zoom a la derecha (sin interferir con el botón de cierre X) */}
         {!procesando && !tieneError && !mostrandoExitoFrente && (
-          <View style={[styles.controlesTop, { top: insets.top + 12 }]}>
-            <Pressable
-              style={[styles.botonControl, linterna && styles.botonControlActivo]}
-              onPress={() => setLinterna((v) => !v)}
-              accessibilityRole="button"
-              accessibilityLabel={linterna ? 'Apagar linterna' : 'Encender linterna'}
-            >
-              <MaterialCommunityIcons
-                name={linterna ? 'flashlight' : 'flashlight-off'}
-                size={22}
-                color={colores.blanco}
-              />
-            </Pressable>
-
+          <View style={[styles.controlesTop, { top: insets.top + 12 }]} pointerEvents="box-none">
             <View style={styles.zoomRow}>
               {zoomOpciones.map((op) => (
                 <Pressable
@@ -314,21 +301,40 @@ export function CamaraTarjeta({
           </View>
         )}
 
-        {/* Botón de captura */}
+        {/* Controles inferiores: disparador central + linterna a la derecha */}
         {!procesando && !tieneError && !mostrandoExitoFrente && (
           <View style={[styles.controlesBottom, { paddingBottom: insets.bottom + 24 }]}>
-            <Pressable
-              style={[styles.botonCaptura, ocupado && styles.botonCapturaDesactivado]}
-              onPress={tomarFoto}
-              disabled={ocupado}
-              accessibilityRole="button"
-              accessibilityLabel={`Tomar foto del ${lado} de la tarjeta de propiedad`}
-            >
-              {capturando
-                ? <ActivityIndicator size="small" color={colores.blanco} />
-                : <View style={styles.botonCapturaInner} />
-              }
-            </Pressable>
+            <View style={styles.filaCaptura}>
+              {/* Espaciador izquierdo para mantener el botón de captura perfectamente centrado */}
+              <View style={styles.espaciadorCaptura} />
+
+              <Pressable
+                style={[styles.botonCaptura, ocupado && styles.botonCapturaDesactivado]}
+                onPress={tomarFoto}
+                disabled={ocupado}
+                accessibilityRole="button"
+                accessibilityLabel={`Tomar foto del ${lado} de la tarjeta de propiedad`}
+              >
+                {capturando
+                  ? <ActivityIndicator size="small" color={colores.blanco} />
+                  : <View style={styles.botonCapturaInner} />
+                }
+              </Pressable>
+
+              {/* Botón Linterna trasladado a la parte inferior para fácil acceso con el pulgar */}
+              <Pressable
+                style={[styles.botonLinterna, linterna && styles.botonLinternaActivo]}
+                onPress={() => setLinterna((v) => !v)}
+                accessibilityRole="button"
+                accessibilityLabel={linterna ? 'Apagar linterna' : 'Encender linterna'}
+              >
+                <MaterialCommunityIcons
+                  name={linterna ? 'flashlight' : 'flashlight-off'}
+                  size={24}
+                  color={linterna ? '#FFD700' : colores.blanco}
+                />
+              </Pressable>
+            </View>
           </View>
         )}
       </View>
@@ -337,25 +343,25 @@ export function CamaraTarjeta({
 }
 
 const estilosEsquina: Record<string, object> = {
-  topLeft:     { top: -2, left: -2 },
-  topRight:    { top: -2, right: -2, borderLeftWidth: 0, borderRightWidth: 3 },
-  bottomLeft:  { bottom: -2, left: -2, borderTopWidth: 0, borderBottomWidth: 3 },
+  topLeft: { top: -2, left: -2 },
+  topRight: { top: -2, right: -2, borderLeftWidth: 0, borderRightWidth: 3 },
+  bottomLeft: { bottom: -2, left: -2, borderTopWidth: 0, borderBottomWidth: 3 },
   bottomRight: { bottom: -2, right: -2, borderTopWidth: 0, borderLeftWidth: 0, borderRightWidth: 3, borderBottomWidth: 3 },
 };
 
 const styles = StyleSheet.create({
-  contenedor:        { flex: 1, backgroundColor: '#000' },
-  camaraContainer:   { flex: 1, position: 'relative' },
-  centrado:          { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: colores.fondo },
-  sinPermiso:        { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 32, gap: 16, backgroundColor: colores.fondo },
-  sinPermisoTexto:   { fontSize: 15, color: colores.textoSuave, textAlign: 'center' },
-  botonPermiso:      { backgroundColor: colores.azul, paddingHorizontal: 24, paddingVertical: 12, borderRadius: 12 },
+  contenedor: { flex: 1, backgroundColor: '#000' },
+  camaraContainer: { flex: 1, position: 'relative' },
+  centrado: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: colores.fondo },
+  sinPermiso: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 32, gap: 16, backgroundColor: colores.fondo },
+  sinPermisoTexto: { fontSize: 15, color: colores.textoSuave, textAlign: 'center' },
+  botonPermiso: { backgroundColor: colores.azul, paddingHorizontal: 24, paddingVertical: 12, borderRadius: 12 },
   botonPermisoTexto: { color: colores.blanco, fontWeight: '700', fontSize: 15 },
 
-  overlay:       { ...StyleSheet.absoluteFill, flexDirection: 'column' },
-  mascaraTop:    { flex: 1, backgroundColor: 'rgba(0,0,0,0.55)' },
-  filaCentro:    { flexDirection: 'row' },
-  mascaraLado:   { flex: 1, backgroundColor: 'rgba(0,0,0,0.55)' },
+  overlay: { ...StyleSheet.absoluteFill, flexDirection: 'column' },
+  mascaraTop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.55)' },
+  filaCentro: { flexDirection: 'row' },
+  mascaraLado: { flex: 1, backgroundColor: 'rgba(0,0,0,0.55)' },
   mascaraBottom: { flex: 1.1, backgroundColor: 'rgba(0,0,0,0.55)', alignItems: 'center', justifyContent: 'center', gap: 6 },
 
   marco: {
@@ -387,7 +393,7 @@ const styles = StyleSheet.create({
     borderRadius: 3,
   },
 
-  instrucciones:    { color: '#fff', fontSize: 14, fontWeight: '700', textAlign: 'center', paddingHorizontal: 16 },
+  instrucciones: { color: '#fff', fontSize: 14, fontWeight: '700', textAlign: 'center', paddingHorizontal: 16 },
   instruccionesSub: { color: 'rgba(255,255,255,0.75)', fontSize: 12, textAlign: 'center', paddingHorizontal: 20 },
 
   // Fondo blanco sólido al analizar para indicar que ya no se debe apuntar a la tarjeta
@@ -413,7 +419,7 @@ const styles = StyleSheet.create({
     marginBottom: 4,
   },
   textoAnalizandoTitulo: { fontSize: 20, fontWeight: '800', color: colores.texto },
-  textoAnalizandoSub:    { fontSize: 14, color: colores.textoSuave, textAlign: 'center', lineHeight: 20 },
+  textoAnalizandoSub: { fontSize: 14, color: colores.textoSuave, textAlign: 'center', lineHeight: 20 },
   badgeRetirar: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -488,24 +494,54 @@ const styles = StyleSheet.create({
   },
   botonOmitirReversoTexto: { color: colores.textoSuave, fontSize: 13, textDecorationLine: 'underline' },
 
-  cardError:        { backgroundColor: colores.blanco, borderRadius: 20, padding: 28, alignItems: 'center', gap: 14, width: 300, elevation: 8 },
+  cardError: { backgroundColor: colores.blanco, borderRadius: 20, padding: 28, alignItems: 'center', gap: 14, width: 300, elevation: 8 },
   iconoErrorContainer: { backgroundColor: '#FDECEA', borderRadius: 50, padding: 12 },
-  cardErrorTitulo:  { fontSize: 17, fontWeight: '700', color: '#B71C1C', textAlign: 'center' },
-  cardErrorTexto:   { fontSize: 13, color: colores.textoSuave, textAlign: 'center', lineHeight: 19 },
-  botonReintentar:  { backgroundColor: colores.azul, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 20, paddingVertical: 12, borderRadius: 12 },
+  cardErrorTitulo: { fontSize: 17, fontWeight: '700', color: '#B71C1C', textAlign: 'center' },
+  cardErrorTexto: { fontSize: 13, color: colores.textoSuave, textAlign: 'center', lineHeight: 19 },
+  botonReintentar: { backgroundColor: colores.azul, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 20, paddingVertical: 12, borderRadius: 12 },
   botonReintentarTexto: { color: colores.blanco, fontWeight: '700', fontSize: 14 },
 
-  controlesTop: { position: 'absolute', left: 0, right: 0, flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: 16, alignItems: 'center' },
-  botonControl:       { backgroundColor: 'rgba(0,0,0,0.5)', padding: 10, borderRadius: 24 },
-  botonControlActivo: { backgroundColor: colores.celeste },
-  zoomRow:            { flexDirection: 'row', gap: 6 },
-  botonZoom:          { backgroundColor: 'rgba(0,0,0,0.5)', paddingHorizontal: 12, paddingVertical: 7, borderRadius: 20 },
-  botonZoomActivo:    { backgroundColor: colores.celeste },
-  botonZoomTexto:     { color: '#fff', fontSize: 13, fontWeight: '600' },
+  controlesTop: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+    paddingHorizontal: 16,
+    alignItems: 'center',
+  },
+  zoomRow: { flexDirection: 'row', gap: 6 },
+  botonZoom: { backgroundColor: 'rgba(0,0,0,0.5)', paddingHorizontal: 12, paddingVertical: 7, borderRadius: 20 },
+  botonZoomActivo: { backgroundColor: colores.celeste },
+  botonZoomTexto: { color: '#fff', fontSize: 13, fontWeight: '600' },
   botonZoomTextoActivo: { color: colores.azulProfundo },
 
-  controlesBottom:     { position: 'absolute', bottom: 0, left: 0, right: 0, alignItems: 'center' },
-  botonCaptura:        { width: 72, height: 72, borderRadius: 36, backgroundColor: colores.blanco, alignItems: 'center', justifyContent: 'center', borderWidth: 4, borderColor: colores.celeste, elevation: 6 },
+  controlesBottom: { position: 'absolute', bottom: 0, left: 0, right: 0, alignItems: 'center' },
+  filaCaptura: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    width: '100%',
+    paddingHorizontal: 36,
+  },
+  espaciadorCaptura: {
+    width: 48,
+    height: 48,
+  },
+  botonCaptura: { width: 72, height: 72, borderRadius: 36, backgroundColor: colores.blanco, alignItems: 'center', justifyContent: 'center', borderWidth: 4, borderColor: colores.celeste, elevation: 6 },
   botonCapturaDesactivado: { opacity: 0.4 },
-  botonCapturaInner:   { width: 52, height: 52, borderRadius: 26, backgroundColor: colores.azul },
+  botonCapturaInner: { width: 52, height: 52, borderRadius: 26, backgroundColor: colores.azul },
+  botonLinterna: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    backgroundColor: 'rgba(0,0,0,0.55)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  botonLinternaActivo: {
+    backgroundColor: 'rgba(255, 215, 0, 0.25)',
+    borderWidth: 1.5,
+    borderColor: '#FFD700',
+  },
 });

@@ -1,4 +1,4 @@
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { SafeAreaView, StyleSheet } from 'react-native';
 import { colores } from '@/core/ui/tema';
 import { PantallaEscanearTarjeta } from '@/features/vehiculos/presentation/PantallaEscanearTarjeta';
@@ -6,13 +6,17 @@ import { PantallaEscanearTarjeta } from '@/features/vehiculos/presentation/Panta
 /**
  * Ruta: /escanear-tarjeta
  * Pantalla de escaneo de la Tarjeta de Propiedad Vehicular (HU03).
- * Solo accesible con sesión activa y verificación de identidad completada (HU31).
- * Al guardar con éxito, redirige a la página principal (tab index).
+ * Soporta registro de nuevo vehículo y re-escaneo para actualización.
  */
 export default function EscanearTarjeta() {
+  const { vehiculoId, placaEsperada } = useLocalSearchParams<{
+    vehiculoId?: string;
+    placaEsperada?: string;
+  }>();
+
   const handleGuardado = () => {
-    // Redirige al home tras registrar el vehículo exitosamente
-    router.replace('/(app)');
+    // Redirige al perfil tras registrar o actualizar el vehículo exitosamente
+    router.replace('/(app)/perfil');
   };
 
   const handleCancelar = () => {
@@ -24,6 +28,8 @@ export default function EscanearTarjeta() {
       <PantallaEscanearTarjeta
         onGuardado={handleGuardado}
         onCancelar={handleCancelar}
+        vehiculoId={vehiculoId}
+        placaEsperada={placaEsperada}
       />
     </SafeAreaView>
   );

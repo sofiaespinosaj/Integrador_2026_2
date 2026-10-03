@@ -1,7 +1,8 @@
-from .id_card import ExtractIdResponse, ExtractedData, DocumentType, OCRTextLine
-from .tarjeta_propiedad import ExtractTarjetaResponse, TarjetaPropiedadData
+from .tarjeta_propiedad import ExtractTarjetaResponse, TarjetaPropiedadData, OCRTextLine
 
 __all__ = [
-    "ExtractIdResponse", "ExtractedData", "DocumentType", "OCRTextLine",
-    "ExtractTarjetaResponse", "TarjetaPropiedadData",
+    "ExtractTarjetaResponse",
+    "TarjetaPropiedadData",
+    "OCRTextLine",
 ]
+

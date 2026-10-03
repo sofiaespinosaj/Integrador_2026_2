@@ -4,6 +4,7 @@ import { api } from '@/core/api/client';
 import type {
   DatosTarjetaPropiedad,
   ResultadoOCRTarjeta,
+  VehiculoRegistrado,
 } from '../domain/tipos';
 
 /**
@@ -102,3 +103,28 @@ export async function confirmarVehiculo(
   );
   return data;
 }
+
+/**
+ * Obtiene la lista de vehículos registrados del cliente autenticado.
+ */
+export async function obtenerMisVehiculos(): Promise<VehiculoRegistrado[]> {
+  const { data } = await api.get<VehiculoRegistrado[]>('/vehiculos');
+  return data;
+}
+
+/**
+ * Actualiza un vehículo ya registrado en Supabase tras re-escanear
+ * la tarjeta de propiedad oficial.
+ */
+export async function actualizarVehiculo(
+  vehiculoId: string,
+  datos: DatosTarjetaPropiedad,
+): Promise<{ id: string; mensaje: string }> {
+  const { data } = await api.put<{ id: string; mensaje: string }>(
+    `/vehiculos/${vehiculoId}`,
+    datos,
+  );
+  return data;
+}
+
+

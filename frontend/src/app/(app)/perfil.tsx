@@ -1,19 +1,25 @@
-import { router } from 'expo-router';
-import { useState, type ComponentProps } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { router, useFocusEffect } from 'expo-router';
+import { useCallback, useState, type ComponentProps } from 'react';
+import {
+  ActivityIndicator,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import { mensajeDeError, refrescarSesion } from '@/core/api/client';
+import { mensajeDeError } from '@/core/api/client';
 import { useAuth } from '@/features/auth/application/AuthContext';
 import { Aviso } from '@/core/ui/Aviso';
 import { Boton } from '@/core/ui/Boton';
 import { CampoTexto } from '@/core/ui/CampoTexto';
 import { FondoLavado } from '@/core/ui/FondoLavado';
 import { colores } from '@/core/ui/tema';
-import { BotonEscanearCedula } from '@/features/ocr/presentation/BotonEscanearCedula';
 import { BotonVerificacionDidit } from '@/features/didit/presentation/BotonVerificacionDidit';
 import { ConAutorizacionBiometrica } from '@/features/legal/ConAutorizacionBiometrica';
 import type { DatosExtraidos } from '@/features/ocr/domain/tipos';
-import { Pressable } from 'react-native';
+import { obtenerMisVehiculos } from '@/features/vehiculos/infrastructure/vehiculosApi';
+import type { VehiculoRegistrado } from '@/features/vehiculos/domain/tipos';
 
 type Icono = ComponentProps<typeof MaterialCommunityIcons>['name'];
 
@@ -32,12 +38,138 @@ function ItemPerfil({ icono, etiqueta, valor }: { icono: Icono; etiqueta: string
   );
 }
 
+function TarjetaVehiculo({
+  vehiculo,
+  expandido,
+  onToggleDetalles,
+}: {
+  vehiculo: VehiculoRegistrado;
+  expandido: boolean;
+  onToggleDetalles: () => void;
+}) {
+  return (
+    <View style={styles.tarjetaVehiculo}>
+      {/* Encabezado: Placa estilo colombiano + Marca/Línea/Modelo */}
+      <View style={styles.vehiculoEncabezado}>
+        <View style={styles.placaContenedor}>
+          <Text style={styles.placaTexto}>{vehiculo.placa}</Text>
+          <Text style={styles.placaPais}>COLOMBIA</Text>
+        </View>
+        <View style={styles.vehiculoInfoPrincipal}>
+          <Text style={styles.vehiculoTitulo} numberOfLines={1}>
+            {[vehiculo.marca, vehiculo.linea].filter(Boolean).join(' ') || 'Vehículo'}
+          </Text>
+          <Text style={styles.vehiculoSubtitulo} numberOfLines={1}>
+            {vehiculo.modelo ? `Mod. ${vehiculo.modelo}` : ''}
+            {vehiculo.modelo && vehiculo.color ? ' • ' : ''}
+            {vehiculo.color ? vehiculo.color : ''}
+          </Text>
+        </View>
+      </View>
+
+      {/* Chips con datos destacados */}
+      <View style={styles.vehiculoChips}>
+        {vehiculo.claseVehiculo ? (
+          <View style={styles.chip}>
+            <MaterialCommunityIcons name="car-info" size={13} color={colores.azul} />
+            <Text style={styles.chipTexto}>{vehiculo.claseVehiculo}</Text>
+          </View>
+        ) : null}
+        {vehiculo.combustible ? (
+          <View style={styles.chip}>
+            <MaterialCommunityIcons name="gas-station" size={13} color={colores.azul} />
+            <Text style={styles.chipTexto}>{vehiculo.combustible}</Text>
+          </View>
+        ) : null}
+        {vehiculo.cilindraje ? (
+          <View style={styles.chip}>
+            <MaterialCommunityIcons name="engine" size={13} color={colores.azul} />
+            <Text style={styles.chipTexto}>{vehiculo.cilindraje} cc</Text>
+          </View>
+        ) : null}
+        {vehiculo.servicio ? (
+          <View style={styles.chip}>
+            <MaterialCommunityIcons name="shield-car" size={13} color={colores.azul} />
+            <Text style={styles.chipTexto}>{vehiculo.servicio}</Text>
+          </View>
+        ) : null}
+      </View>
+
+      {/* Botón para alternar ficha técnica detallada */}
+      <Pressable
+        style={styles.botonDetalles}
+        onPress={onToggleDetalles}
+        accessibilityRole="button"
+      >
+        <Text style={styles.botonDetallesTexto}>
+          {expandido ? 'Ocultar ficha técnica' : 'Ver ficha técnica completa'}
+        </Text>
+        <MaterialCommunityIcons
+          name={expandido ? 'chevron-up' : 'chevron-down'}
+          size={16}
+          color={colores.azul}
+        />
+      </Pressable>
+
+      {expandido && (
+        <View style={styles.detallesTecnicos}>
+          <ItemPerfil icono="car-side" etiqueta="Tipo de carrocería" valor={vehiculo.tipoCarroceria ?? undefined} />
+          <ItemPerfil icono="engine-outline" etiqueta="Número de motor" valor={vehiculo.numeroMotor ?? undefined} />
+          <ItemPerfil icono="barcode" etiqueta="VIN / Chasis" valor={vehiculo.vin || vehiculo.chasis || undefined} />
+          <ItemPerfil icono="card-text-outline" etiqueta="Licencia de tránsito" valor={vehiculo.licenciaTransito ?? undefined} />
+          <ItemPerfil icono="car-door" etiqueta="Puertas" valor={vehiculo.puertas ? `${vehiculo.puertas}` : undefined} />
+          <ItemPerfil icono="speedometer" etiqueta="Potencia" valor={vehiculo.potenciaHp ? `${vehiculo.potenciaHp} HP` : undefined} />
+          <ItemPerfil icono="seat-passenger" etiqueta="Capacidad pasajeros" valor={vehiculo.capacidadPasajeros ? `${vehiculo.capacidadPasajeros} personas` : undefined} />
+          <ItemPerfil icono="account-tie" etiqueta="Propietario" valor={vehiculo.propietarioNombres ?? undefined} />
+          <ItemPerfil icono="card-account-details-outline" etiqueta="Cédula propietario" valor={vehiculo.cedulaPropietario ?? undefined} />
+          <ItemPerfil icono="bank" etiqueta="Autoridad de tránsito" valor={vehiculo.autoridadTransito ?? undefined} />
+          <ItemPerfil icono="calendar-range" etiqueta="Fecha de matrícula" valor={vehiculo.fechaMatricula ?? undefined} />
+          <ItemPerfil icono="calendar-check" etiqueta="Fecha de expedición" valor={vehiculo.fechaExpedicion ?? undefined} />
+          <ItemPerfil icono="file-document-outline" etiqueta="Declaración de importación" valor={vehiculo.declaracionImportacion ?? undefined} />
+
+          {/* Botón para volver a escanear este mismo vehículo */}
+          <Pressable
+            style={styles.botonReescanearVehiculo}
+            onPress={() =>
+              router.push({
+                pathname: '/escanear-tarjeta',
+                params: {
+                  vehiculoId: vehiculo.id,
+                  placaEsperada: vehiculo.placa,
+                },
+              } as never)
+            }
+            accessibilityRole="button"
+            accessibilityLabel={`Volver a escanear tarjeta de este vehículo ${vehiculo.placa}`}
+          >
+            <MaterialCommunityIcons name="camera-retake-outline" size={18} color={colores.azul} />
+            <Text style={styles.botonReescanearVehiculoTexto}>
+              Volver a escanear este vehículo
+            </Text>
+          </Pressable>
+        </View>
+      )}
+    </View>
+  );
+}
+
 export default function PerfilScreen() {
   const { user, updateProfile, logout, refrescarUsuario } = useAuth();
 
   const [error, setError] = useState<string | null>(null);
   const [enviando, setEnviando] = useState(false);
   const [saliendo, setSaliendo] = useState(false);
+
+  // Estados de los desplegables del perfil
+  const [seccionPersonalAbierta, setSeccionPersonalAbierta] = useState(true);
+  const [seccionVehiculosAbierta, setSeccionVehiculosAbierta] = useState(true);
+  const [seccionLicenciaAbierta, setSeccionLicenciaAbierta] = useState(true);
+  const [vehiculos, setVehiculos] = useState<VehiculoRegistrado[]>([]);
+  const [cargandoVehiculos, setCargandoVehiculos] = useState(false);
+  const [errorVehiculos, setErrorVehiculos] = useState<string | null>(null);
+  const [vehiculoDetalleExpandido, setVehiculoDetalleExpandido] = useState<string | null>(null);
+
+  const esConductor = user?.role === 'conductor';
 
   // Campos para el modo de completar perfil (onboarding inicial)
   const [numeroCedula, setNumeroCedula] = useState('');
@@ -49,6 +181,28 @@ export default function PerfilScreen() {
   const [lugarExpedicion, setLugarExpedicion] = useState('');
   const [genero, setGenero] = useState('');
   const [autocompletado, setAutocompletado] = useState(false);
+
+  const cargarVehiculos = useCallback(async () => {
+    setCargandoVehiculos(true);
+    setErrorVehiculos(null);
+    try {
+      const data = await obtenerMisVehiculos();
+      setVehiculos(data);
+    } catch (e) {
+      console.warn('Error al cargar vehículos:', e);
+      setErrorVehiculos(mensajeDeError(e));
+    } finally {
+      setCargandoVehiculos(false);
+    }
+  }, []);
+
+  useFocusEffect(
+    useCallback(() => {
+      if (user?.profileCompleted && user?.role !== 'conductor') {
+        cargarVehiculos();
+      }
+    }, [user?.profileCompleted, user?.role, cargarVehiculos])
+  );
 
   const handleDatosExtraidos = (datos: DatosExtraidos) => {
     setNumeroCedula(datos.documentNumber || '');
@@ -92,7 +246,7 @@ export default function PerfilScreen() {
     await logout();
   };
 
-  // MODO 1: Perfil ya completado -> Modo solo lectura con opción de cerrar sesión
+  // MODO 1: Perfil ya completado -> Vista con Desplegables de Información Personal y Vehículos
   if (user?.profileCompleted) {
     const textoGenero =
       user.gender === 'F' ? 'Femenino (F)' : user.gender === 'M' ? 'Masculino (M)' : user.gender;
@@ -100,50 +254,218 @@ export default function PerfilScreen() {
     return (
       <FondoLavado
         titulo="Mi Perfil"
-        subtitulo={user.identidadVerificada ? 'Información personal verificada' : 'Información personal'}
+        subtitulo={
+          user.identidadVerificada
+            ? esConductor
+              ? 'Información verificada del conductor'
+              : 'Información verificada y vehículos'
+            : 'Información de tu cuenta'
+        }
       >
-        {/* Estado de la verificación: los datos vienen de la API (clientes/conductores), no del token (S-4) */}
-        {user.identidadVerificada ? (
-          <View style={styles.badgeVerificado}>
-            <MaterialCommunityIcons name="shield-check" size={22} color="#2E7D32" />
-            <View style={{ flex: 1 }}>
-              <Text style={styles.badgeTitulo}>Identidad Verificada</Text>
-              <Text style={styles.badgeSubtitulo}>Documento oficial registrado en LavaCarTi</Text>
+        {/* DESPLEGABLE 1: INFORMACIÓN PERSONAL */}
+        <View style={styles.desplegableContenedor}>
+          <Pressable
+            style={[
+              styles.desplegableEncabezado,
+              seccionPersonalAbierta && styles.desplegableEncabezadoAbierto,
+            ]}
+            onPress={() => setSeccionPersonalAbierta((prev) => !prev)}
+            accessibilityRole="button"
+            accessibilityLabel="Alternar desplegable de información personal"
+          >
+            <View style={styles.desplegableIcono}>
+              <MaterialCommunityIcons name="account-circle-outline" size={24} color={colores.azul} />
             </View>
-          </View>
-        ) : (
-          <Aviso tipo="info" texto="Tu identidad todavía no está verificada." />
-        )}
+            <View style={styles.desplegableTexto}>
+              <Text style={styles.desplegableTitulo}>Información Personal</Text>
+              <Text style={styles.desplegableSubtitulo}>
+                {user.names ? `${user.names} ${user.lastNames ?? ''}`.trim() : 'Datos registrados'}
+              </Text>
+            </View>
+            <MaterialCommunityIcons
+              name={seccionPersonalAbierta ? 'chevron-up' : 'chevron-down'}
+              size={24}
+              color={colores.textoSuave}
+            />
+          </Pressable>
 
-        {/* Tarjeta con los datos de sólo lectura */}
-        <View style={styles.seccionDatos}>
-          <ItemPerfil icono="card-account-details" etiqueta="Número de documento" valor={user.documentNumber} />
-          <ItemPerfil icono="account" etiqueta="Nombres" valor={user.names} />
-          <ItemPerfil icono="account-outline" etiqueta="Apellidos" valor={user.lastNames} />
-          <ItemPerfil icono="email-outline" etiqueta="Correo electrónico" valor={user.email} />
-          <ItemPerfil icono="account-badge" etiqueta="Rol de cuenta" valor={user.role ?? undefined} />
-          <ItemPerfil icono="calendar" etiqueta="Fecha de Nacimiento" valor={user.birthDate} />
-          <ItemPerfil icono="water-outline" etiqueta="Tipo de Sangre" valor={user.bloodType} />
-          <ItemPerfil icono="calendar-check" etiqueta="Fecha de Expedición" valor={user.expeditionDate} />
-          <ItemPerfil icono="map-marker-outline" etiqueta="Lugar de Expedición" valor={user.expeditionPlace} />
-          <ItemPerfil icono="gender-male-female" etiqueta="Sexo" valor={textoGenero} />
+          {seccionPersonalAbierta && (
+            <View style={styles.desplegableCuerpo}>
+              {user.identidadVerificada ? (
+                <View style={styles.badgeVerificado}>
+                  <MaterialCommunityIcons name="shield-check" size={22} color="#2E7D32" />
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.badgeTitulo}>Identidad Verificada</Text>
+                    <Text style={styles.badgeSubtitulo}>Documento oficial registrado en LavaCarTi</Text>
+                  </View>
+                </View>
+              ) : (
+                <Aviso tipo="info" texto="Tu identidad todavía no está verificada." />
+              )}
+
+              <View style={styles.seccionDatos}>
+                <ItemPerfil icono="card-account-details" etiqueta="Número de documento" valor={user.documentNumber} />
+                <ItemPerfil icono="account" etiqueta="Nombres" valor={user.names} />
+                <ItemPerfil icono="account-outline" etiqueta="Apellidos" valor={user.lastNames} />
+                <ItemPerfil icono="email-outline" etiqueta="Correo electrónico" valor={user.email} />
+                <ItemPerfil icono="account-badge" etiqueta="Rol de cuenta" valor={user.role ?? undefined} />
+                <ItemPerfil icono="calendar" etiqueta="Fecha de Nacimiento" valor={user.birthDate} />
+                <ItemPerfil icono="water-outline" etiqueta="Tipo de Sangre" valor={user.bloodType} />
+                <ItemPerfil icono="calendar-check" etiqueta="Fecha de Expedición" valor={user.expeditionDate} />
+                <ItemPerfil icono="map-marker-outline" etiqueta="Lugar de Expedición" valor={user.expeditionPlace} />
+                <ItemPerfil icono="gender-male-female" etiqueta="Sexo" valor={textoGenero} />
+              </View>
+
+              <Text style={styles.avisoBloqueado}>
+                <MaterialCommunityIcons name="lock-outline" size={14} color={colores.textoSuave} /> Los datos oficiales de identidad no pueden ser modificados.
+              </Text>
+            </View>
+          )}
         </View>
 
-        <Text style={styles.avisoBloqueado}>
-          <MaterialCommunityIcons name="lock-outline" size={14} color={colores.textoSuave} /> Los datos oficiales de identidad no pueden ser modificados.
-        </Text>
+        {/* DESPLEGABLE 2: CONDUCTOR -> LICENCIA DE CONDUCCIÓN | CLIENTE -> VEHÍCULOS REGISTRADOS */}
+        {esConductor ? (
+          <View style={[styles.desplegableContenedor, styles.desplegableEspacio]}>
+            <Pressable
+              style={[
+                styles.desplegableEncabezado,
+                seccionLicenciaAbierta && styles.desplegableEncabezadoAbierto,
+              ]}
+              onPress={() => setSeccionLicenciaAbierta((prev) => !prev)}
+              accessibilityRole="button"
+              accessibilityLabel="Alternar desplegable de licencia de conducción"
+            >
+              <View style={[styles.desplegableIcono, { backgroundColor: '#EDE7F6' }]}>
+                <MaterialCommunityIcons name="card-account-details-outline" size={24} color="#5E35B1" />
+              </View>
+              <View style={styles.desplegableTexto}>
+                <View style={styles.desplegableFilaTitulo}>
+                  <Text style={styles.desplegableTitulo}>Licencia de Conducción</Text>
+                  <View style={[styles.badgeContador, { backgroundColor: '#5E35B1' }]}>
+                    <Text style={styles.badgeContadorTexto}>Próximamente</Text>
+                  </View>
+                </View>
+                <Text style={styles.desplegableSubtitulo}>
+                  Documento oficial del conductor
+                </Text>
+              </View>
+              <MaterialCommunityIcons
+                name={seccionLicenciaAbierta ? 'chevron-up' : 'chevron-down'}
+                size={24}
+                color={colores.textoSuave}
+              />
+            </Pressable>
 
-        {/* Acceso a registrar vehículo (HU03) — solo cuando tiene identidad verificada */}
-        {user.identidadVerificada && (
-          <Pressable
-            style={styles.botonAgregarVehiculo}
-            onPress={() => router.push('/escanear-tarjeta' as never)}
-            accessibilityRole="button"
-            accessibilityLabel="Agregar vehículo"
-          >
-            <MaterialCommunityIcons name="car-outline" size={22} color={colores.blanco} />
-            <Text style={styles.botonAgregarVehiculoTexto}>Agregar Vehículo</Text>
-          </Pressable>
+            {seccionLicenciaAbierta && (
+              <View style={styles.desplegableCuerpo}>
+                <View style={styles.cajaLicenciaPendiente}>
+                  <View style={styles.iconoLicenciaPendiente}>
+                    <MaterialCommunityIcons name="card-account-details-outline" size={38} color="#5E35B1" />
+                  </View>
+                  <Text style={styles.tituloLicenciaPendiente}>Registro de Licencia de Conducción</Text>
+                  <Text style={styles.textoLicenciaPendiente}>Luego se implementa</Text>
+                  <Text style={styles.subtextoLicenciaPendiente}>
+                    Esta sección estará disponible próximamente para que puedas escanear y validar tu licencia oficial de conducción.
+                  </Text>
+                </View>
+              </View>
+            )}
+          </View>
+        ) : (
+          <View style={[styles.desplegableContenedor, styles.desplegableEspacio]}>
+            <Pressable
+              style={[
+                styles.desplegableEncabezado,
+                seccionVehiculosAbierta && styles.desplegableEncabezadoAbierto,
+              ]}
+              onPress={() => setSeccionVehiculosAbierta((prev) => !prev)}
+              accessibilityRole="button"
+              accessibilityLabel="Alternar desplegable de vehículos"
+            >
+              <View style={[styles.desplegableIcono, { backgroundColor: '#E8F5E9' }]}>
+                <MaterialCommunityIcons name="car-multiple" size={24} color="#2E7D32" />
+              </View>
+              <View style={styles.desplegableTexto}>
+                <View style={styles.desplegableFilaTitulo}>
+                  <Text style={styles.desplegableTitulo}>Vehículos Registrados</Text>
+                  <View style={styles.badgeContador}>
+                    <Text style={styles.badgeContadorTexto}>{vehiculos.length}</Text>
+                  </View>
+                </View>
+                <Text style={styles.desplegableSubtitulo}>
+                  {vehiculos.length === 0
+                    ? 'Sin vehículos registrados'
+                    : `${vehiculos.length} vehículo${vehiculos.length === 1 ? '' : 's'} disponible${vehiculos.length === 1 ? '' : 's'}`}
+                </Text>
+              </View>
+              <MaterialCommunityIcons
+                name={seccionVehiculosAbierta ? 'chevron-up' : 'chevron-down'}
+                size={24}
+                color={colores.textoSuave}
+              />
+            </Pressable>
+
+            {seccionVehiculosAbierta && (
+              <View style={styles.desplegableCuerpo}>
+                {cargandoVehiculos ? (
+                  <View style={styles.cargandoContenedor}>
+                    <ActivityIndicator size="small" color={colores.azul} />
+                    <Text style={styles.cargandoTexto}>Cargando información de vehículos...</Text>
+                  </View>
+                ) : errorVehiculos ? (
+                  <View style={{ gap: 8 }}>
+                    <Aviso tipo="error" texto={errorVehiculos} />
+                    <Boton texto="Reintentar" variante="secundario" onPress={cargarVehiculos} />
+                  </View>
+                ) : vehiculos.length === 0 ? (
+                  /* Estado vacío: Sin vehículos registrados */
+                  <View style={styles.vehiculosVacio}>
+                    <View style={styles.vehiculosVacioIcono}>
+                      <MaterialCommunityIcons name="car-outline" size={42} color={colores.azul} />
+                    </View>
+                    <Text style={styles.vehiculosVacioTitulo}>No tienes vehículos registrados</Text>
+                    <Text style={styles.vehiculosVacioTexto}>
+                      Registra tu vehículo escaneando la tarjeta de propiedad oficial para poder solicitar servicios de lavado.
+                    </Text>
+                    <Pressable
+                      style={styles.botonAgregarVehiculo}
+                      onPress={() => router.push('/escanear-tarjeta' as never)}
+                      accessibilityRole="button"
+                      accessibilityLabel="Agregar vehículo"
+                    >
+                      <MaterialCommunityIcons name="plus-circle-outline" size={22} color={colores.blanco} />
+                      <Text style={styles.botonAgregarVehiculoTexto}>Agregar vehículo</Text>
+                    </Pressable>
+                  </View>
+                ) : (
+                  /* Ya tiene uno o más vehículos registrados */
+                  <View style={styles.listaVehiculos}>
+                    {vehiculos.map((v) => (
+                      <TarjetaVehiculo
+                        key={v.id}
+                        vehiculo={v}
+                        expandido={vehiculoDetalleExpandido === v.id}
+                        onToggleDetalles={() =>
+                          setVehiculoDetalleExpandido((prev) => (prev === v.id ? null : v.id))
+                        }
+                      />
+                    ))}
+
+                    {/* Botón para agregar otro vehículo */}
+                    <Pressable
+                      style={styles.botonAgregarOtroVehiculo}
+                      onPress={() => router.push('/escanear-tarjeta' as never)}
+                      accessibilityRole="button"
+                      accessibilityLabel="Agregar otro vehículo"
+                    >
+                      <MaterialCommunityIcons name="plus-circle-outline" size={20} color={colores.azul} />
+                      <Text style={styles.botonAgregarOtroVehiculoTexto}>Agregar otro vehículo</Text>
+                    </Pressable>
+                  </View>
+                )}
+              </View>
+            )}
+          </View>
         )}
 
         <View style={styles.botones}>
@@ -169,7 +491,7 @@ export default function PerfilScreen() {
         </View>
       )}
 
-      {/* Botón de verificación de identidad biométrica con Didit, después de la autorización biométrica (HU32) */}
+      {/* Botón de verificación de identidad biométrica con Didit */}
       <ConAutorizacionBiometrica>
         <BotonVerificacionDidit
           texto="Verificar identidad con Didit"
@@ -188,7 +510,7 @@ export default function PerfilScreen() {
         />
       </ConAutorizacionBiometrica>
 
-      {/* Campos de identidad - Visibles al escanear la cédula */}
+      {/* Campos de identidad */}
       {numeroCedula || nombres || apellidos ? (
         <>
           <CampoTexto
@@ -282,7 +604,7 @@ export default function PerfilScreen() {
 const styles = StyleSheet.create({
   hola: { marginTop: -8, marginBottom: 18, fontSize: 15, color: colores.textoSuave },
   rol: { fontWeight: '700', color: colores.texto, textTransform: 'capitalize' },
-  botones: { marginTop: 12, gap: 12 },
+  botones: { marginTop: 20, gap: 12 },
 
   bannerExito: {
     flexDirection: 'row',
@@ -302,51 +624,160 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 12,
     backgroundColor: '#E8F5E9',
-    borderRadius: 16,
-    padding: 14,
-    marginBottom: 18,
+    borderRadius: 14,
+    padding: 12,
+    marginBottom: 14,
     borderWidth: 1,
     borderColor: '#A5D6A7',
   },
-  badgeTitulo: { fontSize: 14, fontWeight: '700', color: '#1B5E20' },
-  badgeSubtitulo: { fontSize: 12, color: '#2E7D32', marginTop: 2 },
+  badgeTitulo: { fontSize: 13, fontWeight: '700', color: '#1B5E20' },
+  badgeSubtitulo: { fontSize: 11, color: '#2E7D32', marginTop: 2 },
 
-  seccionDatos: {
-    gap: 10,
-    backgroundColor: colores.fondo,
-    borderRadius: 16,
+  // Estilos de los Acordeones / Desplegables
+  desplegableContenedor: {
+    backgroundColor: colores.blanco,
+    borderRadius: 18,
+    borderWidth: 1.5,
+    borderColor: colores.borde,
+    overflow: 'hidden',
+  },
+  desplegableEspacio: {
+    marginTop: 14,
+  },
+  desplegableEncabezado: {
+    flexDirection: 'row',
+    alignItems: 'center',
     padding: 14,
+    backgroundColor: colores.fondo,
+    gap: 12,
+  },
+  desplegableEncabezadoAbierto: {
+    borderBottomWidth: 1,
+    borderBottomColor: colores.borde,
+  },
+  desplegableIcono: {
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+    backgroundColor: colores.espuma,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  desplegableTexto: {
+    flex: 1,
+  },
+  desplegableFilaTitulo: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  desplegableTitulo: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: colores.texto,
+  },
+  desplegableSubtitulo: {
+    fontSize: 12,
+    color: colores.textoSuave,
+    marginTop: 2,
+  },
+  badgeContador: {
+    backgroundColor: colores.azul,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 10,
+  },
+  badgeContadorTexto: {
+    color: colores.blanco,
+    fontSize: 11,
+    fontWeight: '800',
+  },
+  desplegableCuerpo: {
+    padding: 14,
+    backgroundColor: colores.blanco,
+  },
+
+  // Datos personales de solo lectura
+  seccionDatos: {
+    gap: 6,
+    backgroundColor: colores.fondo,
+    borderRadius: 14,
+    padding: 12,
     borderWidth: 1,
     borderColor: colores.borde,
   },
   itemPerfil: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
+    gap: 10,
     paddingVertical: 6,
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: colores.borde,
   },
   itemIcono: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
+    width: 32,
+    height: 32,
+    borderRadius: 16,
     backgroundColor: colores.espuma,
     alignItems: 'center',
     justifyContent: 'center',
   },
   itemInfo: { flex: 1 },
-  itemEtiqueta: { fontSize: 11, color: colores.textoSuave, textTransform: 'uppercase', fontWeight: '600', letterSpacing: 0.4 },
-  itemValor: { fontSize: 15, fontWeight: '600', color: colores.texto, marginTop: 2 },
+  itemEtiqueta: { fontSize: 10, color: colores.textoSuave, textTransform: 'uppercase', fontWeight: '600', letterSpacing: 0.3 },
+  itemValor: { fontSize: 14, fontWeight: '600', color: colores.texto, marginTop: 1 },
 
   avisoBloqueado: {
-    fontSize: 12,
+    fontSize: 11,
     color: colores.textoSuave,
-    marginTop: 14,
-    marginBottom: 6,
+    marginTop: 12,
     textAlign: 'center',
   },
 
+  // Cargando vehículos
+  cargandoContenedor: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 10,
+    paddingVertical: 20,
+  },
+  cargandoTexto: {
+    fontSize: 13,
+    color: colores.textoSuave,
+    fontWeight: '500',
+  },
+
+  // Estado vacío: Sin vehículos
+  vehiculosVacio: {
+    alignItems: 'center',
+    paddingVertical: 18,
+    paddingHorizontal: 12,
+  },
+  vehiculosVacioIcono: {
+    width: 72,
+    height: 72,
+    borderRadius: 36,
+    backgroundColor: colores.espuma,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 12,
+  },
+  vehiculosVacioTitulo: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: colores.texto,
+    textAlign: 'center',
+    marginBottom: 6,
+  },
+  vehiculosVacioTexto: {
+    fontSize: 13,
+    color: colores.textoSuave,
+    textAlign: 'center',
+    lineHeight: 18,
+    marginBottom: 18,
+  },
+
+  // Botón para agregar vehículo
   botonAgregarVehiculo: {
     backgroundColor: colores.azulMedio,
     flexDirection: 'row',
@@ -354,17 +785,196 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 10,
     paddingVertical: 14,
+    paddingHorizontal: 20,
     borderRadius: 16,
-    elevation: 4,
+    width: '100%',
+    elevation: 3,
     shadowColor: colores.azulProfundo,
     shadowOpacity: 0.2,
-    shadowRadius: 8,
+    shadowRadius: 6,
   },
   botonAgregarVehiculoTexto: {
     color: colores.blanco,
     fontWeight: '800',
+    fontSize: 15,
+  },
+
+  // Lista de vehículos
+  listaVehiculos: {
+    gap: 14,
+  },
+  tarjetaVehiculo: {
+    backgroundColor: colores.fondo,
+    borderRadius: 16,
+    borderWidth: 1.5,
+    borderColor: colores.borde,
+    padding: 14,
+  },
+  vehiculoEncabezado: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    marginBottom: 12,
+  },
+  placaContenedor: {
+    backgroundColor: '#FFD100',
+    borderWidth: 2,
+    borderColor: '#111111',
+    borderRadius: 8,
+    paddingVertical: 4,
+    paddingHorizontal: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+    minWidth: 84,
+  },
+  placaTexto: {
+    color: '#111111',
+    fontWeight: '900',
     fontSize: 16,
+    letterSpacing: 1.5,
+  },
+  placaPais: {
+    color: '#111111',
+    fontSize: 7,
+    fontWeight: '800',
+    letterSpacing: 0.8,
+    marginTop: -2,
+  },
+  vehiculoInfoPrincipal: {
+    flex: 1,
+  },
+  vehiculoTitulo: {
+    fontSize: 16,
+    fontWeight: '800',
+    color: colores.texto,
+    textTransform: 'uppercase',
+  },
+  vehiculoSubtitulo: {
+    fontSize: 12,
+    color: colores.textoSuave,
+    marginTop: 2,
+    textTransform: 'capitalize',
+  },
+  vehiculoChips: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+    marginBottom: 10,
+  },
+  chip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: colores.blanco,
+    borderWidth: 1,
+    borderColor: colores.borde,
+    borderRadius: 8,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+  },
+  chipTexto: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: colores.azulProfundo,
+    textTransform: 'uppercase',
+  },
+  botonDetalles: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingVertical: 6,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: colores.borde,
+    marginTop: 4,
+  },
+  botonDetallesTexto: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: colores.azul,
+  },
+  detallesTecnicos: {
+    marginTop: 8,
+    paddingTop: 6,
+    borderTopWidth: 1,
+    borderTopColor: colores.borde,
+  },
+
+  // Botón Agregar Otro Vehículo
+  botonAgregarOtroVehiculo: {
+    backgroundColor: colores.blanco,
+    borderWidth: 1.5,
+    borderColor: colores.azul,
+    borderStyle: 'dashed',
+    borderRadius: 16,
+    paddingVertical: 13,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    marginTop: 4,
+  },
+  botonAgregarOtroVehiculoTexto: {
+    color: colores.azul,
+    fontWeight: '700',
+    fontSize: 14,
+  },
+  botonReescanearVehiculo: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    backgroundColor: colores.blanco,
+    borderWidth: 1.5,
+    borderColor: colores.azul,
+    borderRadius: 12,
+    paddingVertical: 10,
+    paddingHorizontal: 14,
+    marginTop: 12,
+  },
+  botonReescanearVehiculoTexto: {
+    color: colores.azul,
+    fontWeight: '700',
+    fontSize: 13,
+  },
+
+  // Sección de Licencia de Conducción (Conductor - Pendiente)
+  cajaLicenciaPendiente: {
+    alignItems: 'center',
+    paddingVertical: 24,
+    paddingHorizontal: 16,
+    backgroundColor: '#F3E5F5',
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: '#D1C4E9',
+  },
+  iconoLicenciaPendiente: {
+    width: 64,
+    height: 64,
+    borderRadius: 32,
+    backgroundColor: colores.blanco,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 12,
+  },
+  tituloLicenciaPendiente: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: '#4A148C',
+    textAlign: 'center',
+    marginBottom: 4,
+  },
+  textoLicenciaPendiente: {
+    fontSize: 15,
+    fontWeight: '800',
+    color: '#6A1B9A',
+    textAlign: 'center',
+    marginBottom: 6,
+  },
+  subtextoLicenciaPendiente: {
+    fontSize: 12,
+    color: '#7B1FA2',
+    textAlign: 'center',
+    lineHeight: 18,
   },
 });
-
-

@@ -1,7 +1,7 @@
 import { useState, useCallback } from 'react';
 import { mensajeDeError } from '@/core/api/client';
 import type { DatosTarjetaPropiedad } from '../domain/tipos';
-import { procesarTarjeta, confirmarVehiculo } from '../infrastructure/vehiculosApi';
+import { procesarTarjeta, confirmarVehiculo, actualizarVehiculo } from '../infrastructure/vehiculosApi';
 
 type EstadoEscaneo = 'idle' | 'procesando' | 'confirmando' | 'exito' | 'error';
 
@@ -14,8 +14,8 @@ interface UseEscanearTarjetaResult {
   escanear:      (uri: string, lado?: 'frente' | 'reverso') => Promise<DatosTarjetaPropiedad | null>;
   /** Combina los datos del frente y del reverso en un único resultado completo. */
   combinarDatos: (datosFrente: DatosTarjetaPropiedad, datosReverso: DatosTarjetaPropiedad, alertasReverso?: string[]) => DatosTarjetaPropiedad;
-  /** Confirma y persiste el vehículo en la BD (solo lectura — sin edición). */
-  confirmar:     () => Promise<boolean>;
+  /** Confirma y persiste o actualiza el vehículo en la BD (solo lectura — sin edición). */
+  confirmar:     (vehiculoId?: string) => Promise<boolean>;
   /** Descarta el resultado y vuelve al estado inicial para re-escanear. */
   reiniciar:     () => void;
 }
@@ -59,13 +59,17 @@ export function useEscanearTarjeta(): UseEscanearTarjetaResult {
     }
   }, []);
 
-  const confirmar = useCallback(async (): Promise<boolean> => {
+  const confirmar = useCallback(async (vehiculoId?: string): Promise<boolean> => {
     if (!datos) return false;
     setEstado('confirmando');
     setError(null);
 
     try {
-      await confirmarVehiculo(datos);
+      if (vehiculoId) {
+        await actualizarVehiculo(vehiculoId, datos);
+      } else {
+        await confirmarVehiculo(datos);
+      }
       setEstado('exito');
       return true;
     } catch (e) {

@@ -1,7 +1,14 @@
-import { ConflictException, Injectable, InternalServerErrorException, Logger } from '@nestjs/common';
+import {
+  ConflictException,
+  ForbiddenException,
+  Injectable,
+  InternalServerErrorException,
+  Logger,
+  NotFoundException,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
-import type { DatosTarjetaPropiedad } from '../domain/tarjeta-propiedad.entity.js';
+import type { DatosTarjetaPropiedad, VehiculoRegistrado } from '../domain/tarjeta-propiedad.entity.js';
 import { VehiculosRepositorio } from '../domain/vehiculos.gateway.js';
 
 @Injectable()
@@ -36,35 +43,78 @@ export class SupabaseVehiculosRepositorio extends VehiculosRepositorio {
   }
 
   async guardar(userId: string, datos: DatosTarjetaPropiedad): Promise<{ id: string }> {
+    // 1. Obtener o asociar el cliente_id a partir del userId autenticado
+    let clienteId: string | null = null;
+    const { data: cliente, error: errCliente } = await this.admin
+      .from('clientes')
+      .select('id')
+      .eq('user_id', userId)
+      .maybeSingle();
+
+    if (cliente?.id) {
+      clienteId = cliente.id;
+    } else {
+      // Si el cliente no tiene fila aún (ej: usuario registrado con OAuth),
+      // se inicializa en clientes usando la metadata del usuario y datos de la tarjeta.
+      const { data: authUser } = await this.admin.auth.admin.getUserById(userId);
+      const meta = authUser?.user?.user_metadata || {};
+      const nombre = (meta.names || meta.name || meta.full_name || 'CLIENTE').toUpperCase();
+      const apellido = (meta.lastNames || 'PENDIENTE').toUpperCase();
+      const cedula = datos.cedulaPropietario || meta.documentNumber || '00000000';
+      const correo = authUser?.user?.email || null;
+
+      const { data: nuevoCliente, error: errCrear } = await this.admin
+        .from('clientes')
+        .insert({
+          user_id: userId,
+          nombre,
+          apellido,
+          cedula,
+          correo,
+        })
+        .select('id')
+        .single();
+
+      if (errCrear) {
+        this.logger.error(`Error al obtener o crear cliente para userId ${userId}: ${errCrear.message}`);
+        throw new InternalServerErrorException('No se encontró el perfil de cliente asociado.');
+      }
+      clienteId = nuevoCliente.id;
+    }
+
+    // 2. Construir payload con las columnas exactas de la tabla vehiculos
+    const payload = {
+      cliente_id:              clienteId,
+      placa:                   datos.placa,
+      numero_motor:            datos.numeroMotor,
+      chasis:                  datos.chasis,
+      vin:                     datos.vin,
+      licencia_transito:       datos.licenciaTransito,
+      cedula_propietario:      datos.cedulaPropietario,
+      propietario_nombres:     datos.propietarioNombres,
+      marca:                   datos.marca,
+      linea:                   datos.linea,
+      modelo:                  datos.modelo,
+      color:                   datos.color,
+      clase_vehiculo:          datos.claseVehiculo,
+      tipo_carroceria:         datos.tipoCarroceria,
+      combustible:             datos.combustible,
+      servicio:                datos.servicio,
+      cilindraje:              datos.cilindraje,
+      capacidad_pasajeros:     datos.capacidadPasajeros,
+      autoridad_transito:      datos.autoridadTransito,
+      fecha_matricula:         datos.fechaMatricula,
+      fecha_expedicion:        datos.fechaExpedicion,
+      declaracion_importacion: datos.declaracionImportacion,
+      limitacion_propiedad:    datos.limitacionPropiedad ?? datos.restricciones ?? null,
+      puertas:                 datos.puertas,
+      potencia_hp:             datos.potenciaHp,
+      confianza_ocr:           datos.confianzaGeneral ?? null,
+    };
+
     const { data, error } = await this.admin
       .from('vehiculos')
-      .insert({
-        user_id:                  userId,
-        placa:                    datos.placa,
-        numero_motor:             datos.numeroMotor,
-        chasis:                   datos.chasis,
-        vin:                      datos.vin,
-        licencia_transito:        datos.licenciaTransito,
-        cedula_propietario:       datos.cedulaPropietario,
-        marca:                    datos.marca,
-        linea:                    datos.linea,
-        modelo:                   datos.modelo,
-        cilindraje:               datos.cilindraje,
-        color:                    datos.color,
-        clase_vehiculo:           datos.claseVehiculo,
-        tipo_carroceria:          datos.tipoCarroceria,
-        combustible:              datos.combustible,
-        servicio:                 datos.servicio,
-        capacidad_pasajeros:      datos.capacidadPasajeros,
-        capacidad_carga:          datos.capacidadCarga,
-        numero_ejes:              datos.numeroEjes,
-        propietario_nombres:      datos.propietarioNombres,
-        fecha_expedicion:         datos.fechaExpedicion,
-        fecha_matricula:          datos.fechaMatricula,
-        autoridad_transito:       datos.autoridadTransito,
-        declaracion_importacion:  datos.declaracionImportacion,
-        restricciones:            datos.restricciones,
-      })
+      .insert(payload)
       .select('id')
       .single();
 
@@ -81,4 +131,152 @@ export class SupabaseVehiculosRepositorio extends VehiculosRepositorio {
 
     return { id: (data as { id: string }).id };
   }
+
+  async listarPorUsuario(userId: string): Promise<VehiculoRegistrado[]> {
+    // 1. Obtener cliente_id asociado al userId
+    const { data: cliente, error: errCliente } = await this.admin
+      .from('clientes')
+      .select('id')
+      .eq('user_id', userId)
+      .maybeSingle();
+
+    if (errCliente) {
+      this.logger.error(`Error buscando cliente para userId ${userId}: ${errCliente.message}`);
+      throw new InternalServerErrorException('Error al consultar el perfil de cliente.');
+    }
+
+    if (!cliente?.id) {
+      return [];
+    }
+
+    // 2. Consultar vehículos de ese cliente
+    const { data, error } = await this.admin
+      .from('vehiculos')
+      .select('*')
+      .eq('cliente_id', cliente.id)
+      .order('created_at', { ascending: false });
+
+    if (error) {
+      this.logger.error(`Error listando vehículos de cliente ${cliente.id}: ${error.message}`);
+      throw new InternalServerErrorException('Error al consultar los vehículos registrados.');
+    }
+
+    return (data || []).map((row) => ({
+      id: row.id,
+      clienteId: row.cliente_id,
+      placa: row.placa,
+      marca: row.marca,
+      linea: row.linea,
+      modelo: row.modelo,
+      color: row.color,
+      claseVehiculo: row.clase_vehiculo,
+      tipoCarroceria: row.tipo_carroceria,
+      combustible: row.combustible,
+      servicio: row.servicio,
+      cilindraje: row.cilindraje,
+      capacidadPasajeros: row.capacidad_pasajeros,
+      numeroMotor: row.numero_motor,
+      vin: row.vin,
+      chasis: row.chasis,
+      licenciaTransito: row.licencia_transito,
+      propietarioNombres: row.propietario_nombres,
+      cedulaPropietario: row.cedula_propietario,
+      autoridadTransito: row.autoridad_transito,
+      fechaMatricula: row.fecha_matricula,
+      fechaExpedicion: row.fecha_expedicion,
+      declaracionImportacion: row.declaracion_importacion,
+      limitacionPropiedad: row.limitacion_propiedad,
+      puertas: row.puertas,
+      potenciaHp: row.potencia_hp,
+      confianzaOcr: row.confianza_ocr ? Number(row.confianza_ocr) : null,
+      tarjetaPropiedadUrl: row.tarjeta_propiedad_url,
+      tieneSeguro: row.tiene_seguro ?? false,
+      createdAt: row.created_at,
+      updatedAt: row.updated_at,
+    }));
+  }
+
+  async actualizar(
+    vehiculoId: string,
+    userId: string,
+    datos: DatosTarjetaPropiedad,
+  ): Promise<{ id: string }> {
+    // 1. Obtener cliente_id asociado al userId autenticado
+    const { data: cliente, error: errCliente } = await this.admin
+      .from('clientes')
+      .select('id')
+      .eq('user_id', userId)
+      .maybeSingle();
+
+    if (errCliente || !cliente?.id) {
+      throw new NotFoundException('Perfil de cliente no encontrado.');
+    }
+
+    // 2. Consultar el vehículo actual registrado
+    const { data: vehiculoActual, error: errVehiculo } = await this.admin
+      .from('vehiculos')
+      .select('*')
+      .eq('id', vehiculoId)
+      .maybeSingle();
+
+    if (errVehiculo || !vehiculoActual) {
+      throw new NotFoundException('El vehículo a actualizar no fue encontrado.');
+    }
+
+    if (vehiculoActual.cliente_id !== cliente.id) {
+      throw new ForbiddenException('No tienes autorización para actualizar este vehículo.');
+    }
+
+    // 3. Confirmar que la placa leída por OCR coincida con el vehículo registrado
+    const normalizar = (p?: string | null) => (p || '').replace(/[\s-]+/g, '').toUpperCase();
+    const placaActual = normalizar(vehiculoActual.placa);
+    const placaNueva = normalizar(datos.placa);
+
+    if (placaNueva && placaActual && placaNueva !== placaActual) {
+      throw new ConflictException(
+        `La tarjeta escaneada tiene placa ${datos.placa} y no coincide con la placa registrada de este vehículo (${vehiculoActual.placa}).`,
+      );
+    }
+
+    // 4. Actualizar las columnas con los nuevos valores leídos por el OCR
+    const payload = {
+      numero_motor:            datos.numeroMotor ?? vehiculoActual.numero_motor,
+      chasis:                  datos.chasis ?? vehiculoActual.chasis,
+      vin:                     datos.vin ?? vehiculoActual.vin,
+      licencia_transito:       datos.licenciaTransito ?? vehiculoActual.licencia_transito,
+      cedula_propietario:      datos.cedulaPropietario ?? vehiculoActual.cedula_propietario,
+      propietario_nombres:     datos.propietarioNombres ?? vehiculoActual.propietario_nombres,
+      marca:                   datos.marca ?? vehiculoActual.marca,
+      linea:                   datos.linea ?? vehiculoActual.linea,
+      modelo:                  datos.modelo ?? vehiculoActual.modelo,
+      color:                   datos.color ?? vehiculoActual.color,
+      clase_vehiculo:          datos.claseVehiculo ?? vehiculoActual.clase_vehiculo,
+      tipo_carroceria:         datos.tipoCarroceria ?? vehiculoActual.tipo_carroceria,
+      combustible:             datos.combustible ?? vehiculoActual.combustible,
+      servicio:                datos.servicio ?? vehiculoActual.servicio,
+      cilindraje:              datos.cilindraje ?? vehiculoActual.cilindraje,
+      capacidad_pasajeros:     datos.capacidadPasajeros ?? vehiculoActual.capacidad_pasajeros,
+      autoridad_transito:      datos.autoridadTransito ?? vehiculoActual.autoridad_transito,
+      fecha_matricula:         datos.fechaMatricula ?? vehiculoActual.fecha_matricula,
+      fecha_expedicion:        datos.fechaExpedicion ?? vehiculoActual.fecha_expedicion,
+      declaracion_importacion: datos.declaracionImportacion ?? vehiculoActual.declaracion_importacion,
+      limitacion_propiedad:    datos.limitacionPropiedad ?? datos.restricciones ?? vehiculoActual.limitacion_propiedad,
+      puertas:                 datos.puertas ?? vehiculoActual.puertas,
+      potencia_hp:             datos.potenciaHp ?? vehiculoActual.potencia_hp,
+      confianza_ocr:           datos.confianzaGeneral ?? vehiculoActual.confianza_ocr,
+    };
+
+    const { error: errUpdate } = await this.admin
+      .from('vehiculos')
+      .update(payload)
+      .eq('id', vehiculoId);
+
+    if (errUpdate) {
+      this.logger.error(`Error actualizando vehículo ${vehiculoId}: ${errUpdate.message}`);
+      throw new InternalServerErrorException('No se pudo actualizar la información del vehículo.');
+    }
+
+    return { id: vehiculoId };
+  }
 }
+

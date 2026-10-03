@@ -1,4 +1,4 @@
-import type { DatosTarjetaPropiedad, ResultadoOCRTarjeta } from './tarjeta-propiedad.entity.js';
+import type { DatosTarjetaPropiedad, ResultadoOCRTarjeta, VehiculoRegistrado } from './tarjeta-propiedad.entity.js';
 
 /**
  * Puerto de salida: extrae datos de la Tarjeta de Propiedad
@@ -14,7 +14,7 @@ export abstract class TarjetaOCRGateway {
 }
 
 /**
- * Puerto de salida: persiste los datos del vehículo en Supabase.
+ * Puerto de salida: persiste y consulta los datos del vehículo en Supabase.
  */
 export abstract class VehiculosRepositorio {
   abstract guardar(
@@ -23,4 +23,13 @@ export abstract class VehiculosRepositorio {
   ): Promise<{ id: string }>;
 
   abstract existePlaca(placa: string): Promise<boolean>;
+
+  abstract listarPorUsuario(userId: string): Promise<VehiculoRegistrado[]>;
+
+  abstract actualizar(
+    vehiculoId: string,
+    userId: string,
+    datos: DatosTarjetaPropiedad,
+  ): Promise<{ id: string }>;
 }
+

@@ -5,7 +5,6 @@ import unicodedata
 from typing import List, Tuple, Optional
 
 from app.schemas.tarjeta_propiedad import TarjetaPropiedadData
-from app.services.id_parser import IDParser
 
 logger = logging.getLogger("ocr-service.tarjeta-parser")
 
@@ -52,7 +51,7 @@ FIELD_LABELS = {
         "COLOR",
     ],
     "servicio": [
-        "SERVICIO",
+        "SERVICIO", "SERVICIC", "SERVICI", "SERVIC", "SERVICO", "SERVICID",
     ],
     "clase_vehiculo": [
         "CLASE DE VEHÍCULO", "CLASE DE VEHICULO", "CLASE VEHICULO", "CLASE",
@@ -66,6 +65,7 @@ FIELD_LABELS = {
     "capacidad_pasajeros": [
         "CAPACIDAD KG/PSJ", "CAPACIDAD KG", "CAPACIDAD PSJ",
         "CAPACIDAD PASAJEROS", "CAPACIDAD", "PASAJEROS", "PSJ", "CAP/PSJ",
+        "CAPACIDADKA/PSU", "CAPACIDAD KA/PSU", "CAPACIDADKA", "CAPACIDADKG",
     ],
     "numero_motor": [
         "NÚMERO DE MOTOR", "NUMERO DE MOTOR", "NÚMERO DEMOTOR", "NUMERO DEMOTOR",
@@ -214,11 +214,11 @@ COLOR_STOP_WORDS = {
 KNOWN_LABEL_CLEAN_SET = {
     "PLACA", "PLCA", "MARCA", "MARCAVEHICULO", "MARCAVEHÍCULO", "LINEA", "LINE", "LÍNEA", "INEA", "INE", "UINEA",
     "MODELO", "MOOELO", "MODLO", "MODELOLINEA", "REFERENCIA", "CILINDRADA", "CILINDRADACC",
-    "CILINDRAJE", "CILINDRAJECC", "CC", "COLOR", "SERVICIO", "CLASE",
+    "CILINDRAJE", "CILINDRAJECC", "CC", "COLOR", "SERVICIO", "SERVICIC", "SERVICI", "SERVIC", "SERVICO", "CLASE",
     "CLASEDEVEHICULO", "CLASEDEVEHÍCULO", "CLASEVEHICULO", "TIPOCARROCERIA",
     "TIPOCARROCERÍA", "CARROCERIA", "CARROCERÍA", "COMBUSTIBLE",
     "TIPOCOMBUSTIBLE", "CAPACIDAD", "CAPACIDADKGPSJ", "CAPACIDADKG",
-    "CAPACIDADPSJ", "CAPACIDADPASAJEROS", "PASAJEROS", "PSJ", "KGPSJ",
+    "CAPACIDADPSJ", "CAPACIDADPASAJEROS", "PASAJEROS", "PSJ", "KGPSJ", "CAPACIDADKAPSU",
     "NUMERODEMOTOR", "NÚMERODEMOTOR", "NROMOTOR", "NOMOTOR", "MOTOR",
     "VIN", "NOVIN", "NUMEROVIN", "NUMERODECHASIS", "NÚMERODECHASIS",
     "NROCHASIS", "NOCHASIS", "CHASIS", "NUMERODESERIE", "SERIE",
@@ -349,7 +349,7 @@ class TarjetaPropiedadParser:
                             candidate = lines[next_idx].strip()
                             if candidate:
                                 if is_asterisks(candidate) or "*" in candidate:
-                                    return None
+                                    continue
                                 if not cls._is_label(candidate):
                                     return normalize_value(candidate)
 
@@ -675,6 +675,40 @@ class TarjetaPropiedadParser:
 
     # ── PROPIETARIO ──────────────────────────────────────────────────────────
 
+    COMMON_SURNAMES = [
+        'CEBALLOS', 'AGUIRRE', 'RODRIGUEZ', 'GOMEZ', 'GONZALEZ', 'MARTINEZ', 'GARCIA', 'PEREZ',
+        'LOPEZ', 'SANCHEZ', 'RAMIREZ', 'TORRES', 'DIAZ', 'CASTRO', 'VARGAS', 'ROJAS', 'HERRERA',
+        'MORALES', 'MORENO', 'GUTIERREZ', 'JIMENEZ', 'MENDOZA', 'SILVA', 'ORTIZ', 'DUQUE', 'MEJIA',
+        'OSPINA', 'VALENCIA', 'BOTERO', 'ZAPATA', 'CARDONA', 'MONTOYA', 'BEDOYA', 'RESTREPO',
+        'POSADA', 'JARAMILLO', 'OCHOA', 'ARANGO', 'HENAO', 'CASTAÑO', 'TANGARIFE', 'QUINTERO',
+        'RIVERA', 'ALVAREZ', 'LONDOÑO', 'GAVIRIA', 'ESCOBAR', 'ZULUAGA', 'MARIN', 'OCAMPO',
+        'OSORIO', 'VELASQUEZ', 'RENDON', 'ARIAS', 'TABARES', 'TAPIAS', 'SOTO', 'CARDENAS',
+        'PARRA', 'SALAZAR', 'RAMOS', 'CARVAJAL', 'SUAREZ', 'PINZON', 'TRIANA', 'FORERO', 'VEGA',
+        'GUZMAN', 'MUNOZ', 'MUÑOZ', 'SALGADO', 'BERNAL', 'CORREA', 'CABRERA', 'PACHECO', 'CONTRERAS',
+        'CACERES', 'SALINAS', 'MORA', 'RUIZ', 'ACOSTA', 'PARDO', 'FLOREZ', 'HERNANDEZ', 'CAMACHO',
+        'BELTRAN', 'VILLANUEVA', 'ARBOLEDA', 'BUITRAGO', 'MONTES', 'CALDERON', 'CHAVEZ', 'CRUZ',
+        'GUERRERO', 'MERCADO', 'MEDINA', 'RIOS'
+    ]
+
+    @classmethod
+    def _split_joined_words(cls, text: str) -> str:
+        """Separa apellidos o nombres que el OCR haya juntado por kerning estrecho (ej. DIAZTORO -> DIAZ TORO)."""
+        words = text.split()
+        result = []
+        for w in words:
+            found_split = False
+            for s in cls.COMMON_SURNAMES:
+                if w.upper().startswith(s) and len(w) > len(s):
+                    rest = w[len(s):]
+                    if len(rest) >= 3:
+                        result.append(s)
+                        result.append(rest)
+                        found_split = True
+                        break
+            if not found_split:
+                result.append(w)
+        return " ".join(result)
+
     @classmethod
     def _clean_and_validate_nombre_propietario(cls, raw: str) -> Optional[str]:
         """
@@ -700,7 +734,7 @@ class TarjetaPropiedadParser:
             return None
 
         # Separar palabras unidas por kerning (ej. DIAZTORO -> DIAZ TORO)
-        c_split = IDParser.split_joined_words(c)
+        c_split = cls._split_joined_words(c)
         words = c_split.split()
 
         # Debe tener entre 2 y 6 palabras (ej: 'DIAZ TORO SERGIO' o 'JUAN PEREZ')
@@ -1057,48 +1091,81 @@ class TarjetaPropiedadParser:
     # ── COLOR ────────────────────────────────────────────────────────────────
 
     @classmethod
+    def _clean_and_unmerge_color(cls, raw: str) -> Optional[str]:
+        """
+        Limpia un candidato a color y desune palabras pegadas por kerning (ej. GRISADAMANTIO -> GRIS ADAMANTIO).
+        Descarta números o valores que no correspondan a un color.
+        """
+        if not raw or is_asterisks(raw):
+            return None
+        c = raw.strip().upper()
+        # Descartar si son puros dígitos, puntuación o símbolos (ej: '1.', '1.389', '2018')
+        if re.match(r'^[\d\.\,\-\s:#*]+$', c):
+            return None
+        letters = re.sub(r'[^A-ZÁÉÍÓÚÑ]', '', c)
+        if len(letters) < 3:
+            return None
+        if cls._is_label(c):
+            return None
+        for sw in COLOR_STOP_WORDS:
+            c = re.sub(rf'\b{re.escape(sw)}\b', '', c).strip()
+        for serv in SERVICIOS_COLOMBIA:
+            c = re.sub(rf'\b{re.escape(serv)}\b', '', c).strip()
+        for comb in COMBUSTIBLES_COLOMBIA:
+            c = re.sub(rf'\b{re.escape(comb)}\b', '', c).strip()
+        for cla in CLASES_COLOMBIA:
+            c = re.sub(rf'\b{re.escape(cla)}\b', '', c).strip()
+        c = re.sub(r'[\d\.\,\-]+', ' ', c).strip()
+        c = re.sub(r'\s+', ' ', c).strip()
+        if not c or len(c) < 3:
+            return None
+
+        # Desunir colores compuestos unidos por kerning (ej: GRISADAMANTIO -> GRIS ADAMANTIO)
+        base_colors = [
+            "AZUL", "BLANCO", "NEGRO", "GRIS", "PLATEADO", "PLATA",
+            "ROJO", "VERDE", "AMARILLO", "NARANJA", "MARRON", "CAFE",
+            "BEIGE", "DORADO", "VINO", "VINOTINTO", "MORADO", "VIOLETA",
+            "ROSADO", "ROSA", "CELESTE", "TURQUESA"
+        ]
+        for bc in sorted(base_colors, key=len, reverse=True):
+            if c.startswith(bc):
+                rem = c[len(bc):].strip()
+                if len(rem) >= 3:
+                    c = f"{bc} {rem}"
+                elif len(rem) == 0:
+                    c = bc
+                break
+
+        return c if len(c) >= 3 and not cls._is_label(c) else None
+
+    @classmethod
     def extract_color(cls, lines: List[str], full_text: str, servicio: Optional[str], cilindraje: Optional[str]) -> Optional[str]:
         """
-        Extrae el color (soporta colores compuestos como AZUL MATE o NEGRO AZUL).
+        Extrae el color (soporta colores compuestos como GRIS ADAMANTIO o AZUL MATE).
         """
-        raw_color = cls._find_value_by_labels(lines, FIELD_LABELS["color"], search_next=3)
-        if raw_color:
-            clean_col = raw_color.upper()
-            if servicio:
-                clean_col = re.sub(rf'\b{re.escape(servicio.upper())}\b', '', clean_col).strip()
-            if cilindraje:
-                clean_col = clean_col.replace(cilindraje, '').strip()
-            for sw in COLOR_STOP_WORDS:
-                clean_col = re.sub(rf'\b{re.escape(sw)}\b', '', clean_col).strip()
-            clean_col = re.sub(r'\s+', ' ', clean_col).strip()
-            clean_col = re.sub(r'^\d+\s+', '', clean_col).strip()
-            if clean_col and len(clean_col) >= 2 and not cls._is_label(clean_col):
-                return clean_col
-
-        for i, line in enumerate(lines):
+        # 1. Búsqueda por proximidad a la etiqueta COLOR (misma línea y siguientes)
+        for i, line in enumerate(lines[:25]):
             if "COLOR" in line.upper():
                 m_color = re.search(r'COLOR\s*[:=\-]?\s*(.+)', line, flags=re.IGNORECASE)
                 if m_color:
-                    residuo = m_color.group(1).strip().upper()
-                    for sw in COLOR_STOP_WORDS:
-                        residuo = re.sub(rf'\b{re.escape(sw)}\b', '', residuo).strip()
-                    if servicio:
-                        residuo = re.sub(rf'\b{re.escape(servicio.upper())}\b', '', residuo).strip()
-                    residuo = re.sub(r'\s+', ' ', residuo).strip()
-                    if residuo and len(residuo) >= 2 and not cls._is_label(residuo):
-                        return residuo
-                if i + 1 < len(lines):
-                    next_line = lines[i + 1].strip().upper()
-                    if next_line and not cls._is_label(next_line) and len(next_line) >= 2:
-                        residuo = next_line
-                        if cilindraje:
-                            residuo = residuo.replace(cilindraje, '').strip()
-                        if servicio:
-                            residuo = re.sub(rf'\b{re.escape(servicio.upper())}\b', '', residuo).strip()
-                        residuo = re.sub(r'\s+', ' ', residuo).strip()
-                        if residuo:
-                            return residuo
+                    c = cls._clean_and_unmerge_color(m_color.group(1))
+                    if c:
+                        return c
+                for off in range(1, 6):
+                    if i + off < len(lines):
+                        cand = lines[i + off]
+                        c = cls._clean_and_unmerge_color(cand)
+                        if c:
+                            return c
 
+        # 2. Respaldo por _find_value_by_labels
+        raw_color = cls._find_value_by_labels(lines, FIELD_LABELS["color"], search_next=4)
+        if raw_color:
+            c = cls._clean_and_unmerge_color(raw_color)
+            if c:
+                return c
+
+        # 3. Fallback COLORES_BASE en full_text
         found_colors = []
         checked_text = full_text.upper()
         for col_cand in COLORES_BASE:
@@ -1116,7 +1183,7 @@ class TarjetaPropiedadParser:
     def extract_cilindrada_y_servicio(
         cls, lines: List[str], full_text: str
     ) -> Tuple[Optional[str], Optional[str]]:
-        """Extrae Cilindrada y Servicio."""
+        """Extrae Cilindrada (soporta enteros y formato con punto miles, ej: 1.389) y Servicio."""
         cilindraje: Optional[str] = None
         servicio: Optional[str] = None
 
@@ -1126,7 +1193,7 @@ class TarjetaPropiedadParser:
                 break
 
         if not servicio:
-            raw_s = cls._find_value_by_labels(lines, FIELD_LABELS["servicio"], search_next=3)
+            raw_s = cls._find_value_by_labels(lines, FIELD_LABELS["servicio"], search_next=4)
             if raw_s:
                 for serv in SERVICIOS_COLOMBIA:
                     if serv.upper() in raw_s.upper():
@@ -1135,22 +1202,45 @@ class TarjetaPropiedadParser:
                 if not servicio and 1 <= len(raw_s) <= 20 and not cls._is_label(raw_s):
                     servicio = raw_s.upper()
 
-        raw_cc = cls._find_value_by_labels(lines, FIELD_LABELS["cilindraje"], search_next=3)
+        # 1. Búsqueda por _find_value_by_labels
+        raw_cc = cls._find_value_by_labels(lines, FIELD_LABELS["cilindraje"], search_next=4)
         if raw_cc:
-            m = re.search(r'\b(\d{2,4})\b', raw_cc)
+            m = re.search(r'\b(\d{1,2}[\.,]\d{3}|\d{2,4})\b', raw_cc)
             if m:
                 cilindraje = m.group(1)
 
+        # 2. Búsqueda contextual cerca de CILINDRADA / CILINDRAJE (misma línea y siguientes 5)
+        if not cilindraje:
+            for i, line in enumerate(lines[:25]):
+                if any(k in line.upper() for k in ["CILINDRADA", "CILINDRAJE"]):
+                    after = re.sub(r'^.*?(?:CILINDRADA(?:\s*CC)?|CILINDRAJE(?:\s*CC)?)[:\s\.\-]*', '', line, flags=re.IGNORECASE).strip()
+                    m_af = re.search(r'\b(\d{1,2}[\.,]\d{3}|\d{2,4})\b', after)
+                    if m_af:
+                        cilindraje = m_af.group(1)
+                        break
+                    for off in range(1, 6):
+                        if i + off < len(lines):
+                            cand = lines[i + off].strip()
+                            if cls._is_label(cand) or is_asterisks(cand):
+                                continue
+                            m_nxt = re.search(r'^\s*(\d{1,2}[\.,]\d{3}|\d{2,4})\s*$', cand)
+                            if m_nxt:
+                                cilindraje = m_nxt.group(1)
+                                break
+                    if cilindraje:
+                        break
+
+        # 3. Fallback adyacente a SERVICIO
         if not cilindraje and servicio:
-            for line in lines[:20]:
+            for line in lines[:25]:
                 if servicio.upper() in line.upper():
                     rem = line.upper().replace(servicio.upper(), ' ')
-                    for lbl in ["CILINDRADA CC", "CILINDRADA", "CILINDRAJE", "COLOR", "SERVICIO"]:
+                    for lbl in ["CILINDRADA CC", "CILINDRADA", "CILINDRAJE", "COLOR", "SERVICIO", "SERVICIC"]:
                         rem = rem.replace(lbl, ' ')
-                    m_cc = re.search(r'\b(\d{2,4})\b', rem)
+                    m_cc = re.search(r'\b(\d{1,2}[\.,]\d{3}|\d{2,4})\b', rem)
                     if m_cc:
                         cilindraje = m_cc.group(1)
-                    break
+                        break
 
         return cilindraje, servicio
 
@@ -1187,32 +1277,42 @@ class TarjetaPropiedadParser:
                 break
 
         # Capacidad - 1. Por etiquetas
-        raw_cap = cls._find_value_by_labels(lines, FIELD_LABELS["capacidad_pasajeros"], search_next=3)
+        raw_cap = cls._find_value_by_labels(lines, FIELD_LABELS["capacidad_pasajeros"], search_next=4)
         if raw_cap and not is_asterisks(raw_cap):
             m = re.search(r'\b(\d{1,3})\b', raw_cap)
-            if m:
+            if m and 1 <= int(m.group(1)) <= 120:
                 capacidad = int(m.group(1))
 
-        # Capacidad - 2. Por líneas con CAPACIDAD / PASAJEROS / PSJ
+        # Capacidad - 2. Por líneas con CAPACIDAD / PASAJEROS / PSJ (inspeccionando hasta 6 líneas siguientes en cuadrículas)
         if not capacidad:
             for i, line in enumerate(lines):
                 line_u = line.upper()
                 if any(kw in line_u for kw in ["CAPACIDAD", "PASAJEROS", "PSJ", "KG/PSJ", "CAP."]):
                     m = re.search(r'(?:CAPACIDAD|PASAJEROS|PSJ|CAP\.?)[^\d\n]{0,15}(\d{1,3})', line_u)
-                    if m:
+                    if m and 1 <= int(m.group(1)) <= 120:
                         capacidad = int(m.group(1))
                         break
                     m_small = re.search(r'\b([1-9]|[1-9]\d)\b', line_u)
-                    if m_small:
+                    if m_small and 1 <= int(m_small.group(1)) <= 80:
                         capacidad = int(m_small.group(1))
                         break
-                    if i + 1 < len(lines):
-                        next_l = lines[i + 1].strip()
-                        if not is_asterisks(next_l) and not cls._is_label(next_l):
-                            m_next = re.search(r'\b([1-9]|[1-9]\d)\b', next_l)
-                            if m_next:
+                    for off in range(1, 7):
+                        if i + off < len(lines):
+                            cand = lines[i + off].strip()
+                            if is_asterisks(cand) or cls._is_label(cand):
+                                continue
+                            if any(cand.upper() == cl for cl in CLASES_COLOMBIA):
+                                continue
+                            if any(cand.upper() == co for co in COMBUSTIBLES_COLOMBIA):
+                                continue
+                            if any(cand.upper().replace(' ', '') == ca.replace(' ', '') for ca in CARROCERIAS_COLOMBIA):
+                                continue
+                            m_next = re.search(r'^\s*([1-9]|[1-9]\d)\s*$', cand)
+                            if m_next and 1 <= int(m_next.group(1)) <= 80:
                                 capacidad = int(m_next.group(1))
                                 break
+                    if capacidad:
+                        break
 
         # Capacidad - 3. Regex en full_text
         if not capacidad:
@@ -1482,64 +1582,96 @@ class TarjetaPropiedadParser:
         """
         Extrae el número de puertas del vehículo.
         En motos (MOTOCICLETA) suele ser 0 o asteriscos (None).
-        En autos: 2, 3, 4, 5.
+        En autos: 2, 3, 4, 5 (prioriza {2, 3, 4, 5} sobre '1' que proviene de I/E).
         """
-        raw = cls._find_value_by_labels(lines, FIELD_LABELS["puertas"], search_next=2)
-        if raw and not is_asterisks(raw):
-            m = re.search(r'\b([0-9])\b', raw)
-            if m:
-                return int(m.group(1))
+        if clase_vehiculo == "MOTOCICLETA":
+            return 0
 
+        # 1. Búsqueda en líneas con PUERTA
         for i, line in enumerate(lines):
             line_u = line.upper()
             if "PUERTA" in line_u:
-                m = re.search(r'PUERTAS?[:\s\.\-]*([0-9])\b', line_u)
-                if m:
-                    return int(m.group(1))
-                if i + 1 < len(lines):
-                    next_l = lines[i + 1].strip()
-                    if not is_asterisks(next_l):
-                        m_n = re.search(r'\b([0-9])\b', next_l)
-                        if m_n:
-                            return int(m_n.group(1))
+                m_inline = re.search(r'PUERTAS?[:\s\.\-]*([0-9])\b', line_u)
+                if m_inline:
+                    return int(m_inline.group(1))
 
-        if clase_vehiculo == "MOTOCICLETA":
-            return 0
+                cand_doors = []
+                for off in range(1, 6):
+                    if i + off < len(lines):
+                        nxt = lines[i + off].strip()
+                        if is_asterisks(nxt) or cls._is_label(nxt):
+                            continue
+                        if re.search(r'\d{2}/\d{2}/\d{4}', nxt):
+                            continue
+                        m_dig = re.match(r'^([0-9])$', nxt)
+                        if m_dig:
+                            cand_doors.append(int(m_dig.group(1)))
+
+                # En automóviles en Colombia, las puertas son típicamente 2, 3, 4 o 5.
+                # El '1' corresponde al valor 'I' de Importación de la columna I/E adyacente.
+                car_doors = [d for d in cand_doors if d in [2, 3, 4, 5]]
+                if car_doors:
+                    return car_doors[0]
+                elif cand_doors:
+                    return cand_doors[0]
+
+        # 2. Respaldo por _find_value_by_labels
+        raw = cls._find_value_by_labels(lines, FIELD_LABELS["puertas"], search_next=4)
+        if raw and not is_asterisks(raw):
+            m = re.search(r'\b([2-5])\b', raw)
+            if m:
+                return int(m.group(1))
+            m_any = re.search(r'\b([0-9])\b', raw)
+            if m_any:
+                return int(m_any.group(1))
 
         return None
 
     @classmethod
     def extract_potencia_hp(cls, lines: List[str], full_text: str) -> Optional[str]:
         """
-        Extrae Potencia en HP del vehículo.
-        Ejemplo: '26 HP', '26.0', '150 HP'.
+        Extrae Potencia en HP del vehículo (ej: '97', '26', '150').
         Si viene asteriscos (******), retorna None.
         """
-        raw = cls._find_value_by_labels(lines, FIELD_LABELS["potencia_hp"], search_next=2)
-        if raw and not is_asterisks(raw):
-            m = re.search(r'(\d+(?:\.\d+)?)\s*(?:HP)?', raw.upper())
-            if m:
-                val = m.group(1)
-                return f"{val} HP" if "HP" not in raw.upper() else raw.upper()
-
+        # 1. Búsqueda contextual en líneas con POTENCIA / HP
         for i, line in enumerate(lines):
             line_u = line.upper()
             if "POTENCIA" in line_u:
-                after = re.sub(r'.*POTENCIA[:\s\.\-]*', '', line, flags=re.IGNORECASE).strip()
+                # Caso A: en la misma línea
+                after = re.sub(r'^.*?(?:POTENCIA\s*(?:HP|\(HP\)|/HP)?|HP)[:\s\.\-]*', '', line, flags=re.IGNORECASE).strip()
                 if after and not is_asterisks(after) and not cls._is_label(after):
-                    m = re.search(r'(\d+(?:\.\d+)?)\s*(?:HP)?', after.upper())
-                    if m:
-                        return f"{m.group(1)} HP"
-                if i + 1 < len(lines):
-                    next_l = lines[i + 1].strip()
-                    if next_l and not is_asterisks(next_l) and not cls._is_label(next_l):
-                        m = re.search(r'(\d+(?:\.\d+)?)\s*(?:HP)?', next_l.upper())
-                        if m:
-                            return f"{m.group(1)} HP"
+                    m_inline = re.search(r'^\s*(\d{1,4}(?:\.\d+)?)\s*(?:HP)?', after, flags=re.IGNORECASE)
+                    if m_inline and 5 <= float(m_inline.group(1)) <= 1000:
+                        return m_inline.group(1)
 
-        m_hp = re.search(r'\b(\d+(?:\.\d+)?)\s*HP\b', full_text.upper())
-        if m_hp:
-            return f"{m_hp.group(1)} HP"
+                # Caso B: en las líneas siguientes (hasta 5)
+                for off in range(1, 6):
+                    if i + off < len(lines):
+                        nxt = lines[i + off].strip()
+                        if is_asterisks(nxt) or cls._is_label(nxt):
+                            continue
+                        if re.search(r'\d{2}/\d{2}/\d{4}', nxt) or any(k in nxt.upper() for k in ["IMPORT", "FECHA", "MATRICULA", "EXPEDICION"]):
+                            continue
+                        digits_only = re.sub(r'\D', '', nxt)
+                        if len(digits_only) > 4:
+                            continue
+                        m_next = re.search(r'^\s*(\d{1,4}(?:\.\d+)?)\s*(?:HP)?\s*$', nxt, flags=re.IGNORECASE)
+                        if m_next and 5 <= float(m_next.group(1)) <= 1000:
+                            return m_next.group(1)
+
+        # 2. Respaldo por _find_value_by_labels
+        raw = cls._find_value_by_labels(lines, FIELD_LABELS["potencia_hp"], search_next=4)
+        if raw and not is_asterisks(raw):
+            digits_only = re.sub(r'\D', '', raw)
+            if len(digits_only) <= 4:
+                m = re.search(r'(\d{1,4}(?:\.\d+)?)\s*(?:HP)?', raw.upper())
+                if m and 5 <= float(m.group(1)) <= 1000:
+                    return m.group(1)
+
+        # 3. Respaldo por full_text (ej: '97 HP' o '26 HP')
+        m_hp = re.search(r'\b(\d{1,4}(?:\.\d+)?)\s*HP\b', full_text.upper())
+        if m_hp and 5 <= float(m_hp.group(1)) <= 1000:
+            return m_hp.group(1)
 
         return None
 
