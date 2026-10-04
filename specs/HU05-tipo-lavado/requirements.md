@@ -3,7 +3,7 @@
 - **Historia:** Como cliente, quiero seleccionar el tipo de lavado (básico a premium «10/10») para adaptar el servicio a mi vehículo.
 - **Prioridad:** Must Have (backlog)
 - **Criterios del backlog:** catálogo dinámico con descripción y precios; selección de un vehículo previamente registrado. IA: N/A.
-- **Estado:** Borrador para aprobación (Fase 2 SDD), 2026-10-04.
+- **Estado:** Aprobado (Fase 2 SDD) el 2026-10-04. Respuestas del equipo: «Continuar» guarda la selección y muestra «Siguiente paso: dirección y hora (próximamente)» sin navegar; `tipos_lavado.id` es `uuid`; endpoint mínimo en `servicios` con `@Roles('cliente')` sin tocar HU03; SOAT vencido queda fuera (posible requisito, va al README). Ajuste de RF-15/CA-09 aprobado en la Fase 3.
 - **Rama:** `feature/HU05-tipo-lavado` (merge de `987c174` de Santiago sobre `develop` @ `7e665e7`).
 - **Insumos:** [diagnostico.md](diagnostico.md), [investigacion-rls-vehiculos.md](investigacion-rls-vehiculos.md).
 - **Fuera de alcance:** crear la solicitud de servicio (HU06), política de servicio (HU28), eliminación de cuenta (HU33), edición del catálogo por el administrador.
@@ -30,7 +30,7 @@ Estado de cada requisito según el diagnóstico: ✅ ya implementado · 🟡 par
 | RF-12 | **El sistema debe** permitir usar los endpoints del catálogo y de vehículos solo al rol `cliente`; **si** un conductor o un administrador los llama, **entonces debe** responder 403 «No tienes permiso para esta acción». | ❌ | Sin `@Roles('cliente')`; a un conductor le da 500. |
 | RF-13 | **El sistema debe** mostrar el botón de ir a reservar solo a clientes. | ✅ | `index.tsx`. |
 | RF-14 | **El sistema no debe** exponer `POST /servicios/solicitar` ni mostrar un mensaje de éxito sin que se haya creado un servicio. | ❌ | Decisión del equipo: eliminarlo (lo reemplaza la HU06). |
-| RF-15 | **El sistema no debe** aceptar un precio, monto ni descuento enviado por el cliente en ninguna ruta de esta HU; **si** el cuerpo trae campos no permitidos, **entonces debe** responder 400 «El campo "…" no está permitido». | 🟡 | El `ValidationPipe` global ya usa `whitelist` + `forbidNonWhitelisted`; falta una prueba que lo demuestre. |
+| RF-15 | **El sistema no debe** tener ninguna ruta de esta HU que reciba cuerpo, y **no debe** aceptar ni usar un precio, monto o descuento que venga del cliente; el precio siempre se lee de `tipos_lavado`. (El 400 por campo extra, con el `ValidationPipe` global, se prueba en la HU06, que sí tiene DTO.) | 🟡 | Tras eliminar `POST /servicios/solicitar` no queda ruta con cuerpo; falta la prueba que lo demuestre. |
 | RF-16 | **El sistema debe** exigir sesión válida en todas las rutas de esta HU; **si** el token falta o venció, **entonces debe** responder 401 y la app debe llevar al cliente a iniciar sesión. | ✅ | `JwtAuthGuard` global. |
 | RF-17 | **Si** el usuario tiene políticas pendientes de aceptar, **entonces** las rutas de esta HU deben responder 403 como ya hace `PoliticasGuard` y la app debe llevarlo a aceptarlas. | ✅ | Guard global; no requiere cambios. |
 | RF-18 | **Para poder probar** la pantalla, **la base de datos debe** tener tipos de lavado de prueba: Estándar $45.000 y 10/10 $90.000, marcados como valores provisionales pendientes de Credilondon, cargados con una migración de datos idempotente (sin duplicar filas si se ejecuta dos veces). | ❌ | Hoy hay 2 filas (Básico $30.000, Premium $60.000). Migración propuesta en Fase 3; no se ejecuta sin aprobación. |
@@ -71,7 +71,8 @@ Estado de cada requisito según el diagnóstico: ✅ ya implementado · 🟡 par
 - *Dado* un conductor, *entonces* no ve el botón de reservar.
 
 **CA-09 · Sin precios del cliente (RF-15)**
-- *Dado* un cliente, *cuando* envía en cualquier cuerpo un campo `precio` o `monto`, *entonces* recibe 400 «El campo "precio" no está permitido» y no cambia nada.
+- *Dado* un cliente, *cuando* hace `POST /servicios/solicitar` con un `precio`, *entonces* recibe 404 (la ruta ya no existe) y no cambia nada.
+- *Dado* un cliente, *cuando* llama `GET /servicios/catalogo?precio=1`, *entonces* el parámetro se ignora y el precio devuelto es el de la base.
 - *Dado* el contrato de selección (§3), *entonces* no contiene ningún campo de precio que la HU06 deba creer.
 
 **CA-10 · Sesión y políticas (RF-16, RF-17)**

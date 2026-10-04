@@ -1,6 +1,6 @@
 # HU05 — Selección del tipo de lavado · Diseño
 
-- **Estado:** Borrador para aprobación (Fase 3 SDD), 2026-10-04.
+- **Estado:** Aprobado (Fase 3 SDD) el 2026-10-04, con las decisiones de §8.
 - **Requisitos:** [requirements.md](requirements.md) (aprobado). **Insumos:** [diagnostico.md](diagnostico.md), [investigacion-rls-vehiculos.md](investigacion-rls-vehiculos.md).
 - **Regla de esta fase:** las migraciones de §4 están **propuestas, no ejecutadas**. No se aplica nada a la base compartida sin tu aprobación.
 
@@ -219,14 +219,12 @@ begin;
 drop policy if exists cliente_ve_sus_vehiculos on public.vehiculos;
 create policy cliente_ve_sus_vehiculos on public.vehiculos
   for select to authenticated
-  using (
-    cliente_id in (select c.id from public.clientes c where c.user_id = auth.uid())
-  );
+  using (cliente_id = (select public.mi_cliente_id()));
 
 commit;
 ```
 - Es idempotente (`drop policy if exists` + `create`) y toca solo `vehiculos`.
-- **Depende de que `clientes` permita al propio usuario leer su fila** (`user_id = auth.uid()`): la subconsulta se evalúa con el RLS de `clientes`. Si no lo permite, la política devolvería siempre 0 filas; la prueba RLS (§6) lo detecta y entonces se cambiaría por una función `security definer`. **Necesito confirmar las políticas de `clientes`** (ver §8).
+- **Usa `public.mi_cliente_id()`**, función que ya existe en la base y que usan las políticas de `servicios` (decisión del equipo, §8). `(select …)` hace que se evalúe una vez por consulta, no por fila. La prueba RLS (§6) verifica que funcione; si `mi_cliente_id()` no devolviera el cliente del usuario, la política devolvería 0 filas y la prueba lo mostraría.
 - No se modifica la migración vieja de HU03 (`20261003000000_hu03_vehiculos.sql`); la deriva queda documentada, no se corrige aquí.
 
 ### 4.2 `supabase/migrations/20261005000100_hu05_tipos_lavado_pruebas.sql` — datos provisionales (RF-18)
@@ -240,8 +238,8 @@ commit;
 -- Idempotente: no duplica filas si se ejecuta más de una vez (compara por nombre).
 begin;
 
-insert into public.tipos_lavado (nombre, descripcion, precio_base, activo)
-select v.nombre, v.descripcion, v.precio_base, true
+insert into public.tipos_lavado (id, nombre, descripcion, precio_base, activo)
+select gen_random_uuid(), v.nombre, v.descripcion, v.precio_base, true
 from (values
   ('Estándar', 'Lavado exterior e interior básico. [Descripción provisional de prueba]', 45000),
   ('10/10',    'Lavado completo premium con detalle de interior y exterior. [Descripción provisional de prueba]', 90000)
@@ -251,8 +249,9 @@ where not exists (select 1 from public.tipos_lavado t where t.nombre = v.nombre)
 commit;
 ```
 - Tras aplicarla, el catálogo de pruebas queda en 4 filas, de menor a mayor: Básico $30.000, **Estándar $45.000**, Premium $60.000, **10/10 $90.000**.
-- No usa `on conflict` porque no sé si `nombre` tiene restricción única; `where not exists` funciona en cualquier caso.
-- Supone que `id` tiene valor por defecto (`gen_random_uuid()`) y que no hay otras columnas `NOT NULL` sin valor por defecto (§8).
+- No usa `on conflict` porque `nombre` no es único (confirmado, §8); `where not exists` evita duplicados.
+- Pone el `id` explícito con `gen_random_uuid()` para no depender del valor por defecto. Las únicas columnas `NOT NULL` sin valor por defecto conocidas son `nombre` y `precio_base`, ambas cubiertas.
+- Las descripciones llevan la marca «[Descripción provisional de prueba]»: deben quitarse cuando Credilondon confirme los valores (se registra en el README).
 - Reversa de pruebas: `delete from public.tipos_lavado where nombre in ('Estándar','10/10');` (no forma parte de la migración).
 
 ### 4.3 Sin otros cambios de esquema
@@ -291,13 +290,13 @@ Solo se ejecuta **después** de que apruebes y se aplique la migración 4.1, y e
 
 **Manuales en Expo Go (celular físico, backend local)** — lista completa en la tarea final; cubre: ver catálogo con precio COP, elegir tipo y vehículo, resumen y «Continuar», sin vehículos → registrar → volver, catálogo vacío, modo avión + «Reintentar», conductor/administrador sin botón y 403 por API, cierre de sesión limpia la selección.
 
-## 7. Ajustes propuestos a `requirements.md` (necesitan tu aprobación)
+## 7. Ajustes a `requirements.md` (aprobados el 2026-10-04 y ya aplicados)
 1. **RF-15 / CA-09:** como ya no queda ninguna ruta de HU05 con cuerpo, «responder 400 si el cuerpo trae `precio`» no se puede probar en esta HU. Propongo reescribirlo así: *«El sistema no debe tener ninguna ruta de esta HU que reciba cuerpo; el precio no se acepta ni se usa desde el cliente»*, verificado con la prueba de 404 en `/servicios/solicitar` y la de `?precio=` ignorado. La prueba de 400 con campo extra se hará en la HU06, que sí tiene DTO, usando el `ValidationPipe` global (`whitelist` + `forbidNonWhitelisted`).
 2. **CA-03 (vehículo ajeno):** la parte «en HU06 será rechazado» es contrato, no prueba de HU05; se queda como nota.
 
-## 8. Lo que necesito de ti antes de la Fase 4
-1. **Columnas de `tipos_lavado`** (la consulta de `information_schema.columns`): ¿`id` tiene valor por defecto? ¿hay otras columnas `NOT NULL` sin valor por defecto (ej. `orden`, `created_at`)? ¿`nombre` es único?
-2. **Políticas de `clientes`** (de `pg_policies`): ¿existe una de `select` para `user_id = auth.uid()`? De eso depende que la política 4.1 funcione tal cual.
-3. **Columnas `NOT NULL` de `clientes` y `vehiculos`:** el script RLS debe crear un cliente y un vehículo temporales con la llave de servicio.
-4. **¿Apruebas los ajustes de §7?**
-5. Confirmación de **DD-3** (reutilizar el caso de uso de HU03 declarándolo en `ServiciosModule`, sin exportarlo desde su módulo).
+## 8. Decisiones del equipo sobre el diseño (2026-10-04)
+1. `tipos_lavado`: solo `nombre` y `precio_base` son `NOT NULL` sin valor por defecto conocido; `nombre` no es único. El INSERT lleva `id` explícito con `gen_random_uuid()`.
+2. `clientes` tiene la política `cliente_ve_su_perfil` (SELECT, `user_id = auth.uid()`). Además existe `mi_cliente_id()` (la usan las políticas de `servicios`): la política de `vehiculos` usa `cliente_id = (select public.mi_cliente_id())`, y la prueba RLS lo verifica.
+3. Para el script RLS: `clientes` exige `user_id`, `nombre`, `apellido`, `cedula`, `correo` y `rostro_verificado`; `vehiculos` exige `cliente_id` y `placa`. `cedula`, `correo` y `placa` son únicos: se usan valores aleatorios y se borra todo al terminar.
+4. Ajustes de §7 aprobados (el 400 por campo extra se prueba en la HU06).
+5. DD-3 aprobada: el caso de uso de HU03 se declara en `ServiciosModule`, sin tocar HU03.
