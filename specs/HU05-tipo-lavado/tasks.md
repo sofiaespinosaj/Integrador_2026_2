@@ -10,7 +10,7 @@
 
 ## Bloque A — Base de datos (solo archivos; nada se ejecuta)
 
-- [ ] **T01 · Migración: lectura de vehículos propios** (1 h) — RF-19, RNF-01
+- [x] **T01 · Migración: lectura de vehículos propios** (1 h) — RF-19, RNF-01
   - Crea `supabase/migrations/20261005000000_hu05_vehiculos_select.sql` (SQL de design §4.1, con `mi_cliente_id()`).
   - Verifica: revisión del SQL (idempotente, solo `select`, solo `vehiculos`); `git diff` muestra un único archivo nuevo.
   - Commit: `feat(db): política de lectura de vehículos propios para HU05`
