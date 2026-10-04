@@ -20,10 +20,11 @@
   - Verifica: revisión del SQL; el comentario lista Estándar $45.000 y 10/10 $90.000 como provisionales.
   - Commit: `feat(db): tipos de lavado provisionales de prueba para HU05`
 
-- [ ] **T03 · 👤 Aplicar las dos migraciones a la base compartida** (0,5 h) — puerta de aprobación
+- [x] **T03 · 👤 Aplicar las dos migraciones a la base compartida** (0,5 h) — puerta de aprobación
   - **Solo con tu confirmación explícita.** Tú las ejecutas en el SQL Editor (o me autorizas por escrito a hacerlo). Antes te muestro el SQL final.
   - Verifica con SQL de solo lectura: `pg_policies` de `vehiculos` muestra `cliente_ve_sus_vehiculos` (SELECT); `select nombre, precio_base from tipos_lavado order by precio_base` devuelve 4 filas; ejecutar la T02 dos veces no cambia el conteo.
   - Sin commit (no cambia archivos). Se anota el resultado en este archivo.
+  - **Resultado (2026-10-04, aplicado por Sofía en el SQL Editor):** política en `vehiculos`: `cliente_ve_sus_vehiculos`, SELECT, `authenticated`, condición `cliente_id = (select mi_cliente_id())`. `tipos_lavado`: 4 filas activas y sin repetidos — Lavado Básico $30.000, Estándar $45.000, Lavado Premium $60.000, 10/10 $90.000.
 
 ## Bloque B — Backend
 
