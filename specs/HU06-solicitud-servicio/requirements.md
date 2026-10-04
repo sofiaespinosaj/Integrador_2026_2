@@ -2,7 +2,7 @@
 
 - **Historia:** Como cliente, quiero ingresar dirección, hora e instrucciones de acceso para coordinar la recogida sin contratiempos.
 - **Prioridad:** Must Have (backlog). **Criterios del backlog:** campo amplio para indicaciones de acceso (ej. «llaves en portería»); selección de fecha y hora. IA: N/A.
-- **Estado:** Borrador para aprobación (Fase 1 SDD), 2026-10-04.
+- **Estado:** Aprobado (Fase 1 SDD) el 2026-10-04, con ajustes: RF-22 reformulado (el identificador existente se resuelve primero y devuelve 200 sin otras validaciones), RF-27 afinado y RF-31 nuevo (P-13). Decisiones de diseño en §5.
 - **Rama:** `feature/HU06-solicitud-servicio` (desde `feature/HU05-tipo-lavado` @ `6fb4762`). **Se une a `develop` después de la HU05.**
 - **Insumos:** [diagnostico.md](diagnostico.md) (hallazgos verificados de la base), `specs/HU05-tipo-lavado/` (contrato de la selección), `specs/HU32-politicas/README.md` (contrato de HU28) y `legal/`.
 - **Alcance:** pedir dirección, fecha y hora e instrucciones; mostrar un resumen de confirmación; **crear el servicio en estado `solicitado`** a partir de la selección de la HU05.
@@ -63,7 +63,7 @@ Estado de cada requisito según el diagnóstico: ✅ ya implementado · 🟡 par
 | RF-19 | **Si** el cliente no tiene la identidad verificada, **entonces el sistema debe** responder 403 «Verifica tu identidad para solicitar un servicio». La verificación se lee de `clientes` (nunca de `user_metadata`). | ❌ | Pendiente de la HU05. |
 | RF-20 | **Si** quien llama es conductor o administrador, **entonces el sistema debe** responder 403 «No tienes permiso para esta acción»; **si** no tiene rol, 403; **si** tiene políticas pendientes, 403 «Debes aceptar la nueva versión de nuestras políticas»; **si** no hay sesión válida, 401. | 🟡 | Guards globales ✅ (JWT, rol, políticas); falta aplicarlos a la ruta nueva y probarlos. |
 | RF-21 | **Si** el cliente ya tiene 3 solicitudes activas, **entonces el sistema debe** rechazar la nueva con un mensaje claro («Ya tienes 3 solicitudes activas…») sin crear nada. | ❌ | Estados activos: D-7. |
-| RF-22 | **Cuando** se envíe la misma solicitud más de una vez (mismo identificador), **el sistema debe** devolver el **mismo servicio** si es del mismo cliente, sin crear otro ni duplicar el historial; **si** el identificador pertenece a otro cliente, **entonces debe** responder un error genérico sin revelar que existe. | ❌ | `servicios_pkey` garantiza unicidad (D-6). |
+| RF-22 | **Cuando** llegue una solicitud, **el sistema debe buscar primero si el identificador ya existe**. **Si** existe y es del **mismo cliente**, **entonces debe** devolver ese mismo servicio con 200, **sin aplicar ninguna otra validación** (límite de activas, plazo, horario, vehículo ni tipo), sin crear otro y sin duplicar el historial: el reintento de la tercera solicitud o uno tardío no debe fallar. **Si** existe y es de **otro cliente**, **entonces debe** responder un error genérico sin revelar que existe. **Solo si no existe** aplica el resto de las reglas y crea el servicio (201). | ❌ | `servicios_pkey` garantiza unicidad (D-6). |
 | RF-23 | **El sistema debe** crear el servicio **solo desde el backend con la llave de servicio**; **un cliente con su token no debe** poder insertar, actualizar ni borrar filas de `servicios` por la API de Supabase, y solo debe ver las suyas. | 🟡 | Hoy no existe política INSERT/UPDATE/DELETE para clientes y sí `cliente_ve_sus_servicios` ✅; falta demostrarlo en `test:rls`. |
 | RF-24 | **El sistema debe** dejar la ruta preparada para la HU28: que se pueda agregar `@RequiereAceptacion('servicio')` (backend) y la casilla de aceptación (app) **sin rediseñar** el endpoint ni la pantalla. La HU06 **no** exige ni pide esa aceptación. | ❌ | Contrato de HU28 en `specs/HU32-politicas/README.md`. |
 | RF-25 | **Si** ocurre un error inesperado al crear, **entonces el sistema debe** responder 500 con un mensaje fijo en español, sin detalles de la base. | ❌ | Filtro global ✅. |
@@ -73,10 +73,11 @@ Estado de cada requisito según el diagnóstico: ✅ ya implementado · 🟡 par
 | ID | Requisito | Estado | Base |
 |---|---|---|---|
 | RF-26 | **Mientras** se envía la confirmación, **el sistema debe** deshabilitar el botón «Confirmar solicitud» y mostrar un indicador, de modo que un doble toque no envíe dos solicitudes. | ❌ | |
-| RF-27 | **El sistema debe** generar el identificador de la solicitud (UUID) **una vez por intento de confirmación** y reutilizarlo en cada reintento, de modo que repetir el envío (por ejemplo, tras perder la respuesta) devuelva el mismo servicio. Se genera uno nuevo solo cuando la persona cambia los datos o empieza otra solicitud. | ❌ | D-6. |
+| RF-27 | **El sistema debe** generar el identificador de la solicitud (UUID) **una vez por intento de confirmación** y reutilizarlo en cada reintento cuyo resultado sea incierto (sin respuesta, tiempo agotado o error 5xx), de modo que repetir el envío devuelva el mismo servicio. Se genera uno nuevo cuando la persona cambia los datos, empieza otra solicitud o el servidor **rechaza** la solicitud (respuesta 4xx, que garantiza que no se creó nada). | ❌ | D-6. |
 | RF-28 | **Si** falla la red al confirmar (sin conexión, tiempo agotado, error del servidor), **entonces el sistema debe** mostrar un mensaje en español y un botón «Reintentar» **sin perder** lo que la persona escribió ni la selección. | ❌ | `mensajeDeError` ya traduce errores de red (HU01). |
 | RF-29 | **Si** el servidor rechaza la hora (RF-15), **entonces el sistema debe** volver al paso de fecha y hora con el mensaje y los demás datos intactos. | ❌ | |
 | RF-30 | **Si** el servidor responde 401 (sesión vencida), **entonces el sistema debe** llevar al inicio de sesión como en el resto de la app. | ✅ | Interceptor del cliente HTTP (HU01). |
+| RF-31 | **Cuando** se intente eliminar un vehículo que tiene servicios asociados, `DELETE /vehiculos/:id` (HU03) **debe** responder 409 «Este vehículo tiene servicios asociados y no se puede eliminar». El caso se detecta por el **código de Postgres `23503`** (violación de llave foránea), no por el texto del error. Cambio mínimo en el repositorio de vehículos, con prueba, en un commit propio. | ❌ | Consecuencia de la llave foránea `servicios_vehiculo_id_fkey` (P-13, aprobada). Si la base no entrega ese código por `supabase-js`, se informa qué devuelve antes de implementarlo. |
 
 ## 2. Criterios de aceptación (Dado / Cuando / Entonces)
 
@@ -122,7 +123,9 @@ Estado de cada requisito según el diagnóstico: ✅ ya implementado · 🟡 par
 
 **CA-10 · Doble envío e idempotencia (RF-22, RF-26, RF-27)**
 - *Dado* un doble toque en «Confirmar solicitud», *entonces* el botón queda deshabilitado tras el primero y se crea un solo servicio.
-- *Dado* un reenvío con el mismo identificador y el mismo cliente, *entonces* la API devuelve el mismo servicio y el historial no se duplica.
+- *Dado* un reenvío con el mismo identificador y el mismo cliente, *entonces* la API devuelve el mismo servicio con **200** y el historial no se duplica.
+- *Dado* un cliente que ya tiene 3 solicitudes activas y reenvía el identificador de la tercera (ya creada), *entonces* recibe **200** con ese servicio, no el error de límite; igual con un reintento tardío cuya hora ya venció el plazo o salió del horario.
+- *Dado* un identificador que no existe y un cliente con 3 solicitudes activas, *entonces* se aplica el límite y recibe 409 (solo si no existe se aplica el resto de las reglas).
 - *Dado* el mismo identificador de otro cliente, *entonces* se responde un error genérico y no se revela que existe.
 
 **CA-11 · Fallas de red (RF-28, RF-29)**
@@ -151,7 +154,7 @@ El backend responde con el servicio creado (identificador, estado, tipo y precio
 | ID | Requisito |
 |---|---|
 | RNF-01 | **Seguridad:** el servicio se crea solo desde el backend con la llave de servicio, que no sale del backend; ninguna política INSERT, UPDATE ni DELETE para clientes en `servicios`; las reglas (identidad verificada, vehículo propio, tipo activo, plazo, límite de activas) se aplican en el backend; un cliente solo ve sus servicios (RLS). Se demuestra en `npm run test:rls`. |
-| RNF-02 | **Privacidad:** la dirección, las coordenadas y las instrucciones son datos personales: **no van a los registros del servidor** (ni en logs ni en mensajes de error; los registros solo llevan identificadores); el aviso de ubicación explica el uso; la ubicación se lee solo una vez, en primer plano y por acción de la persona. |
+| RNF-02 | **Privacidad:** la dirección, las coordenadas y las instrucciones son datos personales: **no van a los registros del servidor** (ni en logs ni en mensajes de error; los registros solo llevan identificadores); el aviso de ubicación explica el uso; la ubicación se lee solo una vez, en primer plano y por acción de la persona; **ninguno de estos datos se guarda en el almacenamiento del teléfono** (viven en memoria mientras se arma la solicitud y se descartan al terminar o al cerrar sesión). |
 | RNF-03 | **Integridad:** el precio y el estado no los decide el cliente; la entrega copia la recogida; el reintento nunca duplica servicios ni historial. |
 | RNF-04 | **Idioma:** todo mensaje visible y todo error de la API en español. |
 | RNF-05 | **Compatibilidad:** solo librerías compatibles con Expo Go; nada que requiera llaves de pago ni servicios de terceros de mapas o geocodificación (no declarados en `legal/`). |
@@ -160,10 +163,14 @@ El backend responde con el servicio creado (identificador, estado, tipo y precio
 | RNF-08 | **Calidad:** pruebas unitarias y e2e del backend (incluido el 400 por campos extra y el 403 sin identidad verificada), ampliación de `npm run test:rls`, pruebas de las funciones puras de la app y lista de pruebas manuales en Expo Go; lint sin advertencias nuevas respecto a la HU05 (backend: 3 advertencias y 1 fallo e2e previo del 429; app: 3 errores y 7 advertencias previos de HU03/OCR). |
 | RNF-09 | **Configurabilidad:** plazo mínimo, horario, horizonte, límite de activas y límites de texto son constantes de un solo lugar, marcadas como **provisionales pendientes de Credilondon**. |
 
-## 5. Preguntas abiertas para el diseño
+## 5. Decisiones para el diseño (respuestas del equipo, 2026-10-04)
 
-1. **Una sola fuente de las reglas de horario y plazo:** el backend es la autoridad, pero la app necesita las mismas reglas para ofrecer solo opciones válidas. ¿Se duplican como constantes con una prueba que las compare, o el backend las expone (por ejemplo, un `GET` de reglas)? Propondré una opción en el diseño.
-2. **Migración de la llave foránea** `servicios_vehiculo_id_fkey` → `vehiculos(id)` (puerta de aprobación): verificado que `vehiculos.id` es llave primaria y que `servicios` tiene 0 filas (`diagnostico.md` §4.3). Acción de borrado propuesta: sin acción (`NO ACTION`), para conservar el historial.
-3. **Ruta y códigos HTTP exactos** (ruta de creación; 201 para creado y qué código para el reintento idempotente; 404 o 400 para vehículo ajeno; 409 o 400 para el límite de activas): se definen en el diseño.
-4. **Dónde vive el paso a paso en la app** (una pantalla con pasos o varias rutas) y qué se conserva si la app se cierra (propuesta: nada; todo en memoria).
-5. **P-13 · Borrado de un vehículo con servicios (efecto de la llave foránea sobre HU03):** con la llave, `DELETE /vehiculos/:id` de HU03 falla en la base si el vehículo tiene servicios y hoy respondería un 500 genérico. Propuesta: que HU03 responda 409 «Este vehículo tiene servicios asociados y no se puede eliminar» (cambio pequeño en `eliminar` del repositorio y su prueba). Si se aprueba, se agrega como requisito **RF-31** de esta HU; si no, queda anotado como riesgo en el README. Detalle en `diagnostico.md` §4.3.
+Las preguntas abiertas de la primera versión quedaron resueltas así (se desarrollan en `design.md`):
+
+1. **Reglas de horario y plazo:** el **backend es la única fuente** y las expone en un `GET`, junto con la **hora actual del servidor (UTC)**, para que la app calcule las franjas sin depender del reloj del celular. Las constantes viven en **un solo archivo** marcado «provisional, pendiente de Credilondon».
+2. **Llave foránea de `vehiculo_id`:** `servicios_vehiculo_id_fkey` → `vehiculos(id)` con **`NO ACTION`**, SQL completo e idempotente en `design.md`, **sin ejecutar** (puerta de aprobación). Verificado: `vehiculos.id` es llave primaria y `servicios` tiene 0 filas.
+3. **Ruta y códigos:** `POST /servicios`; **201** al crear; **200** en el reintento idempotente; vehículo ajeno e inexistente con **la misma respuesta**; **409** para el límite de activas.
+4. **App:** **varias rutas con un estado compartido en memoria**. **No se persiste nada en disco** (la dirección y las coordenadas son datos personales).
+5. **P-13 (aprobada):** RF-31 (409 al eliminar un vehículo con servicios, detectado por el código `23503`).
+6. **Para el README de la HU06:** (a) para la **HU33**: borrar un cliente elimina sus vehículos en cascada (`vehiculos_cliente_id_fkey ON DELETE CASCADE`), pero `servicios` no tiene cascada hacia clientes ni hacia vehículos, así que la eliminación de cuenta con servicios fallará hasta decidir qué pasa con ese historial; (b) el riesgo de `conductor_ve_asignados_y_disponibles`; (c) `cambiado_por` nulo en el primer registro del historial; (d) el contrato para la HU28.
+7. **Permiso de ubicación:** al instalar `expo-location`, la configuración de la app (`app.json`) lleva el texto del permiso en español, explicando que se usa una sola vez para el punto de recogida.
