@@ -13,6 +13,7 @@ describe('DiditApiClient', () => {
         if (key === 'DIDIT_API_URL') return 'https://verification.didit.me';
         if (key === 'DIDIT_API_KEY') return 'test_api_key';
         if (key === 'DIDIT_WORKFLOW_ID') return '6312600d-9d04-4cc1-8971-67a15375a5c3';
+        if (key === 'DIDIT_LICENSE_WORKFLOW_ID') return 'test-license-workflow-id';
         return '';
       }),
     };
@@ -51,6 +52,34 @@ describe('DiditApiClient', () => {
         method: 'POST',
         headers: expect.objectContaining({
           'x-api-key': 'test_api_key',
+        }),
+      }),
+    );
+  });
+
+  it('debe crear una sesión de licencia exitosamente cuando Didit API responde 200 OK', async () => {
+    const client = new DiditApiClient(mockConfigService as ConfigService);
+    global.fetch = vi.fn().mockResolvedValue({
+      ok: true,
+      json: vi.fn().mockResolvedValue({
+        session_id: 'sess_lic_123',
+        url: 'https://verify.didit.me/u/test-license-workflow-id?session_id=sess_lic_123',
+      }),
+    } as any);
+
+    const result = await client.createLicenseSession('usr_conductor_1');
+    expect(result.session_id).toBe('sess_lic_123');
+    expect(result.workflow_id).toBe('test-license-workflow-id');
+    expect(global.fetch).toHaveBeenCalledWith(
+      'https://verification.didit.me/v3/session/',
+      expect.objectContaining({
+        method: 'POST',
+        headers: expect.objectContaining({
+          'x-api-key': 'test_api_key',
+        }),
+        body: JSON.stringify({
+          workflow_id: 'test-license-workflow-id',
+          vendor_data: 'usr_conductor_1',
         }),
       }),
     );

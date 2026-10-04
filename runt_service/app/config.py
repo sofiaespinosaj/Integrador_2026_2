@@ -1,0 +1,19 @@
+import os
+from dotenv import load_dotenv
+
+load_dotenv()
+
+REDIS_URL: str = os.getenv("REDIS_URL", "redis://redis:6379/0")
+
+# Número de trabajadores concurrentes (configurable desde Docker, default 10)
+raw_workers = os.getenv("NUM_WORKERS", "10")
+try:
+    NUM_WORKERS: int = max(1, min(int(raw_workers), 20))
+except ValueError:
+    NUM_WORKERS = 10
+
+PORT: int = int(os.getenv("PORT", "8001"))
+JOB_TIMEOUT_SEC: int = int(os.getenv("JOB_TIMEOUT_SEC", "120"))
+JOB_TTL_SEC: int = int(os.getenv("JOB_TTL_SEC", "86400"))  # 24 horas de expiración en Redis
+QUEUE_KEY: str = "runt:queue:jobs"
+JOB_KEY_PREFIX: str = "runt:job:"

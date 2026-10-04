@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
+import { useRouter } from 'expo-router';
 import { mensajeDeError } from '@/core/api/client';
 import { Aviso } from '@/core/ui/Aviso';
 import { Boton } from '@/core/ui/Boton';
@@ -11,15 +12,19 @@ import { ConAutorizacionBiometrica } from '@/features/legal/ConAutorizacionBiome
 
 // Estado sinVerificar (HU32, RF-37, CA-21): antes del Home la persona verifica su identidad.
 export default function VerificaIdentidad() {
-  const { refrescarUsuario, logout } = useAuth();
+  const router = useRouter();
+  const { user, refrescarUsuario, logout } = useAuth();
   const [error, setError] = useState<string | null>(null);
   const [saliendo, setSaliendo] = useState(false);
 
-  // Con la verificación aprobada, la sesión renovada trae identidadVerificada y la app pasa al Home.
+  // Con la verificación aprobada, la sesión renovada trae identidadVerificada y la app pasa al Home o a licencia si es conductor.
   const alVerificar = async () => {
     setError(null);
     try {
       await refrescarUsuario();
+      if (user?.role === 'conductor') {
+        router.replace('/conductor/registrar-licencia' as never);
+      }
     } catch (e) {
       setError(mensajeDeError(e));
     }

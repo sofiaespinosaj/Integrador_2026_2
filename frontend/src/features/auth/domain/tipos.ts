@@ -22,6 +22,21 @@ export interface AuthUser {
   expeditionDate?: string;
   expeditionPlace?: string;
   gender?: string;
+  // HU04: Datos de licencia y disponibilidad operativa (conductor)
+  numeroLicencia?: string;
+  vencimientoLicencia?: string;
+  fotoLicenciaUrl?: string;
+  estadoVerificacion?: 'pendiente' | 'aprobado' | 'rechazado';
+  estadoDisponibilidad?: 'disponible' | 'no_disponible' | 'bloqueado';
+}
+
+export interface ConductorLicenciaInfo {
+  numeroLicencia?: string;
+  vencimientoLicencia?: string;
+  fotoLicenciaUrl?: string;
+  estadoVerificacion?: 'pendiente' | 'aprobado' | 'rechazado';
+  estadoDisponibilidad?: 'disponible' | 'no_disponible' | 'bloqueado';
+  categoriasAutorizadas?: string[];
 }
 
 export interface Sesion {

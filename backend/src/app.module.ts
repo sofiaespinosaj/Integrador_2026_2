@@ -8,6 +8,7 @@ import { OCRModule } from './ocr/ocr.module.js';
 import { DiditModule } from './didit/didit.module.js';
 import { LegalModule } from './legal/legal.module.js';
 import { RetencionModule } from './retencion/retencion.module.js';
+import { VehiculosModule } from './vehiculos/vehiculos.module.js';
 import { PoliticasGuard } from './legal/presentation/politicas.guard.js';
 import { RequiereAceptacionGuard } from './legal/presentation/requiere-aceptacion.guard.js';
 import { JwtAuthGuard } from './auth/presentation/guards/jwt-auth.guard.js';
@@ -29,6 +30,7 @@ import { validateEnv } from './config/env.validation.js';
       throttlers: [
         { name: 'login', ttl: 15 * 60_000, limit: 5 },
         { name: 'registro', ttl: 60 * 60_000, limit: 10 },
+        { name: 'didit_session', ttl: 15 * 60_000, limit: 5 },
       ],
       errorMessage: 'Demasiados intentos. Intenta de nuevo en unos minutos',
     }),
@@ -39,6 +41,7 @@ import { validateEnv } from './config/env.validation.js';
     DiditModule,
     LegalModule,
     RetencionModule,
+    VehiculosModule,
   ],
   providers: [
     // Registrados aquí (no en main.ts) para que también apliquen en las pruebas e2e.

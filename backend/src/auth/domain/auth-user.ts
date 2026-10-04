@@ -19,6 +19,11 @@ export interface PerfilIdentidad {
   expeditionDate?: string;
   expeditionPlace?: string;
   gender?: string;
+  numeroLicencia?: string;
+  vencimientoLicencia?: string;
+  fotoLicenciaUrl?: string;
+  estadoVerificacion?: string;
+  estadoDisponibilidad?: string;
 }
 
 // Perfil guardado de la persona; null en el gateway si aún no tiene fila en clientes/conductores.

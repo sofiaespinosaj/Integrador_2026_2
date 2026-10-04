@@ -1,11 +1,13 @@
 import { Module } from '@nestjs/common';
+import { DiditLicenciaService } from './application/didit-licencia.service.js';
 import { DiditService } from './application/didit.service.js';
 import { DiditApiClient } from './infrastructure/didit-api.client.js';
+import { DiditLicenciaController } from './presentation/didit-licencia.controller.js';
 import { DiditController } from './presentation/didit.controller.js';
 
 @Module({
-  controllers: [DiditController],
-  providers: [DiditService, DiditApiClient],
-  exports: [DiditService, DiditApiClient],
+  controllers: [DiditController, DiditLicenciaController],
+  providers: [DiditService, DiditLicenciaService, DiditApiClient],
+  exports: [DiditService, DiditLicenciaService, DiditApiClient],
 })
 export class DiditModule {}
