@@ -63,7 +63,7 @@
 
 ## Bloque C — App (Expo Go)
 
-- [ ] **T09 · Dominio: tipos, precio en COP y construcción de la selección** (1,5 h) — RF-02, RF-11, DD-7, DD-8
+- [x] **T09 · Dominio: tipos, precio en COP y construcción de la selección** (1,5 h) — RF-02, RF-11, DD-7, DD-8
   - Modifica `frontend/src/features/servicios/domain/tipos.ts` (`TipoLavado` con `precioBase`; `VehiculoSeleccionable`; `SeleccionLavado`; se quitan `Vehiculo`, `SolicitarServicioReq/Res`). Crea `domain/precio.ts` (`formatearCop`) y `domain/seleccion.ts` (`construirSeleccion`, `etiquetaVehiculo`).
   - Pruebas: `precio.test.ts` (0, 45000 → `$ 45.000`, 1250000 → `$ 1.250.000`, redondeo) y `seleccion.test.ts` (solo IDs + resumen; etiqueta con y sin marca/línea).
   - Verifica: `npx vitest run` verde. (`tsc` fallará en la API y la pantalla hasta T10 y T13: esperado; se deja anotado en el commit.)

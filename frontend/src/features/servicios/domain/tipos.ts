@@ -2,29 +2,27 @@ export interface TipoLavado {
   id: string;
   nombre: string;
   descripcion: string | null;
-  precio_base: number;
-  activo: boolean;
+  precioBase: number;
 }
 
-export interface Vehiculo {
+// Datos mínimos de un vehículo del cliente para elegirlo (GET /servicios/vehiculos).
+export interface VehiculoSeleccionable {
   id: string;
-  cliente_id: string;
   placa: string;
-  marca: string;
-  linea: string;
-  modelo: number;
-  color: string;
-  tipo_vehiculo: string;
-  tiene_seguro: boolean;
+  marca: string | null;
+  linea: string | null;
+  modelo: number | null;
+  color: string | null;
 }
 
-export interface SolicitarServicioReq {
-  vehiculoId: string;
+// Resultado de la selección que recibe la HU06. Solo los IDs son la selección; `resumen` sirve
+// para pintar pantallas y NO se envía al backend (el precio lo lee el backend de la base).
+export interface SeleccionLavado {
   tipoLavadoId: string;
-}
-
-export interface SolicitarServicioRes {
-  message: string;
   vehiculoId: string;
-  tipoLavadoId: string;
+  resumen: {
+    tipoNombre: string;
+    precioMostrado: number;
+    vehiculoEtiqueta: string;
+  };
 }
