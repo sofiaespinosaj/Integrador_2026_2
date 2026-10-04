@@ -85,7 +85,7 @@
   - Verifica: `npx tsc --noEmit` sin errores en estos archivos; `npx expo lint` sin advertencias nuevas en ellos.
   - Commit: `feat(servicios): tarjetas con precio en COP y selector de vehículo con datos mínimos`
 
-- [ ] **T13 · Pantalla de reserva: estados y «Continuar»** (3 h) — RF-07, RF-08, RF-09, RF-10, RF-11, RF-14, DD-9
+- [x] **T13 · Pantalla de reserva: estados y «Continuar»** (3 h) — RF-07, RF-08, RF-09, RF-10, RF-11, RF-14, DD-9
   - Modifica `frontend/src/app/(app)/reservar-lavado.tsx`: carga en paralelo con `useFocusEffect` (spinner de pantalla completa solo si aún no hay datos); estados de error con «Reintentar» que **conservan** lo elegido; catálogo vacío; sin vehículos con botón «Registrar vehículo» → `/escanear-tarjeta`; descarta selecciones que ya no existan tras recargar; resumen + «Continuar» (deshabilitado si falta algo) que llama `guardar(construirSeleccion(...))` y muestra «Siguiente paso: dirección y hora (próximamente)» sin navegar ni llamar a la API; cambiar una elección llama `limpiar()`. Se elimina el `Alert` de «¡Éxito!».
   - Verifica: `npx tsc --noEmit` limpio en todo `frontend`; `npx vitest run` (36 previas + nuevas) verde; `npx expo lint` sin errores ni advertencias nuevos respecto a la línea base; `npx expo export --platform android` compila.
   - Commit: `feat(servicios): pantalla de reserva con estados vacío, error y resumen de selección`
