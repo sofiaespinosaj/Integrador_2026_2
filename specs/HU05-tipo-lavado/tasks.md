@@ -101,6 +101,7 @@
 - [ ] **T15 · README de la HU y actualización de `docs/09-onboarding-tecnico.md`** (2 h) — Definición de terminado
   - Crea `specs/HU05-tipo-lavado/README.md` (corto): qué hace la HU; cómo probarla; **contrato para la HU06** (`SeleccionLavado`, solo IDs, el precio nunca viaja del cliente, verificar vehículo y tipo en backend, exigir `identidadVerificada = true`; el INSERT en `servicios` y su política `cliente_solicita_servicio`, y la política `conductor_ve_vehiculos_asignados`, son de la HU06); **valores provisionales pendientes de Credilondon** (lista: Estándar $45.000 y 10/10 $90.000, más confirmar nombres, descripciones y precios de Básico $30.000 y Premium $60.000; **las descripciones provisionales deben quitarse cuando Credilondon confirme**); **posible requisito futuro**: SOAT vencido (el conductor mueve el vehículo); notas conocidas (deriva de la migración HU03 vs la base; `GET /vehiculos` de HU03 sin `@Roles`; HU03 registra el `userId` en un log; el Home solo muestra el botón con identidad verificada).
   - Actualiza `docs/09-onboarding-tecnico.md` (aporte de Santiago, desactualizado) para reflejar el estado actual: módulos `legal`, `didit`, `retencion`, `vehiculos`, `servicios`, guards globales (`PoliticasGuard`, `RequiereAceptacionGuard`), sesión con `identidadVerificada` y `politicasPendientes`, migraciones en `supabase/migrations/` y pruebas (`test:rls`). Solo se corrige lo que la HU05 deja desactualizado y lo ya obsoleto que comprobé en el código; no se reescribe el resto.
+  - **Nota de T23 para el README:** en `docker-compose.yml` el backend monta `./backend/dist`; después de cambiar el código del backend hay que ejecutar `npm run build` (en `backend/`) y reiniciar el contenedor (`docker restart lavacarti-backend`), de lo contrario el celular habla con la compilación anterior.
   - Verifica: cada afirmación del README y del documento coincide con el código/migraciones (se contrasta con `grep`); enlaces relativos válidos.
   - Commit: `docs(HU05): README de la HU y actualización del onboarding técnico`
 
@@ -145,6 +146,12 @@
   - Se define e implementa solo después de tu respuesta a la propuesta (en el chat).
 
 ---
+
+- [x] **T23 · Diagnóstico de «Precio no disponible» y pruebas de contrato** (1,5 h) — AI-01
+  - **Hallazgo (2026-10-04):** con una cuenta cliente temporal (borrada al terminar) se midieron las dos capas. Supabase devuelve `precio_base` como **número** (no texto). El backend en `192.168.1.17:3000` respondía con la forma vieja (`precio_base`, `created_at`, `activo`): el contenedor corre con `./backend/dist` montado desde el disco y ese `dist` era de una compilación intermedia (el `npm run build` de T05, con `select('*')`); después de T06 no se había recompilado. **No era un error del código fuente ni de la app** (la app lee `precioBase`, que es lo que el backend actual devuelve).
+  - **Corrección:** `npm run build` y reinicio del contenedor `lavacarti-backend`. Verificado: `GET /servicios/catalogo` devuelve 4 claves (`id`, `nombre`, `descripcion`, `precioBase`) y `precioBase` numérico (30000, 45000, 60000, 90000).
+  - **Pruebas nuevas con la forma real de la respuesta:** `backend/test/servicios-contrato.e2e-spec.ts` (AppModule con el `SupabaseServiciosGateway` real y las filas reales de la base: solo 4 claves, `precioBase` numérico, sin `precio_base`/`created_at`/`activo`, y un `numeric` que llega como texto se convierte en número; se comprobó que fallan si se reintroduce la forma vieja) y `frontend/src/features/servicios/domain/catalogo-contrato.test.ts` (la respuesta real se muestra en COP y es elegible; la de un backend viejo da «Precio no disponible» y no se elige).
+  - Commit: `test(servicios): contrato del catálogo con la forma real de la respuesta`
 
 ## Trazabilidad de requisitos
 
