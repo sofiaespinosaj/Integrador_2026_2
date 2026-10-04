@@ -41,7 +41,7 @@
   - Verifica: `npm run build` y `npx vitest run` verdes; `git diff --stat -- backend/src/vehiculos` vacío; arranque local (`npm run start:dev`) y `GET /servicios/vehiculos` con el token de un cliente devuelve solo las seis claves.
   - Commit: `refactor(servicios): restringir a rol cliente, reutilizar vehículos de HU03 y eliminar solicitar`
 
-- [ ] **T06 · Catálogo: columnas explícitas, camelCase y errores sin detalle** (1,5 h) — RF-01, RF-03, DD-4, DD-5
+- [x] **T06 · Catálogo: columnas explícitas, camelCase y errores sin detalle** (1,5 h) — RF-01, RF-03, DD-4, DD-5
   - Modifica `domain/tipo-lavado.ts` (`precioBase`, sin `activo`), `supabase-servicios.gateway.ts` (`select('id, nombre, descripcion, precio_base')`, `.eq('activo', true)`, orden ascendente, `precio_base → precioBase` con `Number()`, error → `InternalServerErrorException('No pudimos cargar los tipos de lavado. Intenta de nuevo')` y detalle al `Logger` sin datos personales).
   - Prueba: `supabase-servicios.gateway.spec.ts` con cliente Supabase simulado — columnas pedidas, filtro y orden, mapeo, lista vacía → `[]`, y que el mensaje de error **no** contiene `error.message`.
   - Verifica: `npx vitest run` verde; lint sin advertencias nuevas.
