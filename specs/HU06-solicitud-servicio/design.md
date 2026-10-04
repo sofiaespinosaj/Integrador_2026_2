@@ -64,7 +64,7 @@ export const REGLAS_SOLICITUD = {
 export const ESTADOS_NO_ACTIVOS = ['servicio_finalizado', 'cancelado'] as const;
 ```
 
-**Función pura** `esHoraRecogidaValida(instante: Date, ahora: Date): boolean` (la usa el caso de uso; la app tiene su espejo para generar franjas). Una hora es válida si, en hora de Colombia: es múltiplo de 30 min exacto (sin segundos); cae en un día hábil; está entre `desde` y `hasta` inclusive; y `ahora + plazoMinimo ≤ instante ≤ ahora + horizonte`.
+**Función pura** `esHoraRecogidaValida(instante: Date, ahora: Date): boolean` (la usa el caso de uso; la app tiene su espejo para generar franjas). Una hora es válida si, en hora de Colombia: es una franja exacta: minutos múltiplos de 30 y **segundos y milisegundos en cero** (por ejemplo, 16:30:00.500 es inválida); cae en un día hábil; está entre `desde` y `hasta` inclusive; y `ahora + plazoMinimo ≤ instante ≤ ahora + horizonte`.
 
 #### `GET /servicios/reglas`
 
@@ -295,7 +295,7 @@ Todas usan `FondoLavado` con `encabezadoFijo` y `onVolver`, `tipografia`, y text
 - Todo se calcula con aritmética explícita sobre `ahoraUtc` del servidor y `utcOffsetMinutos` (−300): `local = utc + offset`, con `Date.UTC` y los `getUTC*`; no se usa la zona del celular.
 - `diasConFranjas(reglas)`: para cada día dentro del horizonte que sea hábil, genera franjas cada `franjaMinutos` entre `desde` y `hasta` (incluida) y conserva solo las que cumplen `ahora + plazo ≤ franja ≤ ahora + horizonte`; los días sin franjas no se muestran.
 - Se guarda `fechaHoraRecogida` como instante UTC ISO con `Z`; se muestra con `formatearFechaHora` («mar 6 oct · 4:30 p. m.») con nombres de días y meses escritos a mano.
-- **Espejo del backend:** `esFranjaValida` (app) y `esHoraRecogidaValida` (backend) se prueban con **la misma tabla de casos** (ahora, franja → válido o no) para que no diverjan.
+- **Espejo del backend:** `esFranjaValida` (app) y `esHoraRecogidaValida` (backend) se prueban con **la misma tabla de casos** (ahora, franja → válido o no) para que no diverjan. La tabla vive en **un solo archivo** (`specs/HU06-solicitud-servicio/casos-hora-recogida.json`) que leen las pruebas de ambos paquetes, y exige segundos y milisegundos en cero.
 
 ### 4.4 Ubicación y configuración
 
@@ -367,7 +367,7 @@ sequenceDiagram
 ## 6. Plan de pruebas
 
 **Backend (unitarias, Vitest)**
-- `reglas-solicitud`: tabla de casos de `esHoraRecogidaValida` (día hábil/domingo, 7:00 y 17:00 incluidas, 17:30 no, 06:30 no, plazo de 2 h justo y 1 min antes, horizonte de 14 días, segundos distintos de cero, zona horaria fija) — **la misma tabla se usa en la app**.
+- `reglas-solicitud`: tabla de casos de `esHoraRecogidaValida` (día hábil/domingo, 7:00 y 17:00 incluidas, 17:30 no, 06:30 no, plazo de 2 h justo y 1 min antes, horizonte de 14 días, **segundos distintos de cero y milisegundos distintos de cero, p. ej. una franja válida con `.500` ms es inválida**, zona horaria fija) — **la misma tabla se usa en la app**.
 - `CrearServicioUseCase`: sin identidad (403); sin perfil (403); **id existente del mismo cliente → 200 aun con el límite alcanzado, la hora vencida o el vehículo borrado** (un caso por cada una); id de otro cliente → 409; vehículo ajeno e inexistente → la misma respuesta 404; tipo inactivo/inexistente → 400; hora inválida → 400; límite → 409; creación → se llama a `crear` **sin `precio`** y con entrega = recogida y estado `solicitado`; `23505` con el mismo cliente → 200 y con otro → 409; error del trigger de precio → 400; error inesperado → 500; el `Logger` **no recibe** dirección, coordenadas ni indicaciones.
 - `SupabaseServiciosRepositorio` (cliente Supabase simulado): consultas, conteo de activas, `INSERT` sin `precio`, mapeo de la fila a `ServicioCreado` (`precio` número, fechas ISO, `indicacionesAcceso` nulo), traducción de errores por código.
 - RF-31: `eliminar` responde 409 cuando el error trae `code: '23503'` y 500 con cualquier otro; **no** depende del texto.
@@ -413,3 +413,13 @@ sequenceDiagram
 3. **Rechazos 4xx renuevan el identificador:** es la regla que adopté (garantiza que no se creó nada); afina RF-27, ya reflejado en `requirements.md`.
 4. **Paso de la hora en el resumen:** la app vuelve a validar la franja con la hora del servidor antes de confirmar y, si ya no vale, regresa a `fecha-hora` sin llamar a la API (afina RF-29).
 5. **`expo-crypto` y `expo-location`:** son las únicas dependencias nuevas, ambas incluidas en Expo Go.
+
+## 9. Decisiones tomadas tras la aprobación del diseño (2026-10-04)
+
+1. **`GET /servicios/reglas`:** nombre confirmado.
+2. **Sin limitador propio en `POST /servicios`.** Verificado en el código: **no existe un limitador global**. `ThrottlerModule` está configurado con tres límites con nombre (`login`, `registro`, `didit_session`), que solo se aplican donde la ruta lleva `@UseGuards(ThrottlerGuard)` (login y registro de `auth`, y la sesión de licencia de `didit`); el comentario de `app.module.ts` lo dice («Solo aplican en las rutas con @UseGuards(ThrottlerGuard)»). Los guards globales son solo JWT, rol, políticas y aceptación. **No se desactiva nada** y `POST /servicios` queda sin límite de frecuencia más allá del tope de activas.
+3. **Todo rechazo 4xx renueva el identificador** (incluido el 409 de `id` ajeno).
+4. **La app revalida la franja con la hora del servidor** antes de confirmar.
+5. **Dependencias:** `expo-location@~57.0.20` y `expo-crypto@~57.0.3` (versiones de `expo/bundledNativeModules.json`), con npm 11.20. Simulado sobre una copia del `package-lock.json`: se **agrega** `node_modules/expo-location` y `node_modules/expo-crypto` en la raíz, y se **quita** `node_modules/expo-auth-session/node_modules/expo-crypto`, que es la misma versión (`57.0.3`) que `expo-auth-session` ya traía anidada: al instalarla en la raíz solo se sube de nivel. Es decir, el único paquete realmente nuevo es `expo-location`.
+6. **Ajuste A:** `esHoraRecogidaValida` y su espejo exigen segundos y milisegundos en cero; una única tabla de casos compartida (`casos-hora-recogida.json`) lo cubre, incluido el caso `.500` ms.
+7. **Ajuste B:** el README incluye un SQL de limpieza para pruebas (pasa a `cancelado` los servicios activos de un cliente de prueba, sin borrar nada), que ejecuta Sofía.
