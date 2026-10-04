@@ -152,7 +152,7 @@
   - Verifica: `tsc` y pruebas; `grep` sin tamaños a mano en HU05.
   - Commit: `feat(ui): escala tipográfica con los valores dominantes de la app`
 
-- [ ] **T25 · «Reservar lavado» con encabezado fijo** (1,5 h) — AI-03
+- [x] **T25 · «Reservar lavado» con encabezado fijo** (1,5 h) — AI-03
   - Confirmado el problema: `FondoLavado` pone el encabezado dentro del `ScrollView`, así que al desplazar el título sube bajo la barra de estado. Se agrega a `core/ui/FondoLavado.tsx` un modo opcional `encabezadoFijo` (barra degradada fija con safe area, flecha y título; solo el contenido se desplaza); sin la prop, login, registro y Perfil no cambian. Reemplaza la flecha absoluta de T20 (queda sin uso). `reservar-lavado.tsx` lo usa.
   - Verifica: `tsc`, lint, bundle y pruebas; manual en Expo Go al desplazar.
   - Commit: `fix(servicios): encabezado fijo en Reservar lavado para que no quede bajo la barra de estado`

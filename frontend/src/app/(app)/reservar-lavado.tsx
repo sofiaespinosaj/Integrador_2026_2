@@ -82,9 +82,9 @@ export default function ReservarLavadoScreen() {
 
   const volver = () => (router.canGoBack() ? router.back() : router.replace('/'));
 
-  // Mismo encabezado que Perfil, login y registro (safe area incluida), con flecha para volver.
+  // Misma pantalla de la app (safe area incluida), con la barra superior fija y flecha para volver.
   return (
-    <FondoLavado titulo="Reservar lavado" subtitulo="Elige tu vehículo y el tipo de lavado" onVolver={volver}>
+    <FondoLavado titulo="Reservar lavado" subtitulo="Elige tu vehículo y el tipo de lavado" encabezadoFijo onVolver={volver}>
       {fase === 'cargando' ? (
         <View style={styles.centro}>
           <ActivityIndicator size="large" color={colores.azulMedio} />
