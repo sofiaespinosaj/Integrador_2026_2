@@ -80,7 +80,7 @@
   - Verifica: `npx tsc --noEmit` sin errores nuevos en estos archivos; la app arranca (`npx expo export --platform android` compila); manual: cerrar sesión y entrar con otra cuenta no conserva selección (se comprueba completo en T14).
   - Commit: `feat(servicios): contexto compartido de la selección de lavado`
 
-- [ ] **T12 · Tarjetas de lavado y selector de vehículo** (1,5 h) — RF-01, RF-02, RF-05, RNF-02
+- [x] **T12 · Tarjetas de lavado y selector de vehículo** (1,5 h) — RF-01, RF-02, RF-05, RNF-02
   - Modifica `presentation/WashTypeCard.tsx` (precio con `formatearCop`; muestra la descripción solo si existe, sin «Sin descripción» inventado) y `presentation/VehicleSelector.tsx` (usa `VehiculoSeleccionable`, etiqueta con `etiquetaVehiculo`, placa en mayúsculas; el estado vacío lo maneja la pantalla).
   - Verifica: `npx tsc --noEmit` sin errores en estos archivos; `npx expo lint` sin advertencias nuevas en ellos.
   - Commit: `feat(servicios): tarjetas con precio en COP y selector de vehículo con datos mínimos`

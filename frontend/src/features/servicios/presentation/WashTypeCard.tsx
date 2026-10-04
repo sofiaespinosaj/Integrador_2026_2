@@ -1,6 +1,7 @@
 import React from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { colores, radio } from '@/core/ui/tema';
+import { formatearCop } from '../domain/precio';
 import type { TipoLavado } from '../domain/tipos';
 
 interface WashTypeCardProps {
@@ -19,12 +20,12 @@ export function WashTypeCard({ tipo, selected, onSelect }: WashTypeCardProps) {
       <View style={styles.header}>
         <Text style={[styles.titulo, selected && styles.textoSeleccionado]}>{tipo.nombre}</Text>
         <Text style={[styles.precio, selected && styles.textoSeleccionado]}>
-          ${tipo.precio_base}
+          {formatearCop(tipo.precioBase)}
         </Text>
       </View>
-      <Text style={[styles.descripcion, selected && styles.descripcionSeleccionada]}>
-        {tipo.descripcion || 'Sin descripción'}
-      </Text>
+      {tipo.descripcion ? (
+        <Text style={[styles.descripcion, selected && styles.descripcionSeleccionada]}>{tipo.descripcion}</Text>
+      ) : null}
     </TouchableOpacity>
   );
 }

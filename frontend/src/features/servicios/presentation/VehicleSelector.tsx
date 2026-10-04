@@ -1,23 +1,19 @@
 import React from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { colores, radio } from '@/core/ui/tema';
-import type { Vehiculo } from '../domain/tipos';
+import { etiquetaVehiculo } from '../domain/seleccion';
+import type { VehiculoSeleccionable } from '../domain/tipos';
 
 interface VehicleSelectorProps {
-  vehiculos: Vehiculo[];
-  vehiculoSeleccionado: Vehiculo | null;
-  onSelect: (vehiculo: Vehiculo) => void;
+  vehiculos: VehiculoSeleccionable[];
+  vehiculoSeleccionado: VehiculoSeleccionable | null;
+  onSelect: (vehiculo: VehiculoSeleccionable) => void;
 }
 
-export function VehicleSelector({ vehiculos, vehiculoSeleccionado, onSelect }: VehicleSelectorProps) {
-  if (!vehiculos || vehiculos.length === 0) {
-    return (
-      <View style={styles.vacioContainer}>
-        <Text style={styles.vacioTexto}>No tienes vehículos registrados.</Text>
-      </View>
-    );
-  }
+const detalle = (v: VehiculoSeleccionable) => [v.modelo, v.color].filter(Boolean).join(' · ');
 
+// El aviso de «sin vehículos» y el botón para registrar uno los maneja la pantalla.
+export function VehicleSelector({ vehiculos, vehiculoSeleccionado, onSelect }: VehicleSelectorProps) {
   return (
     <View style={styles.container}>
       {vehiculos.map((v) => {
@@ -29,12 +25,10 @@ export function VehicleSelector({ vehiculos, vehiculoSeleccionado, onSelect }: V
             style={[styles.tarjeta, isSelected && styles.tarjetaSeleccionada]}
             onPress={() => onSelect(v)}
           >
-            <Text style={[styles.texto, isSelected && styles.textoSeleccionado]}>
-              {v.marca} {v.linea}
-            </Text>
-            <Text style={[styles.placa, isSelected && styles.textoSeleccionado]}>
-              {v.placa.toUpperCase()}
-            </Text>
+            <Text style={[styles.texto, isSelected && styles.textoSeleccionado]}>{etiquetaVehiculo(v)}</Text>
+            {detalle(v) ? (
+              <Text style={[styles.placa, isSelected && styles.textoSeleccionado]}>{detalle(v)}</Text>
+            ) : null}
           </TouchableOpacity>
         );
       })}
@@ -45,17 +39,6 @@ export function VehicleSelector({ vehiculos, vehiculoSeleccionado, onSelect }: V
 const styles = StyleSheet.create({
   container: {
     marginBottom: 20,
-  },
-  vacioContainer: {
-    padding: 20,
-    alignItems: 'center',
-    backgroundColor: colores.errorFondo,
-    borderRadius: radio.campo,
-    marginBottom: 20,
-  },
-  vacioTexto: {
-    color: colores.texto,
-    fontSize: 16,
   },
   tarjeta: {
     backgroundColor: colores.blanco,
