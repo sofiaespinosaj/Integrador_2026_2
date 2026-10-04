@@ -69,7 +69,7 @@
   - Verifica: `npx vitest run` verde. (`tsc` fallará en la API y la pantalla hasta T10 y T13: esperado; se deja anotado en el commit.)
   - Commit: `feat(servicios): tipos, formato de precio en COP y construcción de la selección`
 
-- [ ] **T10 · Cliente HTTP de servicios** (1 h) — RF-05, RF-14
+- [x] **T10 · Cliente HTTP de servicios** (1 h) — RF-05, RF-14
   - Modifica `features/servicios/infrastructure/servicios.api.ts`: `getCatalogo()` → `/servicios/catalogo`, `getVehiculosSeleccionables()` → `/servicios/vehiculos`; se elimina `solicitarServicioLavado`.
   - Prueba: `servicios.api.test.ts` (cliente `api` simulado, estilo `didit-licencia-api.test.ts`): rutas y datos devueltos; no existe la función de solicitar.
   - Verifica: `npx vitest run` verde.
