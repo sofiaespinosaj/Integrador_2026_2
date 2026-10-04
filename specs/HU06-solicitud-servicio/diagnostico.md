@@ -2,7 +2,7 @@
 
 Solo lectura: no se cambió código de la aplicación ni la base de datos. Fecha: 2026-10-04.
 
-> Los hallazgos de la base (§4) están verificados con el JSON de la consulta de §4.1 (2026-10-04). Queda pendiente una consulta mínima sobre `vehiculos` (§4.3), necesaria solo para cerrar la migración de la llave foránea en la Fase 2.
+> Los hallazgos de la base (§4) están verificados con los JSON de las consultas de §4.1 y §4.3 (2026-10-04). Queda una decisión abierta sobre el efecto de la llave foránea en el borrado de vehículos de HU03 (P-13, §4.3).
 
 ## 1. Estado de la rama
 
@@ -184,7 +184,7 @@ Sin filas hoy: `servicios` = 0 e `historial_estados` = 0. La base trabaja en UTC
 
 - **Idempotencia sin migración:** `servicios_pkey` impide dos filas con el mismo `id`. Un reenvío con el mismo `id` produce `23505` (violación de unicidad) **antes** de que corra el trigger del historial, así que no se duplica el historial. El backend lo captura y devuelve el servicio existente solo si es del mismo cliente; si es de otro, un error genérico (sin revelar que existe).
 - **Mensaje claro para tipo inactivo o inexistente:** el backend lo comprueba antes (lee `tipos_lavado`) y responde un 4xx en español; el trigger queda como segunda barrera (si se cuela, se traduce su mensaje).
-- **Llave foránea de `vehiculo_id`:** se propone en `design.md` una migración (puerta de aprobación). `servicios` tiene 0 filas, por lo que no hay datos huérfanos. **Falta comprobar que `vehiculos.id` sea llave primaria** (el JSON no incluye `vehiculos`; la migración de HU03 del repo no refleja la base real): consulta mínima en §4.3.
+- **Llave foránea de `vehiculo_id`:** se propone en `design.md` una migración (puerta de aprobación). `servicios` tiene 0 filas, por lo que no hay datos huérfanos. **Verificado en §4.3:** `vehiculos.id` es llave primaria.
 - **No hace falta ninguna migración para que el INSERT funcione** con la llave de servicio (el trigger de precio y el de historial lo permiten). El resto de migraciones, si las hay, son de endurecimiento (FK).
 
 #### Riesgos que deja el esquema (no se modifican en esta HU)
@@ -193,7 +193,7 @@ Sin filas hoy: `servicios` = 0 e `historial_estados` = 0. La base trabaja en UTC
 2. **Observación relacionada (HU08):** `conductor_acepta_y_actualiza` deja que cualquier conductor verificado haga `UPDATE` de un servicio `solicitado` sin conductor (con `with_check` de que quede como su conductor). Sin lógica de negocio en el backend, la aceptación se podría hacer directamente por la API de Supabase; es tema de la HU08.
 3. **Sin `CHECK` en la base:** todo límite (largo de texto, fecha futura, coordenadas válidas) depende del backend; un cambio futuro que inserte por otra vía no lo respetaría.
 
-### 4.3 Consulta mínima pendiente (solo lectura)
+### 4.3 Consulta mínima sobre `vehiculos` (solo lectura) — resultado recibido
 
 Para confirmar la precondición de la migración de la llave foránea (`vehiculos.id` debe ser clave primaria o única):
 
@@ -211,7 +211,14 @@ select jsonb_pretty(jsonb_build_object(
 )) as resultado;
 ```
 
-No bloquea la Fase 1 (requisitos); se necesita antes de cerrar la migración en la Fase 2.
+**Resultado recibido (2026-10-04):** `vehiculos.id` es `uuid`, `NOT NULL`, con `gen_random_uuid()`, y existe `vehiculos_pkey` (`PRIMARY KEY (id)`). La única otra restricción es `vehiculos_cliente_id_fkey` (`FOREIGN KEY (cliente_id) REFERENCES clientes(id) ON DELETE CASCADE`). **La precondición de la migración se cumple:** `vehiculos.id` es llave primaria y `servicios` tiene 0 filas (§4.2), así que `servicios_vehiculo_id_fkey` se puede crear sin datos huérfanos.
+
+**Consecuencia que hay que decidir antes del diseño (efecto de la llave sobre HU03):**
+
+- **Hoy** (sin llave foránea), `DELETE /vehiculos/:id` de HU03 borra el vehículo aunque tenga servicios y deja `servicios.vehiculo_id` apuntando a algo que ya no existe.
+- **Con la llave**, ese borrado falla en la base (`23503`, violación de llave foránea) y HU03 lo traduce a un **500 genérico** («No se pudo eliminar el vehículo de la base de datos»), porque su repositorio no distingue el caso (`supabase-vehiculos.repositorio.ts`, `eliminar`, líneas 312-320).
+- La acción de borrado de la llave solo puede ser: **sin acción (`NO ACTION`, recomendada)**, que conserva el historial y bloquea el borrado; `CASCADE`, que borraría también los servicios y su historial (descartada); `SET NULL` es imposible porque `vehiculo_id` es `NOT NULL`.
+- Para que el bloqueo sea un mensaje claro y no un 500, habría que **tocar HU03**: mapear `23503` a un 409 «Este vehículo tiene servicios asociados y no se puede eliminar». Es un cambio pequeño en `eliminar` del repositorio (y su prueba); queda como **pregunta P-13** para decidir si va en esta HU.
 
 #### Decisiones aprobadas tras la revisión (2026-10-04)
 
