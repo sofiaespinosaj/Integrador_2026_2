@@ -1,7 +1,7 @@
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect, useState, type ComponentProps } from 'react';
+import { useEffect, useState } from 'react';
 import { router, type Href } from 'expo-router';
 import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -13,23 +13,15 @@ import { Aviso } from '@/core/ui/Aviso';
 import { Boton } from '@/core/ui/Boton';
 import { colores, degradado, radio } from '@/core/ui/tema';
 
-type Icono = ComponentProps<typeof MaterialCommunityIcons>['name'];
-
 // Contenido mínimo del Home de cada rol (RF-23). Los módulos reales llegan en otras HU.
-const POR_ROL: Record<Rol, { nombre: string; icono: Icono; mensaje: string }> = {
+const POR_ROL: Record<Rol, { mensaje: string }> = {
   cliente: {
-    nombre: 'Cliente',
-    icono: 'car-side',
     mensaje: 'Muy pronto podrás pedir un lavado a domicilio desde aquí.',
   },
   conductor: {
-    nombre: 'Conductor',
-    icono: 'steering',
     mensaje: 'Muy pronto verás aquí los servicios de lavado asignados.',
   },
   admin: {
-    nombre: 'Administrador',
-    icono: 'shield-account',
     mensaje: 'Muy pronto gestionarás la operación de LavaCarTi desde aquí.',
   },
 };
@@ -89,10 +81,6 @@ export default function Home() {
         <Text style={styles.correo} numberOfLines={1}>
           {user.email}
         </Text>
-        <View style={styles.chip}>
-          <MaterialCommunityIcons name={rol.icono} size={16} color={colores.azul} />
-          <Text style={styles.chipTexto}>Tu rol: {rol.nombre}</Text>
-        </View>
       </LinearGradient>
 
       <ScrollView style={styles.lista} contentContainerStyle={[styles.contenido, { paddingBottom: insets.bottom + 24 }]}>
@@ -126,18 +114,6 @@ const styles = StyleSheet.create({
   encabezado: { paddingHorizontal: 24, paddingBottom: 48, borderBottomLeftRadius: 32, borderBottomRightRadius: 32 },
   hola: { fontSize: 30, fontWeight: '800', color: colores.blanco },
   correo: { marginTop: 4, fontSize: 16, color: colores.espuma },
-  chip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    alignSelf: 'flex-start',
-    marginTop: 16,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 999,
-    backgroundColor: colores.blanco,
-  },
-  chipTexto: { fontSize: 14, fontWeight: '600', color: colores.azul },
   lista: { marginTop: -28 },
   contenido: { padding: 20, gap: 16 },
   tarjeta: {

@@ -121,7 +121,7 @@
   - Pruebas: `precio.test.ts` (`undefined`, `null`, `NaN`, `Infinity`, negativo, texto → «Precio no disponible»; nunca contiene «NaN») y `seleccion.test.ts` (`tipoSeleccionable`).
   - Commit: `fix(servicios): no mostrar NaN y bloquear tipos sin precio válido`
 
-- [ ] **T18 · Quitar «Tu rol: …» del Home** (0,5 h) — AI-02, CA-13
+- [x] **T18 · Quitar «Tu rol: …» del Home** (0,5 h) — AI-02, CA-13
   - Modifica `app/(app)/index.tsx`: se quita la etiqueta y lo que queda sin uso por este cambio (`chip`, `chipTexto`, `nombre` e `icono` de `POR_ROL`, tipo `Icono`). Nada más del Home.
   - Verifica: `tsc` y lint sin errores nuevos; el Home de cada rol no la muestra.
   - Commit: `fix(home): quitar la etiqueta «Tu rol» del Home`
