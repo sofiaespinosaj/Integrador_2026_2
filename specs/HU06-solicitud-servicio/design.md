@@ -285,7 +285,7 @@ Todas usan `FondoLavado` con `encabezadoFijo` y `onVolver`, `tipografia`, y text
 
 **Confirmar (pantalla 3):**
 1. Una referencia (`useRef`) impide el doble envío además de deshabilitar el botón (el estado tarda un ciclo en reflejarse).
-2. `asegurarId()` genera el UUID la primera vez (`expo-crypto`); los reintentos lo reutilizan.
+2. `asegurarId(datos, seleccion)` calcula la huella de los campos que viajan al backend y **reutiliza el UUID solo si la huella no cambió** (si cambió cualquier dato o la selección, genera uno nuevo con `expo-crypto`).
 3. `crearServicio(...)` envía **solo** `id, tipoLavadoId, vehiculoId, direccion, latitud, longitud, fechaHoraRecogida, indicacionesAcceso`.
 4. Éxito (201 o 200) → `registrarCreado(servicio)`, se descartan selección y datos, `router.replace('/solicitar/confirmacion')`.
 5. Error: se muestra `mensajeDeError(error)`. Si `debeReutilizarId(error)` es verdadero (sin respuesta, tiempo agotado o 5xx) se **conserva el identificador** y todo lo escrito, con «Reintentar»; si el servidor **rechazó** (4xx) se llama `renovarId()` (no se creó nada). Un rechazo por la hora ofrece «Cambiar fecha y hora». El 401 lo resuelve el interceptor existente.
