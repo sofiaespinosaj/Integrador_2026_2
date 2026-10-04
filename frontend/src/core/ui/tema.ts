@@ -22,14 +22,15 @@ export const degradado = [colores.azulProfundo, colores.azul, '#29B6F6'] as cons
 
 export const radio = { campo: 14, tarjeta: 28, boton: 16 } as const;
 
-// Tipografía. Fuente única: la del sistema (ninguna pantalla define fontFamily). La escala sale de lo
-// que ya usan FondoLavado (título 24), CampoTexto (etiqueta 14, texto 16, ayuda 12) y los tamaños más
-// repetidos de la app (14, 16, 18). Úsala con `...tipografia.seccion` dentro de un StyleSheet; no escribas tamaños a mano.
+// Tipografía. Fuente única: la del sistema (ninguna pantalla define fontFamily). La escala refleja los
+// valores dominantes de la app (auditoría 2026-10-04): cuerpo 15 (el más usado junto a 14 y 13), sección 20
+// y título 30 (los de Home y encabezado de FondoLavado), etiqueta y detalle 14, ayuda 12.
+// Úsala con `...tipografia.seccion` dentro de un StyleSheet; no escribas tamaños a mano.
 export const tipografia = {
-  titulo: { fontSize: 24, fontWeight: '700' },
-  seccion: { fontSize: 18, fontWeight: '700' },
-  cuerpo: { fontSize: 16 },
-  cuerpoFuerte: { fontSize: 16, fontWeight: '600' },
+  titulo: { fontSize: 30, fontWeight: '800' },
+  seccion: { fontSize: 20, fontWeight: '700' },
+  cuerpo: { fontSize: 15 },
+  cuerpoFuerte: { fontSize: 15, fontWeight: '600' },
   etiqueta: { fontSize: 14, fontWeight: '600' },
   detalle: { fontSize: 14 },
   ayuda: { fontSize: 12 },

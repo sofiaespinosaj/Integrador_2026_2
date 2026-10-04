@@ -147,7 +147,7 @@
   - Verifica: `tsc` y lint sin errores nuevos; revisión de las tres ramas por rol; el cliente sin identidad verificada sigue yendo a Perfil, que tiene «Cerrar sesión».
   - Commit: `feat(home): tarjeta de acción para reservar y sin cerrar sesión para el cliente`
 
-- [ ] **T24 · Escala tipográfica con los valores dominantes de la app** (1 h) — AI-05
+- [x] **T24 · Escala tipográfica con los valores dominantes de la app** (1 h) — AI-05
   - Cambia `tipografia` en `core/ui/tema.ts`: título 30 (peso 800), sección 20, cuerpo 15, etiqueta y detalle 14, ayuda 12; la vuelve a aplicar a `WashTypeCard`, `VehicleSelector` y `reservar-lavado` (ya usan los tokens). No toca pantallas de otras HU.
   - Verifica: `tsc` y pruebas; `grep` sin tamaños a mano en HU05.
   - Commit: `feat(ui): escala tipográfica con los valores dominantes de la app`
