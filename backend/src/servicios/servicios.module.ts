@@ -1,10 +1,13 @@
 import { Module } from '@nestjs/common';
+import { ConfigModule } from '@nestjs/config';
 import { ServiciosGateway } from './application/servicios.gateway.js';
 import { SupabaseServiciosGateway } from './infrastructure/supabase-servicios.gateway.js';
 import { GetCatalogoUseCase } from './application/get-catalogo.use-case.js';
-import { GetVehiculosUseCase } from './application/get-vehiculos.use-case.js';
+import { ListarVehiculosSeleccionablesUseCase } from './application/listar-vehiculos-seleccionables.use-case.js';
 import { ServiciosController } from './presentation/servicios.controller.js';
-import { ConfigModule } from '@nestjs/config';
+import { ListarVehiculosUseCase } from '../vehiculos/application/listar-vehiculos.use-case.js';
+import { VehiculosRepositorio } from '../vehiculos/domain/vehiculos.gateway.js';
+import { SupabaseVehiculosRepositorio } from '../vehiculos/infrastructure/supabase-vehiculos.repositorio.js';
 
 @Module({
   imports: [ConfigModule],
@@ -15,7 +18,13 @@ import { ConfigModule } from '@nestjs/config';
       useClass: SupabaseServiciosGateway,
     },
     GetCatalogoUseCase,
-    GetVehiculosUseCase,
+    ListarVehiculosSeleccionablesUseCase,
+    // Reutilizados de HU03 sin modificar su módulo (design.md DD-3).
+    ListarVehiculosUseCase,
+    {
+      provide: VehiculosRepositorio,
+      useClass: SupabaseVehiculosRepositorio,
+    },
   ],
 })
 export class ServiciosModule {}

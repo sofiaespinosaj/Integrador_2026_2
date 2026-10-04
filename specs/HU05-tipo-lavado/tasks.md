@@ -34,7 +34,7 @@
   - Verifica: `npx vitest run` verde; `npx tsc --noEmit` limpio.
   - Commit: `feat(servicios): caso de uso de vehículos seleccionables con datos mínimos`
 
-- [ ] **T05 · Controlador y módulo: rol cliente, dos GET, sin solicitar** (2 h) — RF-12, RF-14, RF-05, DD-2, DD-3, DD-6
+- [x] **T05 · Controlador y módulo: rol cliente, dos GET, sin solicitar** (2 h) — RF-12, RF-14, RF-05, DD-2, DD-3, DD-6
   - Modifica `servicios.controller.ts` (`@Roles('cliente')` en la clase; `GET catalogo` y `GET vehiculos` con `@CurrentUser()`; sin `POST`), `servicios.module.ts` (agrega `ListarVehiculosSeleccionablesUseCase`, `ListarVehiculosUseCase` y `{ provide: VehiculosRepositorio, useClass: SupabaseVehiculosRepositorio }`; quita `GetVehiculosUseCase`), `servicios.gateway.ts` y `supabase-servicios.gateway.ts` (quita `getVehiculos`).
   - Elimina: `application/get-vehiculos.use-case.ts`, `domain/vehiculo.ts`, `presentation/dto/solicitar-servicio.dto.ts`.
   - **No** modifica ningún archivo de `backend/src/vehiculos/`.

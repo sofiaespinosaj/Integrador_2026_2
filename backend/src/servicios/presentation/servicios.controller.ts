@@ -1,15 +1,18 @@
-import { Body, Controller, Get, Post, Req } from '@nestjs/common';
+import { Controller, Get, Req } from '@nestjs/common';
 import { GetCatalogoUseCase } from '../application/get-catalogo.use-case.js';
-import { GetVehiculosUseCase } from '../application/get-vehiculos.use-case.js';
-import { SolicitarServicioDto } from './dto/solicitar-servicio.dto.js';
+import { ListarVehiculosSeleccionablesUseCase } from '../application/listar-vehiculos-seleccionables.use-case.js';
 import { CurrentUser, type RequestAutenticada } from '../../auth/presentation/decorators/current-user.decorator.js';
+import { Roles } from '../../auth/presentation/decorators/roles.decorator.js';
 import type { AuthUser } from '../../auth/domain/auth-user.js';
 
+// Solo los clientes eligen tipo de lavado y vehículo. Ninguna ruta recibe cuerpo: el precio
+// nunca viene del cliente (HU05, RF-15).
 @Controller('servicios')
+@Roles('cliente')
 export class ServiciosController {
   constructor(
     private readonly getCatalogoUseCase: GetCatalogoUseCase,
-    private readonly getVehiculosUseCase: GetVehiculosUseCase,
+    private readonly listarVehiculosUseCase: ListarVehiculosSeleccionablesUseCase,
   ) {}
 
   @Get('catalogo')
@@ -18,16 +21,7 @@ export class ServiciosController {
   }
 
   @Get('vehiculos')
-  async getVehiculos(@CurrentUser() user: AuthUser, @Req() req: RequestAutenticada) {
-    return this.getVehiculosUseCase.execute(req.accessToken, user.id);
-  }
-
-  @Post('solicitar')
-  async solicitarServicio(@Body() dto: SolicitarServicioDto) {
-    return {
-      message: 'Servicio solicitado exitosamente',
-      vehiculoId: dto.vehiculoId,
-      tipoLavadoId: dto.tipoLavadoId,
-    };
+  async getVehiculos(@CurrentUser() user: AuthUser) {
+    return this.listarVehiculosUseCase.execute(user.id);
   }
 }

@@ -3,7 +3,6 @@ import { ConfigService } from '@nestjs/config';
 import { createClient } from '@supabase/supabase-js';
 import { ServiciosGateway } from '../application/servicios.gateway.js';
 import { TipoLavado } from '../domain/tipo-lavado.js';
-import { Vehiculo } from '../domain/vehiculo.js';
 
 const SIN_SESION = { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false };
 
@@ -37,32 +36,5 @@ export class SupabaseServiciosGateway extends ServiciosGateway {
     }
 
     return data as TipoLavado[];
-  }
-
-  async getVehiculos(accessToken: string, userId: string): Promise<Vehiculo[]> {
-    const supabase = this.nuevoCliente(accessToken);
-
-    // 1. Primero buscamos el ID interno del cliente usando el ID de autenticación (userId)
-    const { data: cliente, error: errorCliente } = await supabase
-      .from('clientes')
-      .select('id')
-      .eq('user_id', userId)
-      .single();
-
-    if (errorCliente || !cliente) {
-      throw new InternalServerErrorException(`Error al obtener el perfil del cliente: ${errorCliente?.message}`);
-    }
-
-    // 2. Ahora sí buscamos los vehículos usando el ID interno correcto (cliente.id)
-    const { data, error } = await supabase
-      .from('vehiculos')
-      .select('*')
-      .eq('cliente_id', cliente.id);
-
-    if (error) {
-      throw new InternalServerErrorException(`Error al obtener vehículos: ${error.message}`);
-    }
-
-    return data as Vehiculo[];
   }
 }
