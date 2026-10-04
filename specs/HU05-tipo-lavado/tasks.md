@@ -131,7 +131,7 @@
   - Verifica: `grep` de `fontSize`/`fontWeight` en archivos de HU05 sin valores escritos a mano; `tsc` y pruebas verdes.
   - Commit: `feat(ui): escala tipográfica en el tema y aplicarla a la HU05`
 
-- [ ] **T20 · Pantalla «Reservar lavado» con el encabezado de la app** (2 h) — AI-03, CA-14
+- [x] **T20 · Pantalla «Reservar lavado» con el encabezado de la app** (2 h) — AI-03, CA-14
   - Modifica `core/ui/FondoLavado.tsx` (prop opcional `onVolver`: flecha arriba a la izquierda respetando la safe area; sin la prop nada cambia para login, registro ni Perfil) y `app/(app)/reservar-lavado.tsx` (usa `FondoLavado` en todos sus estados, flecha que vuelve —`router.back()` o Home si no hay historial— y espacio inferior para la barra de pestañas y los botones flotantes).
   - Verifica: `tsc`, lint y bundle; manual en Expo Go (se agrega a la lista de T14).
   - Commit: `feat(servicios): encabezado de la app, safe area y flecha de volver en Reservar lavado`

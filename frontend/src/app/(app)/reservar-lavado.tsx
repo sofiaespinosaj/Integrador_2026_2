@@ -1,8 +1,9 @@
 import { useCallback, useRef, useState } from 'react';
-import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { Aviso } from '@/core/ui/Aviso';
 import { Boton } from '@/core/ui/Boton';
+import { FondoLavado } from '@/core/ui/FondoLavado';
 import { colores, radio, tipografia } from '@/core/ui/tema';
 import { mensajeDeError } from '@/core/api/client';
 import { WashTypeCard } from '@/features/servicios/presentation/WashTypeCard';
@@ -79,71 +80,68 @@ export default function ReservarLavadoScreen() {
     setContinuado(true);
   };
 
-  if (fase === 'cargando') {
-    return (
-      <View style={styles.centro}>
-        <ActivityIndicator size="large" color={colores.azulMedio} />
-      </View>
-    );
-  }
+  const volver = () => (router.canGoBack() ? router.back() : router.replace('/'));
 
-  if (fase === 'error') {
-    return (
-      <View style={styles.centro}>
-        <Aviso texto={mensajeError} />
-        <Boton texto="Reintentar" onPress={reintentar} />
-      </View>
-    );
-  }
-
+  // Mismo encabezado que Perfil, login y registro (safe area incluida), con flecha para volver.
   return (
-    <ScrollView style={styles.contenedor} contentContainerStyle={styles.contenido}>
-      <Text style={styles.titulo}>Reservar lavado</Text>
-
-      <Text style={styles.seccion}>1. Selecciona tu vehículo</Text>
-      {vehiculos.length === 0 ? (
-        <View style={styles.vacio}>
-          <Aviso tipo="info" texto="Aún no tienes vehículos registrados" />
-          <Boton texto="Registrar vehículo" onPress={() => router.push('/escanear-tarjeta' as never)} />
+    <FondoLavado titulo="Reservar lavado" subtitulo="Elige tu vehículo y el tipo de lavado" onVolver={volver}>
+      {fase === 'cargando' ? (
+        <View style={styles.centro}>
+          <ActivityIndicator size="large" color={colores.azulMedio} />
+        </View>
+      ) : fase === 'error' ? (
+        <View>
+          <Aviso texto={mensajeError} />
+          <Boton texto="Reintentar" onPress={reintentar} />
         </View>
       ) : (
-        <VehicleSelector vehiculos={vehiculos} vehiculoSeleccionado={vehiculoElegido} onSelect={elegirVehiculo} />
+        <>
+          <Text style={styles.seccion}>1. Selecciona tu vehículo</Text>
+          {vehiculos.length === 0 ? (
+            <View style={styles.vacio}>
+              <Aviso tipo="info" texto="Aún no tienes vehículos registrados" />
+              <Boton texto="Registrar vehículo" onPress={() => router.push('/escanear-tarjeta' as never)} />
+            </View>
+          ) : (
+            <VehicleSelector vehiculos={vehiculos} vehiculoSeleccionado={vehiculoElegido} onSelect={elegirVehiculo} />
+          )}
+
+          <Text style={styles.seccion}>2. Elige el tipo de lavado</Text>
+          {tipos.length === 0 ? (
+            <View style={styles.vacio}>
+              <Aviso tipo="info" texto="Por ahora no hay tipos de lavado disponibles" />
+              <Boton texto="Reintentar" variante="secundario" onPress={reintentar} />
+            </View>
+          ) : (
+            tipos.map((tipo) => (
+              <WashTypeCard key={tipo.id} tipo={tipo} selected={tipoElegido?.id === tipo.id} onSelect={elegirTipo} />
+            ))
+          )}
+
+          {tipoElegido && vehiculoElegido ? (
+            <View style={styles.resumen}>
+              <Text style={styles.resumenTitulo}>Resumen</Text>
+              <Text style={styles.resumenTexto}>{tipoElegido.nombre}</Text>
+              <Text style={styles.resumenPrecio}>{formatearCop(tipoElegido.precioBase)}</Text>
+              <Text style={styles.resumenTexto}>{construirSeleccion(tipoElegido, vehiculoElegido).resumen.vehiculoEtiqueta}</Text>
+            </View>
+          ) : null}
+
+          <View style={styles.pie}>
+            <Boton texto="Continuar" onPress={continuar} deshabilitado={!tipoElegido || !vehiculoElegido} />
+            {continuado ? <Text style={styles.siguiente}>Siguiente paso: dirección y hora (próximamente)</Text> : null}
+          </View>
+
+          {/* Espacio para que la barra de pestañas y los botones flotantes no tapen el último botón. */}
+          <View style={styles.espacioInferior} />
+        </>
       )}
-
-      <Text style={styles.seccion}>2. Elige el tipo de lavado</Text>
-      {tipos.length === 0 ? (
-        <View style={styles.vacio}>
-          <Aviso tipo="info" texto="Por ahora no hay tipos de lavado disponibles" />
-          <Boton texto="Reintentar" variante="secundario" onPress={reintentar} />
-        </View>
-      ) : (
-        tipos.map((tipo) => (
-          <WashTypeCard key={tipo.id} tipo={tipo} selected={tipoElegido?.id === tipo.id} onSelect={elegirTipo} />
-        ))
-      )}
-
-      {tipoElegido && vehiculoElegido ? (
-        <View style={styles.resumen}>
-          <Text style={styles.resumenTitulo}>Resumen</Text>
-          <Text style={styles.resumenTexto}>{tipoElegido.nombre}</Text>
-          <Text style={styles.resumenPrecio}>{formatearCop(tipoElegido.precioBase)}</Text>
-          <Text style={styles.resumenTexto}>{construirSeleccion(tipoElegido, vehiculoElegido).resumen.vehiculoEtiqueta}</Text>
-        </View>
-      ) : null}
-
-      <View style={styles.pie}>
-        <Boton texto="Continuar" onPress={continuar} deshabilitado={!tipoElegido || !vehiculoElegido} />
-        {continuado ? <Text style={styles.siguiente}>Siguiente paso: dirección y hora (próximamente)</Text> : null}
-      </View>
-    </ScrollView>
+    </FondoLavado>
   );
 }
 
 const styles = StyleSheet.create({
-  contenedor: { flex: 1, backgroundColor: colores.fondo },
-  contenido: { padding: 20, paddingBottom: 40 },
-  centro: { flex: 1, backgroundColor: colores.fondo, justifyContent: 'center', padding: 20 },
-  titulo: { ...tipografia.titulo, color: colores.azulProfundo, marginBottom: 8 },
+  centro: { paddingVertical: 32, alignItems: 'center' },
   seccion: { ...tipografia.seccion, color: colores.texto, marginTop: 10, marginBottom: 15 },
   vacio: { marginBottom: 20 },
   resumen: {
@@ -159,4 +157,5 @@ const styles = StyleSheet.create({
   resumenPrecio: { ...tipografia.seccion, color: colores.azulProfundo, marginVertical: 2 },
   pie: { marginTop: 20 },
   siguiente: { ...tipografia.detalle, marginTop: 12, textAlign: 'center', color: colores.textoSuave },
+  espacioInferior: { height: 72 },
 });

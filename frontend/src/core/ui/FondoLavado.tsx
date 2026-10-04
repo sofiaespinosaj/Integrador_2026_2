@@ -2,7 +2,7 @@ import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { StatusBar } from 'expo-status-bar';
 import type { ReactNode } from 'react';
-import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colores, degradado, radio } from './tema';
 
@@ -19,10 +19,12 @@ interface Props {
   titulo: string;
   subtitulo: string;
   children: ReactNode;
+  // Si se pasa, muestra una flecha para volver arriba a la izquierda.
+  onVolver?: () => void;
 }
 
 // Pantalla con encabezado azul degradado (logo + burbujas) y una tarjeta blanca para el contenido.
-export function FondoLavado({ titulo, subtitulo, children }: Props) {
+export function FondoLavado({ titulo, subtitulo, children, onVolver }: Props) {
   const insets = useSafeAreaInsets();
 
   return (
@@ -60,6 +62,18 @@ export function FondoLavado({ titulo, subtitulo, children }: Props) {
           </View>
         </ScrollView>
       </KeyboardAvoidingView>
+
+      {onVolver ? (
+        <Pressable
+          onPress={onVolver}
+          hitSlop={12}
+          accessibilityRole="button"
+          accessibilityLabel="Volver"
+          style={[styles.volver, { top: insets.top + 8 }]}
+        >
+          <MaterialCommunityIcons name="arrow-left" size={24} color={colores.blanco} />
+        </Pressable>
+      ) : null}
     </View>
   );
 }
@@ -70,6 +84,16 @@ const styles = StyleSheet.create({
   degradado: { position: 'absolute', top: 0, left: 0, right: 0, height: 340, overflow: 'hidden' },
   burbuja: { position: 'absolute', backgroundColor: colores.blanco },
   contenido: { flexGrow: 1, paddingHorizontal: 20 },
+  volver: {
+    position: 'absolute',
+    left: 12,
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(255,255,255,0.2)',
+  },
   marca: { alignItems: 'center', marginBottom: 24 },
   logo: {
     width: 84,
