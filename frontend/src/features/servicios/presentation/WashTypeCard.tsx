@@ -2,6 +2,7 @@ import React from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { colores, radio } from '@/core/ui/tema';
 import { formatearCop } from '../domain/precio';
+import { tipoSeleccionable } from '../domain/seleccion';
 import type { TipoLavado } from '../domain/tipos';
 
 interface WashTypeCardProps {
@@ -11,10 +12,14 @@ interface WashTypeCardProps {
 }
 
 export function WashTypeCard({ tipo, selected, onSelect }: WashTypeCardProps) {
+  // Sin precio válido se muestra «Precio no disponible» y no se puede elegir.
+  const disponible = tipoSeleccionable(tipo);
   return (
     <TouchableOpacity
       activeOpacity={0.8}
-      style={[styles.tarjeta, selected && styles.tarjetaSeleccionada]}
+      disabled={!disponible}
+      accessibilityState={{ disabled: !disponible, selected }}
+      style={[styles.tarjeta, selected && styles.tarjetaSeleccionada, !disponible && styles.tarjetaNoDisponible]}
       onPress={() => onSelect(tipo)}
     >
       <View style={styles.header}>
@@ -42,6 +47,9 @@ const styles = StyleSheet.create({
   tarjetaSeleccionada: {
     borderColor: colores.azulMedio,
     backgroundColor: colores.azulProfundo,
+  },
+  tarjetaNoDisponible: {
+    opacity: 0.55,
   },
   header: {
     flexDirection: 'row',

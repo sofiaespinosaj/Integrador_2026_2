@@ -116,7 +116,7 @@
 
 > Pedidos el 2026-10-04 tras T14. Requisitos en el apéndice «Ajustes de interfaz» de `requirements.md` (AI-01 a AI-06). Orden: T17 → T18 → T19 → T20 → T21; T22 solo después de que apruebes la propuesta; luego T15 y T16. El Home es compartido con otros roles: cambios mínimos.
 
-- [ ] **T17 · Precio inválido: nunca «NaN»** (1,5 h) — AI-01, CA-12
+- [x] **T17 · Precio inválido: nunca «NaN»** (1,5 h) — AI-01, CA-12
   - Modifica `domain/precio.ts` (`esPrecioValido`; `formatearCop` devuelve «Precio no disponible» si el valor no es un número finito ≥ 0), `domain/seleccion.ts` (`tipoSeleccionable`), `presentation/WashTypeCard.tsx` (tarjeta deshabilitada y atenuada si no hay precio válido) y `app/(app)/reservar-lavado.tsx` (no se puede elegir un tipo sin precio válido ni continuar con él).
   - Pruebas: `precio.test.ts` (`undefined`, `null`, `NaN`, `Infinity`, negativo, texto → «Precio no disponible»; nunca contiene «NaN») y `seleccion.test.ts` (`tipoSeleccionable`).
   - Commit: `fix(servicios): no mostrar NaN y bloquear tipos sin precio válido`

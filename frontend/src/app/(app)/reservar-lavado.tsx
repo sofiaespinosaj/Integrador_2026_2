@@ -10,7 +10,7 @@ import { VehicleSelector } from '@/features/servicios/presentation/VehicleSelect
 import { getCatalogo, getVehiculosSeleccionables } from '@/features/servicios/infrastructure/servicios.api';
 import { useSeleccionLavado } from '@/features/servicios/application/SeleccionLavadoContext';
 import { formatearCop } from '@/features/servicios/domain/precio';
-import { construirSeleccion } from '@/features/servicios/domain/seleccion';
+import { construirSeleccion, tipoSeleccionable } from '@/features/servicios/domain/seleccion';
 import type { TipoLavado, VehiculoSeleccionable } from '@/features/servicios/domain/tipos';
 
 type Fase = 'cargando' | 'error' | 'listo';
@@ -28,7 +28,8 @@ export default function ReservarLavadoScreen() {
   const [continuado, setContinuado] = useState(false);
   const hayDatos = useRef(false);
 
-  const tipoElegido = tipos.find((t) => t.id === tipoId) ?? null;
+  // Un tipo sin precio válido nunca queda elegido (la tarjeta tampoco deja tocarlo).
+  const tipoElegido = tipos.find((t) => t.id === tipoId && tipoSeleccionable(t)) ?? null;
   const vehiculoElegido = vehiculos.find((v) => v.id === vehiculoId) ?? null;
 
   const cargar = useCallback(async () => {
@@ -59,6 +60,7 @@ export default function ReservarLavadoScreen() {
   };
 
   const elegirTipo = (tipo: TipoLavado) => {
+    if (!tipoSeleccionable(tipo)) return;
     setTipoId(tipo.id);
     setContinuado(false);
     limpiar();

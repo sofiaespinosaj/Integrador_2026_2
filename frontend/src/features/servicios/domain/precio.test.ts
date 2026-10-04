@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatearCop } from './precio';
+import { esPrecioValido, formatearCop, PRECIO_NO_DISPONIBLE } from './precio';
 
 describe('formatearCop', () => {
   it('cero', () => {
@@ -23,5 +23,27 @@ describe('formatearCop', () => {
   it('redondea los decimales (pesos enteros)', () => {
     expect(formatearCop(45000.4)).toBe('$ 45.000');
     expect(formatearCop(45000.6)).toBe('$ 45.001');
+  });
+
+  it.each([undefined, null, NaN, Infinity, -Infinity, -1, '45000', '', {}, []])(
+    'un precio inválido (%j) muestra «Precio no disponible» y nunca «NaN»',
+    (invalido) => {
+      expect(formatearCop(invalido)).toBe(PRECIO_NO_DISPONIBLE);
+      expect(formatearCop(invalido)).not.toContain('NaN');
+    },
+  );
+});
+
+describe('esPrecioValido', () => {
+  it('acepta números finitos y no negativos', () => {
+    expect(esPrecioValido(0)).toBe(true);
+    expect(esPrecioValido(45000)).toBe(true);
+    expect(esPrecioValido(45000.5)).toBe(true);
+  });
+
+  it('rechaza todo lo demás', () => {
+    for (const invalido of [undefined, null, NaN, Infinity, -5, '45000', true]) {
+      expect(esPrecioValido(invalido)).toBe(false);
+    }
   });
 });
