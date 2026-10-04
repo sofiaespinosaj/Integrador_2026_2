@@ -141,7 +141,17 @@ Qué responderá (lo que necesito saber): columnas obligatorias de `servicios` e
 
 ### 4.2 Resultado ⏳
 
-*(Se completa cuando pases el JSON.)*
+**Pendiente: el JSON de la consulta de §4.1 aún no me llegó** (2026-10-04); lo siguiente es lo que Sofía comunicó al revisarlo, **sin verificar por mi parte**. Cuando llegue el JSON se contrastará y se completa esta sección con las columnas reales (nombres de dirección, coordenadas y fecha/hora), los estados, las restricciones, los triggers y el código de las funciones.
+
+Decisiones y datos comunicados tras la revisión (2026-10-04):
+
+1. **P-7 aprobada:** `servicios.id` se puede insertar explícitamente (llave de idempotencia = `id` generado por la app).
+2. **P-10 (a) confirmada:** las coordenadas son `NOT NULL`; sin permiso de ubicación no se puede crear la solicitud.
+3. **P-5:** solicitudes **activas** = todos los estados excepto `servicio_finalizado` y `cancelado`.
+4. **`servicios.vehiculo_id` no tiene llave foránea** en la base (desfase con el repositorio). Se propondrá en `design.md` una migración que agregue `servicios_vehiculo_id_fkey` hacia `vehiculos(id)`, idempotente, tras verificar que `vehiculos.id` sea llave primaria y que `servicios` tenga 0 filas; **va a una puerta de aprobación, no se ejecuta**. El backend sigue verificando que el vehículo sea del cliente (la llave solo asegura que exista).
+5. **`cambiado_por` queda nulo** en el primer registro del historial cuando se crea con la llave de servicio: **se acepta, sin migración**; se documenta en el README.
+6. **Pruebas obligatorias:** en `test:rls`, un cliente con su token no puede insertar en `servicios` ni actualizar o borrar los suyos; insertar con un precio distinto termina con el precio del catálogo; un tipo inactivo o inexistente falla con mensaje claro; reintento con el mismo `id` y el mismo cliente devuelve el mismo servicio, y con otro cliente un error genérico; verificar si el INSERT funciona omitiendo `precio` (el trigger lo llena) y, si no, resolverlo sin enviar un precio inventado.
+7. **Riesgo pendiente de decisión del equipo y de revisión legal (no se modifica en esta HU):** la política `conductor_ve_asignados_y_disponibles` permite que **cualquier conductor verificado lea dirección, coordenadas e indicaciones de todos los servicios en `solicitado` sin conductor**. Va al README y es insumo para HU07/HU08; no se propone cambiarla aquí.
 
 ## 5. Opciones para obtener las coordenadas
 
