@@ -47,7 +47,7 @@
   - Verifica: `npx vitest run` verde; lint sin advertencias nuevas.
   - Commit: `feat(servicios): catálogo con columnas explícitas, precioBase y errores sin detalle`
 
-- [ ] **T07 · Pruebas e2e de servicios** (2,5 h) — RF-12, RF-14, RF-15, RF-16, RF-17, RNF-02
+- [x] **T07 · Pruebas e2e de servicios** (2,5 h) — RF-12, RF-14, RF-15, RF-16, RF-17, RNF-02
   - Modifica `backend/test/helpers.ts`: `crearApp` recibe un cuarto parámetro opcional para sobrescribir proveedores (sin cambiar las llamadas actuales). Crea `backend/test/servicios.e2e-spec.ts`.
   - Casos: 200 con forma exacta en ambos GET (cliente con políticas al día); 401 sin token; 403 para `conductor`, `admin` y sin rol; 403 con políticas pendientes; `POST /servicios/solicitar` → 404; `GET /servicios/catalogo?precio=1` ignora el parámetro; el caso de uso de vehículos se invoca con el `sub` del token; el cuerpo de vehículos nunca trae campos sensibles.
   - Verifica: `npm run test:e2e` → solo falla el test previo del 429 (mismo que en develop); todos los de servicios pasan.
