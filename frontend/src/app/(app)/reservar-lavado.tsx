@@ -3,7 +3,7 @@ import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-nat
 import { useFocusEffect, useRouter } from 'expo-router';
 import { Aviso } from '@/core/ui/Aviso';
 import { Boton } from '@/core/ui/Boton';
-import { colores, radio } from '@/core/ui/tema';
+import { colores, radio, tipografia } from '@/core/ui/tema';
 import { mensajeDeError } from '@/core/api/client';
 import { WashTypeCard } from '@/features/servicios/presentation/WashTypeCard';
 import { VehicleSelector } from '@/features/servicios/presentation/VehicleSelector';
@@ -143,8 +143,8 @@ const styles = StyleSheet.create({
   contenedor: { flex: 1, backgroundColor: colores.fondo },
   contenido: { padding: 20, paddingBottom: 40 },
   centro: { flex: 1, backgroundColor: colores.fondo, justifyContent: 'center', padding: 20 },
-  titulo: { fontSize: 24, fontWeight: 'bold', color: colores.azulProfundo, marginBottom: 8 },
-  seccion: { fontSize: 18, fontWeight: 'bold', color: colores.texto, marginTop: 10, marginBottom: 15 },
+  titulo: { ...tipografia.titulo, color: colores.azulProfundo, marginBottom: 8 },
+  seccion: { ...tipografia.seccion, color: colores.texto, marginTop: 10, marginBottom: 15 },
   vacio: { marginBottom: 20 },
   resumen: {
     backgroundColor: colores.espuma,
@@ -154,9 +154,9 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colores.borde,
   },
-  resumenTitulo: { fontSize: 14, fontWeight: 'bold', color: colores.textoSuave, marginBottom: 6 },
-  resumenTexto: { fontSize: 16, color: colores.texto },
-  resumenPrecio: { fontSize: 20, fontWeight: 'bold', color: colores.azulProfundo, marginVertical: 2 },
+  resumenTitulo: { ...tipografia.etiqueta, color: colores.textoSuave, marginBottom: 6 },
+  resumenTexto: { ...tipografia.cuerpo, color: colores.texto },
+  resumenPrecio: { ...tipografia.seccion, color: colores.azulProfundo, marginVertical: 2 },
   pie: { marginTop: 20 },
-  siguiente: { marginTop: 12, textAlign: 'center', color: colores.textoSuave, fontSize: 14 },
+  siguiente: { ...tipografia.detalle, marginTop: 12, textAlign: 'center', color: colores.textoSuave },
 });

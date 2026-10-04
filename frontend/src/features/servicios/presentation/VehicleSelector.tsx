@@ -1,6 +1,6 @@
 import React from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
-import { colores, radio } from '@/core/ui/tema';
+import { colores, radio, tipografia } from '@/core/ui/tema';
 import { etiquetaVehiculo } from '../domain/seleccion';
 import type { VehiculoSeleccionable } from '../domain/tipos';
 
@@ -56,14 +56,12 @@ const styles = StyleSheet.create({
     backgroundColor: colores.espuma,
   },
   texto: {
-    fontSize: 16,
-    fontWeight: '600',
+    ...tipografia.cuerpoFuerte,
     color: colores.texto,
   },
   placa: {
-    fontSize: 14,
+    ...tipografia.etiqueta,
     color: colores.textoSuave,
-    fontWeight: 'bold',
   },
   textoSeleccionado: {
     color: colores.azulProfundo,

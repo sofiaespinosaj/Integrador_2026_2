@@ -126,7 +126,7 @@
   - Verifica: `tsc` y lint sin errores nuevos; el Home de cada rol no la muestra.
   - Commit: `fix(home): quitar la etiqueta «Tu rol» del Home`
 
-- [ ] **T19 · Escala tipográfica única en el tema** (1,5 h) — AI-05, CA-16
+- [x] **T19 · Escala tipográfica única en el tema** (1,5 h) — AI-05, CA-16
   - Auditoría: ninguna pantalla define `fontFamily`, así que toda la app usa la fuente del sistema; los tamaños sí varían (9 a 30). Define `tipografia` en `core/ui/tema.ts` a partir de lo que ya usan `FondoLavado`, `Boton` y `CampoTexto` y la aplica a todo lo de HU05 (`WashTypeCard`, `VehicleSelector`, `reservar-lavado`). No toca pantallas de otras HU: se entrega la lista de diferencias.
   - Verifica: `grep` de `fontSize`/`fontWeight` en archivos de HU05 sin valores escritos a mano; `tsc` y pruebas verdes.
   - Commit: `feat(ui): escala tipográfica en el tema y aplicarla a la HU05`

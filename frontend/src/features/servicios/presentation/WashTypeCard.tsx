@@ -1,6 +1,6 @@
 import React from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
-import { colores, radio } from '@/core/ui/tema';
+import { colores, radio, tipografia } from '@/core/ui/tema';
 import { formatearCop } from '../domain/precio';
 import { tipoSeleccionable } from '../domain/seleccion';
 import type { TipoLavado } from '../domain/tipos';
@@ -58,17 +58,15 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   titulo: {
-    fontSize: 18,
-    fontWeight: 'bold',
+    ...tipografia.seccion,
     color: colores.texto,
   },
   precio: {
-    fontSize: 18,
-    fontWeight: 'bold',
+    ...tipografia.seccion,
     color: colores.azulMedio,
   },
   descripcion: {
-    fontSize: 14,
+    ...tipografia.detalle,
     color: colores.textoSuave,
   },
   textoSeleccionado: {
