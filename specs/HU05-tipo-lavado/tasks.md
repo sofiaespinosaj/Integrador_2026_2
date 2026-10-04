@@ -53,11 +53,12 @@
   - Verifica: `npm run test:e2e` → solo falla el test previo del 429 (mismo que en develop); todos los de servicios pasan.
   - Commit: `test(servicios): pruebas e2e de catálogo y vehículos por rol`
 
-- [ ] **T08 · Prueba de RLS de HU05** (2,5 h) — RF-19, CA-11, RNF-01 — *requiere T03*
+- [x] **T08 · Prueba de RLS de HU05** (2,5 h) — RF-19, CA-11, RNF-01 — *requiere T03*
   - Crea `backend/scripts/probar-rls-hu05.mjs` (estilo `probar-rls-hu32.mjs`) y cambia `test:rls` en `backend/package.json` para correr ambos scripts en cadena.
   - Crea con llave de servicio dos cuentas `cliente`, sus filas en `clientes` (`user_id`, `nombre`, `apellido`, `cedula`, `correo`, `rostro_verificado`, con `cedula`/`correo` aleatorios) y un vehículo (`cliente_id`, `placa` aleatoria válida) para el cliente A. Comprueba: A ve su vehículo con su token; B ve 0; sin sesión 0; `insert`/`update`/`delete` por token rechazados o 0 filas; `tipos_lavado` solo muestra activos con la llave pública y un usuario no puede insertar/actualizar/desactivar. Limpia todo y reporta los conteos restantes.
   - **Antes de correrlo te pido confirmación** (escribe filas temporales en la base compartida, como el de HU32).
   - Verifica: `npm run test:rls` → todas las comprobaciones correctas de HU32 y HU05; limpieza en 0.
+  - **Resultado (2026-10-04, ejecutado con tu confirmación):** `npm run test:rls` → HU32 15/15 y HU05 22/22; limpieza final en 0 (vehículos, clientes, tipos temporales y cuentas de Auth). Contra `tipos_lavado` real solo hubo intentos sin efecto; cambios y borrados solo sobre la fila temporal. Confirma que `mi_cliente_id()` devuelve el cliente correcto (A lee su vehículo, B no).
   - Commit: `test(rls): prueba de RLS de vehículos y catálogo para HU05`
 
 ## Bloque C — App (Expo Go)
