@@ -1,6 +1,6 @@
 # HU06 — Solicitud del servicio · Tareas
 
-- **Estado:** Borrador para aprobación (Fase 3 SDD), 2026-10-04.
+- **Estado:** Aprobado (Fase 3 SDD) el 2026-10-04, con dos correcciones: (1) el SQL de limpieza resuelve al cliente de prueba con la misma subconsulta en la vista previa y en el UPDATE; (2) el identificador de la solicitud se renueva con una huella de los campos que viajan al backend (T16, T18, T21).
 - **Requisitos / diseño:** [requirements.md](requirements.md) · [design.md](design.md) (aprobados) · [diagnostico.md](diagnostico.md).
 - **Reglas:** una tarea a la vez, en orden; un commit por tarea (Conventional Commits, en español); se marca `[x]` al terminar. Te aviso **al terminar cada bloque** (A, B, C, D), salvo en las puertas, donde me detengo. **No abro ningún PR.** `.gitignore`, `.agents/` y `skills-lock.json` quedan fuera de todos los commits.
 - **Marcas:** 👤 = acción tuya · 🚪 = **puerta de aprobación** (escribe en la base compartida o decide algo; me detengo y espero tu confirmación).
@@ -13,7 +13,7 @@
 
 ## Bloque A — Base de datos (solo archivos; nada se ejecuta sin puerta)
 
-- [ ] **T01 · Archivo de la migración de la llave foránea** (1 h) — RF-17, RF-31, RNF-03
+- [x] **T01 · Archivo de la migración de la llave foránea** (1 h) — RF-17, RF-31, RNF-03
   - Crea `supabase/migrations/20261005000200_hu06_servicios_vehiculo_fk.sql` con el SQL de `design.md` §3 (`servicios_vehiculo_id_fkey` → `vehiculos(id)`, `NO ACTION`, idempotente, con comprobación de filas huérfanas).
   - Verifica: revisión del SQL (idempotente, un único cambio de esquema, comentarios con la precondición verificada); `git diff` muestra un solo archivo nuevo.
   - Commit: `feat(db): llave foránea de servicios.vehiculo_id hacia vehiculos para la HU06`
