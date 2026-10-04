@@ -1,6 +1,6 @@
 # HU05 — Selección del tipo de lavado · Tareas
 
-- **Estado:** Borrador para aprobación (Fase 4 SDD), 2026-10-04.
+- **Estado:** Aprobado (Fase 4 SDD) el 2026-10-04. Ajustes: T09 deja `tsc` fallando hasta T10 y T13 (anotado en su commit); T14 sin la prueba de catálogo vacío en el celular; se avisa al terminar cada bloque (A, B, C, D), salvo en las puertas T03 y T08, donde se pide confirmación.
 - **Requisitos / diseño:** [requirements.md](requirements.md) · [design.md](design.md) (aprobados).
 - **Reglas:** una tarea a la vez, en orden; un commit por tarea (Conventional Commits, en español); se marca `[x]` al terminar; después de cada tarea o bloque te digo qué cambió y cómo probarlo. **Nada toca la base compartida sin tu confirmación (T03 y T08 son puertas).** No se modifica código de HU03. `.gitignore`, `.agents/` y `skills-lock.json` quedan fuera de todos los commits.
 - **Línea base a no empeorar:** backend 189 pruebas, 3 advertencias de lint existentes, e2e con 1 fallo previo (429 del registro número 11); app 36 pruebas y lint con 4 errores y 7 advertencias previos (HU03). «Sin advertencias nuevas» se mide contra esto.
@@ -42,7 +42,7 @@
 
 - [ ] **T06 · Catálogo: columnas explícitas, camelCase y errores sin detalle** (1,5 h) — RF-01, RF-03, DD-4, DD-5
   - Modifica `domain/tipo-lavado.ts` (`precioBase`, sin `activo`), `supabase-servicios.gateway.ts` (`select('id, nombre, descripcion, precio_base')`, `.eq('activo', true)`, orden ascendente, `precio_base → precioBase` con `Number()`, error → `InternalServerErrorException('No pudimos cargar los tipos de lavado. Intenta de nuevo')` y detalle al `Logger` sin datos personales).
-  - Prueba: `supabase-servicios.gateway.spec.ts` con cliente Supabase simulado — columnas pedidas, filtro y orden, mapeo, y que el mensaje de error **no** contiene `error.message`.
+  - Prueba: `supabase-servicios.gateway.spec.ts` con cliente Supabase simulado — columnas pedidas, filtro y orden, mapeo, lista vacía → `[]`, y que el mensaje de error **no** contiene `error.message`.
   - Verifica: `npx vitest run` verde; lint sin advertencias nuevas.
   - Commit: `feat(servicios): catálogo con columnas explícitas, precioBase y errores sin detalle`
 
@@ -90,7 +90,7 @@
 
 - [ ] **T14 · 👤 Pruebas manuales en Expo Go** (1,5 h) — RNF-07, CA-01 a CA-10 — *requiere T03*
   - Con backend local y celular físico (`EXPO_PUBLIC_API_URL` a la IP de la red). Yo te dejo la lista paso a paso y tú la ejecutas; anotamos resultados aquí.
-  - Lista: (1) catálogo con 4 tipos de menor a mayor y precio `$ 30.000 … $ 90.000`; (2) elegir tipo y vehículo, resumen y «Continuar» → texto «Siguiente paso…», sin navegar; (3) cambiar elección oculta el texto; (4) cliente sin vehículos → aviso, «Registrar vehículo», registrar, volver y verlo sin reiniciar; (5) catálogo vacío (desactivar tipos con tu aprobación o probar con cuenta/entorno de prueba); (6) modo avión → mensaje + «Reintentar» conserva lo elegido; (7) conductor y administrador no ven el botón, y por API reciben 403; (8) cerrar sesión y entrar con otra cuenta no conserva la selección; (9) un cliente solo ve sus vehículos.
+  - Lista: (1) catálogo con 4 tipos de menor a mayor y precio `$ 30.000 … $ 90.000`; (2) elegir tipo y vehículo, resumen y «Continuar» → texto «Siguiente paso…», sin navegar; (3) cambiar elección oculta el texto; (4) cliente sin vehículos → aviso, «Registrar vehículo», registrar, volver y verlo sin reiniciar; (5) modo avión → mensaje + «Reintentar» conserva lo elegido; (6) conductor y administrador no ven el botón, y por API reciben 403; (7) cerrar sesión y entrar con otra cuenta no conserva la selección; (8) un cliente solo ve sus vehículos. **El catálogo vacío no se prueba en el celular** (no se desactivan tipos en la base compartida): el backend se cubre con la prueba unitaria del gateway (lista vacía → `[]`) y el estado de la pantalla se revisa en T16 contra el código.
   - Sin commit; si algo falla, se corrige en una tarea nueva con su commit.
 
 ## Bloque D — Cierre
