@@ -142,9 +142,20 @@
   - Verifica: pruebas de las funciones; revisión de estilos; **manual en un ancho de 320 dp** (Expo Go, pantalla pequeña), porque el repositorio no tiene pruebas de componentes.
   - Commit: `fix(servicios): evitar que los textos se salgan de las tarjetas`
 
-- [ ] **T22 · Home: acción de reservar dentro de la tarjeta de bienvenida** (1 h) — AI-06 — **puerta: propuesta pendiente de tu aprobación**
-  - Se define e implementa solo después de tu respuesta a la propuesta (en el chat).
+- [ ] **T22 · Home del cliente: tarjeta de acción y sin «Cerrar sesión»** (1 h) — AI-06 — *opción A aprobada el 2026-10-04*
+  - Modifica `app/(app)/index.tsx`, solo para el rol cliente: la tarjeta de bienvenida pasa a «¿Listo para tu lavado?» con el texto «Elige tu vehículo y el tipo de lavado, y te lo lavamos a domicilio.» y el botón «Reservar lavado» dentro; se quita el botón suelto «Reservar un Lavado» y «Cerrar sesión» no se muestra al cliente. Conductor y administrador no cambian (conservan «Cerrar sesión»).
+  - Verifica: `tsc` y lint sin errores nuevos; revisión de las tres ramas por rol; el cliente sin identidad verificada sigue yendo a Perfil, que tiene «Cerrar sesión».
+  - Commit: `feat(home): tarjeta de acción para reservar y sin cerrar sesión para el cliente`
 
+- [ ] **T24 · Escala tipográfica con los valores dominantes de la app** (1 h) — AI-05
+  - Cambia `tipografia` en `core/ui/tema.ts`: título 30 (peso 800), sección 20, cuerpo 15, etiqueta y detalle 14, ayuda 12; la vuelve a aplicar a `WashTypeCard`, `VehicleSelector` y `reservar-lavado` (ya usan los tokens). No toca pantallas de otras HU.
+  - Verifica: `tsc` y pruebas; `grep` sin tamaños a mano en HU05.
+  - Commit: `feat(ui): escala tipográfica con los valores dominantes de la app`
+
+- [ ] **T25 · «Reservar lavado» con encabezado fijo** (1,5 h) — AI-03
+  - Confirmado el problema: `FondoLavado` pone el encabezado dentro del `ScrollView`, así que al desplazar el título sube bajo la barra de estado. Se agrega a `core/ui/FondoLavado.tsx` un modo opcional `encabezadoFijo` (barra degradada fija con safe area, flecha y título; solo el contenido se desplaza); sin la prop, login, registro y Perfil no cambian. Reemplaza la flecha absoluta de T20 (queda sin uso). `reservar-lavado.tsx` lo usa.
+  - Verifica: `tsc`, lint, bundle y pruebas; manual en Expo Go al desplazar.
+  - Commit: `fix(servicios): encabezado fijo en Reservar lavado para que no quede bajo la barra de estado`
 ---
 
 - [x] **T23 · Diagnóstico de «Precio no disponible» y pruebas de contrato** (1,5 h) — AI-01
