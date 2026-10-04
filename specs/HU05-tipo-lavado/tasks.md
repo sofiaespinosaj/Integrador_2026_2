@@ -15,7 +15,7 @@
   - Verifica: revisión del SQL (idempotente, solo `select`, solo `vehiculos`); `git diff` muestra un único archivo nuevo.
   - Commit: `feat(db): política de lectura de vehículos propios para HU05`
 
-- [ ] **T02 · Migración de datos: tipos de lavado provisionales** (1 h) — RF-18
+- [x] **T02 · Migración de datos: tipos de lavado provisionales** (1 h) — RF-18
   - Crea `supabase/migrations/20261005000100_hu05_tipos_lavado_pruebas.sql` (design §4.2: `id` explícito, `where not exists` por nombre, comentario de provisionales pendientes de Credilondon).
   - Verifica: revisión del SQL; el comentario lista Estándar $45.000 y 10/10 $90.000 como provisionales.
   - Commit: `feat(db): tipos de lavado provisionales de prueba para HU05`
