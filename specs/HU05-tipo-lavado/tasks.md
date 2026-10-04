@@ -142,7 +142,7 @@
   - Verifica: pruebas de las funciones; revisión de estilos; **manual en un ancho de 320 dp** (Expo Go, pantalla pequeña), porque el repositorio no tiene pruebas de componentes.
   - Commit: `fix(servicios): evitar que los textos se salgan de las tarjetas`
 
-- [ ] **T22 · Home del cliente: tarjeta de acción y sin «Cerrar sesión»** (1 h) — AI-06 — *opción A aprobada el 2026-10-04*
+- [x] **T22 · Home del cliente: tarjeta de acción y sin «Cerrar sesión»** (1 h) — AI-06 — *opción A aprobada el 2026-10-04*
   - Modifica `app/(app)/index.tsx`, solo para el rol cliente: la tarjeta de bienvenida pasa a «¿Listo para tu lavado?» con el texto «Elige tu vehículo y el tipo de lavado, y te lo lavamos a domicilio.» y el botón «Reservar lavado» dentro; se quita el botón suelto «Reservar un Lavado» y «Cerrar sesión» no se muestra al cliente. Conductor y administrador no cambian (conservan «Cerrar sesión»).
   - Verifica: `tsc` y lint sin errores nuevos; revisión de las tres ramas por rol; el cliente sin identidad verificada sigue yendo a Perfil, que tiene «Cerrar sesión».
   - Commit: `feat(home): tarjeta de acción para reservar y sin cerrar sesión para el cliente`

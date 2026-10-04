@@ -14,14 +14,17 @@ import { Boton } from '@/core/ui/Boton';
 import { colores, degradado, radio } from '@/core/ui/tema';
 
 // Contenido mínimo del Home de cada rol (RF-23). Los módulos reales llegan en otras HU.
-const POR_ROL: Record<Rol, { mensaje: string }> = {
+const POR_ROL: Record<Rol, { titulo: string; mensaje: string }> = {
   cliente: {
-    mensaje: 'Muy pronto podrás pedir un lavado a domicilio desde aquí.',
+    titulo: '¿Listo para tu lavado?',
+    mensaje: 'Elige tu vehículo y el tipo de lavado, y te lo lavamos a domicilio.',
   },
   conductor: {
+    titulo: 'Bienvenido a LavaCarTi',
     mensaje: 'Muy pronto verás aquí los servicios de lavado asignados.',
   },
   admin: {
+    titulo: 'Bienvenido a LavaCarTi',
     mensaje: 'Muy pronto gestionarás la operación de LavaCarTi desde aquí.',
   },
 };
@@ -88,8 +91,13 @@ export default function Home() {
           <View style={styles.iconoTarjeta}>
             <MaterialCommunityIcons name="car-wash" size={36} color={colores.azul} />
           </View>
-          <Text style={styles.tituloTarjeta}>Bienvenido a LavaCarTi</Text>
+          <Text style={styles.tituloTarjeta}>{rol.titulo}</Text>
           <Text style={styles.textoTarjeta}>{rol.mensaje}</Text>
+          {user.role === 'cliente' && (
+            <View style={styles.accionTarjeta}>
+              <Boton texto="Reservar lavado" onPress={() => router.push('/reservar-lavado' as Href)} />
+            </View>
+          )}
         </View>
 
         {user.role === 'admin' && (
@@ -99,11 +107,10 @@ export default function Home() {
           </View>
         )}
 
-        {user.role === 'cliente' && (
-          <Boton texto="Reservar un Lavado" onPress={() => router.push('/reservar-lavado' as Href)} />
+        {/* El cliente cierra sesión desde Perfil; conductor y administrador no tienen esa opción allí. */}
+        {user.role !== 'cliente' && (
+          <Boton texto="Cerrar sesión" variante="secundario" onPress={cerrarSesion} cargando={saliendo} />
         )}
-
-        <Boton texto="Cerrar sesión" variante="secundario" onPress={cerrarSesion} cargando={saliendo} />
       </ScrollView>
     </View>
   );
@@ -127,6 +134,7 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 8 },
     elevation: 4,
   },
+  accionTarjeta: { alignSelf: 'stretch', marginTop: 20 },
   iconoTarjeta: {
     width: 72,
     height: 72,
