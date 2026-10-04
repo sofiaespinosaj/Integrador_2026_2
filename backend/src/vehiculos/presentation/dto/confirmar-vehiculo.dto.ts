@@ -7,6 +7,7 @@ import {
   Matches,
   MaxLength,
   IsNumber,
+  Allow,
 } from 'class-validator';
 
 /**
@@ -103,11 +104,6 @@ export class ConfirmarVehiculoDto {
   // ─── Capacidades ──────────────────────────────────────────────────────────
 
   @IsOptional()
-  @IsInt()
-  @Min(0)
-  capacidadPasajeros?: number | null;
-
-  @IsOptional()
   @IsString()
   @MaxLength(20)
   capacidadCarga?: string | null;
@@ -145,20 +141,16 @@ export class ConfirmarVehiculoDto {
   declaracionImportacion?: string | null;
 
   @IsOptional()
-  @IsString()
-  limitacionPropiedad?: string | null;
-
-  @IsOptional()
   @IsNumber()
   puertas?: number | null;
 
   @IsOptional()
-  @IsString()
-  potenciaHp?: string | null;
+  @Allow()
+  soatInfo?: any | null;
 
   @IsOptional()
-  @IsString()
-  restricciones?: string | null;
+  @Allow()
+  rtmInfo?: any | null;
 
   // ─── Metadata OCR (se almacena pero no se muestra al usuario) ─────────────
 

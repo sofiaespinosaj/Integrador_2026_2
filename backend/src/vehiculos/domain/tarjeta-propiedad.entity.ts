@@ -20,7 +20,6 @@ export interface DatosTarjetaPropiedad {
   combustible: string | null;
   servicio: string | null;
 
-  capacidadPasajeros: number | null;
   capacidadCarga: string | null;
   numeroEjes: number | null;
 
@@ -29,10 +28,10 @@ export interface DatosTarjetaPropiedad {
   fechaMatricula: string | null;
   autoridadTransito: string | null;
   declaracionImportacion: string | null;
-  limitacionPropiedad: string | null;
   puertas: number | null;
-  potenciaHp: string | null;
-  restricciones: string | null;
+
+  soatInfo?: any | null;
+  rtmInfo?: any | null;
 
   confianzaGeneral: number | null;
 }
@@ -43,6 +42,8 @@ export interface ResultadoOCRTarjeta {
   datos: DatosTarjetaPropiedad | null;
   rawText?: string[];
   alertas?: string[];
+  runtJobId?: string | null;
+  runtEstado?: string | null;
 }
 
 export interface VehiculoRegistrado {
@@ -58,7 +59,6 @@ export interface VehiculoRegistrado {
   combustible: string | null;
   servicio: string | null;
   cilindraje: string | null;
-  capacidadPasajeros: number | null;
   numeroMotor: string | null;
   vin: string | null;
   chasis: string | null;
@@ -69,9 +69,9 @@ export interface VehiculoRegistrado {
   fechaMatricula: string | null;
   fechaExpedicion: string | null;
   declaracionImportacion: string | null;
-  limitacionPropiedad: string | null;
   puertas: number | null;
-  potenciaHp: string | null;
+  soatInfo?: any | null;
+  rtmInfo?: any | null;
   confianzaOcr: number | null;
   tarjetaPropiedadUrl: string | null;
   tieneSeguro: boolean;

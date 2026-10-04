@@ -13,6 +13,7 @@ import { mensajeDeError } from '@/core/api/client';
 interface Props {
   onVerificacionExitosa?: (resultado: DiditLicenciaVerifyResult) => void;
   onVerificacionFallida?: (mensaje: string) => void;
+  onIniciar?: () => void;
   texto?: string;
   deshabilitado?: boolean;
 }
@@ -20,20 +21,20 @@ interface Props {
 export function BotonLicenciaDidit({
   onVerificacionExitosa,
   onVerificacionFallida,
+  onIniciar,
   texto = 'Escanear Licencia con Didit',
   deshabilitado = false,
 }: Props) {
   const [cargando, setCargando] = useState(false);
   const [sessionIdActual, setSessionIdActual] = useState<string | null>(null);
   const [urlActual, setUrlActual] = useState<string | null>(null);
-  const [estadoMensaje, setEstadoMensaje] = useState<string | null>(null);
-  const [esError, setEsError] = useState(false);
 
   // Paso 1: Iniciar sesión y abrir la página de escaneo de licencia de Didit
   const abrirNavegadorDidit = async () => {
     setCargando(true);
-    setEstadoMensaje(null);
-    setEsError(false);
+    if (onIniciar) {
+      onIniciar();
+    }
 
     try {
       let currentSessionId = sessionIdActual;
@@ -47,12 +48,9 @@ export function BotonLicenciaDidit({
         setUrlActual(currentUrl);
       }
 
-      setEstadoMensaje('Captura el frente y reverso de tu licencia en Didit...');
       await WebBrowser.openBrowserAsync(currentUrl);
     } catch (err: unknown) {
       const msg = mensajeDeError(err);
-      setEstadoMensaje(msg);
-      setEsError(true);
       if (onVerificacionFallida) {
         onVerificacionFallida(msg);
       }
@@ -66,15 +64,14 @@ export function BotonLicenciaDidit({
     if (!sessionIdActual) return;
 
     setCargando(true);
-    setEstadoMensaje('Validando los datos de tu licencia en el servidor...');
-    setEsError(false);
+    if (onIniciar) {
+      onIniciar();
+    }
 
     try {
       const resultado = await verificarEstadoLicenciaDidit(sessionIdActual);
 
       if (resultado.resultado === 'aprobado') {
-        setEstadoMensaje('¡Licencia validada exitosamente! Tu perfil quedó en revisión de antecedentes.');
-        setEsError(false);
         if (onVerificacionExitosa) {
           onVerificacionExitosa(resultado);
         }
@@ -82,30 +79,22 @@ export function BotonLicenciaDidit({
         const msg =
           resultado.mensaje ||
           'No has completado el escaneo en la página de Didit. Por favor ingresa a Didit y captura las fotos de tu licencia.';
-        setEstadoMensaje(msg);
-        setEsError(true);
         if (onVerificacionFallida) {
           onVerificacionFallida(msg);
         }
       } else if (resultado.resultado === 'rechazado') {
         const msg = resultado.mensaje || 'La licencia no pudo ser validada. Asegúrate de capturar fotos nítidas y legibles.';
-        setEstadoMensaje(msg);
-        setEsError(true);
         if (onVerificacionFallida) {
           onVerificacionFallida(msg);
         }
       } else {
         const msg = resultado.mensaje || 'Tu licencia requiere revisión manual.';
-        setEstadoMensaje(msg);
-        setEsError(false);
         if (onVerificacionFallida) {
           onVerificacionFallida(msg);
         }
       }
     } catch (err: unknown) {
       const msg = mensajeDeError(err);
-      setEstadoMensaje(msg);
-      setEsError(true);
       if (onVerificacionFallida) {
         onVerificacionFallida(msg);
       }
@@ -161,19 +150,6 @@ export function BotonLicenciaDidit({
           </TouchableOpacity>
         </View>
       )}
-
-      {estadoMensaje ? (
-        <View style={[styles.aviso, esError ? styles.avisoError : styles.avisoExito]}>
-          <MaterialCommunityIcons
-            name={esError ? 'alert-circle-outline' : 'check-circle-outline'}
-            size={18}
-            color={esError ? '#C62828' : '#2E7D32'}
-          />
-          <Text style={[styles.textoAviso, esError ? styles.textoError : styles.textoExito]}>
-            {estadoMensaje}
-          </Text>
-        </View>
-      ) : null}
     </View>
   );
 }
@@ -233,34 +209,5 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '600',
     color: colores.azul,
-  },
-  aviso: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    borderRadius: 10,
-    padding: 12,
-    marginTop: 10,
-    gap: 8,
-  },
-  avisoError: {
-    backgroundColor: '#FFEBEE',
-    borderColor: '#FFCDD2',
-    borderWidth: 1,
-  },
-  avisoExito: {
-    backgroundColor: '#E8F5E9',
-    borderColor: '#C8E6C9',
-    borderWidth: 1,
-  },
-  textoAviso: {
-    fontSize: 13,
-    flex: 1,
-    lineHeight: 18,
-  },
-  textoError: {
-    color: '#C62828',
-  },
-  textoExito: {
-    color: '#2E7D32',
   },
 });

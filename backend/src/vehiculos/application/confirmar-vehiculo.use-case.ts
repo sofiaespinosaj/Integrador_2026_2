@@ -18,7 +18,6 @@ export const CAMPOS_OBLIGATORIOS_TARJETA: { clave: keyof DatosTarjetaPropiedad; 
   { clave: 'claseVehiculo',          etiqueta: 'Clase de Vehículo' },
   { clave: 'tipoCarroceria',         etiqueta: 'Tipo de Carrocería' },
   { clave: 'combustible',            etiqueta: 'Combustible' },
-  { clave: 'capacidadPasajeros',     etiqueta: 'Capacidad Pasajeros' },
   { clave: 'licenciaTransito',       etiqueta: 'Licencia de Tránsito' },
   { clave: 'numeroMotor',            etiqueta: 'Número de Motor' },
   { clave: 'vin',                    etiqueta: 'VIN' },
@@ -29,9 +28,7 @@ export const CAMPOS_OBLIGATORIOS_TARJETA: { clave: keyof DatosTarjetaPropiedad; 
   { clave: 'fechaMatricula',         etiqueta: 'Fecha de Matrícula' },
   { clave: 'fechaExpedicion',        etiqueta: 'Fecha de Expedición' },
   { clave: 'declaracionImportacion', etiqueta: 'Declaración de Importación' },
-  { clave: 'limitacionPropiedad',    etiqueta: 'Limitación a la Propiedad' },
   { clave: 'puertas',                etiqueta: 'Puertas' },
-  { clave: 'potenciaHp',             etiqueta: 'Potencia HP' },
 ];
 
 /**
@@ -39,10 +36,7 @@ export const CAMPOS_OBLIGATORIOS_TARJETA: { clave: keyof DatosTarjetaPropiedad; 
  */
 export function validarCamposCompletosTarjeta(datos: DatosTarjetaPropiedad): void {
   const faltantes = CAMPOS_OBLIGATORIOS_TARJETA.filter((campo) => {
-    let val = datos[campo.clave];
-    if (campo.clave === 'limitacionPropiedad' && (val === null || val === undefined || String(val).trim() === '')) {
-      val = datos.restricciones;
-    }
+    const val = datos[campo.clave as keyof DatosTarjetaPropiedad];
     return val === null || val === undefined || String(val).trim() === '';
   }).map((c) => c.etiqueta);
 

@@ -123,6 +123,7 @@ export default function RegistrarLicenciaScreen() {
         <ConAutorizacionBiometrica>
           <BotonLicenciaDidit
             texto="Escanear licencia con Didit"
+            onIniciar={() => setError(null)}
             onVerificacionExitosa={alVerificarLicenciaExitosa}
             onVerificacionFallida={(msg) => setError(msg)}
           />

@@ -62,11 +62,6 @@ FIELD_LABELS = {
     "combustible": [
         "COMBUSTIBLE", "TIPO COMBUSTIBLE",
     ],
-    "capacidad_pasajeros": [
-        "CAPACIDAD KG/PSJ", "CAPACIDAD KG", "CAPACIDAD PSJ",
-        "CAPACIDAD PASAJEROS", "CAPACIDAD", "PASAJEROS", "PSJ", "CAP/PSJ",
-        "CAPACIDADKA/PSU", "CAPACIDAD KA/PSU", "CAPACIDADKA", "CAPACIDADKG",
-    ],
     "numero_motor": [
         "NÚMERO DE MOTOR", "NUMERO DE MOTOR", "NÚMERO DEMOTOR", "NUMERO DEMOTOR",
         "NÚMERODEMOTOR", "NUMERODEMOTOR", "NUM. MOTOR", "NUM MOTOR",
@@ -120,16 +115,7 @@ FIELD_LABELS = {
     "fecha_importacion": [
         "FECHA IMPORT.", "FECHA IMPORT", "FECHA DE IMPORTACION",
     ],
-    "limitacion_propiedad": [
-        "LIMITACIÓN A LA PROPIEDAD", "LIMITACION A LA PROPIEDAD",
-        "LIMITACIÓN A LA PROP.", "LIMITACION A LA PROP",
-        "LIMITACIÓN PROPIEDAD", "LIMITACION PROPIEDAD",
-        "LIMITACIONES A LA PROPIEDAD", "LIMITACIONES DE LA PROPIEDAD",
-    ],
     "blindaje": ["BLINDAJE"],
-    "potencia_hp": [
-        "POTENCIA HP", "POTENCIA (HP)", "POTENCIA/HP", "POTENCIA", "HP",
-    ],
     "puertas": [
         "PUERTAS", "NO. PUERTAS", "NRO PUERTAS", "N° PUERTAS", "No PUERTAS",
     ],
@@ -231,7 +217,7 @@ KNOWN_LABEL_CLEAN_SET = {
     "DECLARACIONDEIMPORTACION", "DECLARACIONIMPORTACION", "IMPORTACION",
     "LIMITACIONALAPROPIEDAD", "LIMITACIÓNALAPROPIEDAD", "LIMITACIONPROPIEDAD",
     "LIMITACIONES", "LIMITACION", "LIMITACIÓN",
-    "BLINDAJE", "POTENCIAHP", "POTENCIA", "PUERTAS", "NOPUERTAS", "NROPUERTAS",
+    "BLINDAJE", "PUERTAS", "NOPUERTAS", "NROPUERTAS",
     "ALALICENCIA", "ALICENCIA", "RESTRICCIONESALALICENCIA", "RESTRICCIONALALICENCIA",
     "LIMITACIONALALICENCIA", "RESTRICCIONLICENCIA", "LIMITACIONLICENCIA",
     "ALAPROPIEDAD", "DELAPROPIEDAD", "ALAMOVILIDAD", "DELAMOVILIDAD",
@@ -687,26 +673,72 @@ class TarjetaPropiedadParser:
         'GUZMAN', 'MUNOZ', 'MUÑOZ', 'SALGADO', 'BERNAL', 'CORREA', 'CABRERA', 'PACHECO', 'CONTRERAS',
         'CACERES', 'SALINAS', 'MORA', 'RUIZ', 'ACOSTA', 'PARDO', 'FLOREZ', 'HERNANDEZ', 'CAMACHO',
         'BELTRAN', 'VILLANUEVA', 'ARBOLEDA', 'BUITRAGO', 'MONTES', 'CALDERON', 'CHAVEZ', 'CRUZ',
-        'GUERRERO', 'MERCADO', 'MEDINA', 'RIOS'
+        'GUERRERO', 'MERCADO', 'MEDINA', 'RIOS', 'TORO', 'MOLINA', 'PENA', 'PEÑA', 'RICO', 'LEON', 'LEÓN',
+        'NIETO', 'LOAIZA', 'CARMONA', 'CAMPO', 'HOYOS', 'VELEZ', 'VÉLEZ', 'MARULANDA', 'SALDARRIAGA',
+        'URIBE', 'GIRALDO', 'HOLGUIN', 'HOLGUÍN', 'CANO', 'ROA', 'BARRERA', 'TRUJILLO', 'CAICEDO',
+        'CORDOBA', 'CÓRDOBA', 'MONROY', 'CHACON', 'CHACÓN', 'BARRIOS', 'BERMUDEZ', 'BERMÚDEZ',
+        'AVILA', 'ÁVILA', 'NAVARRO', 'SERNA', 'CUERVO', 'GALVIS', 'VILLEGAS', 'MONCADA', 'PULGARIN',
+        'PULGARÍN', 'RESTREPO', 'BLANCO', 'GUERRA', 'LUNA', 'PAEZ', 'PÁEZ', 'BRAVO', 'SOLIS'
+    ]
+
+    COMMON_GIVEN_NAMES = [
+        'SERGIO', 'JUAN', 'CARLOS', 'ANDRES', 'ANDRÉS', 'FELIPE', 'MATEO', 'DAVID', 'DANIEL',
+        'SEBASTIAN', 'SEBASTIÁN', 'ALEJANDRO', 'SANTIAGO', 'CAMILO', 'ESTEBAN', 'DIEGO', 'GABRIEL',
+        'NICOLAS', 'NICOLÁS', 'SAMUEL', 'LUCAS', 'MARIA', 'MARÍA', 'LAURA', 'PAULA', 'VALENTINA',
+        'DANIELA', 'CAMILA', 'SOFIA', 'SOFÍA', 'ISABELLA', 'CATALINA', 'MARIANA', 'FERNANDO',
+        'JOSE', 'JOSÉ', 'LUIS', 'JORGE', 'MIGUEL', 'ALEXANDER', 'JAVIER', 'RICARDO', 'EDUARDO',
+        'ALBERTO', 'MANUEL', 'CESAR', 'CÉSAR', 'CRISTIAN', 'JHON', 'JHONY', 'JULIAN', 'JULIÁN',
+        'MAURICIO', 'RODRIGO', 'ALVARO', 'ÁLVARO', 'OSCAR', 'ÓSCAR', 'LEONARDO', 'GUSTAVO',
+        'NATALIA', 'ANDREA', 'CAROLINA', 'DIANA', 'LILIANA', 'PATRICIA', 'GLORIA', 'MONICA', 'MÓNICA'
     ]
 
     @classmethod
     def _split_joined_words(cls, text: str) -> str:
-        """Separa apellidos o nombres que el OCR haya juntado por kerning estrecho (ej. DIAZTORO -> DIAZ TORO)."""
+        """
+        Separa apellidos o nombres que el OCR haya juntado por kerning estrecho o falta de espacio.
+        Ejemplos:
+          DIAZTORO -> DIAZ TORO
+          TOROSERGIO -> TORO SERGIO
+        """
         words = text.split()
         result = []
+
+        # Ordenar listas por longitud descendente para priorizar matches más específicos
+        surnames_sorted = sorted(set(cls.COMMON_SURNAMES), key=len, reverse=True)
+        given_names_sorted = sorted(set(cls.COMMON_GIVEN_NAMES), key=len, reverse=True)
+
         for w in words:
+            w_u = w.upper()
             found_split = False
-            for s in cls.COMMON_SURNAMES:
-                if w.upper().startswith(s) and len(w) > len(s):
+
+            # Paso 1: Match por prefijo de apellido común (ej: TOROSERGIO -> TORO + SERGIO)
+            for s in surnames_sorted:
+                if w_u.startswith(s) and len(w_u) > len(s):
                     rest = w[len(s):]
                     if len(rest) >= 3:
-                        result.append(s)
-                        result.append(rest)
+                        result.append(w[:len(s)])
+                        # Si el resto también puede dividirse recursivamente
+                        sub_rest = cls._split_joined_words(rest)
+                        result.extend(sub_rest.split())
                         found_split = True
                         break
+
+            if found_split:
+                continue
+
+            # Paso 2: Match por sufijo de nombre común (ej: GOMEZJUAN -> GOMEZ + JUAN)
+            for gn in given_names_sorted:
+                if w_u.endswith(gn) and len(w_u) > len(gn):
+                    pref = w[:-len(gn)]
+                    if len(pref) >= 3:
+                        result.append(pref)
+                        result.append(w[-len(gn):])
+                        found_split = True
+                        break
+
             if not found_split:
                 result.append(w)
+
         return " ".join(result)
 
     @classmethod
@@ -750,7 +782,7 @@ class TarjetaPropiedadParser:
             "LICENCIA", "TRANSITO", "TRÁNSITO", "PARTICULAR", "PUBLICO", "PÚBLICO",
             "MOTOCICLETA", "AUTOMOVIL", "AUTOMÓVIL", "CAMIONETA", "GASOLINA",
             "DIESEL", "DIÉSEL", "GAS", "ELECTRICO", "ELÉCTRICO", "BLINDAJE",
-            "POTENCIA", "PUERTAS", "CHASIS", "SERIE", "MOTOR", "VIN", "PLACA",
+            "PUERTAS", "CHASIS", "SERIE", "MOTOR", "VIN", "PLACA",
             "MARCA", "LINEA", "LÍNEA", "MODELO", "CILINDRADA", "CILINDRAJE",
             "COLOR", "SERVICIO", "CLASE", "CARROCERIA", "CARROCERÍA", "CAPACIDAD",
             "PASAJEROS", "ORGANISMO", "SECRETARIA", "SECRETARÍA", "MOVILIDAD",
@@ -1250,16 +1282,15 @@ class TarjetaPropiedadParser:
     # ── CLASE / CARROCERÍA / COMBUSTIBLE / CAPACIDAD ─────────────────────────
 
     @classmethod
-    def extract_clase_carroceria_combustible_capacidad(
+    def extract_clase_carroceria_combustible(
         cls, lines: List[str], full_text: str
-    ) -> Tuple[Optional[str], Optional[str], Optional[str], Optional[int]]:
+    ) -> Tuple[Optional[str], Optional[str], Optional[str]]:
         """
-        Extrae Clase de Vehículo, Tipo de Carrocería, Combustible y Capacidad.
+        Extrae Clase de Vehículo, Tipo de Carrocería y Combustible.
         """
         clase_vehiculo: Optional[str] = None
         tipo_carroceria: Optional[str] = None
         combustible: Optional[str] = None
-        capacidad: Optional[int] = None
 
         # Clase
         for c in CLASES_COLOMBIA:
@@ -1279,55 +1310,7 @@ class TarjetaPropiedadParser:
                 tipo_carroceria = carr.upper()
                 break
 
-        # Capacidad - 1. Por etiquetas
-        raw_cap = cls._find_value_by_labels(lines, FIELD_LABELS["capacidad_pasajeros"], search_next=4)
-        if raw_cap and not is_asterisks(raw_cap):
-            m = re.search(r'\b(\d{1,3})\b', raw_cap)
-            if m and 1 <= int(m.group(1)) <= 120:
-                capacidad = int(m.group(1))
-
-        # Capacidad - 2. Por líneas con CAPACIDAD / PASAJEROS / PSJ (inspeccionando hasta 6 líneas siguientes en cuadrículas)
-        if not capacidad:
-            for i, line in enumerate(lines):
-                line_u = line.upper()
-                if any(kw in line_u for kw in ["CAPACIDAD", "PASAJEROS", "PSJ", "KG/PSJ", "CAP."]):
-                    m = re.search(r'(?:CAPACIDAD|PASAJEROS|PSJ|CAP\.?)[^\d\n]{0,15}(\d{1,3})', line_u)
-                    if m and 1 <= int(m.group(1)) <= 120:
-                        capacidad = int(m.group(1))
-                        break
-                    m_small = re.search(r'\b([1-9]|[1-9]\d)\b', line_u)
-                    if m_small and 1 <= int(m_small.group(1)) <= 80:
-                        capacidad = int(m_small.group(1))
-                        break
-                    for off in range(1, 7):
-                        if i + off < len(lines):
-                            cand = lines[i + off].strip()
-                            if is_asterisks(cand) or cls._is_label(cand):
-                                continue
-                            if any(cand.upper() == cl for cl in CLASES_COLOMBIA):
-                                continue
-                            if any(cand.upper() == co for co in COMBUSTIBLES_COLOMBIA):
-                                continue
-                            if any(cand.upper().replace(' ', '') == ca.replace(' ', '') for ca in CARROCERIAS_COLOMBIA):
-                                continue
-                            m_next = re.search(r'^\s*([1-9]|[1-9]\d)\s*$', cand)
-                            if m_next and 1 <= int(m_next.group(1)) <= 80:
-                                capacidad = int(m_next.group(1))
-                                break
-                    if capacidad:
-                        break
-
-        # Capacidad - 3. Regex en full_text
-        if not capacidad:
-            m_ft = re.search(r'\b([1-9]|[1-5]\d)\s*(?:PSJ|PASAJEROS|PERSONAS)\b', full_text.upper())
-            if m_ft:
-                capacidad = int(m_ft.group(1))
-
-        # Capacidad - 4. Fallback motocicleta
-        if not capacidad and clase_vehiculo == "MOTOCICLETA":
-            capacidad = 2
-
-        return clase_vehiculo, tipo_carroceria, combustible, capacidad
+        return clase_vehiculo, tipo_carroceria, combustible
 
     # ── LICENCIA DE TRÁNSITO ─────────────────────────────────────────────────
 
@@ -1531,54 +1514,6 @@ class TarjetaPropiedadParser:
             return m2.group(1)
         return None
 
-    @classmethod
-    def extract_limitacion_propiedad(cls, lines: List[str], full_text: str) -> Optional[str]:
-        """
-        Extrae Limitación a la Propiedad (prendas, embargos o 'NINGUNA').
-        NUNCA debe devolver 'A LA LICENCIA' ni etiquetas de restricciones a la licencia.
-        Si viene asteriscos (******), retorna None.
-        """
-        def is_invalid_limitacion(val: str) -> bool:
-            if not val or is_asterisks(val) or "*" in val:
-                return True
-            val_u = val.upper()
-            bad_phrases = [
-                "A LA LICENCIA", "ALALICENCIA", "LICENCIA", "MOVILIDAD",
-                "A LA PROP", "A LA PROPIEDAD", "LIMITACION", "RESTRICCION",
-                "CONDICIONES", "ESPECIALES",
-            ]
-            if any(b in val_u for b in bad_phrases):
-                return True
-            return cls._is_label(val)
-
-        # 1. Búsqueda por etiquetas específicas de limitación a la propiedad
-        raw = cls._find_value_by_labels(lines, FIELD_LABELS["limitacion_propiedad"], search_next=3)
-        if raw and not is_invalid_limitacion(raw):
-            return normalize_value(raw)
-
-        # 2. Búsqueda contextual
-        for i, line in enumerate(lines):
-            line_u = line.upper()
-            if "PROPIEDAD" in line_u and ("LIMITA" in line_u or "PRENDA" in line_u):
-                if "*" in line or is_asterisks(line):
-                    return None
-                after = re.sub(r'^.*?(?:PROPIEDAD|PROP\.?)[:\s\.\-]*', '', line, flags=re.IGNORECASE).strip()
-                if after and not is_invalid_limitacion(after):
-                    return normalize_value(after)
-                for offset in range(1, 4):
-                    if i + offset < len(lines):
-                        next_l = lines[i + offset].strip()
-                        if "*" in next_l or is_asterisks(next_l):
-                            return None
-                        if next_l and not is_invalid_limitacion(next_l):
-                            return normalize_value(next_l)
-
-        # 3. Frases típicas de estado de limitación en tarjetas colombianas
-        for phrase in ["CON PRENDA", "SIN LIMITACION", "NINGUNA", "EMBARGO", "LEASING"]:
-            if phrase in full_text.upper():
-                return phrase
-
-        return None
 
     @classmethod
     def extract_puertas(cls, lines: List[str], full_text: str, clase_vehiculo: Optional[str]) -> Optional[int]:
@@ -1630,53 +1565,6 @@ class TarjetaPropiedadParser:
 
         return None
 
-    @classmethod
-    def extract_potencia_hp(cls, lines: List[str], full_text: str) -> Optional[str]:
-        """
-        Extrae Potencia en HP del vehículo (ej: '97', '26', '150').
-        Si viene asteriscos (******), retorna None.
-        """
-        # 1. Búsqueda contextual en líneas con POTENCIA / HP
-        for i, line in enumerate(lines):
-            line_u = line.upper()
-            if "POTENCIA" in line_u:
-                # Caso A: en la misma línea
-                after = re.sub(r'^.*?(?:POTENCIA\s*(?:HP|\(HP\)|/HP)?|HP)[:\s\.\-]*', '', line, flags=re.IGNORECASE).strip()
-                if after and not is_asterisks(after) and not cls._is_label(after):
-                    m_inline = re.search(r'^\s*(\d{1,4}(?:\.\d+)?)\s*(?:HP)?', after, flags=re.IGNORECASE)
-                    if m_inline and 0 <= float(m_inline.group(1)) <= 1000:
-                        return m_inline.group(1)
-
-                # Caso B: en las líneas siguientes (hasta 5)
-                for off in range(1, 6):
-                    if i + off < len(lines):
-                        nxt = lines[i + off].strip()
-                        if is_asterisks(nxt) or cls._is_label(nxt):
-                            continue
-                        if re.search(r'\d{2}/\d{2}/\d{4}', nxt) or any(k in nxt.upper() for k in ["IMPORT", "FECHA", "MATRICULA", "EXPEDICION"]):
-                            continue
-                        digits_only = re.sub(r'\D', '', nxt)
-                        if len(digits_only) > 4:
-                            continue
-                        m_next = re.search(r'^\s*(\d{1,4}(?:\.\d+)?)\s*(?:HP)?\s*$', nxt, flags=re.IGNORECASE)
-                        if m_next and 0 <= float(m_next.group(1)) <= 1000:
-                            return m_next.group(1)
-
-        # 2. Respaldo por _find_value_by_labels
-        raw = cls._find_value_by_labels(lines, FIELD_LABELS["potencia_hp"], search_next=4)
-        if raw and not is_asterisks(raw):
-            digits_only = re.sub(r'\D', '', raw)
-            if len(digits_only) <= 4:
-                m = re.search(r'(\d{1,4}(?:\.\d+)?)\s*(?:HP)?', raw.upper())
-                if m and 0 <= float(m.group(1)) <= 1000:
-                    return m.group(1)
-
-        # 3. Respaldo por full_text (ej: '97 HP' o '26 HP')
-        m_hp = re.search(r'\b(\d{1,4}(?:\.\d+)?)\s*HP\b', full_text.upper())
-        if m_hp and 0 <= float(m_hp.group(1)) <= 1000:
-            return m_hp.group(1)
-
-        return None
 
     # ── PARSERS PRINCIPALES ───────────────────────────────────────────────────
 
@@ -1692,8 +1580,8 @@ class TarjetaPropiedadParser:
         marca, linea, modelo = cls.extract_marca_linea_modelo(lines, full_text, placa)
         cilindraje, servicio = cls.extract_cilindrada_y_servicio(lines, full_text)
         color = cls.extract_color(lines, full_text, servicio, cilindraje)
-        clase_vehiculo, tipo_carroceria, combustible, capacidad_pasajeros = (
-            cls.extract_clase_carroceria_combustible_capacidad(lines, full_text)
+        clase_vehiculo, tipo_carroceria, combustible = (
+            cls.extract_clase_carroceria_combustible(lines, full_text)
         )
 
         vin = cls.extract_vin(lines, full_text)
@@ -1710,7 +1598,6 @@ class TarjetaPropiedadParser:
         propietario_nombres, cedula_propietario = cls.extract_propietario_y_cedula(lines, full_text)
 
         puertas = cls.extract_puertas(lines, full_text, clase_vehiculo)
-        potencia_hp = cls.extract_potencia_hp(lines, full_text)
 
         if not placa:
             alertas.append("Frente: Placa no detectada.")
@@ -1722,7 +1609,7 @@ class TarjetaPropiedadParser:
         logger.info(
             f"[Frente] placa={placa}, marca={marca}, linea={linea}, modelo={modelo}, "
             f"color={color}, cilindraje={cilindraje}, servicio={servicio}, "
-            f"clase={clase_vehiculo}, combustible={combustible}, cap={capacidad_pasajeros}, "
+            f"clase={clase_vehiculo}, combustible={combustible}, "
             f"motor={numero_motor}, vin={vin}, chasis={chasis}, "
             f"propietario={propietario_nombres}, cedula={cedula_propietario}"
         )
@@ -1743,10 +1630,8 @@ class TarjetaPropiedadParser:
             tipo_carroceria=tipo_carroceria,
             combustible=combustible,
             servicio=servicio,
-            capacidad_pasajeros=capacidad_pasajeros,
             propietario_nombres=propietario_nombres,
             puertas=puertas,
-            potencia_hp=potencia_hp,
             confianza_general=round(avg_conf, 4),
         )
         return datos, alertas
@@ -1761,11 +1646,7 @@ class TarjetaPropiedadParser:
         autoridad_transito = cls.extract_organismo_transito(lines, full_text)
         fecha_matricula, fecha_expedicion = cls.extract_fechas_reverso(lines, full_text)
         declaracion_importacion = cls.extract_declaracion_importacion(lines, full_text)
-        limitacion_propiedad = cls.extract_limitacion_propiedad(lines, full_text)
-        if limitacion_propiedad is None:
-            limitacion_propiedad = "NO APLICA"
         puertas = cls.extract_puertas(lines, full_text, None)
-        potencia_hp = cls.extract_potencia_hp(lines, full_text)
 
         if not autoridad_transito and not fecha_matricula and not fecha_expedicion and not declaracion_importacion:
             alertas.append("Reverso: No se detectaron con claridad los datos del reverso.")
@@ -1775,9 +1656,7 @@ class TarjetaPropiedadParser:
             fecha_matricula=fecha_matricula,
             fecha_expedicion=fecha_expedicion,
             declaracion_importacion=declaracion_importacion,
-            limitacion_propiedad=limitacion_propiedad,
             puertas=puertas,
-            potencia_hp=potencia_hp,
             confianza_general=round(avg_conf, 4),
         )
         return datos, alertas
@@ -1834,10 +1713,7 @@ class TarjetaPropiedadParser:
         datos_f.fecha_matricula = datos_r.fecha_matricula
         datos_f.fecha_expedicion = datos_r.fecha_expedicion
         datos_f.declaracion_importacion = datos_r.declaracion_importacion
-        datos_f.limitacion_propiedad = datos_r.limitacion_propiedad
         if datos_r.puertas is not None:
             datos_f.puertas = datos_r.puertas
-        if datos_r.potencia_hp:
-            datos_f.potencia_hp = datos_r.potencia_hp
 
         return datos_f, list(set(alertas_f + alertas_r))

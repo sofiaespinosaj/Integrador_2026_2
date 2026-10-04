@@ -53,7 +53,6 @@ const GRUPOS_CAMPOS: GrupoCamposTarjetaDef[] = [
       { clave: 'claseVehiculo',      etiqueta: 'Clase de Vehículo' },
       { clave: 'tipoCarroceria',     etiqueta: 'Tipo de Carrocería' },
       { clave: 'combustible',        etiqueta: 'Combustible' },
-      { clave: 'capacidadPasajeros', etiqueta: 'Capacidad Pasajeros' },
     ],
   },
   {
@@ -79,9 +78,7 @@ const GRUPOS_CAMPOS: GrupoCamposTarjetaDef[] = [
       { clave: 'fechaMatricula',        etiqueta: 'Fecha de Matrícula' },
       { clave: 'fechaExpedicion',       etiqueta: 'Fecha Exp. Lic. Tránsito' },
       { clave: 'declaracionImportacion',etiqueta: 'Declaración de Importación' },
-      { clave: 'limitacionPropiedad',   etiqueta: 'Limitación a la Propiedad' },
       { clave: 'puertas',               etiqueta: 'Puertas' },
-      { clave: 'potenciaHp',            etiqueta: 'Potencia HP' },
     ],
   },
 ];
@@ -92,8 +89,23 @@ const GRUPOS_CAMPOS: GrupoCamposTarjetaDef[] = [
  * Regla de negocio estricta: NO se permite guardar con ningún campo no detectado; deben estar todos llenos.
  */
 export function PantallaEscanearTarjeta({ onGuardado, onCancelar, vehiculoId, placaEsperada }: Props) {
-  const { estado, datos, alertas, mensajeError, escanear, combinarDatos, confirmar, reiniciar } =
-    useEscanearTarjeta();
+  const {
+    estado,
+    datos,
+    alertas,
+    mensajeError,
+    runtJobId,
+    runtEstado,
+    runtDatos,
+    runtError,
+    escanear,
+    esperarResultadoRunt,
+    limpiarDatos,
+    combinarDatos,
+    confirmar,
+    reiniciar,
+  } = useEscanearTarjeta();
+
   const [cameraVisible, setCameraVisible] = useState(false);
   const [lado, setLado] = useState<'frente' | 'reverso'>('frente');
   const [datosFrente, setDatosFrente] = useState<any>(null);
@@ -103,6 +115,15 @@ export function PantallaEscanearTarjeta({ onGuardado, onCancelar, vehiculoId, pl
     modelo?: number | null;
   } | null>(null);
   const [errorCaptura, setErrorCaptura] = useState<string | null>(null);
+
+  // Estados de validación oficial en RUNT
+  const [validandoRunt, setValidandoRunt] = useState(false);
+  const [modalErrorRunt, setModalErrorRunt] = useState<{
+    titulo: string;
+    mensaje: string;
+    tipo: 'inconsistencia' | 'captcha' | 'general';
+  } | null>(null);
+
   const insets = useSafeAreaInsets();
 
   const esModoActualizacion = Boolean(vehiculoId && placaEsperada);
@@ -116,13 +137,7 @@ export function PantallaEscanearTarjeta({ onGuardado, onCancelar, vehiculoId, pl
   const todosLosCampos: CampoTarjetaDef[] = GRUPOS_CAMPOS.flatMap((g) => g.campos);
   const camposFaltantes: CampoTarjetaDef[] = datos
     ? todosLosCampos.filter((campo: CampoTarjetaDef) => {
-        let val = datos[campo.clave];
-        if (
-          campo.clave === 'limitacionPropiedad' &&
-          (val === null || val === undefined || String(val).trim() === '')
-        ) {
-          val = datos.restricciones;
-        }
+        const val = datos[campo.clave];
         return val === null || val === undefined || String(val).trim() === '';
       })
     : [];
@@ -135,22 +150,21 @@ export function PantallaEscanearTarjeta({ onGuardado, onCancelar, vehiculoId, pl
       estado !== 'confirmando'
   );
 
-  /** Flujo de escaneo: Frente → confirmación frente → Reverso → combinación de 24 campos */
+  /** Flujo de escaneo: Frente → confirmación frente → Reverso → Pantalla Validando → Validación RUNT */
   const alCapturar = async (uri: string) => {
     setErrorCaptura(null);
-    const resultado = await escanear(uri, lado);
-
-    if (!resultado) {
-      setErrorCaptura(
-        mensajeError ??
-          (lado === 'frente'
-            ? 'No se pudo leer el frente de la tarjeta. Asegúrate de encuadrarla completamente con buena iluminación.'
-            : 'No se pudo leer el reverso de la tarjeta. Asegúrate de que el organismo de tránsito y las fechas estén visibles.')
-      );
-      return;
-    }
 
     if (lado === 'frente') {
+      const resultado = await escanear(uri, 'frente');
+
+      if (!resultado) {
+        setErrorCaptura(
+          mensajeError ??
+            'No se pudo leer el frente de la tarjeta. Asegúrate de encuadrarla completamente con buena iluminación.'
+        );
+        return;
+      }
+
       setDatosFrente(resultado);
       setDatosFrenteExito({
         placa: resultado.placa,
@@ -159,10 +173,87 @@ export function PantallaEscanearTarjeta({ onGuardado, onCancelar, vehiculoId, pl
       });
       setErrorCaptura(null);
     } else {
-      if (datosFrente) {
-        combinarDatos(datosFrente, resultado, alertas);
-      }
+      // ── CAPTURA DEL REVERSO (2ª IMAGEN) ──
+      // Inmediatamente cerramos la cámara y mostramos la pantalla de "Validando información" con spinner
       setCameraVisible(false);
+      setValidandoRunt(true);
+
+      const resultadoReverso = await escanear(uri, 'reverso');
+
+      if (!resultadoReverso) {
+        setValidandoRunt(false);
+        setCameraVisible(true);
+        setErrorCaptura(
+          mensajeError ??
+            'No se pudo leer el reverso de la tarjeta. Asegúrate de que el organismo de tránsito y las fechas estén visibles.'
+        );
+        return;
+      }
+
+      // Esperar activamente la consulta al microservicio RUNT
+      const runtResp = await esperarResultadoRunt();
+      setValidandoRunt(false);
+
+      const errorMsg = (runtResp?.error || '').toLowerCase();
+      const inconsistenciaDetectada =
+        runtResp?.resultado?.inconsistencia === true ||
+        errorMsg.includes('no corresponden') ||
+        errorMsg.includes('inconsistencia');
+
+      const captchaErrorDetectado =
+        runtResp?.estado === 'Error' &&
+        (errorMsg.includes('captcha') ||
+         errorMsg.includes('seguridad') ||
+         errorMsg.includes('código no válido') ||
+         errorMsg.includes('intentos') ||
+         errorMsg.includes('timeout'));
+
+      if (inconsistenciaDetectada) {
+        // Regla: No dejar los campos llenos e informar al usuario
+        limpiarDatos();
+        setDatosFrente(null);
+        setLado('frente');
+        setModalErrorRunt({
+          titulo: 'Inconsistencia de Información',
+          mensaje:
+            'No se pudo consultar la información en el RUNT porque los datos registrados (placa o documento del propietario) no corresponden con los propietarios activos del vehículo.\n\n¿Deseas volver a escanear la tarjeta?',
+          tipo: 'inconsistencia',
+        });
+        return;
+      }
+
+      if (captchaErrorDetectado) {
+        // Regla: No dejar los campos llenos e informar al usuario
+        limpiarDatos();
+        setDatosFrente(null);
+        setLado('frente');
+        setModalErrorRunt({
+          titulo: 'Verificación RUNT no completada',
+          mensaje:
+            'No fue posible completar la consulta en el portal del RUNT debido a un problema con el código de seguridad (captcha).\n\n¿Deseas volver a intentar el escaneo?',
+          tipo: 'captcha',
+        });
+        return;
+      }
+
+      if (runtResp?.estado === 'Error' || !runtResp || !runtResp.resultado?.exito) {
+        limpiarDatos();
+        setDatosFrente(null);
+        setLado('frente');
+        setModalErrorRunt({
+          titulo: 'No se pudo validar en el RUNT',
+          mensaje:
+            runtResp?.error ||
+            'No fue posible verificar la información del vehículo en el portal del RUNT.\n\n¿Deseas volver a escanear la tarjeta?',
+          tipo: 'general',
+        });
+        return;
+      }
+
+      // Éxito: combinamos los datos del OCR con los datos validados del RUNT
+      if (datosFrente) {
+        combinarDatos(datosFrente, resultadoReverso, alertas, runtResp.resultado);
+      }
       setLado('frente');
       setDatosFrenteExito(null);
     }
@@ -184,6 +275,18 @@ export function PantallaEscanearTarjeta({ onGuardado, onCancelar, vehiculoId, pl
     setErrorCaptura(null);
   };
 
+  const alReescanearDesdeError = () => {
+    setModalErrorRunt(null);
+    abrirCamara();
+  };
+
+  const alCerrarModalError = () => {
+    setModalErrorRunt(null);
+    reiniciar();
+    setDatosFrente(null);
+    setLado('frente');
+  };
+
   const alConfirmar = async () => {
     if (!puedeGuardar) {
       return;
@@ -198,6 +301,7 @@ export function PantallaEscanearTarjeta({ onGuardado, onCancelar, vehiculoId, pl
     setDatosFrente(null);
     setDatosFrenteExito(null);
     setErrorCaptura(null);
+    setModalErrorRunt(null);
     setCameraVisible(true);
   };
 
@@ -352,6 +456,23 @@ export function PantallaEscanearTarjeta({ onGuardado, onCancelar, vehiculoId, pl
               </View>
             )}
 
+            {/* Banner de Verificación Oficial en RUNT */}
+            {runtDatos && runtDatos.exito && !runtDatos.inconsistencia && (
+              <View style={styles.bannerRuntExito}>
+                <MaterialCommunityIcons name="shield-check" size={24} color="#2E7D32" />
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.bannerRuntExitoTitulo}>
+                    Vehículo Verificado en RUNT ({runtDatos.vehiculo?.estado_vehiculo || 'ACTIVO'})
+                  </Text>
+                  <Text style={styles.bannerRuntExitoTexto}>
+                    Licencia: {runtDatos.vehiculo?.nro_licencia_transito || datos.licenciaTransito || 'Validada'} · {runtDatos.informacion_general?.marca || datos.marca} {runtDatos.informacion_general?.linea || datos.linea}
+                    {runtDatos.soat?.estado ? ` · SOAT ${runtDatos.soat.estado}` : ''}
+                    {runtDatos.rtm?.vigente ? ` · RTM Vigente: ${runtDatos.rtm.vigente}` : ''}
+                  </Text>
+                </View>
+              </View>
+            )}
+
             {/* Aviso de solo lectura */}
             <View style={styles.avisoLectura}>
               <MaterialCommunityIcons name="lock-outline" size={16} color={colores.azul} />
@@ -365,13 +486,7 @@ export function PantallaEscanearTarjeta({ onGuardado, onCancelar, vehiculoId, pl
               <View key={grupo.titulo} style={styles.grupo}>
                 <Text style={styles.grupoTitulo}>{grupo.titulo}</Text>
                 {grupo.campos.map((campo: CampoTarjetaDef) => {
-                  let valor = datos[campo.clave];
-                  if (
-                    campo.clave === 'limitacionPropiedad' &&
-                    (valor === null || valor === undefined || String(valor).trim() === '')
-                  ) {
-                    valor = datos.restricciones;
-                  }
+                  const valor = datos[campo.clave];
                   const faltante = valor === null || valor === undefined || String(valor).trim() === '';
 
                   return (
@@ -400,6 +515,63 @@ export function PantallaEscanearTarjeta({ onGuardado, onCancelar, vehiculoId, pl
                 })}
               </View>
             ))}
+
+            {/* ── Documentos RUNT: SOAT y Tecnomecánica (Fase 4) ── */}
+            {(datos.soatInfo || datos.rtmInfo || runtDatos) && (
+              <View style={styles.grupo}>
+                <Text style={styles.grupoTitulo}>🛡️ Seguros y Estado Legal (RUNT)</Text>
+
+                {/* Fila SOAT */}
+                <View style={styles.campoFila}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+                    <Text style={styles.campoEtiqueta}>Póliza SOAT</Text>
+                    {datos.soatInfo?.estado === 'VIGENTE' ? (
+                      <View style={[styles.badgeVigencia, styles.badgeVigente]}>
+                        <MaterialCommunityIcons name="check-circle" size={14} color="#1B5E20" />
+                        <Text style={styles.badgeVigenteTexto}>Vigente</Text>
+                      </View>
+                    ) : (
+                      <View style={[styles.badgeVigencia, styles.badgeNoVigente]}>
+                        <MaterialCommunityIcons name="close-circle" size={14} color="#B71C1C" />
+                        <Text style={styles.badgeNoVigenteTexto}>No Vigente</Text>
+                      </View>
+                    )}
+                  </View>
+                  <View style={styles.campoValorBox}>
+                    <Text style={styles.campoValor}>
+                      {datos.soatInfo?.estado === 'VIGENTE'
+                        ? `Vigente (Vence: ${datos.soatInfo?.fecha_fin_vigencia || 'N/A'})`
+                        : (datos.soatInfo?.estado ? `No Vigente (Venció: ${datos.soatInfo?.fecha_fin_vigencia || 'N/A'})` : 'No Registrado')}
+                    </Text>
+                  </View>
+                </View>
+
+                {/* Fila Tecnomecánica */}
+                <View style={styles.campoFila}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+                    <Text style={styles.campoEtiqueta}>Revisión Técnico Mecánica (RTM)</Text>
+                    {datos.rtmInfo?.vigente?.toUpperCase() === 'SI' ? (
+                      <View style={[styles.badgeVigencia, styles.badgeVigente]}>
+                        <MaterialCommunityIcons name="check-circle" size={14} color="#1B5E20" />
+                        <Text style={styles.badgeVigenteTexto}>Vigente</Text>
+                      </View>
+                    ) : (
+                      <View style={[styles.badgeVigencia, styles.badgeNoVigente]}>
+                        <MaterialCommunityIcons name="close-circle" size={14} color="#B71C1C" />
+                        <Text style={styles.badgeNoVigenteTexto}>No Vigente</Text>
+                      </View>
+                    )}
+                  </View>
+                  <View style={styles.campoValorBox}>
+                    <Text style={styles.campoValor}>
+                      {datos.rtmInfo?.vigente?.toUpperCase() === 'SI'
+                        ? `Vigente (Vence: ${datos.rtmInfo?.fecha_vigencia || 'N/A'})`
+                        : (datos.rtmInfo ? `No Vigente (Venció: ${datos.rtmInfo?.fecha_vigencia || 'N/A'})` : 'No Registrado')}
+                    </Text>
+                  </View>
+                </View>
+              </View>
+            )}
 
             {/* Confianza del OCR */}
             {datos.confianzaGeneral !== null && (
@@ -512,6 +684,105 @@ export function PantallaEscanearTarjeta({ onGuardado, onCancelar, vehiculoId, pl
           </Pressable>
         </View>
       </Modal>
+
+      {/* ── Pantalla de Carga: Validando información con el RUNT ── */}
+      {validandoRunt && (
+        <View style={styles.pantallaValidandoRuntCompleta}>
+          <View style={styles.modalValidandoTarjeta}>
+            <View style={styles.iconoCargandoContenedor}>
+              <ActivityIndicator size="large" color={colores.celeste} />
+            </View>
+
+            <Text style={styles.modalValidandoTitulo}>Validando información</Text>
+
+            <Text style={styles.modalValidandoSubtitulo}>
+              Estamos consultando los registros oficiales del vehículo en el portal del RUNT...
+            </Text>
+
+            <View style={styles.modalValidandoPasos}>
+              <View style={styles.pasoFila}>
+                <MaterialCommunityIcons name="check-circle" size={18} color="#2E7D32" />
+                <Text style={styles.pasoTextoCompletado}>Foto del frente procesada</Text>
+              </View>
+              <View style={styles.pasoFila}>
+                <MaterialCommunityIcons name="check-circle" size={18} color="#2E7D32" />
+                <Text style={styles.pasoTextoCompletado}>Foto del reverso procesada</Text>
+              </View>
+              <View style={styles.pasoFila}>
+                <ActivityIndicator size="small" color={colores.azul} style={{ width: 18 }} />
+                <Text style={styles.pasoTextoActivo}>Consultando registros en el RUNT...</Text>
+              </View>
+            </View>
+
+            <Text style={styles.modalValidandoPie}>
+              Esto puede tomar unos segundos mientras se valida el estado del vehículo.
+            </Text>
+          </View>
+        </View>
+      )}
+
+      {/* ── Vista de Error en Consulta RUNT (Inconsistencia o Captcha) ── */}
+      {modalErrorRunt !== null && (
+        <View style={styles.modalErrorOverlayCompleto}>
+          <View style={styles.modalErrorTarjeta}>
+            <View
+              style={[
+                styles.modalErrorIconoBox,
+                {
+                  backgroundColor:
+                    modalErrorRunt.tipo === 'inconsistencia'
+                      ? '#FFEBEE'
+                      : modalErrorRunt.tipo === 'captcha'
+                      ? '#FFF8E1'
+                      : '#F5F5F5',
+                },
+              ]}
+            >
+              <MaterialCommunityIcons
+                name={
+                  modalErrorRunt.tipo === 'inconsistencia'
+                    ? 'alert-octagon'
+                    : modalErrorRunt.tipo === 'captcha'
+                    ? 'shield-alert'
+                    : 'alert-circle'
+                }
+                size={40}
+                color={
+                  modalErrorRunt.tipo === 'inconsistencia'
+                    ? '#C62828'
+                    : modalErrorRunt.tipo === 'captcha'
+                    ? '#F57F17'
+                    : colores.azul
+                }
+              />
+            </View>
+
+            <Text style={styles.modalErrorTitulo}>{modalErrorRunt.titulo}</Text>
+            <Text style={styles.modalErrorMensaje}>{modalErrorRunt.mensaje}</Text>
+
+            <View style={styles.modalErrorBotones}>
+              <Pressable
+                style={styles.modalErrorBotonReintentar}
+                onPress={alReescanearDesdeError}
+                accessibilityRole="button"
+                accessibilityLabel="Volver a escanear"
+              >
+                <MaterialCommunityIcons name="camera-retake" size={20} color={colores.blanco} />
+                <Text style={styles.modalErrorBotonReintentarTexto}>Volver a escanear</Text>
+              </Pressable>
+
+              <Pressable
+                style={styles.modalErrorBotonCancelar}
+                onPress={alCerrarModalError}
+                accessibilityRole="button"
+                accessibilityLabel="Cancelar"
+              >
+                <Text style={styles.modalErrorBotonCancelarTexto}>Cancelar</Text>
+              </Pressable>
+            </View>
+          </View>
+        </View>
+      )}
     </View>
   );
 }
@@ -711,5 +982,205 @@ const styles = StyleSheet.create({
     height: 44,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+
+  bannerRuntExito: {
+    backgroundColor: '#E8F5E9',
+    borderRadius: radio.campo,
+    padding: 14,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    borderWidth: 1.5,
+    borderColor: '#81C784',
+  },
+  bannerRuntExitoTitulo: {
+    fontSize: 13,
+    fontWeight: '800',
+    color: '#1B5E20',
+  },
+  bannerRuntExitoTexto: {
+    fontSize: 12,
+    color: '#2E7D32',
+    marginTop: 2,
+    lineHeight: 16,
+  },
+
+  pantallaValidandoRuntCompleta: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    zIndex: 99999,
+    elevation: 9999,
+    backgroundColor: 'rgba(10, 25, 47, 0.90)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 24,
+  },
+  modalValidandoTarjeta: {
+    backgroundColor: colores.blanco,
+    borderRadius: 24,
+    padding: 28,
+    alignItems: 'center',
+    width: '100%',
+    maxWidth: 360,
+    elevation: 8,
+    shadowColor: '#000',
+    shadowOpacity: 0.2,
+    shadowRadius: 16,
+    shadowOffset: { width: 0, height: 6 },
+    gap: 14,
+  },
+  iconoCargandoContenedor: {
+    width: 64,
+    height: 64,
+    borderRadius: 32,
+    backgroundColor: colores.espuma,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 4,
+  },
+  modalValidandoTitulo: {
+    fontSize: 18,
+    fontWeight: '800',
+    color: colores.azulProfundo,
+    textAlign: 'center',
+  },
+  modalValidandoSubtitulo: {
+    fontSize: 13,
+    color: colores.textoSuave,
+    textAlign: 'center',
+    lineHeight: 18,
+  },
+  modalValidandoPasos: {
+    width: '100%',
+    backgroundColor: colores.fondo,
+    borderRadius: radio.campo,
+    padding: 14,
+    gap: 10,
+    marginVertical: 4,
+  },
+  pasoFila: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  pasoTextoCompletado: {
+    fontSize: 12,
+    color: '#2E7D32',
+    fontWeight: '600',
+  },
+  pasoTextoActivo: {
+    fontSize: 12,
+    color: colores.azul,
+    fontWeight: '700',
+  },
+  modalValidandoPie: {
+    fontSize: 11,
+    color: colores.textoSuave,
+    textAlign: 'center',
+  },
+
+  modalErrorOverlayCompleto: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    zIndex: 99999,
+    elevation: 9999,
+    backgroundColor: 'rgba(0, 0, 0, 0.75)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 24,
+  },
+  modalErrorTarjeta: {
+    backgroundColor: colores.blanco,
+    borderRadius: 24,
+    padding: 24,
+    alignItems: 'center',
+    width: '100%',
+    maxWidth: 360,
+    elevation: 10,
+    shadowColor: '#000',
+    shadowOpacity: 0.25,
+    shadowRadius: 16,
+    gap: 12,
+  },
+  modalErrorIconoBox: {
+    width: 72,
+    height: 72,
+    borderRadius: 36,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 4,
+  },
+  modalErrorTitulo: {
+    fontSize: 17,
+    fontWeight: '800',
+    color: colores.texto,
+    textAlign: 'center',
+  },
+  modalErrorMensaje: {
+    fontSize: 13,
+    color: colores.textoSuave,
+    textAlign: 'center',
+    lineHeight: 19,
+  },
+  modalErrorBotones: {
+    width: '100%',
+    gap: 10,
+    marginTop: 10,
+  },
+  modalErrorBotonReintentar: {
+    backgroundColor: colores.azul,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    borderRadius: radio.boton,
+    paddingVertical: 14,
+    elevation: 3,
+  },
+  modalErrorBotonReintentarTexto: {
+    color: colores.blanco,
+    fontWeight: '800',
+    fontSize: 14,
+  },
+  modalErrorBotonCancelar: {
+    paddingVertical: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  modalErrorBotonCancelarTexto: {
+    color: colores.textoSuave,
+    fontWeight: '700',
+    fontSize: 13,
+  },
+  badgeVigencia: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 12,
+  },
+  badgeVigente: {
+    backgroundColor: '#E8F5E9',
+  },
+  badgeVigenteTexto: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: '#1B5E20',
+  },
+  badgeNoVigente: {
+    backgroundColor: '#FFEBEE',
+  },
+  badgeNoVigenteTexto: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: '#B71C1C',
   },
 });

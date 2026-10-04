@@ -28,7 +28,6 @@ class TarjetaPropiedadData(BaseModel):
     servicio:                Optional[str] = Field(None, description="Servicio (PARTICULAR, PUBLICO…)")
 
     # Capacidades
-    capacidad_pasajeros:     Optional[int] = Field(None, description="Número de pasajeros permitidos")
     capacidad_carga:         Optional[str] = Field(None, description="Capacidad de carga (en kg o toneladas)")
     numero_ejes:             Optional[int] = Field(None, description="Número de ejes del vehículo")
 
@@ -40,9 +39,7 @@ class TarjetaPropiedadData(BaseModel):
     fecha_matricula:         Optional[str] = Field(None, description="Fecha de primera matrícula")
     autoridad_transito:      Optional[str] = Field(None, description="Organismo de tránsito expedidor")
     declaracion_importacion: Optional[str] = Field(None, description="Número de declaración de importación (si aplica)")
-    limitacion_propiedad:    Optional[str] = Field(None, description="Limitación a la propiedad (prendas, embargos)")
     puertas:                 Optional[int] = Field(None, description="Número de puertas del vehículo")
-    potencia_hp:             Optional[str] = Field(None, description="Potencia en HP del vehículo")
 
     # Métricas del OCR
     confianza_general:       Optional[float] = Field(None, description="Confianza promedio del OCR (0.0 a 1.0)")

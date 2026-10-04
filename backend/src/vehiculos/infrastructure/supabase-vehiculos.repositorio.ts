@@ -101,14 +101,13 @@ export class SupabaseVehiculosRepositorio extends VehiculosRepositorio {
       combustible:             datos.combustible,
       servicio:                datos.servicio,
       cilindraje:              datos.cilindraje,
-      capacidad_pasajeros:     datos.capacidadPasajeros,
       autoridad_transito:      datos.autoridadTransito,
       fecha_matricula:         datos.fechaMatricula,
       fecha_expedicion:        datos.fechaExpedicion,
       declaracion_importacion: datos.declaracionImportacion,
-      limitacion_propiedad:    datos.limitacionPropiedad ?? datos.restricciones ?? null,
       puertas:                 datos.puertas,
-      potencia_hp:             datos.potenciaHp,
+      soat_info:               datos.soatInfo ?? null,
+      rtm_info:                datos.rtmInfo ?? null,
       confianza_ocr:           datos.confianzaGeneral ?? null,
     };
 
@@ -174,7 +173,6 @@ export class SupabaseVehiculosRepositorio extends VehiculosRepositorio {
       combustible: row.combustible,
       servicio: row.servicio,
       cilindraje: row.cilindraje,
-      capacidadPasajeros: row.capacidad_pasajeros,
       numeroMotor: row.numero_motor,
       vin: row.vin,
       chasis: row.chasis,
@@ -185,9 +183,9 @@ export class SupabaseVehiculosRepositorio extends VehiculosRepositorio {
       fechaMatricula: row.fecha_matricula,
       fechaExpedicion: row.fecha_expedicion,
       declaracionImportacion: row.declaracion_importacion,
-      limitacionPropiedad: row.limitacion_propiedad,
       puertas: row.puertas,
-      potenciaHp: row.potencia_hp,
+      soatInfo: row.soat_info ?? null,
+      rtmInfo: row.rtm_info ?? null,
       confianzaOcr: row.confianza_ocr ? Number(row.confianza_ocr) : null,
       tarjetaPropiedadUrl: row.tarjeta_propiedad_url,
       tieneSeguro: row.tiene_seguro ?? false,
@@ -255,14 +253,13 @@ export class SupabaseVehiculosRepositorio extends VehiculosRepositorio {
       combustible:             datos.combustible ?? vehiculoActual.combustible,
       servicio:                datos.servicio ?? vehiculoActual.servicio,
       cilindraje:              datos.cilindraje ?? vehiculoActual.cilindraje,
-      capacidad_pasajeros:     datos.capacidadPasajeros ?? vehiculoActual.capacidad_pasajeros,
       autoridad_transito:      datos.autoridadTransito ?? vehiculoActual.autoridad_transito,
       fecha_matricula:         datos.fechaMatricula ?? vehiculoActual.fecha_matricula,
       fecha_expedicion:        datos.fechaExpedicion ?? vehiculoActual.fecha_expedicion,
       declaracion_importacion: datos.declaracionImportacion ?? vehiculoActual.declaracion_importacion,
-      limitacion_propiedad:    datos.limitacionPropiedad ?? datos.restricciones ?? vehiculoActual.limitacion_propiedad,
       puertas:                 datos.puertas ?? vehiculoActual.puertas,
-      potencia_hp:             datos.potenciaHp ?? vehiculoActual.potencia_hp,
+      soat_info:               datos.soatInfo ?? vehiculoActual.soat_info ?? null,
+      rtm_info:                datos.rtmInfo ?? vehiculoActual.rtm_info ?? null,
       confianza_ocr:           datos.confianzaGeneral ?? vehiculoActual.confianza_ocr,
     };
 
@@ -277,6 +274,53 @@ export class SupabaseVehiculosRepositorio extends VehiculosRepositorio {
     }
 
     return { id: vehiculoId };
+  }
+
+  async eliminar(vehiculoId: string, userId: string): Promise<boolean> {
+    // 1. Obtener cliente_id asociado al userId autenticado
+    const { data: cliente, error: errCliente } = await this.admin
+      .from('clientes')
+      .select('id')
+      .eq('user_id', userId)
+      .maybeSingle();
+
+    if (errCliente || !cliente?.id) {
+      throw new NotFoundException('Perfil de cliente no encontrado.');
+    }
+
+    // 2. Verificar que el vehículo pertenezca al usuario
+    const { data: vehiculo, error: errVehiculo } = await this.admin
+      .from('vehiculos')
+      .select('id, cliente_id')
+      .eq('id', vehiculoId)
+      .maybeSingle();
+
+    if (errVehiculo) {
+      this.logger.error(`Error consultando vehículo ${vehiculoId}: ${errVehiculo.message}`);
+      throw new InternalServerErrorException('Error al consultar el vehículo a eliminar.');
+    }
+
+    if (!vehiculo) {
+      throw new NotFoundException('El vehículo a eliminar no fue encontrado.');
+    }
+
+    if (vehiculo.cliente_id !== cliente.id) {
+      throw new ForbiddenException('No tienes autorización para eliminar este vehículo.');
+    }
+
+    // 3. Eliminar físicamente el vehículo de la base de datos
+    const { error: errDelete } = await this.admin
+      .from('vehiculos')
+      .delete()
+      .eq('id', vehiculoId);
+
+    if (errDelete) {
+      this.logger.error(`Error eliminando vehículo ${vehiculoId}: ${errDelete.message}`);
+      throw new InternalServerErrorException('No se pudo eliminar el vehículo de la base de datos.');
+    }
+
+    this.logger.log(`Vehículo ${vehiculoId} eliminado exitosamente por cliente ${cliente.id}`);
+    return true;
   }
 }
 

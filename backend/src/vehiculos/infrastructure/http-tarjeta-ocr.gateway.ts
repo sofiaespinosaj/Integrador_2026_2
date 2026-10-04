@@ -26,7 +26,6 @@ interface PythonTarjetaResponse {
     tipo_carroceria?: string | null;
     combustible?: string | null;
     servicio?: string | null;
-    capacidad_pasajeros?: number | null;
     capacidad_carga?: string | null;
     numero_ejes?: number | null;
     propietario_nombres?: string | null;
@@ -34,10 +33,7 @@ interface PythonTarjetaResponse {
     fecha_matricula?: string | null;
     autoridad_transito?: string | null;
     declaracion_importacion?: string | null;
-    limitacion_propiedad?: string | null;
     puertas?: number | null;
-    potencia_hp?: string | null;
-    restricciones?: string | null;
     confianza_general?: number | null;
   } | null;
   raw_text?: string[];
@@ -103,7 +99,6 @@ export class HttpTarjetaOCRGateway implements TarjetaOCRGateway {
           tipoCarroceria:          d.tipo_carroceria ?? null,
           combustible:             d.combustible ?? null,
           servicio:                d.servicio ?? null,
-          capacidadPasajeros:      d.capacidad_pasajeros ?? null,
           capacidadCarga:          d.capacidad_carga ?? null,
           numeroEjes:              d.numero_ejes ?? null,
           propietarioNombres:      d.propietario_nombres ?? null,
@@ -111,10 +106,7 @@ export class HttpTarjetaOCRGateway implements TarjetaOCRGateway {
           fechaMatricula:          d.fecha_matricula ?? null,
           autoridadTransito:       d.autoridad_transito ?? null,
           declaracionImportacion:  d.declaracion_importacion ?? null,
-          limitacionPropiedad:     d.limitacion_propiedad ?? d.restricciones ?? null,
           puertas:                 d.puertas ?? null,
-          potenciaHp:              d.potencia_hp ?? null,
-          restricciones:           d.limitacion_propiedad ?? d.restricciones ?? null,
           confianzaGeneral:        d.confianza_general ?? null,
         };
         this.logger.log(

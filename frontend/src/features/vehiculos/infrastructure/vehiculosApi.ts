@@ -4,6 +4,7 @@ import { api } from '@/core/api/client';
 import type {
   DatosTarjetaPropiedad,
   ResultadoOCRTarjeta,
+  RuntStatusResponse,
   VehiculoRegistrado,
 } from '../domain/tipos';
 
@@ -123,6 +124,58 @@ export async function actualizarVehiculo(
   const { data } = await api.put<{ id: string; mensaje: string }>(
     `/vehiculos/${vehiculoId}`,
     datos,
+  );
+  return data;
+}
+
+/**
+ * Consulta el estado del proceso de scraping en el microservicio RUNT.
+ */
+export async function consultarEstadoRunt(
+  jobId: string,
+): Promise<RuntStatusResponse> {
+  const { data } = await api.get<RuntStatusResponse>(
+    `/vehiculos/runt-status/${jobId}`,
+    { timeout: 10_000 },
+  );
+  return data;
+}
+
+/**
+ * Permite iniciar manualmente la consulta al RUNT con placa y cédula.
+ */
+export async function iniciarConsultaRunt(
+  placa: string,
+  cedula: string,
+): Promise<{ jobId: string; estado: string }> {
+  const { data } = await api.post<{ jobId: string; estado: string }>(
+    '/vehiculos/runt-consultar',
+    { placa, cedula },
+    { timeout: 10_000 },
+  );
+  return data;
+}
+
+/**
+ * Cancela una consulta al RUNT en proceso o en cola en el servidor.
+ */
+export async function cancelarConsultaRunt(jobId: string): Promise<boolean> {
+  try {
+    const { data } = await api.post<{ success: boolean }>(`/vehiculos/runt-cancelar/${jobId}`);
+    return Boolean(data.success);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Elimina un vehículo registrado de la base de datos de Supabase.
+ */
+export async function eliminarVehiculo(
+  vehiculoId: string,
+): Promise<{ success: boolean; mensaje: string }> {
+  const { data } = await api.delete<{ success: boolean; mensaje: string }>(
+    `/vehiculos/${vehiculoId}`,
   );
   return data;
 }

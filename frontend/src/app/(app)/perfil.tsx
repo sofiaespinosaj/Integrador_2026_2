@@ -19,7 +19,7 @@ import { colores } from '@/core/ui/tema';
 import { BotonVerificacionDidit } from '@/features/didit/presentation/BotonVerificacionDidit';
 import { ConAutorizacionBiometrica } from '@/features/legal/ConAutorizacionBiometrica';
 import type { DatosExtraidos } from '@/features/ocr/domain/tipos';
-import { obtenerMisVehiculos } from '@/features/vehiculos/infrastructure/vehiculosApi';
+import { obtenerMisVehiculos, eliminarVehiculo } from '@/features/vehiculos/infrastructure/vehiculosApi';
 import type { VehiculoRegistrado } from '@/features/vehiculos/domain/tipos';
 import {
   consultarDetalleLicencia,
@@ -47,10 +47,14 @@ function TarjetaVehiculo({
   vehiculo,
   expandido,
   onToggleDetalles,
+  onEliminar,
+  eliminando,
 }: {
   vehiculo: VehiculoRegistrado;
   expandido: boolean;
   onToggleDetalles: () => void;
+  onEliminar: (vehiculoId: string, placa: string) => void;
+  eliminando: boolean;
 }) {
   return (
     <View style={styles.tarjetaVehiculo}>
@@ -98,6 +102,71 @@ function TarjetaVehiculo({
             <Text style={styles.chipTexto}>{vehiculo.servicio}</Text>
           </View>
         ) : null}
+
+        {/* Chip SOAT Vigencia */}
+        <View
+          style={[
+            styles.chip,
+            vehiculo.soatInfo?.estado === 'VIGENTE'
+              ? { backgroundColor: '#E8F5E9' }
+              : { backgroundColor: '#FFEBEE' },
+          ]}
+        >
+          <MaterialCommunityIcons
+            name={vehiculo.soatInfo?.estado === 'VIGENTE' ? 'shield-check' : 'shield-alert'}
+            size={13}
+            color={vehiculo.soatInfo?.estado === 'VIGENTE' ? '#1B5E20' : '#B71C1C'}
+          />
+          <Text
+            style={[
+              styles.chipTexto,
+              {
+                color: vehiculo.soatInfo?.estado === 'VIGENTE' ? '#1B5E20' : '#B71C1C',
+                fontWeight: '700',
+              },
+            ]}
+          >
+            SOAT {vehiculo.soatInfo?.estado === 'VIGENTE' ? 'Vigente' : 'No Vigente'}
+          </Text>
+        </View>
+
+        {/* Chip Tecnomecánica Vigencia */}
+        {vehiculo.rtmInfo && (
+          <View
+            style={[
+              styles.chip,
+              vehiculo.rtmInfo?.vigente?.toUpperCase() === 'SI'
+                ? { backgroundColor: '#E8F5E9' }
+                : { backgroundColor: '#FFEBEE' },
+            ]}
+          >
+            <MaterialCommunityIcons
+              name={
+                vehiculo.rtmInfo?.vigente?.toUpperCase() === 'SI'
+                  ? 'check-decagram'
+                  : 'alert-decagram'
+              }
+              size={13}
+              color={
+                vehiculo.rtmInfo?.vigente?.toUpperCase() === 'SI' ? '#1B5E20' : '#B71C1C'
+              }
+            />
+            <Text
+              style={[
+                styles.chipTexto,
+                {
+                  color:
+                    vehiculo.rtmInfo?.vigente?.toUpperCase() === 'SI'
+                      ? '#1B5E20'
+                      : '#B71C1C',
+                  fontWeight: '700',
+                },
+              ]}
+            >
+              RTM {vehiculo.rtmInfo?.vigente?.toUpperCase() === 'SI' ? 'Vigente' : 'No Vigente'}
+            </Text>
+          </View>
+        )}
       </View>
 
       {/* Botón para alternar ficha técnica detallada */}
@@ -111,20 +180,38 @@ function TarjetaVehiculo({
         </Text>
         <MaterialCommunityIcons
           name={expandido ? 'chevron-up' : 'chevron-down'}
-          size={16}
+          size={18}
           color={colores.azul}
         />
       </Pressable>
 
       {expandido && (
         <View style={styles.detallesTecnicos}>
+          {/* Documentos RUNT: SOAT y Tecnomecánica */}
+          <ItemPerfil
+            icono="shield-check-outline"
+            etiqueta="Póliza SOAT"
+            valor={
+              vehiculo.soatInfo?.estado === 'VIGENTE'
+                ? `Vigente (Vence: ${vehiculo.soatInfo?.fecha_fin_vigencia || 'N/A'})`
+                : (vehiculo.soatInfo?.estado ? `No Vigente (Venció: ${vehiculo.soatInfo?.fecha_fin_vigencia || 'N/A'})` : 'No Registrado')
+            }
+          />
+          <ItemPerfil
+            icono="wrench-check-outline"
+            etiqueta="Revisión Técnico Mecánica (RTM)"
+            valor={
+              vehiculo.rtmInfo?.vigente?.toUpperCase() === 'SI'
+                ? `Vigente (Vence: ${vehiculo.rtmInfo?.fecha_vigencia || 'N/A'})`
+                : (vehiculo.rtmInfo ? `No Vigente (Venció: ${vehiculo.rtmInfo?.fecha_vigencia || 'N/A'})` : 'No Registrado')
+            }
+          />
+
           <ItemPerfil icono="car-side" etiqueta="Tipo de carrocería" valor={vehiculo.tipoCarroceria ?? undefined} />
           <ItemPerfil icono="engine-outline" etiqueta="Número de motor" valor={vehiculo.numeroMotor ?? undefined} />
           <ItemPerfil icono="barcode" etiqueta="VIN / Chasis" valor={vehiculo.vin || vehiculo.chasis || undefined} />
           <ItemPerfil icono="card-text-outline" etiqueta="Licencia de tránsito" valor={vehiculo.licenciaTransito ?? undefined} />
           <ItemPerfil icono="car-door" etiqueta="Puertas" valor={vehiculo.puertas ? `${vehiculo.puertas}` : undefined} />
-          <ItemPerfil icono="speedometer" etiqueta="Potencia" valor={vehiculo.potenciaHp ? `${vehiculo.potenciaHp} HP` : undefined} />
-          <ItemPerfil icono="seat-passenger" etiqueta="Capacidad pasajeros" valor={vehiculo.capacidadPasajeros ? `${vehiculo.capacidadPasajeros} personas` : undefined} />
           <ItemPerfil icono="account-tie" etiqueta="Propietario" valor={vehiculo.propietarioNombres ?? undefined} />
           <ItemPerfil icono="card-account-details-outline" etiqueta="Cédula propietario" valor={vehiculo.cedulaPropietario ?? undefined} />
           <ItemPerfil icono="bank" etiqueta="Autoridad de tránsito" valor={vehiculo.autoridadTransito ?? undefined} />
@@ -132,26 +219,43 @@ function TarjetaVehiculo({
           <ItemPerfil icono="calendar-check" etiqueta="Fecha de expedición" valor={vehiculo.fechaExpedicion ?? undefined} />
           <ItemPerfil icono="file-document-outline" etiqueta="Declaración de importación" valor={vehiculo.declaracionImportacion ?? undefined} />
 
-          {/* Botón para volver a escanear este mismo vehículo */}
-          <Pressable
-            style={styles.botonReescanearVehiculo}
-            onPress={() =>
-              router.push({
-                pathname: '/escanear-tarjeta',
-                params: {
-                  vehiculoId: vehiculo.id,
-                  placaEsperada: vehiculo.placa,
-                },
-              } as never)
-            }
-            accessibilityRole="button"
-            accessibilityLabel={`Volver a escanear tarjeta de este vehículo ${vehiculo.placa}`}
-          >
-            <MaterialCommunityIcons name="camera-retake-outline" size={18} color={colores.azul} />
-            <Text style={styles.botonReescanearVehiculoTexto}>
-              Volver a escanear este vehículo
-            </Text>
-          </Pressable>
+          {/* Botones de acción del vehículo */}
+          <View style={styles.accionesVehiculoFila}>
+            <Pressable
+              style={styles.botonReescanearVehiculo}
+              onPress={() =>
+                router.push({
+                  pathname: '/escanear-tarjeta',
+                  params: {
+                    vehiculoId: vehiculo.id,
+                    placaEsperada: vehiculo.placa,
+                  },
+                } as never)
+              }
+              accessibilityRole="button"
+              accessibilityLabel={`Volver a escanear tarjeta de este vehículo ${vehiculo.placa}`}
+            >
+              <MaterialCommunityIcons name="camera-retake-outline" size={17} color={colores.azul} />
+              <Text style={styles.botonReescanearVehiculoTexto}>Re-escanear</Text>
+            </Pressable>
+
+            <Pressable
+              style={styles.botonEliminarVehiculo}
+              onPress={() => onEliminar(vehiculo.id, vehiculo.placa)}
+              disabled={eliminando}
+              accessibilityRole="button"
+              accessibilityLabel={`Eliminar vehículo ${vehiculo.placa}`}
+            >
+              {eliminando ? (
+                <ActivityIndicator size="small" color={colores.error} />
+              ) : (
+                <>
+                  <MaterialCommunityIcons name="trash-can-outline" size={17} color={colores.error} />
+                  <Text style={styles.botonEliminarVehiculoTexto}>Eliminar</Text>
+                </>
+              )}
+            </Pressable>
+          </View>
         </View>
       )}
     </View>
@@ -173,6 +277,7 @@ export default function PerfilScreen() {
   const [cargandoVehiculos, setCargandoVehiculos] = useState(false);
   const [errorVehiculos, setErrorVehiculos] = useState<string | null>(null);
   const [vehiculoDetalleExpandido, setVehiculoDetalleExpandido] = useState<string | null>(null);
+  const [eliminandoVehiculoId, setEliminandoVehiculoId] = useState<string | null>(null);
 
   // HU04: Estados de licencia para el conductor
   const [detalleLicencia, setDetalleLicencia] = useState<ConductorLicenciaDetalleResponse | null>(null);
@@ -205,6 +310,35 @@ export default function PerfilScreen() {
       setCargandoVehiculos(false);
     }
   }, []);
+
+  const handleEliminarVehiculo = useCallback(
+    (vehiculoId: string, placa: string) => {
+      Alert.alert(
+        '¿Eliminar vehículo?',
+        `¿Estás seguro de que deseas eliminar el vehículo con placa ${placa}? Esta acción borrará el vehículo de la base de datos y no se puede deshacer.`,
+        [
+          { text: 'Cancelar', style: 'cancel' },
+          {
+            text: 'Eliminar',
+            style: 'destructive',
+            onPress: async () => {
+              try {
+                setEliminandoVehiculoId(vehiculoId);
+                await eliminarVehiculo(vehiculoId);
+                Alert.alert('Vehículo eliminado', `El vehículo ${placa} ha sido eliminado correctamente.`);
+                await cargarVehiculos();
+              } catch (err) {
+                Alert.alert('Error', mensajeDeError(err) || 'No se pudo eliminar el vehículo.');
+              } finally {
+                setEliminandoVehiculoId(null);
+              }
+            },
+          },
+        ]
+      );
+    },
+    [cargarVehiculos]
+  );
 
   const cargarDetalleLicencia = useCallback(async () => {
     if (!esConductor) return;
@@ -787,6 +921,8 @@ export default function PerfilScreen() {
                         onToggleDetalles={() =>
                           setVehiculoDetalleExpandido((prev) => (prev === v.id ? null : v.id))
                         }
+                        onEliminar={handleEliminarVehiculo}
+                        eliminando={eliminandoVehiculoId === v.id}
                       />
                     ))}
 
@@ -1258,21 +1394,44 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     fontSize: 14,
   },
+  accionesVehiculoFila: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    marginTop: 12,
+  },
   botonReescanearVehiculo: {
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 8,
+    gap: 6,
     backgroundColor: colores.blanco,
     borderWidth: 1.5,
     borderColor: colores.azul,
     borderRadius: 12,
     paddingVertical: 10,
-    paddingHorizontal: 14,
-    marginTop: 12,
+    paddingHorizontal: 10,
   },
   botonReescanearVehiculoTexto: {
     color: colores.azul,
+    fontWeight: '700',
+    fontSize: 13,
+  },
+  botonEliminarVehiculo: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    backgroundColor: '#FFEBEE',
+    borderWidth: 1.5,
+    borderColor: '#FFCDD2',
+    borderRadius: 12,
+    paddingVertical: 10,
+    paddingHorizontal: 14,
+  },
+  botonEliminarVehiculoTexto: {
+    color: colores.error,
     fontWeight: '700',
     fontSize: 13,
   },

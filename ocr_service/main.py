@@ -170,9 +170,9 @@ async def extract_tarjeta_propiedad(
                     for f in [
                         "placa", "numero_motor", "chasis", "vin", "licencia_transito", "marca", "linea",
                         "modelo", "cilindraje", "color", "clase_vehiculo", "tipo_carroceria", "combustible",
-                        "servicio", "capacidad_pasajeros", "propietario_nombres", "cedula_propietario",
+                        "servicio", "propietario_nombres", "cedula_propietario",
                         "autoridad_transito", "fecha_matricula", "fecha_expedicion", "declaracion_importacion",
-                        "limitacion_propiedad", "puertas", "potencia_hp"
+                        "puertas"
                     ]:
                         if getattr(datos, f, None) is None and getattr(clahe_datos, f, None) is not None:
                             setattr(datos, f, getattr(clahe_datos, f))
@@ -199,14 +199,12 @@ async def extract_tarjeta_propiedad(
                 datos.fecha_matricula,
                 datos.fecha_expedicion,
                 datos.declaracion_importacion,
-                datos.limitacion_propiedad,
                 datos.puertas,
-                datos.potencia_hp,
             ]
             tiene_texto_reverso = any(
                 kw in " ".join(raw_text_list).upper() for kw in [
                     "ORGANISMO", "MOVILIDAD", "TRANSITO", "TRÁNSITO", "MATRICULA", "MATRÍCULA",
-                    "IMPORTACION", "IMPORTACIÓN", "PUERTAS", "COSMOCOLOR", "LT0", "LIMITACION", "POTENCIA"
+                    "IMPORTACION", "IMPORTACIÓN", "PUERTAS", "COSMOCOLOR", "LT0"
                 ]
             )
             if not any(campos_reverso) and not tiene_texto_reverso:
