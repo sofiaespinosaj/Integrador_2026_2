@@ -28,7 +28,7 @@
 
 ## Bloque B — Backend
 
-- [ ] **T04 · Caso de uso de vehículos seleccionables** (1,5 h) — RF-05, RF-06, RNF-02
+- [x] **T04 · Caso de uso de vehículos seleccionables** (1,5 h) — RF-05, RF-06, RNF-02
   - Crea `backend/src/servicios/domain/vehiculo-seleccionable.ts` y `backend/src/servicios/application/listar-vehiculos-seleccionables.use-case.ts` (envuelve `ListarVehiculosUseCase`, mapea a `{ id, placa, marca, linea, modelo, color }`).
   - Prueba: `listar-vehiculos-seleccionables.use-case.spec.ts` — mapea bien, devuelve `[]` si no hay vehículos y **las claves devueltas son exactamente esas seis** (no pasan `cedulaPropietario`, `vin`, `numeroMotor`, `chasis`, `soatInfo`, `rtmInfo`).
   - Verifica: `npx vitest run` verde; `npx tsc --noEmit` limpio.
