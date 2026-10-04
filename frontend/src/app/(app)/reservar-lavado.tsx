@@ -121,9 +121,11 @@ export default function ReservarLavadoScreen() {
           {tipoElegido && vehiculoElegido ? (
             <View style={styles.resumen}>
               <Text style={styles.resumenTitulo}>Resumen</Text>
-              <Text style={styles.resumenTexto}>{tipoElegido.nombre}</Text>
+              <Text style={styles.resumenTexto} numberOfLines={2} ellipsizeMode="tail">{tipoElegido.nombre}</Text>
               <Text style={styles.resumenPrecio}>{formatearCop(tipoElegido.precioBase)}</Text>
-              <Text style={styles.resumenTexto}>{construirSeleccion(tipoElegido, vehiculoElegido).resumen.vehiculoEtiqueta}</Text>
+              <Text style={styles.resumenTexto} numberOfLines={2} ellipsizeMode="tail">
+                {construirSeleccion(tipoElegido, vehiculoElegido).resumen.vehiculoEtiqueta}
+              </Text>
             </View>
           ) : null}
 

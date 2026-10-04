@@ -1,7 +1,7 @@
 import React from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { colores, radio, tipografia } from '@/core/ui/tema';
-import { etiquetaVehiculo } from '../domain/seleccion';
+import { detalleVehiculo, tituloVehiculo } from '../domain/seleccion';
 import type { VehiculoSeleccionable } from '../domain/tipos';
 
 interface VehicleSelectorProps {
@@ -9,8 +9,6 @@ interface VehicleSelectorProps {
   vehiculoSeleccionado: VehiculoSeleccionable | null;
   onSelect: (vehiculo: VehiculoSeleccionable) => void;
 }
-
-const detalle = (v: VehiculoSeleccionable) => [v.modelo, v.color].filter(Boolean).join(' · ');
 
 // El aviso de «sin vehículos» y el botón para registrar uno los maneja la pantalla.
 export function VehicleSelector({ vehiculos, vehiculoSeleccionado, onSelect }: VehicleSelectorProps) {
@@ -25,10 +23,13 @@ export function VehicleSelector({ vehiculos, vehiculoSeleccionado, onSelect }: V
             style={[styles.tarjeta, isSelected && styles.tarjetaSeleccionada]}
             onPress={() => onSelect(v)}
           >
-            <Text style={[styles.texto, isSelected && styles.textoSeleccionado]}>{etiquetaVehiculo(v)}</Text>
-            {detalle(v) ? (
-              <Text style={[styles.placa, isSelected && styles.textoSeleccionado]}>{detalle(v)}</Text>
-            ) : null}
+            {/* Si no cabe, el texto baja de línea y, pasadas dos líneas, se recorta con «…». */}
+            <Text style={[styles.texto, isSelected && styles.textoSeleccionado]} numberOfLines={2} ellipsizeMode="tail">
+              {tituloVehiculo(v)}
+            </Text>
+            <Text style={[styles.placa, isSelected && styles.textoSeleccionado]} numberOfLines={2} ellipsizeMode="tail">
+              {detalleVehiculo(v)}
+            </Text>
           </TouchableOpacity>
         );
       })}
@@ -47,9 +48,7 @@ const styles = StyleSheet.create({
     marginBottom: 10,
     borderWidth: 1,
     borderColor: colores.borde,
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
+    gap: 2,
   },
   tarjetaSeleccionada: {
     borderColor: colores.azulMedio,

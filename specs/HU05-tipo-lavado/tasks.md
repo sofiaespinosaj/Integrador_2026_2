@@ -136,7 +136,7 @@
   - Verifica: `tsc`, lint y bundle; manual en Expo Go (se agrega a la lista de T14).
   - Commit: `feat(servicios): encabezado de la app, safe area y flecha de volver en Reservar lavado`
 
-- [ ] **T21 · Textos que no se salen de su casilla** (1,5 h) — AI-04, CA-15
+- [x] **T21 · Textos que no se salen de su casilla** (1,5 h) — AI-04, CA-15
   - Modifica `domain/seleccion.ts` (`tituloVehiculo`, `detalleVehiculo`, con prueba), `presentation/VehicleSelector.tsx` (línea 1: marca y línea; línea 2: placa, modelo y color; `flexShrink` y `numberOfLines` con «…»), `presentation/WashTypeCard.tsx` (nombre que se ajusta, precio que no se encoge) y el resumen en `reservar-lavado.tsx`.
   - Verifica: pruebas de las funciones; revisión de estilos; **manual en un ancho de 320 dp** (Expo Go, pantalla pequeña), porque el repositorio no tiene pruebas de componentes.
   - Commit: `fix(servicios): evitar que los textos se salgan de las tarjetas`

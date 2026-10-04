@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { construirSeleccion, etiquetaVehiculo, tipoSeleccionable } from './seleccion';
+import { construirSeleccion, detalleVehiculo, etiquetaVehiculo, tipoSeleccionable, tituloVehiculo } from './seleccion';
 import type { TipoLavado, VehiculoSeleccionable } from './tipos';
 
 const tipo: TipoLavado = { id: 'tipo-1', nombre: '10/10', descripcion: 'Premium', precioBase: 90000 };
@@ -24,6 +24,23 @@ describe('etiquetaVehiculo', () => {
 
   it('sin marca ni línea, solo la placa', () => {
     expect(etiquetaVehiculo({ ...vehiculo, marca: null, linea: null })).toBe('ABC123');
+  });
+});
+
+describe('tituloVehiculo y detalleVehiculo', () => {
+  it('primera línea con marca y línea; segunda con placa, modelo y color', () => {
+    expect(tituloVehiculo(vehiculo)).toBe('RENAULT LOGAN');
+    expect(detalleVehiculo(vehiculo)).toBe('ABC123 · 2020 · GRIS');
+  });
+
+  it('sin marca ni línea, el título es «Vehículo»', () => {
+    expect(tituloVehiculo({ ...vehiculo, marca: null, linea: null })).toBe('Vehículo');
+  });
+
+  it('el detalle omite lo que falta pero siempre trae la placa', () => {
+    expect(detalleVehiculo({ ...vehiculo, modelo: null, color: null })).toBe('ABC123');
+    expect(detalleVehiculo({ ...vehiculo, color: null })).toBe('ABC123 · 2020');
+    expect(detalleVehiculo({ ...vehiculo, modelo: null })).toBe('ABC123 · GRIS');
   });
 });
 

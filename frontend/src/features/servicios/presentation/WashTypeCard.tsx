@@ -51,18 +51,23 @@ const styles = StyleSheet.create({
   tarjetaNoDisponible: {
     opacity: 0.55,
   },
+  // Nombre y precio comparten fila; si no caben, el precio baja a la línea siguiente (no se sale).
   header: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     justifyContent: 'space-between',
     alignItems: 'center',
+    columnGap: 12,
     marginBottom: 8,
   },
   titulo: {
     ...tipografia.seccion,
+    flexShrink: 1,
     color: colores.texto,
   },
   precio: {
     ...tipografia.seccion,
+    flexShrink: 0,
     color: colores.azulMedio,
   },
   descripcion: {
