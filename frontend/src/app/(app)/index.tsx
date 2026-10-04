@@ -2,7 +2,7 @@ import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState, type ComponentProps } from 'react';
-import { router } from 'expo-router';
+import { router, type Href } from 'expo-router';
 import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { authApi } from '@/features/auth/infrastructure/auth';
@@ -109,6 +109,10 @@ export default function Home() {
             {resultadoAdmin ? <Aviso texto={resultadoAdmin.texto} tipo={resultadoAdmin.ok ? 'info' : 'error'} /> : null}
             <Boton texto="Probar acceso admin" onPress={probarAccesoAdmin} cargando={probando} />
           </View>
+        )}
+
+        {user.role === 'cliente' && (
+          <Boton texto="Reservar un Lavado" onPress={() => router.push('/reservar-lavado' as Href)} />
         )}
 
         <Boton texto="Cerrar sesión" variante="secundario" onPress={cerrarSesion} cargando={saliendo} />
