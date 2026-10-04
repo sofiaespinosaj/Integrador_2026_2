@@ -129,3 +129,25 @@ Reglas del contrato:
 2. **Tipo de la columna `id` de `tipos_lavado`** (¿`uuid` o `text`/`serial`?). Santiago lo trata como texto; si es `uuid`, el DTO de la HU06 podrá validarlo como UUID. Tienes el JSON de la consulta; solo necesito ese dato.
 3. **¿Puedo agregar `@Roles('cliente')` al listado `GET /vehiculos` de HU03?** Es una línea en código de HU03 que hoy deja que conductor y administrador lo llamen (devuelven vacío). Alternativa: no tocar HU03 y crear un endpoint mínimo propio en `servicios` que reutilice su caso de uso.
 4. **Vehículos no aptos:** esta HU deja elegir cualquier vehículo registrado. ¿Está bien, o se deben ocultar/avisar los que tengan SOAT vencido? (No lo pide el backlog; lo dejo fuera salvo que digas lo contrario.)
+
+---
+
+## Apéndice — Ajustes de interfaz (pedidos tras las pruebas manuales de T14, 2026-10-04)
+
+Hallazgos de T14: las pruebas de comportamiento 2 a 8 pasaron; en la prueba 1 los precios salían como «$ NaN» en el celular. Causa probable: se usó un backend que no era el de esta rama (devolvía `precio_base` en lugar de `precioBase`, y `Math.round(undefined)` da `NaN`). La app debe resistir ese caso. No cambian los requisitos RF-01 a RF-19; esto los endurece y suma ajustes de interfaz.
+
+| ID | Requisito | Estado |
+|---|---|---|
+| AI-01 | **Si** el precio de un tipo de lavado no es un número válido (ausente, `NaN`, infinito, negativo o texto), **entonces el sistema debe** mostrar «Precio no disponible» en lugar del precio, **no debe** permitir elegir ese tipo y **nunca** debe mostrar «NaN». (Refuerza RF-02.) | ❌ |
+| AI-02 | **El sistema no debe** mostrar la etiqueta «Tu rol: …» en el Home, para ningún rol. | ❌ |
+| AI-03 | **La pantalla «Reservar lavado» debe** respetar el espacio superior (safe area), usar el mismo encabezado y estilo que las demás pantallas de la app (patrón `FondoLavado` de Perfil, login y registro), tener una flecha para volver, y dejar espacio inferior para que no la tapen la barra de pestañas ni los botones flotantes. | ❌ |
+| AI-04 | **Ningún texto debe salirse de su casilla**, incluso en pantallas angostas (~320 dp): en el selector de vehículo, primera línea con marca y línea, segunda con placa, modelo y color, con ajuste de línea o recorte con «…»; lo mismo en las tarjetas de lavado y el resumen. | ❌ |
+| AI-05 | **La app debe usar una sola fuente y una escala tipográfica definida en el tema** (`core/ui/tema.ts`), aplicada a todo lo de la HU05. Las pantallas de otras HU no se modifican; se entrega la lista de diferencias para que el equipo decida. | ❌ |
+| AI-06 | **El Home** (compartido con otros roles) pasa a un diseño más convencional: acción de reservar dentro de la tarjeta de bienvenida y texto sin «Muy pronto». | ⏸ Propuesta pendiente de aprobación; no se implementa hasta que se apruebe. |
+
+**Criterios (Dado / Cuando / Entonces):**
+- **CA-12 (AI-01):** *Dado* un catálogo cuyo precio llega como `undefined`, `null`, `NaN`, texto o negativo, *cuando* se muestra la tarjeta, *entonces* dice «Precio no disponible», no se puede elegir y «Continuar» no se habilita con ese tipo.
+- **CA-13 (AI-02):** *Dado* cualquier rol con sesión, *cuando* abre el Home, *entonces* no ve «Tu rol: …».
+- **CA-14 (AI-03):** *Dado* un celular con muesca, *cuando* abre «Reservar lavado», *entonces* el encabezado no queda bajo la muesca, hay una flecha que vuelve al Home y el último botón se ve completo sobre la barra de pestañas.
+- **CA-15 (AI-04):** *Dado* un vehículo con marca y línea largas y un celular de ancho pequeño, *cuando* se muestra el selector, *entonces* la marca y línea ocupan hasta dos líneas con «…», la segunda línea (placa, modelo, color) también se ajusta, y nada queda fuera de la tarjeta.
+- **CA-16 (AI-05):** *Dado* el código de la HU05, *entonces* ningún tamaño ni peso de letra está escrito a mano: todos salen de la escala del tema, y ninguna pantalla define `fontFamily`.

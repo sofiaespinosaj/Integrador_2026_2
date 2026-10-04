@@ -90,10 +90,11 @@
   - Verifica: `npx tsc --noEmit` limpio en todo `frontend`; `npx vitest run` (36 previas + nuevas) verde; `npx expo lint` sin errores ni advertencias nuevos respecto a la línea base; `npx expo export --platform android` compila.
   - Commit: `feat(servicios): pantalla de reserva con estados vacío, error y resumen de selección`
 
-- [ ] **T14 · 👤 Pruebas manuales en Expo Go** (1,5 h) — RNF-07, CA-01 a CA-10 — *requiere T03*
+- [x] **T14 · 👤 Pruebas manuales en Expo Go** (1,5 h) — RNF-07, CA-01 a CA-10 — *requiere T03*
   - Con backend local y celular físico (`EXPO_PUBLIC_API_URL` a la IP de la red). Yo te dejo la lista paso a paso y tú la ejecutas; anotamos resultados aquí.
   - Lista: (1) catálogo con 4 tipos de menor a mayor y precio `$ 30.000 … $ 90.000`; (2) elegir tipo y vehículo, resumen y «Continuar» → texto «Siguiente paso…», sin navegar; (3) cambiar elección oculta el texto; (4) cliente sin vehículos → aviso, «Registrar vehículo», registrar, volver y verlo sin reiniciar; (5) modo avión → mensaje + «Reintentar» conserva lo elegido; (6) conductor y administrador no ven el botón, y por API reciben 403; (7) cerrar sesión y entrar con otra cuenta no conserva la selección; (8) un cliente solo ve sus vehículos. **El catálogo vacío no se prueba en el celular** (no se desactivan tipos en la base compartida): el backend se cubre con la prueba unitaria del gateway (lista vacía → `[]`) y el estado de la pantalla se revisa en T16 contra el código.
   - Sin commit; si algo falla, se corrige en una tarea nueva con su commit.
+  - **Resultado (2026-10-04, Sofía):** pruebas 2 a 8 pasaron. La prueba 1 mostró «$ NaN» (probable backend de otra rama); se endurece la app en T17 y se agregan ajustes de interfaz en el Bloque E.
 
 ## Bloque D — Cierre
 
@@ -108,6 +109,40 @@
   - Revisa: ninguna llave ni dato personal en el diff (`git diff develop...HEAD`), el historial conserva `987c174`, no se modificó `backend/src/vehiculos/`, ningún cambio de esquema fuera de las dos migraciones aprobadas, y marca el checklist de la definición de terminado del encargo.
   - Entrega en el chat: resumen de lo hecho, resultados reales (incluidos los fallos previos que siguen igual) y la **lista de lo que Santiago debe saber** para que se la envíes. No abro el PR a develop salvo que me lo pidas.
   - Commit: `docs(HU05): cierre de tareas y resultados de la revisión final`
+
+---
+
+## Bloque E — Ajustes tras las pruebas manuales (T14)
+
+> Pedidos el 2026-10-04 tras T14. Requisitos en el apéndice «Ajustes de interfaz» de `requirements.md` (AI-01 a AI-06). Orden: T17 → T18 → T19 → T20 → T21; T22 solo después de que apruebes la propuesta; luego T15 y T16. El Home es compartido con otros roles: cambios mínimos.
+
+- [ ] **T17 · Precio inválido: nunca «NaN»** (1,5 h) — AI-01, CA-12
+  - Modifica `domain/precio.ts` (`esPrecioValido`; `formatearCop` devuelve «Precio no disponible» si el valor no es un número finito ≥ 0), `domain/seleccion.ts` (`tipoSeleccionable`), `presentation/WashTypeCard.tsx` (tarjeta deshabilitada y atenuada si no hay precio válido) y `app/(app)/reservar-lavado.tsx` (no se puede elegir un tipo sin precio válido ni continuar con él).
+  - Pruebas: `precio.test.ts` (`undefined`, `null`, `NaN`, `Infinity`, negativo, texto → «Precio no disponible»; nunca contiene «NaN») y `seleccion.test.ts` (`tipoSeleccionable`).
+  - Commit: `fix(servicios): no mostrar NaN y bloquear tipos sin precio válido`
+
+- [ ] **T18 · Quitar «Tu rol: …» del Home** (0,5 h) — AI-02, CA-13
+  - Modifica `app/(app)/index.tsx`: se quita la etiqueta y lo que queda sin uso por este cambio (`chip`, `chipTexto`, `nombre` e `icono` de `POR_ROL`, tipo `Icono`). Nada más del Home.
+  - Verifica: `tsc` y lint sin errores nuevos; el Home de cada rol no la muestra.
+  - Commit: `fix(home): quitar la etiqueta «Tu rol» del Home`
+
+- [ ] **T19 · Escala tipográfica única en el tema** (1,5 h) — AI-05, CA-16
+  - Auditoría: ninguna pantalla define `fontFamily`, así que toda la app usa la fuente del sistema; los tamaños sí varían (9 a 30). Define `tipografia` en `core/ui/tema.ts` a partir de lo que ya usan `FondoLavado`, `Boton` y `CampoTexto` y la aplica a todo lo de HU05 (`WashTypeCard`, `VehicleSelector`, `reservar-lavado`). No toca pantallas de otras HU: se entrega la lista de diferencias.
+  - Verifica: `grep` de `fontSize`/`fontWeight` en archivos de HU05 sin valores escritos a mano; `tsc` y pruebas verdes.
+  - Commit: `feat(ui): escala tipográfica en el tema y aplicarla a la HU05`
+
+- [ ] **T20 · Pantalla «Reservar lavado» con el encabezado de la app** (2 h) — AI-03, CA-14
+  - Modifica `core/ui/FondoLavado.tsx` (prop opcional `onVolver`: flecha arriba a la izquierda respetando la safe area; sin la prop nada cambia para login, registro ni Perfil) y `app/(app)/reservar-lavado.tsx` (usa `FondoLavado` en todos sus estados, flecha que vuelve —`router.back()` o Home si no hay historial— y espacio inferior para la barra de pestañas y los botones flotantes).
+  - Verifica: `tsc`, lint y bundle; manual en Expo Go (se agrega a la lista de T14).
+  - Commit: `feat(servicios): encabezado de la app, safe area y flecha de volver en Reservar lavado`
+
+- [ ] **T21 · Textos que no se salen de su casilla** (1,5 h) — AI-04, CA-15
+  - Modifica `domain/seleccion.ts` (`tituloVehiculo`, `detalleVehiculo`, con prueba), `presentation/VehicleSelector.tsx` (línea 1: marca y línea; línea 2: placa, modelo y color; `flexShrink` y `numberOfLines` con «…»), `presentation/WashTypeCard.tsx` (nombre que se ajusta, precio que no se encoge) y el resumen en `reservar-lavado.tsx`.
+  - Verifica: pruebas de las funciones; revisión de estilos; **manual en un ancho de 320 dp** (Expo Go, pantalla pequeña), porque el repositorio no tiene pruebas de componentes.
+  - Commit: `fix(servicios): evitar que los textos se salgan de las tarjetas`
+
+- [ ] **T22 · Home: acción de reservar dentro de la tarjeta de bienvenida** (1 h) — AI-06 — **puerta: propuesta pendiente de tu aprobación**
+  - Se define e implementa solo después de tu respuesta a la propuesta (en el chat).
 
 ---
 
