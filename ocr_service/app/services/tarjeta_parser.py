@@ -877,7 +877,8 @@ class TarjetaPropiedadParser:
         # 2. No puede ser la placa ni contener la placa conocida
         if placa and re.sub(r'[^A-Z0-9]', '', placa.upper()) in cand_alnum:
             return False
-        if len(cand_alnum) == 6 and (
+        # Solo verificar si es placa si contiene al menos un dígito real (evita falsos positivos con GETZ GL, TUCSON, AVEO GT)
+        if len(cand_alnum) == 6 and re.search(r'\d', cand_alnum) and (
             REGEX_PLACA_CARRO.match(cand_alnum)
             or REGEX_PLACA_MOTO.match(cand_alnum)
             or REGEX_PLACA_CARRO.match(fix_placa_ocr(cand_alnum))
@@ -1085,6 +1086,8 @@ class TarjetaPropiedadParser:
                 linea += ')'
             elif linea.count(')') > linea.count('('):
                 linea = linea.replace(')', '')
+            # Normalizar separaciones comunes de OCR por kerning (ej: GET Z -> GETZ)
+            linea = re.sub(r'\bGET\s+Z\b', 'GETZ', linea, flags=re.IGNORECASE)
 
         return marca, linea, modelo
 
@@ -1641,7 +1644,7 @@ class TarjetaPropiedadParser:
                 after = re.sub(r'^.*?(?:POTENCIA\s*(?:HP|\(HP\)|/HP)?|HP)[:\s\.\-]*', '', line, flags=re.IGNORECASE).strip()
                 if after and not is_asterisks(after) and not cls._is_label(after):
                     m_inline = re.search(r'^\s*(\d{1,4}(?:\.\d+)?)\s*(?:HP)?', after, flags=re.IGNORECASE)
-                    if m_inline and 5 <= float(m_inline.group(1)) <= 1000:
+                    if m_inline and 0 <= float(m_inline.group(1)) <= 1000:
                         return m_inline.group(1)
 
                 # Caso B: en las líneas siguientes (hasta 5)
@@ -1656,7 +1659,7 @@ class TarjetaPropiedadParser:
                         if len(digits_only) > 4:
                             continue
                         m_next = re.search(r'^\s*(\d{1,4}(?:\.\d+)?)\s*(?:HP)?\s*$', nxt, flags=re.IGNORECASE)
-                        if m_next and 5 <= float(m_next.group(1)) <= 1000:
+                        if m_next and 0 <= float(m_next.group(1)) <= 1000:
                             return m_next.group(1)
 
         # 2. Respaldo por _find_value_by_labels
@@ -1665,12 +1668,12 @@ class TarjetaPropiedadParser:
             digits_only = re.sub(r'\D', '', raw)
             if len(digits_only) <= 4:
                 m = re.search(r'(\d{1,4}(?:\.\d+)?)\s*(?:HP)?', raw.upper())
-                if m and 5 <= float(m.group(1)) <= 1000:
+                if m and 0 <= float(m.group(1)) <= 1000:
                     return m.group(1)
 
         # 3. Respaldo por full_text (ej: '97 HP' o '26 HP')
         m_hp = re.search(r'\b(\d{1,4}(?:\.\d+)?)\s*HP\b', full_text.upper())
-        if m_hp and 5 <= float(m_hp.group(1)) <= 1000:
+        if m_hp and 0 <= float(m_hp.group(1)) <= 1000:
             return m_hp.group(1)
 
         return None

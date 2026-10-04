@@ -225,16 +225,50 @@ export class SupabaseAuthGateway extends AuthGateway {
 
   async getPerfil(userId: string, rol: Rol): Promise<PerfilGuardado | null> {
     if (rol === 'admin') return null;
+    const texto = (v: unknown) => (typeof v === 'string' && v !== '' ? v : undefined);
+
+    if (rol === 'conductor') {
+      const { data, error } = await this.admin
+        .from('conductores')
+        .select(
+          'nombre, apellido, cedula, fecha_nacimiento, tipo_sangre, fecha_expedicion, lugar_expedicion, sexo, rostro_verificado, licencia_conduccion, vencimiento_licencia, foto_licencia_url, estado_verificacion, estado_disponibilidad',
+        )
+        .eq('user_id', userId)
+        .maybeSingle();
+
+      if (error) throw new Error(`No se pudo leer el perfil (${error.code})`);
+      if (!data) return null;
+
+      const d = data as Record<string, any>;
+      return {
+        identidadVerificada: d.rostro_verificado === true,
+        names: texto(d.nombre),
+        lastNames: texto(d.apellido),
+        documentNumber: texto(d.cedula),
+        birthDate: texto(d.fecha_nacimiento),
+        bloodType: texto(d.tipo_sangre),
+        expeditionDate: texto(d.fecha_expedicion),
+        expeditionPlace: texto(d.lugar_expedicion),
+        gender: texto(d.sexo),
+        numeroLicencia: texto(d.licencia_conduccion),
+        vencimientoLicencia: texto(d.vencimiento_licencia),
+        fotoLicenciaUrl: texto(d.foto_licencia_url),
+        estadoVerificacion: texto(d.estado_verificacion),
+        estadoDisponibilidad: texto(d.estado_disponibilidad),
+      };
+    }
+
     const { data, error } = await this.admin
-      .from(rol === 'conductor' ? 'conductores' : 'clientes')
+      .from('clientes')
       .select(
         'nombre, apellido, cedula, fecha_nacimiento, tipo_sangre, fecha_expedicion, lugar_expedicion, sexo, rostro_verificado',
       )
       .eq('user_id', userId)
       .maybeSingle();
+
     if (error) throw new Error(`No se pudo leer el perfil (${error.code})`);
     if (!data) return null;
-    const texto = (v: unknown) => (typeof v === 'string' && v !== '' ? v : undefined);
+
     return {
       identidadVerificada: data.rostro_verificado === true,
       names: texto(data.nombre),

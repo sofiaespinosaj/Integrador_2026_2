@@ -8,11 +8,13 @@ export class DiditApiClient {
   private readonly apiUrl: string;
   private readonly apiKey: string;
   private readonly workflowId: string;
+  private readonly licenseWorkflowId: string;
 
   constructor(config: ConfigService) {
     this.apiUrl = (config.get<string>('DIDIT_API_URL') || 'https://verification.didit.me').replace(/\/+$/, '');
     this.apiKey = config.get<string>('DIDIT_API_KEY') || '';
     this.workflowId = config.get<string>('DIDIT_WORKFLOW_ID') || '';
+    this.licenseWorkflowId = config.get<string>('DIDIT_LICENSE_WORKFLOW_ID') || '';
   }
 
   private ensureConfigured(): void {
@@ -24,8 +26,17 @@ export class DiditApiClient {
     }
   }
 
+  private ensureLicenseConfigured(): void {
+    if (!this.apiKey || !this.licenseWorkflowId) {
+      this.logger.error('DIDIT_API_KEY o DIDIT_LICENSE_WORKFLOW_ID no están configurados en las variables de entorno.');
+      throw new InternalServerErrorException(
+        'Configuración de Didit Licencia incompleta en el servidor. DIDIT_API_KEY o DIDIT_LICENSE_WORKFLOW_ID faltantes.',
+      );
+    }
+  }
+
   /**
-   * Crea una nueva sesión de verificación en Didit.
+   * Crea una nueva sesión de verificación de identidad (cédula + selfie) en Didit.
    */
   async createSession(userId: string): Promise<DiditCreateSessionResponse> {
     this.ensureConfigured();
@@ -65,6 +76,49 @@ export class DiditApiClient {
       }
       this.logger.error(`Falló la conexión con Didit API al crear sesión: ${error}`);
       throw new InternalServerErrorException(`Falló la conexión con la API de Didit al crear sesión.`);
+    }
+  }
+
+  /**
+   * Crea una nueva sesión de escaneo de licencia de conducción en Didit (HU04).
+   */
+  async createLicenseSession(userId: string): Promise<DiditCreateSessionResponse> {
+    this.ensureLicenseConfigured();
+
+    const endpoint = `${this.apiUrl}/v3/session/`;
+    this.logger.log(`Creando sesión Didit Licencia para usuario ${userId} en ${endpoint}`);
+
+    try {
+      const response = await fetch(endpoint, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-api-key': this.apiKey,
+        },
+        body: JSON.stringify({
+          workflow_id: this.licenseWorkflowId,
+          vendor_data: userId,
+        }),
+      });
+
+      if (!response.ok) {
+        this.logger.error(`Error de Didit API al crear sesión de licencia (${response.status})`);
+        throw new InternalServerErrorException(`Error de Didit API al crear sesión de licencia (${response.status})`);
+      }
+
+      const data = (await response.json()) as DiditCreateSessionResponse;
+      return {
+        session_id: data.session_id,
+        url: data.url || `https://verify.didit.me/u/${this.licenseWorkflowId}?session_id=${data.session_id}`,
+        workflow_id: this.licenseWorkflowId,
+        vendor_data: userId,
+      };
+    } catch (error) {
+      if (error instanceof InternalServerErrorException) {
+        throw error;
+      }
+      this.logger.error(`Falló la conexión con Didit API al crear sesión de licencia: ${error}`);
+      throw new InternalServerErrorException(`Falló la conexión con la API de Didit al crear sesión de licencia.`);
     }
   }
 

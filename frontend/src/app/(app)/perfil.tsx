@@ -2,6 +2,7 @@ import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState, type ComponentProps } from 'react';
 import {
   ActivityIndicator,
+  Alert,
   Pressable,
   StyleSheet,
   Text,
@@ -20,6 +21,10 @@ import { ConAutorizacionBiometrica } from '@/features/legal/ConAutorizacionBiome
 import type { DatosExtraidos } from '@/features/ocr/domain/tipos';
 import { obtenerMisVehiculos } from '@/features/vehiculos/infrastructure/vehiculosApi';
 import type { VehiculoRegistrado } from '@/features/vehiculos/domain/tipos';
+import {
+  consultarDetalleLicencia,
+  type ConductorLicenciaDetalleResponse,
+} from '@/features/didit/infrastructure/didit-licencia-api';
 
 type Icono = ComponentProps<typeof MaterialCommunityIcons>['name'];
 
@@ -169,6 +174,11 @@ export default function PerfilScreen() {
   const [errorVehiculos, setErrorVehiculos] = useState<string | null>(null);
   const [vehiculoDetalleExpandido, setVehiculoDetalleExpandido] = useState<string | null>(null);
 
+  // HU04: Estados de licencia para el conductor
+  const [detalleLicencia, setDetalleLicencia] = useState<ConductorLicenciaDetalleResponse | null>(null);
+  const [cargandoLicencia, setCargandoLicencia] = useState(false);
+  const [errorLicencia, setErrorLicencia] = useState<string | null>(null);
+
   const esConductor = user?.role === 'conductor';
 
   // Campos para el modo de completar perfil (onboarding inicial)
@@ -196,12 +206,31 @@ export default function PerfilScreen() {
     }
   }, []);
 
+  const cargarDetalleLicencia = useCallback(async () => {
+    if (!esConductor) return;
+    setCargandoLicencia(true);
+    setErrorLicencia(null);
+    try {
+      const data = await consultarDetalleLicencia();
+      setDetalleLicencia(data);
+    } catch (e) {
+      console.warn('Error al cargar detalle de licencia:', e);
+      setErrorLicencia(mensajeDeError(e));
+    } finally {
+      setCargandoLicencia(false);
+    }
+  }, [esConductor]);
+
   useFocusEffect(
     useCallback(() => {
-      if (user?.profileCompleted && user?.role !== 'conductor') {
-        cargarVehiculos();
+      if (user?.profileCompleted) {
+        if (esConductor) {
+          cargarDetalleLicencia();
+        } else {
+          cargarVehiculos();
+        }
       }
-    }, [user?.profileCompleted, user?.role, cargarVehiculos])
+    }, [user?.profileCompleted, esConductor, cargarDetalleLicencia, cargarVehiculos])
   );
 
   const handleDatosExtraidos = (datos: DatosExtraidos) => {
@@ -341,12 +370,42 @@ export default function PerfilScreen() {
               <View style={styles.desplegableTexto}>
                 <View style={styles.desplegableFilaTitulo}>
                   <Text style={styles.desplegableTitulo}>Licencia de Conducción</Text>
-                  <View style={[styles.badgeContador, { backgroundColor: '#5E35B1' }]}>
-                    <Text style={styles.badgeContadorTexto}>Próximamente</Text>
-                  </View>
+                  {/* Badge dinámico de estado */}
+                  {(() => {
+                    const estVerif = detalleLicencia?.estado_verificacion || user.estadoVerificacion;
+                    const tieneLic = Boolean(detalleLicencia?.licencia || user.numeroLicencia);
+                    if (!tieneLic) {
+                      return (
+                        <View style={[styles.badgeContador, { backgroundColor: '#7E57C2' }]}>
+                          <Text style={styles.badgeContadorTexto}>Sin registrar</Text>
+                        </View>
+                      );
+                    }
+                    if (estVerif === 'aprobado' || detalleLicencia?.licencia?.estado === 'aprobada') {
+                      return (
+                        <View style={[styles.badgeContador, { backgroundColor: '#2E7D32' }]}>
+                          <Text style={styles.badgeContadorTexto}>Aprobada</Text>
+                        </View>
+                      );
+                    }
+                    if (estVerif === 'rechazado' || detalleLicencia?.licencia?.estado === 'rechazada') {
+                      return (
+                        <View style={[styles.badgeContador, { backgroundColor: '#C62828' }]}>
+                          <Text style={styles.badgeContadorTexto}>Rechazada</Text>
+                        </View>
+                      );
+                    }
+                    return (
+                      <View style={[styles.badgeContador, { backgroundColor: '#F57F17' }]}>
+                        <Text style={styles.badgeContadorTexto}>En revisión</Text>
+                      </View>
+                    );
+                  })()}
                 </View>
                 <Text style={styles.desplegableSubtitulo}>
-                  Documento oficial del conductor
+                  {detalleLicencia?.licencia?.numero_licencia || user.numeroLicencia
+                    ? `No. ${detalleLicencia?.licencia?.numero_licencia || user.numeroLicencia}`
+                    : 'Requisito para operar'}
                 </Text>
               </View>
               <MaterialCommunityIcons
@@ -358,16 +417,296 @@ export default function PerfilScreen() {
 
             {seccionLicenciaAbierta && (
               <View style={styles.desplegableCuerpo}>
-                <View style={styles.cajaLicenciaPendiente}>
-                  <View style={styles.iconoLicenciaPendiente}>
-                    <MaterialCommunityIcons name="card-account-details-outline" size={38} color="#5E35B1" />
+                {cargandoLicencia ? (
+                  <View style={styles.cargandoContenedor}>
+                    <ActivityIndicator size="small" color="#5E35B1" />
+                    <Text style={styles.cargandoTexto}>Cargando información de licencia...</Text>
                   </View>
-                  <Text style={styles.tituloLicenciaPendiente}>Registro de Licencia de Conducción</Text>
-                  <Text style={styles.textoLicenciaPendiente}>Luego se implementa</Text>
-                  <Text style={styles.subtextoLicenciaPendiente}>
-                    Esta sección estará disponible próximamente para que puedas escanear y validar tu licencia oficial de conducción.
-                  </Text>
-                </View>
+                ) : (
+                  <View style={{ gap: 14 }}>
+                    {/* TARJETA DE DISPONIBILIDAD OPERATIVA (HU04 / PASO 6) */}
+                    <Pressable
+                      style={styles.cardDisponibilidad}
+                      onPress={() => {
+                        const estVerif = detalleLicencia?.estado_verificacion || user.estadoVerificacion;
+                        if (estVerif !== 'aprobado') {
+                          Alert.alert(
+                            'Disponibilidad Bloqueada',
+                            'Solo podrás activarte para recibir servicios cuando tu licencia y antecedentes hayan sido aprobados (HU04 / HU27).',
+                            [{ text: 'Entendido' }],
+                          );
+                        }
+                      }}
+                      accessibilityRole="button"
+                      accessibilityLabel="Disponibilidad Operativa"
+                    >
+                      <View style={styles.disponibilidadInfo}>
+                        <View style={styles.disponibilidadHeader}>
+                          <MaterialCommunityIcons
+                            name={
+                              (detalleLicencia?.estado_verificacion || user.estadoVerificacion) === 'aprobado'
+                                ? 'check-circle'
+                                : 'lock'
+                            }
+                            size={18}
+                            color={
+                              (detalleLicencia?.estado_verificacion || user.estadoVerificacion) === 'aprobado'
+                                ? '#2E7D32'
+                                : '#757575'
+                            }
+                          />
+                          <Text style={styles.disponibilidadTitulo}>Disponibilidad Operativa</Text>
+                        </View>
+                        <Text style={styles.disponibilidadSubtexto}>
+                          {(detalleLicencia?.estado_verificacion || user.estadoVerificacion) === 'aprobado'
+                            ? 'Autorizado para recibir solicitudes de lavado'
+                            : 'Bloqueada hasta verificar antecedentes'}
+                        </Text>
+                      </View>
+
+                      <View
+                        style={[
+                          styles.badgeDisponibilidad,
+                          (detalleLicencia?.estado_verificacion || user.estadoVerificacion) === 'aprobado'
+                            ? styles.badgeDisponible
+                            : styles.badgeBloqueado,
+                        ]}
+                      >
+                        <MaterialCommunityIcons
+                          name={
+                            (detalleLicencia?.estado_verificacion || user.estadoVerificacion) === 'aprobado'
+                              ? 'radiobox-marked'
+                              : 'lock-outline'
+                          }
+                          size={13}
+                          color={
+                            (detalleLicencia?.estado_verificacion || user.estadoVerificacion) === 'aprobado'
+                              ? '#2E7D32'
+                              : '#757575'
+                          }
+                        />
+                        <Text
+                          style={[
+                            styles.textoBadgeDisponibilidad,
+                            (detalleLicencia?.estado_verificacion || user.estadoVerificacion) === 'aprobado'
+                              ? styles.textoDisponible
+                              : styles.textoBloqueado,
+                          ]}
+                        >
+                          {(detalleLicencia?.estado_verificacion || user.estadoVerificacion) === 'aprobado'
+                            ? 'Disponible'
+                            : 'Bloqueado'}
+                        </Text>
+                      </View>
+                    </Pressable>
+
+                    {/* DETALLE SEGÚN ESTADO DE LA LICENCIA */}
+                    {(() => {
+                      const lic = detalleLicencia?.licencia;
+                      const estVerif = detalleLicencia?.estado_verificacion || user.estadoVerificacion;
+                      const tieneLic = Boolean(lic || user.numeroLicencia);
+
+                      // CASO 1: Sin licencia registrada
+                      if (!tieneLic) {
+                        return (
+                          <View style={styles.cajaLicenciaVacia}>
+                            <View style={styles.iconoLicenciaVacia}>
+                              <MaterialCommunityIcons
+                                name="card-account-details-outline"
+                                size={38}
+                                color="#5E35B1"
+                              />
+                            </View>
+                            <Text style={styles.tituloLicenciaVacia}>
+                              Registra tu Licencia de Conducción
+                            </Text>
+                            <Text style={styles.textoLicenciaVacia}>
+                              Para poder recibir servicios de lavado y conducir vehículos en LavaCarTi,
+                              debes escanear y validar tu licencia física oficial mediante Didit.
+                            </Text>
+                            <Pressable
+                              style={styles.botonEscanearLicencia}
+                              onPress={() => router.push('/conductor/registrar-licencia' as never)}
+                              accessibilityRole="button"
+                              accessibilityLabel="Escanear licencia con Didit"
+                            >
+                              <MaterialCommunityIcons
+                                name="camera-account"
+                                size={20}
+                                color={colores.blanco}
+                              />
+                              <Text style={styles.botonEscanearLicenciaTexto}>
+                                Escanear licencia con Didit
+                              </Text>
+                            </Pressable>
+                          </View>
+                        );
+                      }
+
+                      // CASO 2: En revisión / Pendiente (HU27 antecedentes en curso)
+                      if (estVerif === 'pendiente' || lic?.estado === 'pendiente') {
+                        return (
+                          <View style={styles.contenedorLicenciaRegistrada}>
+                            <View style={styles.bannerRevision}>
+                              <MaterialCommunityIcons name="clock-outline" size={22} color="#F57F17" />
+                              <View style={{ flex: 1 }}>
+                                <Text style={styles.bannerRevisionTitulo}>
+                                  Licencia en Verificación de Antecedentes
+                                </Text>
+                                <Text style={styles.bannerRevisionTexto}>
+                                  Tu documento fue validado por Didit. En este momento se encuentra en
+                                  consulta automática de antecedentes ante las entidades de tránsito (HU27).
+                                </Text>
+                              </View>
+                            </View>
+
+                            <View style={styles.fichaTecnicaLicencia}>
+                              <ItemPerfil
+                                icono="card-bulleted-outline"
+                                etiqueta="Número de Licencia"
+                                valor={lic?.numero_licencia || user.numeroLicencia}
+                              />
+                              <ItemPerfil
+                                icono="calendar-clock"
+                                etiqueta="Vencimiento Oficial"
+                                valor={lic?.fecha_vencimiento || user.vencimientoLicencia}
+                              />
+                              {lic?.fecha_expedicion && (
+                                <ItemPerfil
+                                  icono="calendar-check"
+                                  etiqueta="Fecha de Expedición"
+                                  valor={lic.fecha_expedicion}
+                                />
+                              )}
+
+                              {lic?.categorias && lic.categorias.length > 0 && (
+                                <View style={styles.filaCategorias}>
+                                  <Text style={styles.etiquetaCategorias}>Categorías Autorizadas:</Text>
+                                  <View style={styles.contenedorChipsCategorias}>
+                                    {lic.categorias.map((c) => (
+                                      <View
+                                        key={c.codigo}
+                                        style={[
+                                          styles.chipCategoria,
+                                          c.es_apta_automovil
+                                            ? styles.chipCategoriaApta
+                                            : styles.chipCategoriaMoto,
+                                        ]}
+                                      >
+                                        <Text
+                                          style={[
+                                            styles.textoChipCategoria,
+                                            c.es_apta_automovil
+                                              ? styles.textoChipApta
+                                              : styles.textoChipMoto,
+                                          ]}
+                                        >
+                                          {c.codigo} ({c.servicio})
+                                        </Text>
+                                      </View>
+                                    ))}
+                                  </View>
+                                </View>
+                              )}
+                            </View>
+
+                            <Pressable
+                              style={styles.botonActualizarLicencia}
+                              onPress={cargarDetalleLicencia}
+                            >
+                              <MaterialCommunityIcons name="refresh" size={18} color="#5E35B1" />
+                              <Text style={styles.textoBotonActualizar}>Actualizar estado</Text>
+                            </Pressable>
+                          </View>
+                        );
+                      }
+
+                      // CASO 3: Aprobada
+                      if (estVerif === 'aprobado' || lic?.estado === 'aprobada') {
+                        return (
+                          <View style={styles.contenedorLicenciaRegistrada}>
+                            <View style={styles.bannerAprobado}>
+                              <MaterialCommunityIcons name="shield-check" size={22} color="#2E7D32" />
+                              <View style={{ flex: 1 }}>
+                                <Text style={styles.bannerAprobadoTitulo}>
+                                  Licencia y Antecedentes Aprobados
+                                </Text>
+                                <Text style={styles.bannerAprobadoTexto}>
+                                  Tu cuenta está plenamente autorizada para prestar servicios de conducción en
+                                  LavaCarTi.
+                                </Text>
+                              </View>
+                            </View>
+
+                            <View style={styles.fichaTecnicaLicencia}>
+                              <ItemPerfil
+                                icono="card-bulleted-outline"
+                                etiqueta="Número de Licencia"
+                                valor={lic?.numero_licencia || user.numeroLicencia}
+                              />
+                              <ItemPerfil
+                                icono="calendar-clock"
+                                etiqueta="Vencimiento Oficial"
+                                valor={lic?.fecha_vencimiento || user.vencimientoLicencia}
+                              />
+                              {lic?.categorias && lic.categorias.length > 0 && (
+                                <View style={styles.filaCategorias}>
+                                  <Text style={styles.etiquetaCategorias}>Categorías Autorizadas:</Text>
+                                  <View style={styles.contenedorChipsCategorias}>
+                                    {lic.categorias.map((c) => (
+                                      <View
+                                        key={c.codigo}
+                                        style={[styles.chipCategoria, styles.chipCategoriaApta]}
+                                      >
+                                        <Text style={[styles.textoChipCategoria, styles.textoChipApta]}>
+                                          {c.codigo} - {c.nombre}
+                                        </Text>
+                                      </View>
+                                    ))}
+                                  </View>
+                                </View>
+                              )}
+                            </View>
+                          </View>
+                        );
+                      }
+
+                      // CASO 4: Rechazada
+                      return (
+                        <View style={styles.contenedorLicenciaRegistrada}>
+                          <View style={styles.bannerRechazado}>
+                            <MaterialCommunityIcons
+                              name="alert-circle-outline"
+                              size={22}
+                              color="#C62828"
+                            />
+                            <View style={{ flex: 1 }}>
+                              <Text style={styles.bannerRechazadoTitulo}>Licencia Rechazada</Text>
+                              <Text style={styles.bannerRechazadoTexto}>
+                                {lic?.motivo_rechazo ||
+                                  'Tu licencia no pudo ser validada. Se requiere un nuevo escaneo con fotos nítidas.'}
+                              </Text>
+                            </View>
+                          </View>
+
+                          <Pressable
+                            style={styles.botonEscanearLicencia}
+                            onPress={() => router.push('/conductor/registrar-licencia' as never)}
+                          >
+                            <MaterialCommunityIcons
+                              name="camera-account"
+                              size={20}
+                              color={colores.blanco}
+                            />
+                            <Text style={styles.botonEscanearLicenciaTexto}>
+                              Volver a escanear licencia con Didit
+                            </Text>
+                          </Pressable>
+                        </View>
+                      );
+                    })()}
+                  </View>
+                )}
               </View>
             )}
           </View>
@@ -938,43 +1277,247 @@ const styles = StyleSheet.create({
     fontSize: 13,
   },
 
-  // Sección de Licencia de Conducción (Conductor - Pendiente)
-  cajaLicenciaPendiente: {
+  // HU04: Sección de Licencia de Conducción y Disponibilidad Operativa
+  cardDisponibilidad: {
+    flexDirection: 'row',
     alignItems: 'center',
-    paddingVertical: 24,
+    justifyContent: 'space-between',
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: colores.borde,
+    borderRadius: 14,
+    padding: 14,
+    elevation: 1,
+    shadowColor: colores.azulProfundo,
+    shadowOpacity: 0.04,
+    shadowRadius: 6,
+    shadowOffset: { width: 0, height: 2 },
+  },
+  disponibilidadInfo: {
+    flex: 1,
+    marginRight: 10,
+  },
+  disponibilidadHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginBottom: 2,
+  },
+  disponibilidadTitulo: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: colores.texto,
+  },
+  disponibilidadSubtexto: {
+    fontSize: 11,
+    lineHeight: 16,
+    color: colores.textoSuave,
+  },
+  badgeDisponibilidad: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingVertical: 6,
+    paddingHorizontal: 10,
+    borderRadius: 999,
+  },
+  badgeDisponible: {
+    backgroundColor: '#E8F5E9',
+    borderColor: '#C8E6C9',
+    borderWidth: 1,
+  },
+  badgeBloqueado: {
+    backgroundColor: '#F5F5F5',
+    borderColor: '#E0E0E0',
+    borderWidth: 1,
+  },
+  textoBadgeDisponibilidad: {
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  textoDisponible: {
+    color: '#2E7D32',
+  },
+  textoBloqueado: {
+    color: '#757575',
+  },
+  cajaLicenciaVacia: {
+    alignItems: 'center',
+    paddingVertical: 22,
     paddingHorizontal: 16,
-    backgroundColor: '#F3E5F5',
+    backgroundColor: '#FAF7FD',
     borderRadius: 14,
     borderWidth: 1,
-    borderColor: '#D1C4E9',
+    borderColor: '#E1BEE7',
+    gap: 6,
   },
-  iconoLicenciaPendiente: {
-    width: 64,
-    height: 64,
-    borderRadius: 32,
-    backgroundColor: colores.blanco,
+  iconoLicenciaVacia: {
+    width: 60,
+    height: 60,
+    borderRadius: 30,
+    backgroundColor: '#EDE7F6',
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: 12,
+    marginBottom: 4,
   },
-  tituloLicenciaPendiente: {
-    fontSize: 15,
+  tituloLicenciaVacia: {
+    fontSize: 16,
     fontWeight: '700',
     color: '#4A148C',
     textAlign: 'center',
-    marginBottom: 4,
   },
-  textoLicenciaPendiente: {
-    fontSize: 15,
-    fontWeight: '800',
-    color: '#6A1B9A',
+  textoLicenciaVacia: {
+    fontSize: 13,
+    color: colores.textoSuave,
     textAlign: 'center',
-    marginBottom: 6,
+    lineHeight: 19,
+    marginBottom: 8,
   },
-  subtextoLicenciaPendiente: {
+  botonEscanearLicencia: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    backgroundColor: '#5E35B1',
+    borderRadius: 14,
+    paddingVertical: 13,
+    paddingHorizontal: 20,
+    elevation: 2,
+    shadowColor: '#5E35B1',
+    shadowOpacity: 0.25,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 3 },
+  },
+  botonEscanearLicenciaTexto: {
+    color: '#FFFFFF',
+    fontWeight: '700',
+    fontSize: 14,
+  },
+  contenedorLicenciaRegistrada: {
+    gap: 12,
+  },
+  bannerRevision: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    backgroundColor: '#FFF8E1',
+    borderWidth: 1,
+    borderColor: '#FFE082',
+    borderRadius: 14,
+    padding: 14,
+  },
+  bannerRevisionTitulo: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#E65100',
+  },
+  bannerRevisionTexto: {
     fontSize: 12,
-    color: '#7B1FA2',
-    textAlign: 'center',
-    lineHeight: 18,
+    lineHeight: 17,
+    color: '#9E6700',
+    marginTop: 2,
+  },
+  bannerAprobado: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    backgroundColor: '#E8F5E9',
+    borderWidth: 1,
+    borderColor: '#C8E6C9',
+    borderRadius: 14,
+    padding: 14,
+  },
+  bannerAprobadoTitulo: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#2E7D32',
+  },
+  bannerAprobadoTexto: {
+    fontSize: 12,
+    lineHeight: 17,
+    color: '#1B5E20',
+    marginTop: 2,
+  },
+  bannerRechazado: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    backgroundColor: '#FFEBEE',
+    borderWidth: 1,
+    borderColor: '#FFCDD2',
+    borderRadius: 14,
+    padding: 14,
+  },
+  bannerRechazadoTitulo: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#C62828',
+  },
+  bannerRechazadoTexto: {
+    fontSize: 12,
+    lineHeight: 17,
+    color: '#B71C1C',
+    marginTop: 2,
+  },
+  fichaTecnicaLicencia: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: colores.borde,
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+  },
+  filaCategorias: {
+    paddingVertical: 10,
+    paddingHorizontal: 4,
+    borderTopWidth: 1,
+    borderTopColor: colores.borde,
+    gap: 8,
+  },
+  etiquetaCategorias: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: colores.textoSuave,
+  },
+  contenedorChipsCategorias: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  chipCategoria: {
+    borderRadius: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderWidth: 1,
+  },
+  chipCategoriaApta: {
+    backgroundColor: '#E3F2FD',
+    borderColor: '#90CAF9',
+  },
+  chipCategoriaMoto: {
+    backgroundColor: '#FFF3E0',
+    borderColor: '#FFE0B2',
+  },
+  textoChipCategoria: {
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  textoChipApta: {
+    color: '#1565C0',
+  },
+  textoChipMoto: {
+    color: '#E65100',
+  },
+  botonActualizarLicencia: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingVertical: 8,
+  },
+  textoBotonActualizar: {
+    color: '#5E35B1',
+    fontSize: 13,
+    fontWeight: '700',
   },
 });

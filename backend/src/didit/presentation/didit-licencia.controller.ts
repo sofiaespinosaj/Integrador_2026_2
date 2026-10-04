@@ -1,0 +1,75 @@
+import {
+  Body,
+  Controller,
+  Get,
+  Headers,
+  HttpCode,
+  HttpStatus,
+  Post,
+  UseGuards,
+} from '@nestjs/common';
+import { SkipThrottle, ThrottlerGuard } from '@nestjs/throttler';
+import type { AuthUser } from '../../auth/domain/auth-user.js';
+import { CurrentUser } from '../../auth/presentation/decorators/current-user.decorator.js';
+import { Public } from '../../auth/presentation/decorators/public.decorator.js';
+import { RequiereAceptacion } from '../../legal/presentation/decorators/requiere-aceptacion.decorator.js';
+import { DiditLicenciaService } from '../application/didit-licencia.service.js';
+import type { DiditCreateSessionResponse } from '../domain/didit.types.js';
+import type { VerifyLicenciaStatusResponse } from '../domain/didit-licencia.types.js';
+import { VerifyLicenciaStatusDto } from './dto/verify-licencia.dto.js';
+
+@Controller('didit/licencia')
+@RequiereAceptacion('biometria')
+export class DiditLicenciaController {
+  constructor(private readonly diditLicenciaService: DiditLicenciaService) {}
+
+  /**
+   * Genera una sesión de Didit con el workflow específico de licencia de conducción (HU04).
+   * Requiere autorización biométrica vigente y validación previa de identidad (HU31).
+   * Rate limited: 5 peticiones cada 15 min por IP (RNF-05) y por conductor.
+   */
+  @Post('session')
+  @HttpCode(HttpStatus.OK)
+  @UseGuards(ThrottlerGuard)
+  @SkipThrottle({ login: true, registro: true })
+  async createSession(@CurrentUser() user: AuthUser): Promise<DiditCreateSessionResponse> {
+    return this.diditLicenciaService.iniciarSesionLicencia(user);
+  }
+
+  /**
+   * Sincroniza y valida la decisión de Didit para la sesión de licencia.
+   * Aplica todas las reglas de negocio de la HU04 y persiste en Supabase.
+   */
+  @Post('verify-status')
+  @HttpCode(HttpStatus.OK)
+  async verifyStatus(
+    @CurrentUser() user: AuthUser,
+    @Body() body: VerifyLicenciaStatusDto,
+  ): Promise<VerifyLicenciaStatusResponse> {
+    return this.diditLicenciaService.procesarResultadoLicencia(user, body.session_id);
+  }
+
+  /**
+   * Consulta el detalle técnico y categorías de la licencia del conductor autenticado.
+   */
+  @Get('detalle')
+  @HttpCode(HttpStatus.OK)
+  async getDetalle(@CurrentUser() user: AuthUser) {
+    return this.diditLicenciaService.consultarDetalleLicencia(user);
+  }
+
+  /**
+   * Webhook asíncrono para notificaciones de finalización enviadas por Didit.
+   * Protegido mediante firma criptográfica HMAC-SHA256 y/o token de secreto compartido.
+   */
+  @Public()
+  @Post('webhook')
+  @HttpCode(HttpStatus.OK)
+  async webhook(
+    @Body() payload: any,
+    @Headers('x-didit-signature') signature?: string,
+    @Headers('x-webhook-secret') secretToken?: string,
+  ): Promise<{ received: boolean }> {
+    return this.diditLicenciaService.procesarWebhookDidit(payload, signature, secretToken);
+  }
+}

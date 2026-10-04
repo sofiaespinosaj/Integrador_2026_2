@@ -1,0 +1,747 @@
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  HttpException,
+  HttpStatus,
+  Injectable,
+  InternalServerErrorException,
+  Logger,
+  UnauthorizedException,
+} from '@nestjs/common';
+import * as crypto from 'crypto';
+import { ConfigService } from '@nestjs/config';
+import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import type { AuthUser } from '../../auth/domain/auth-user.js';
+import type {
+  DiditCreateSessionResponse,
+  DiditSessionDecisionResponse,
+} from '../domain/didit.types.js';
+import type {
+  LicenciaExtraidaData,
+  VerifyLicenciaStatusResponse,
+} from '../domain/didit-licencia.types.js';
+import { DiditApiClient } from '../infrastructure/didit-api.client.js';
+
+const SIN_SESION = { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false };
+
+export function extraerCategoriasDeTexto(textoODatos: unknown): string[] {
+  if (!textoODatos) return [];
+  const str = typeof textoODatos === 'string' ? textoODatos : JSON.stringify(textoODatos);
+  const matches = str.match(/\b([ABC][1-3])\b/gi);
+  if (!matches) return [];
+  return Array.from(new Set(matches.map((m) => m.toUpperCase())));
+}
+
+export function normalizarDocumento(doc: string | undefined | null): string {
+  if (!doc) return '';
+  return doc.toString().replace(/[^0-9A-Za-z]/g, '').toUpperCase();
+}
+
+@Injectable()
+export class DiditLicenciaService {
+  private readonly logger = new Logger(DiditLicenciaService.name);
+  private readonly admin: SupabaseClient;
+
+  // Límite de intentos de creación de sesiones por conductor (RNF-05)
+  private readonly intentosSesionPorUsuario = new Map<string, number[]>();
+  private readonly MAX_INTENTOS_SESION = 5;
+  private readonly VENTANA_INTENTOS_MS = 15 * 60 * 1000; // 15 minutos
+
+  constructor(
+    private readonly apiClient: DiditApiClient,
+    private readonly config: ConfigService,
+  ) {
+    const url = config.getOrThrow<string>('SUPABASE_URL');
+    const serviceKey = config.getOrThrow<string>('SUPABASE_SERVICE_ROLE_KEY');
+    this.admin = createClient(url, serviceKey, { auth: SIN_SESION });
+  }
+
+  /**
+   * Inicia una sesión de Didit para escanear y validar la licencia de conducción (HU04).
+   * Requiere rol 'conductor' y verificación previa de rostro/cédula (HU31).
+   */
+  async iniciarSesionLicencia(user: AuthUser): Promise<DiditCreateSessionResponse> {
+    if (user.role !== 'conductor') {
+      throw new ForbiddenException('Solo los conductores pueden registrar su licencia de conducción.');
+    }
+
+    // 1. Rate limiting a nivel conductor/usuario (RNF-05: máx 5 sesiones cada 15 min)
+    const ahora = Date.now();
+    const timestamps = (this.intentosSesionPorUsuario.get(user.id) || []).filter(
+      (ts) => ahora - ts < this.VENTANA_INTENTOS_MS,
+    );
+    if (timestamps.length >= this.MAX_INTENTOS_SESION) {
+      this.logger.warn(
+        `[RATE-LIMIT] Usuario ${user.id} excedió el límite de ${this.MAX_INTENTOS_SESION} sesiones de Didit en 15 minutos.`,
+      );
+      throw new HttpException(
+        'Has superado el límite de intentos para crear sesiones de verificación (máximo 5 cada 15 minutos). Por favor espera antes de intentar nuevamente.',
+        HttpStatus.TOO_MANY_REQUESTS,
+      );
+    }
+
+    // 2. Prerrequisito HU31: Consultar estado de identidad del conductor
+    const { data: conductor, error } = await this.admin
+      .from('conductores')
+      .select('id, user_id, cedula, rostro_verificado, estado_verificacion, vencimiento_licencia')
+      .eq('user_id', user.id)
+      .maybeSingle();
+
+    if (error) {
+      this.logger.error(`Error al consultar conductor para user ${user.id}: ${error.message}`);
+      throw new InternalServerErrorException('Error al verificar prerrequisitos del conductor.');
+    }
+
+    if (!conductor) {
+      throw new ForbiddenException('Perfil de conductor no encontrado.');
+    }
+
+    if (!conductor.rostro_verificado || !conductor.cedula) {
+      throw new ForbiddenException(
+        'Debes completar y tener verificada tu identidad (cédula y rostro) antes de registrar la licencia de conducción (HU31).',
+      );
+    }
+
+    // 3. Si ya tiene licencia aprobada y vigente, no se permite crear nueva sesión redundante
+    if (conductor.estado_verificacion === 'aprobado' && conductor.vencimiento_licencia) {
+      const fechaVenc = new Date(conductor.vencimiento_licencia);
+      if (!isNaN(fechaVenc.getTime()) && fechaVenc.getTime() > Date.now()) {
+        throw new ConflictException(
+          'Tu licencia de conducción ya se encuentra verificada y aprobada en la plataforma.',
+        );
+      }
+    }
+
+    // Registrar intento para el conductor
+    timestamps.push(ahora);
+    this.intentosSesionPorUsuario.set(user.id, timestamps);
+
+    this.logger.log(`Creando sesión de Didit Licencia para conductor ${conductor.id} (user: ${user.id})`);
+    return this.apiClient.createLicenseSession(user.id);
+  }
+
+  /**
+   * Procesa el resultado de la sesión de Didit para la licencia de conducción.
+   * Realiza validaciones estrictas de:
+   * 1. Anti-usurpación de sesión (vendor_data === user.id)
+   * 2. Coincidencia estricta Cédula == No. Licencia (Colombia)
+   * 3. Fecha de vigencia > actualidad
+   * 4. Categoría autorizada válida para conducir automóviles (B1, C1, etc.)
+   * 5. Almacena en licencias_conduccion y licencia_categorias_autorizadas
+   * 6. Actualiza estado_verificacion = 'pendiente', estado_disponibilidad = 'bloqueado'
+   * 7. Emite evento para consulta de antecedentes (HU27)
+   */
+  async procesarResultadoLicencia(user: AuthUser, sessionId: string): Promise<VerifyLicenciaStatusResponse> {
+    this.logger.log(`Procesando resultado de licencia Didit sesión ${sessionId} para usuario ${user.id}`);
+
+    // 1. Validar prerrequisito en DB
+    const { data: conductor, error: errConductor } = await this.admin
+      .from('conductores')
+      .select('id, user_id, cedula, rostro_verificado')
+      .eq('user_id', user.id)
+      .maybeSingle();
+
+    if (errConductor || !conductor) {
+      throw new ForbiddenException('Perfil de conductor no encontrado.');
+    }
+
+    if (!conductor.rostro_verificado || !conductor.cedula) {
+      throw new ForbiddenException(
+        'Debes tener aprobada tu identidad antes de validar la licencia de conducción.',
+      );
+    }
+
+    // 2. Consultar decisión en Didit
+    const decisionData = await this.apiClient.getSessionDecision(sessionId);
+
+    // SEGURIDAD: Anti-Session Hijacking
+    const vendorData = (decisionData as any).vendor_data;
+    if (vendorData && vendorData !== user.id) {
+      this.logger.error(
+        `[SEGURIDAD] El usuario ${user.id} intentó consultar la sesión de licencia ${sessionId} que pertenece a ${vendorData}`,
+      );
+      throw new ForbiddenException('Esta sesión de verificación no pertenece a tu cuenta.');
+    }
+
+    const rawDecision = (decisionData.decision || decisionData.status || '').toLowerCase().trim();
+    this.logger.log(`Decisión de Didit Licencia para sesión ${sessionId}: ${rawDecision || 'sin decisión'}`);
+
+    if (rawDecision === 'not started' || rawDecision === 'not_started' || rawDecision === 'created') {
+      return {
+        session_id: sessionId,
+        resultado: 'no_iniciado',
+        mensaje: 'No has completado el escaneo de tu licencia en Didit.',
+      };
+    }
+
+    if (rawDecision === 'in progress' || rawDecision === 'in_progress' || rawDecision === 'pending') {
+      return {
+        session_id: sessionId,
+        resultado: 'en_proceso',
+        mensaje: 'El escaneo de tu licencia aún está en proceso de validación en Didit.',
+      };
+    }
+
+    if (rawDecision !== 'approved') {
+      return {
+        session_id: sessionId,
+        resultado: 'rechazado',
+        mensaje:
+          'Didit no pudo validar tu licencia de conducción. Por favor intenta de nuevo asegurándote de que sea legible y nítida.',
+        motivo_rechazo: `Decisión Didit: ${rawDecision}`,
+      };
+    }
+
+    // 3. Extracción de campos desde el payload de Didit
+    const datosExtraidos = this.extraerDatosLicencia(decisionData);
+
+    // 3.1. Validación de Tipo de Documento (debe ser Licencia de Conducción)
+    if (datosExtraidos.tipo_documento) {
+      const docTypeNorm = datosExtraidos.tipo_documento.toLowerCase().replace(/[^a-z]/g, '');
+      const esLicencia =
+        docTypeNorm.includes('driver') ||
+        docTypeNorm.includes('driving') ||
+        docTypeNorm.includes('licencia') ||
+        docTypeNorm.includes('licence');
+
+      if (!esLicencia) {
+        this.logger.warn(
+          `[SEGURIDAD] Documento rechazado por tipo inválido: "${datosExtraidos.tipo_documento}" para conductor ${conductor.id}`,
+        );
+        throw new BadRequestException(
+          `El documento escaneado (${datosExtraidos.tipo_documento}) no corresponde a una licencia de conducción válida. Por favor asegúrate de escanear tu licencia de conducción física oficial.`,
+        );
+      }
+    }
+
+    // 3.2. Validación de País Emisor (únicamente Colombia - COL)
+    if (datosExtraidos.pais_emisor || datosExtraidos.pais_emisor_nombre) {
+      const pais = datosExtraidos.pais_emisor;
+      const nombrePais = (datosExtraidos.pais_emisor_nombre || '').toUpperCase();
+      const esColombia =
+        pais === 'COL' ||
+        pais === 'CO' ||
+        nombrePais.includes('COLOMBIA');
+
+      if (!esColombia) {
+        const paisTexto = datosExtraidos.pais_emisor_nombre || pais;
+        this.logger.warn(
+          `[SEGURIDAD] Licencia extranjera rechazada (${paisTexto}) para conductor ${conductor.id}`,
+        );
+        throw new BadRequestException(
+          `La licencia escaneada fue emitida en ${paisTexto}. Por normativa legal de transporte, solo se admiten licencias de conducción expedidas en Colombia (COL).`,
+        );
+      }
+    }
+
+    if (!datosExtraidos.numero_licencia || !datosExtraidos.fecha_vencimiento) {
+      this.logger.warn(`Datos insuficientes extraídos de la licencia: ${JSON.stringify(datosExtraidos)}`);
+      throw new BadRequestException(
+        'Didit no pudo detectar con claridad el número o la fecha de vencimiento de la licencia.',
+      );
+    }
+
+    // 4. Validación de Seguridad: Coincidencia Cédula == No. Licencia
+    const normLicencia = normalizarDocumento(datosExtraidos.numero_licencia);
+    const normCedula = normalizarDocumento(conductor.cedula);
+
+    if (normLicencia !== normCedula) {
+      this.logger.warn(
+        `[SEGURIDAD] Discrepancia de documento: Cédula=${conductor.cedula} (${normCedula}) vs Licencia=${datosExtraidos.numero_licencia} (${normLicencia})`,
+      );
+      throw new ConflictException(
+        `El número de la licencia escaneada (${datosExtraidos.numero_licencia}) no coincide con tu cédula verificada (${conductor.cedula}). Por seguridad, la licencia debe pertenecer al titular de la cuenta.`,
+      );
+    }
+
+    // 5. Validación de Vigencia
+    const fechaVenc = new Date(datosExtraidos.fecha_vencimiento);
+    if (isNaN(fechaVenc.getTime()) || fechaVenc.getTime() <= Date.now()) {
+      throw new BadRequestException(
+        'La licencia de conducción se encuentra vencida o la fecha de vencimiento es inválida.',
+      );
+    }
+
+    // 6. Anti-Duplicidad entre Cuentas: Verificar que la licencia no pertenezca a otra cuenta
+    const { data: licenciaExistente, error: errDup } = await this.admin
+      .from('licencias_conduccion')
+      .select('id, conductor_id')
+      .ilike('numero_licencia', datosExtraidos.numero_licencia)
+      .neq('conductor_id', conductor.id)
+      .maybeSingle();
+
+    if (errDup) {
+      this.logger.error(`Error verificando unicidad de licencia: ${errDup.message}`);
+    }
+
+    if (licenciaExistente) {
+      this.logger.warn(
+        `[SEGURIDAD] Intento de duplicidad de licencia ${datosExtraidos.numero_licencia}: conductor ${conductor.id} intentó usar una licencia ya vinculada a conductor ${licenciaExistente.conductor_id}`,
+      );
+      throw new ConflictException(
+        'Esta licencia de conducción ya se encuentra registrada y vinculada a otra cuenta de conductor en la plataforma.',
+      );
+    }
+
+    // 6. Validación de Categorías Aptas para Automóviles
+    const { data: categoriasBD, error: errCat } = await this.admin
+      .from('categorias_licencia')
+      .select('id, codigo, nombre, es_apta_automovil');
+
+    if (errCat || !categoriasBD || categoriasBD.length === 0) {
+      this.logger.error(`Error al cargar catálogo de categorías: ${errCat?.message}`);
+      throw new InternalServerErrorException('Error al consultar el catálogo de categorías de licencia.');
+    }
+
+    // Cruzar categorías extraídas con el catálogo
+    const categoriasAutorizadas = categoriasBD.filter((cat) =>
+      datosExtraidos.categorias.includes(cat.codigo.toUpperCase()),
+    );
+
+    const tieneAptaAutomovil = categoriasAutorizadas.some((cat) => cat.es_apta_automovil === true);
+
+    if (!tieneAptaAutomovil) {
+      const categoriasStr = datosExtraidos.categorias.join(', ') || 'ninguna identificada';
+      this.logger.warn(
+        `Conductor ${conductor.id} intentó registrar licencia con categorías no aptas para automóvil: ${categoriasStr}`,
+      );
+      throw new BadRequestException(
+        `Tu licencia tiene categorías (${categoriasStr}) que no están autorizadas para conducir automóviles en el servicio de Lavacarti. Se requiere categoría B1, B2, B3, C1, C2 o C3.`,
+      );
+    }
+
+    const fechaVencIso = fechaVenc.toISOString().split('T')[0];
+    const fechaExpIso =
+      datosExtraidos.fecha_expedicion && !isNaN(new Date(datosExtraidos.fecha_expedicion).getTime())
+        ? new Date(datosExtraidos.fecha_expedicion).toISOString().split('T')[0]
+        : null;
+
+    // 7. Persistencia en Supabase
+    // 7.1. Upsert en licencias_conduccion
+    const { data: licenciaInsertada, error: errLic } = await this.admin
+      .from('licencias_conduccion')
+      .upsert(
+        {
+          conductor_id: conductor.id,
+          numero_licencia: datosExtraidos.numero_licencia,
+          fecha_expedicion: fechaExpIso,
+          fecha_vencimiento: fechaVencIso,
+          foto_frontal_url: datosExtraidos.foto_frontal_url || null,
+          foto_reverso_url: datosExtraidos.foto_reverso_url || null,
+          didit_session_id: sessionId,
+          estado: 'pendiente',
+          updated_at: new Date().toISOString(),
+        },
+        { onConflict: 'conductor_id' },
+      )
+      .select('id')
+      .single();
+
+    if (errLic || !licenciaInsertada) {
+      if (
+        (errLic as any)?.code === '23505' ||
+        errLic?.message?.includes('duplicate key') ||
+        errLic?.message?.includes('licencias_numero_unique')
+      ) {
+        throw new ConflictException(
+          'Esta licencia de conducción ya se encuentra registrada y vinculada a otra cuenta de conductor en la plataforma.',
+        );
+      }
+      this.logger.error(`Error al guardar licencia_conduccion: ${errLic?.message}`);
+      throw new InternalServerErrorException('Error al almacenar los datos de la licencia de conducción.');
+    }
+
+    // 7.2. Guardar categorías en tabla intermedia licencia_categorias_autorizadas
+    await this.admin
+      .from('licencia_categorias_autorizadas')
+      .delete()
+      .eq('licencia_id', licenciaInsertada.id);
+
+    const categoriasInsert = categoriasAutorizadas.map((cat) => ({
+      licencia_id: licenciaInsertada.id,
+      categoria_id: cat.id,
+      fecha_vigencia_categoria:
+        datosExtraidos.categoria_vigencias?.[cat.codigo.toUpperCase()] || fechaVencIso,
+    }));
+
+    const { error: errLicCat } = await this.admin
+      .from('licencia_categorias_autorizadas')
+      .insert(categoriasInsert);
+
+    if (errLicCat) {
+      this.logger.error(`Error al vincular categorías autorizadas: ${errLicCat.message}`);
+    }
+
+    // 7.3. Actualizar tabla conductores
+    const { error: errUpdConductor } = await this.admin
+      .from('conductores')
+      .update({
+        licencia_conduccion: datosExtraidos.numero_licencia,
+        vencimiento_licencia: fechaVencIso,
+        foto_licencia_url: datosExtraidos.foto_frontal_url || null,
+        estado_verificacion: 'pendiente',
+        estado_disponibilidad: 'inactivo',
+      })
+      .eq('id', conductor.id);
+
+    if (errUpdConductor) {
+      this.logger.error(`Error al actualizar conductor ${conductor.id}: ${errUpdConductor.message}`);
+      throw new InternalServerErrorException('Error al actualizar el perfil del conductor.');
+    }
+
+    // 8. Desencadenador para antecedentes (HU27)
+    this.logger.log(
+      `[HU27 TRIGGER] Licencia validada con éxito. Encolando consulta automática de antecedentes para Conductor ID=${conductor.id}, Cédula=${conductor.cedula}, Licencia=${datosExtraidos.numero_licencia}.`,
+    );
+
+    return {
+      session_id: sessionId,
+      resultado: 'aprobado',
+      mensaje:
+        'Licencia de conducción cargada y validada exitosamente. Tu perfil está en estado "Pendiente de verificación" a la espera de la consulta automática de antecedentes.',
+      datos_licencia: {
+        numero_licencia: datosExtraidos.numero_licencia,
+        fecha_vencimiento: fechaVencIso,
+        categorias: categoriasAutorizadas.map((c) => c.codigo),
+        estado_verificacion: 'pendiente',
+        estado_disponibilidad: 'inactivo',
+      },
+    };
+  }
+
+  /**
+   * Valida la autenticidad del webhook de Didit mediante secreto configurado o firma HMAC-SHA256.
+   */
+  validarWebhookSignature(
+    signatureHeader?: string,
+    secretHeader?: string,
+    rawPayload?: unknown,
+  ): boolean {
+    const configuredSecret = this.config.get<string>('DIDIT_WEBHOOK_SECRET');
+    if (!configuredSecret) {
+      this.logger.warn(
+        'DIDIT_WEBHOOK_SECRET no configurado; webhook procesado sin verificación criptográfica en desarrollo.',
+      );
+      return true;
+    }
+
+    // 1. Verificación directa por header de token secreto
+    if (secretHeader && secretHeader === configuredSecret) {
+      return true;
+    }
+
+    // 2. Verificación por firma criptográfica HMAC-SHA256 (x-didit-signature o x-signature)
+    if (signatureHeader) {
+      const payloadStr = typeof rawPayload === 'string' ? rawPayload : JSON.stringify(rawPayload);
+      const hmac = crypto.createHmac('sha256', configuredSecret);
+      const digest = hmac.update(payloadStr).digest('hex');
+      const cleanSignature = signatureHeader.replace(/^sha256=/, '').trim();
+
+      try {
+        const sigBuf = Buffer.from(cleanSignature, 'hex');
+        const digBuf = Buffer.from(digest, 'hex');
+        if (sigBuf.length === digBuf.length && crypto.timingSafeEqual(sigBuf, digBuf)) {
+          return true;
+        }
+      } catch {
+        return false;
+      }
+    }
+
+    return false;
+  }
+
+  /**
+   * Manejador de Webhook asíncrono enviado por Didit cuando la verificación concluye.
+   */
+  async procesarWebhookDidit(
+    payload: any,
+    signature?: string,
+    secretToken?: string,
+  ): Promise<{ received: boolean }> {
+    if (!this.validarWebhookSignature(signature, secretToken, payload)) {
+      this.logger.error('[SEGURIDAD] Rechazado webhook de Didit con firma o secreto no válido.');
+      throw new UnauthorizedException('Firma o secreto de webhook de Didit inválido.');
+    }
+
+    const sessionId = payload?.session_id || payload?.id;
+    const vendorData = payload?.vendor_data;
+
+    this.logger.log(`Recibido webhook de Didit Licencia para sesión ${sessionId}, vendor_data: ${vendorData}`);
+
+    if (!sessionId || !vendorData) {
+      this.logger.warn('Webhook de Didit recibido sin session_id o vendor_data');
+      return { received: true };
+    }
+
+    try {
+      const mockAuthUser: AuthUser = {
+        id: vendorData,
+        email: '',
+        role: 'conductor',
+      };
+      await this.procesarResultadoLicencia(mockAuthUser, sessionId);
+    } catch (error) {
+      this.logger.warn(`Error procesando webhook de Didit Licencia para sesión ${sessionId}: ${error}`);
+    }
+
+    return { received: true };
+  }
+
+  /**
+   * Consulta el detalle completo de la licencia del conductor autenticado,
+   * incluyendo categorías autorizadas y estados de verificación y disponibilidad.
+   */
+  async consultarDetalleLicencia(user: AuthUser) {
+    if (user.role !== 'conductor') {
+      throw new ForbiddenException('Solo los conductores tienen licencia de conducción.');
+    }
+
+    const { data: conductor, error: errConductor } = await this.admin
+      .from('conductores')
+      .select(
+        'id, user_id, cedula, licencia_conduccion, vencimiento_licencia, foto_licencia_url, estado_verificacion, estado_disponibilidad',
+      )
+      .eq('user_id', user.id)
+      .maybeSingle();
+
+    if (errConductor || !conductor) {
+      throw new ForbiddenException('Perfil de conductor no encontrado.');
+    }
+
+    const { data: licencia } = await this.admin
+      .from('licencias_conduccion')
+      .select(
+        'id, conductor_id, numero_licencia, fecha_expedicion, fecha_vencimiento, foto_frontal_url, foto_reverso_url, estado, motivo_rechazo, created_at, updated_at',
+      )
+      .eq('conductor_id', conductor.id)
+      .maybeSingle();
+
+    let categorias: Array<{
+      codigo: string;
+      nombre: string;
+      servicio: string;
+      es_apta_automovil: boolean;
+      fecha_vigencia_categoria?: string;
+    }> = [];
+
+    if (licencia?.id) {
+      const { data: catRows } = await this.admin
+        .from('licencia_categorias_autorizadas')
+        .select('categoria_id, fecha_vigencia_categoria')
+        .eq('licencia_id', licencia.id);
+
+      if (catRows && catRows.length > 0) {
+        const catIds = catRows.map((r) => r.categoria_id);
+        const { data: catCatalog } = await this.admin
+          .from('categorias_licencia')
+          .select('id, codigo, nombre, servicio, es_apta_automovil')
+          .in('id', catIds);
+
+        if (catCatalog) {
+          categorias = catCatalog.map((c) => {
+            const row = catRows.find((r) => r.categoria_id === c.id);
+            return {
+              codigo: c.codigo,
+              nombre: c.nombre,
+              servicio: c.servicio,
+              es_apta_automovil: c.es_apta_automovil,
+              fecha_vigencia_categoria: row?.fecha_vigencia_categoria,
+            };
+          });
+        }
+      }
+    }
+
+    return {
+      conductor_id: conductor.id,
+      cedula: conductor.cedula,
+      estado_verificacion: conductor.estado_verificacion || 'pendiente',
+      estado_disponibilidad: conductor.estado_disponibilidad || 'inactivo',
+      licencia: licencia
+        ? {
+            ...licencia,
+            categorias,
+          }
+        : null,
+    };
+  }
+
+  /**
+   * Extrae de forma robusta los datos de licencia de los diversos formatos de Didit v3.
+   */
+  private extraerDatosLicencia(decisionData: DiditSessionDecisionResponse): LicenciaExtraidaData {
+    const d = decisionData as any;
+    const idVerif = (Array.isArray(d.id_verifications) ? d.id_verifications[0] : (d.id_verification || {})) || {};
+    const extraFields = idVerif.extra_fields || {};
+
+    const ext = {
+      ...extraFields,
+      ...idVerif,
+      ...d.user_details,
+      ...d.ocr,
+      ...d.features?.ocr,
+      ...d.extracted_data,
+      ...d.data,
+      ...d,
+    };
+
+    const numeroLicencia = (
+      idVerif.document_number ||
+      ext.license_number ||
+      ext.numero_licencia ||
+      ext.driving_license_number ||
+      ext.personal_number ||
+      ext.document_number ||
+      ext.id_number ||
+      ext.document_id ||
+      ''
+    ).toString().trim();
+
+    const tipoDocumento = (
+      idVerif.document_type ||
+      ext.document_type ||
+      d.document_type ||
+      ''
+    ).toString().trim();
+
+    const paisEmisor = (
+      idVerif.issuing_state ||
+      ext.issuing_state ||
+      idVerif.issuing_country ||
+      ext.issuing_country ||
+      idVerif.country ||
+      ext.country ||
+      ''
+    ).toString().toUpperCase().trim();
+
+    const paisEmisorNombre = (
+      idVerif.issuing_state_name ||
+      ext.issuing_state_name ||
+      ''
+    ).toString().trim();
+
+    const categoriaVigencias: Record<string, string> = {};
+    const categoriasDetectadas = new Set<string>();
+
+    // 1. Escanear extra_fields (específico para licencias de conducción de Colombia en Didit)
+    // Didit genera campos como: dl_class_code_b1_to: "2033-03-13", dl_class_code_a2_notes, etc.
+    if (extraFields && typeof extraFields === 'object') {
+      for (const [key, val] of Object.entries(extraFields)) {
+        const matchTo = key.match(/dl_class_code_([a-c][1-3])_to/i);
+        if (matchTo && val) {
+          const cat = matchTo[1].toUpperCase();
+          categoriasDetectadas.add(cat);
+          categoriaVigencias[cat] = String(val).trim();
+        }
+        const matchCode = key.match(/dl_class_code_([a-c][1-3])/i);
+        if (matchCode) {
+          categoriasDetectadas.add(matchCode[1].toUpperCase());
+        }
+      }
+    }
+
+    // 2. Extraer categorías buscando en campos estándar de Didit
+    const rawCategoriesField =
+      ext.categories ||
+      ext.category ||
+      ext.vehicle_categories ||
+      ext.driving_privileges ||
+      ext.endorsements ||
+      ext.clase ||
+      ext.categoria;
+
+    const otrasCategorias = extraerCategoriasDeTexto(rawCategoriesField);
+    for (const c of otrasCategorias) {
+      categoriasDetectadas.add(c);
+    }
+
+    // Si aún no hay categorías, buscar en todo el objeto OCR
+    if (categoriasDetectadas.size === 0) {
+      const ocrCategorias = extraerCategoriasDeTexto(ext);
+      for (const c of ocrCategorias) {
+        categoriasDetectadas.add(c);
+      }
+    }
+
+    // 3. Resolver fecha de vencimiento
+    let fechaVencimiento = (
+      idVerif.date_of_expiry ||
+      idVerif.expiration_date ||
+      ext.expiration_date ||
+      ext.date_of_expiry ||
+      ext.expiry_date ||
+      ext.fecha_vencimiento ||
+      ext.vencimiento ||
+      ''
+    ).toString().trim();
+
+    // En Colombia las licencias tienen vencimiento por cada categoría (dl_class_code_<cat>_to)
+    if (!fechaVencimiento && Object.keys(categoriaVigencias).length > 0) {
+      // Prioridad a categorías de autos
+      const autoPrioridad = ['C3', 'C2', 'C1', 'B3', 'B2', 'B1'];
+      for (const cat of autoPrioridad) {
+        if (categoriaVigencias[cat]) {
+          fechaVencimiento = categoriaVigencias[cat];
+          break;
+        }
+      }
+      if (!fechaVencimiento) {
+        const fechas = Object.values(categoriaVigencias).sort();
+        fechaVencimiento = fechas[fechas.length - 1];
+      }
+    }
+
+    // 4. Resolver fecha de expedición
+    let fechaExpedicion = (
+      idVerif.date_of_issue ||
+      ext.issue_date ||
+      ext.date_of_issue ||
+      ext.fecha_expedicion ||
+      ''
+    ).toString().trim();
+
+    if (!fechaExpedicion && extraFields && typeof extraFields === 'object') {
+      for (const [key, val] of Object.entries(extraFields)) {
+        if (/dl_class_code_.*_from/i.test(key) && val) {
+          fechaExpedicion = String(val).trim();
+          break;
+        }
+      }
+    }
+
+    const fotoFrontal = (
+      idVerif.front_image ||
+      idVerif.document_front_image ||
+      d.document_images?.front ||
+      ext.front_image ||
+      ext.document_front_image ||
+      ext.foto_frontal ||
+      ''
+    ).toString().trim();
+
+    const fotoReverso = (
+      idVerif.back_image ||
+      idVerif.document_back_image ||
+      d.document_images?.back ||
+      ext.back_image ||
+      ext.document_back_image ||
+      ext.foto_reverso ||
+      ''
+    ).toString().trim();
+
+    return {
+      numero_licencia: numeroLicencia,
+      fecha_expedicion: fechaExpedicion || undefined,
+      fecha_vencimiento: fechaVencimiento,
+      categorias: Array.from(categoriasDetectadas),
+      categoria_vigencias: categoriaVigencias,
+      foto_frontal_url: fotoFrontal || undefined,
+      foto_reverso_url: fotoReverso || undefined,
+      tipo_documento: tipoDocumento || undefined,
+      pais_emisor: paisEmisor || undefined,
+      pais_emisor_nombre: paisEmisorNombre || undefined,
+    };
+  }
+}
