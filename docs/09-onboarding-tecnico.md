@@ -2,16 +2,19 @@
 
 Guía para entender el código implementado y extenderlo sin romper sus límites. Este documento describe el estado del repositorio observado en el código fuente; algunas guías generales, en particular el README de la raíz y el documento de arquitectura, todavía reflejan una etapa anterior del proyecto.
 
+> **Actualizado en la HU05 (2026-10-04)** contra el código de `feature/HU05-tipo-lavado`: módulos, rutas, guards, Compose, migraciones, pruebas y riesgos ya resueltos. Las secciones 2 y 3 no se tocaron (siguen vigentes en lo que describen). Detalle de cada HU en `specs/HU*/README.md`.
+
 ## 1. Arquitectura y estructura
 
 ### Vista del sistema
 
 El producto se ejecuta como una solución distribuida pequeña:
 
-- **Frontend móvil:** React Native con Expo SDK 57 y Expo Router. Presenta registro, login, perfil y captura de cédula.
-- **Backend:** API NestJS organizada como **monolito modular**. Los módulos `auth` y `ocr` se despliegan juntos y comparten el proceso HTTP.
-- **OCR:** microservicio Python independiente, con FastAPI y PaddleOCR.
-- **Identidad y datos:** Supabase Auth y PostgreSQL/PostgREST administrados externamente. No hay una base de datos propia en Docker Compose.
+- **Frontend móvil:** React Native con Expo SDK 57 y Expo Router. Presenta registro, login, aceptación de políticas (HU32), verificación de identidad con Didit, perfil, captura de cédula, tarjeta de propiedad y licencia de conducción, y la reserva de lavado (selección de tipo de lavado y vehículo, HU05). Se prueba en Expo Go.
+- **Backend:** API NestJS organizada como **monolito modular**. Los módulos `auth`, `ocr`, `didit`, `legal`, `retencion`, `vehiculos` y `servicios` se despliegan juntos y comparten el proceso HTTP.
+- **OCR:** microservicio Python independiente, con FastAPI y PaddleOCR (cédula y tarjeta de propiedad).
+- **RUNT:** microservicio Python (`runt_service/`) que consulta el RUNT con una cola en Redis; el backend le encola las consultas (`HttpRuntGateway`).
+- **Identidad y datos:** Supabase Auth y PostgreSQL/PostgREST administrados externamente. No hay una base de datos propia en Docker Compose (Compose solo levanta `backend`, `ocr-service`, `runt-service` y `redis`).
 
 El bloque `workspaces` visible en el lockfile adjunto pertenece al paquete transitivo `es-toolkit`; no convierte al repositorio en un monorepo npm ni define sus módulos.
 
@@ -37,17 +40,24 @@ No es Clean Architecture estricta en todas partes: por ejemplo, las excepciones 
 | `backend/src/auth/infrastructure/` | integración con Supabase y verificación JWT por JWKS |
 | `backend/src/auth/presentation/` | endpoints, DTOs, decoradores y autorización |
 | `backend/src/ocr/` | caso de uso, puerto, adaptador HTTP y endpoint de OCR |
+| `backend/src/didit/` | verificación de identidad y de licencia con Didit |
+| `backend/src/legal/` | documentos legales versionados, aceptaciones y guards `PoliticasGuard` / `RequiereAceptacionGuard` (HU32) |
+| `backend/src/retencion/` | borrado programado de biométricos (HU32) |
+| `backend/src/vehiculos/` | tarjeta de propiedad (OCR), alta/edición/baja de vehículos y consulta al RUNT (HU03/HU04) |
+| `backend/src/servicios/` | catálogo de tipos de lavado y vehículos para elegir (HU05); reutiliza `ListarVehiculosUseCase` de `vehiculos` |
 | `backend/src/common/`, `config/` | filtro HTTP, validación global y validación de entorno |
 | `frontend/src/app/` | rutas/pantallas de Expo Router |
-| `frontend/src/core/` | utilidades compartidas, incluida la API HTTP |
-| `frontend/src/features/` | lógica por funcionalidad (auth, OCR), organizada por capas |
+| `frontend/src/core/` | utilidades compartidas: API HTTP, componentes de `ui/` y el tema (`tema.ts`: colores, radios y escala `tipografia`) |
+| `frontend/src/features/` | lógica por funcionalidad (auth, didit, legal, ocr, vehiculos, servicios), organizada por capas |
+| `runt_service/` | microservicio de consulta al RUNT |
+| `supabase/migrations/` | migraciones SQL versionadas (HU32 en adelante); las ejecuta una persona en Supabase |
 | `ocr_service/app/core/` | motor PaddleOCR |
 | `ocr_service/app/services/` | extracción y parseo de datos de identificación |
 | `ocr_service/app/schemas/` | modelos Pydantic de entrada/salida |
-| `infra/migrations/` | migraciones SQL existentes para ejecutar en Supabase |
+| `infra/migrations/` | migración inicial de columnas de identidad (anterior a `supabase/migrations/`) |
 | `specs/`, `docs/` | requisitos, diseño, decisiones y documentación del proyecto |
 
-La composición Nest liga las abstracciones a implementaciones concretas en `auth.module.ts` y `ocr.module.ts`. La aplicación móvil no accede a PostgreSQL directamente; usa la API salvo el canje OAuth de Google, que se realiza con Supabase desde la app.
+La composición Nest liga las abstracciones a implementaciones concretas en cada `<modulo>.module.ts` (por ejemplo `auth.module.ts`, `ocr.module.ts`, `servicios.module.ts`). La aplicación móvil no accede a PostgreSQL directamente; usa la API salvo el canje OAuth de Google, que se realiza con Supabase desde la app.
 
 ## 2. Código y nomenclatura
 
@@ -55,7 +65,7 @@ La composición Nest liga las abstracciones a implementaciones concretas en `aut
 
 - **TypeScript:** clases y tipos/interfaces en `PascalCase` (`AuthService`, `AuthGateway`, `RegisterDto`); métodos, propiedades, funciones y variables en `camelCase` (`completeRegistration`, `accessToken`).
 - **Archivos TypeScript:** mayormente `kebab-case` (`auth.service.ts`, `process-id-image.use-case.ts`). Clases de DTO llevan el sufijo `Dto`; controladores, `Controller`; guards, `Guard`; casos de uso suelen describirse con `use-case` en el nombre de archivo.
-- **Python:** clases en `PascalCase` (`IDParser`, `ExtractedData`); funciones, variables y campos en `snake_case` (`extract_id_data`, `document_number`).
+- **Python:** clases en `PascalCase` (`TarjetaPropiedadParser`); funciones, variables y campos en `snake_case`.
 - **Rutas HTTP:** kebab-case cuando hay varias palabras (`/auth/complete-registration`, `/ocr/process-id`).
 - No se usa el prefijo `I` para interfaces TypeScript. `AuthGateway` es una clase abstracta que funciona como puerto inyectable.
 - Los tipos de roles son literales controlados (`cliente`, `conductor`, `admin`); solo `cliente` y `conductor` son registrables por el flujo público.
@@ -71,14 +81,14 @@ La evidencia de SOLID es parcial y no debe tomarse como garantía de cumplimient
 
 ## 3. Reglas de negocio
 
-La lógica de aplicación del backend vive principalmente en `application/`; las reglas más reutilizables y tipos de negocio viven en `domain/`. La lógica propia del reconocimiento OCR está en `ocr_service/app/services/id_parser.py`, no en el controlador FastAPI.
+La lógica de aplicación del backend vive principalmente en `application/`; las reglas más reutilizables y tipos de negocio viven en `domain/`. La lógica propia del reconocimiento OCR de la tarjeta de propiedad está en `ocr_service/app/services/tarjeta_parser.py`, no en el controlador FastAPI (el parser de cédula `id_parser.py` ya no existe; ver riesgos).
 
 Ejemplos existentes:
 
 - La contraseña debe tener entre 8 y 72 caracteres, con al menos una letra y un dígito (`auth/domain/password.ts`). El DTO de registro transforma el correo a minúsculas y sin espacios, valida el rol registrable y exige aceptación de términos y privacidad (`RegisterDto`).
 - `AuthService.register()` crea la cuenta, obtiene una sesión e inserta aceptaciones; si una etapa posterior falla, intenta borrar el usuario creado porque Auth y PostgreSQL no comparten una transacción.
 - `completeRegistration()` impide asignar de nuevo un rol ya existente, registra aceptaciones de forma idempotente y luego asigna el rol.
-- `ProcessIdImageUseCase` rechaza archivos ausentes, MIME no admitido y archivos mayores a 5 MB antes de llamar al gateway OCR. El parser de Python repara confusiones OCR comunes y extrae número, nombres, fechas y otros campos.
+- `ProcessIdImageUseCase` rechaza archivos ausentes, MIME no admitido y archivos mayores a 5 MB antes de llamar al gateway OCR. El microservicio de Python repara confusiones OCR comunes y extrae los campos de la tarjeta de propiedad (`TarjetaPropiedadParser`).
 
 Ejemplo reducido del patrón caso de uso → puerto:
 
@@ -96,8 +106,10 @@ El servicio conserva el flujo de aplicación y deja el detalle del proveedor al 
 - No hay ORM, Query Builder propio ni patrón Active Record. Tampoco hay una implementación general de Unit of Work ni transacciones distribuidas.
 - `SupabaseAuthGateway` actúa como adaptador de infraestructura, pero sus métodos realizan las consultas concretas directamente; no hay un repositorio genérico por entidad.
 - Las aceptaciones de políticas se insertan con un cliente publishable y el bearer token del usuario, de forma que PostgreSQL aplique RLS. Algunas operaciones administrativas y el guardado de perfil usan el cliente con service role, que omite RLS y solo debe existir en el backend.
-- Los perfiles se escriben en `clientes` o `conductores` según el rol y también se reflejan en `user_metadata` de Supabase Auth para actualizar los datos de sesión.
-- El esquema base y las políticas RLS están gestionados en Supabase y no están reconstruidos por la configuración de Docker del repo. La migración SQL versionada actual agrega columnas de identidad a ambas tablas.
+- Los perfiles se escriben en `clientes` o `conductores` según el rol. Se siguen copiando a `user_metadata` de Supabase Auth, pero **la sesión y `/me` leen de las tablas, no de `user_metadata`** (la persona puede editarlo; nada de ahí es dato verificado).
+- El repositorio de vehículos (HU03) y el de retención usan la **llave de servicio**; el catálogo de la HU05 (`tipos_lavado`) se lee con el **token del usuario**, así que depende de RLS.
+- El esquema base y las políticas RLS están gestionados en Supabase y no están reconstruidos por la configuración de Docker del repo. Las migraciones versionadas están en `supabase/migrations/` (HU32, HU03, HU04, RUNT, HU05) y en `infra/migrations/` (columnas de identidad). **Ojo:** la migración de HU03 (`20261003000000_hu03_vehiculos.sql`) no coincide con la base real (define `user_id`; la base usa `cliente_id`), y `tipos_lavado`, `clientes` y varias políticas existen en la base sin migración en el repo. Confirmar siempre el esquema real antes de cambiarlo.
+- Pruebas de RLS contra Supabase real: `npm run test:rls` (en `backend/`, necesita `backend/.env`); crea cuentas temporales y las borra al terminar.
 
 Ejemplo real abreviado del upsert idempotente de aceptaciones:
 
@@ -128,7 +140,16 @@ Rutas principales observadas:
 | `POST /auth/profile` | JWT y rol existente | persistir perfil |
 | `GET /me` | JWT y rol existente | datos del usuario autenticado |
 | `GET /admin/ping` | JWT y rol admin | ejemplo de RBAC |
-| `POST /ocr/process-id` | pública | envío multipart para extracción de cédula |
+| `POST /ocr/process-id` | JWT y aceptación de `biometria` | envío multipart para extracción de cédula |
+| `GET /legal`, `GET /legal/:documento` | pública | documentos legales vigentes |
+| `GET /aceptaciones/estado`, `GET /aceptaciones/pendientes`, `POST /aceptaciones` | JWT (permite políticas pendientes) | estado y registro de aceptaciones |
+| `POST /didit/session`, `POST /didit/verify-status` | JWT y aceptación de `biometria` | verificación de identidad |
+| `POST /didit/licencia/session`, `POST /didit/licencia/verify-status`, `GET /didit/licencia/detalle` | JWT y aceptación de `biometria` | verificación de la licencia del conductor |
+| `POST /didit/licencia/webhook` | pública | resultado de Didit |
+| `GET /vehiculos`, `POST /vehiculos/ocr-tarjeta`, `POST /vehiculos/confirmar`, `PUT /vehiculos/:id`, `DELETE /vehiculos/:id` | JWT (las de escritura y OCR exigen `biometria`) | vehículos del cliente (HU03) |
+| `POST /vehiculos/runt-consultar`, `GET /vehiculos/runt-status/:jobId`, `POST /vehiculos/runt-cancelar/:jobId` | JWT | consulta al RUNT |
+| `GET /servicios/catalogo` | JWT y rol cliente | tipos de lavado activos con precio (HU05) |
+| `GET /servicios/vehiculos` | JWT y rol cliente | vehículos del cliente con datos mínimos para elegir (HU05) |
 
 El `ValidationPipe` global transforma DTOs, permite solo propiedades declaradas y rechaza campos desconocidos. Esto evita, por ejemplo, aceptar `role` arbitrario en un cuerpo de registro. El filtro global normaliza errores a `{ statusCode, message }` y oculta detalles de errores inesperados; mensajes de validación y negocio están en español.
 
@@ -151,6 +172,8 @@ La ruta pública debe marcarse expresamente. No se serializan entidades ORM: las
 - `JwtAuthGuard` es global. Para rutas privadas extrae `Authorization: Bearer ...` y delega la verificación a `JwksTokenVerifier`, que usa claves públicas JWKS remotas de Supabase y valida emisor/audiencia/expiración.
 - `@Public()` excluye una ruta de autenticación. Las rutas públicas no deben usar datos de identidad confiables del cuerpo para simular un usuario.
 - Después del JWT, `RolesGuard` aplica autorización. `@Roles('admin')` restringe a rol; `@AllowWithoutRole()` se reserva para flujos autenticados que todavía no tienen rol. El rol de negocio se lee de `app_metadata.role`, no del claim `role` de PostgreSQL.
+- Después de `RolesGuard` corren dos guards globales de HU32: `PoliticasGuard` (403 «Debes aceptar la nueva versión de nuestras políticas» si hay documentos del registro con versión nueva sin aceptar; se salta con `@PermitePoliticasPendientes()`) y `RequiereAceptacionGuard` (exige una aceptación concreta, p. ej. `@RequiereAceptacion('biometria')`). El orden global es JWT → rol → políticas → aceptación.
+- La sesión y `GET /me` traen `identidadVerificada` y `politicasPendientes`, leídos de `clientes`/`conductores` y de las aceptaciones. Las rutas de la HU06 (solicitar el servicio) deben exigir `identidadVerificada`; el catálogo de la HU05 no.
 - La App guarda tokens en SecureStore nativo (con alternativa web en `localStorage`). El cliente Axios adjunta el bearer y comparte una única promesa de refresh para evitar reutilizar concurrentemente un refresh token rotatorio. Reintenta una petición fallida por 401 una sola vez.
 - Login y registro están limitados por IP mediante `@nestjs/throttler`: 5 intentos de login/15 min y 10 registros/hora. El almacenamiento en memoria es apropiado para una instancia MVP, no para escalar réplicas.
 - Google OAuth se canjea desde la app mediante Supabase y PKCE; luego la sesión se maneja igual que las demás.
@@ -179,9 +202,12 @@ Desde `backend/`:
 ```powershell
 npm test
 npm run test:e2e
+npm run test:rls   # contra Supabase real; escribe filas temporales y las borra
 npm run lint
 npm run build
 ```
+
+> **Docker monta `./backend/dist`.** Tras cambiar el código del backend hay que ejecutar `npm run build` y reiniciar el contenedor (`docker restart lavacarti-backend`); si no, el celular habla con la compilación anterior (en la HU05 esto hizo que el catálogo llegara con la forma vieja).
 
 Desde `frontend/`:
 
@@ -191,19 +217,25 @@ npm run lint
 npx tsc --noEmit
 ```
 
-Desde `ocr_service/`, activar el entorno Python del proyecto e instalar `requirements.txt`; ejecutar `pytest` para pruebas de parser. El README específico de HU01 contiene el flujo local de Supabase/Expo y detalles de variables. En Compose raíz se levantan solo backend y OCR; Supabase es externo y la app móvil se ejecuta con Expo.
+Desde `ocr_service/`, activar el entorno Python del proyecto e instalar `requirements.txt`. Hoy no hay pruebas Python en el repositorio. El README específico de HU01 contiene el flujo local de Supabase/Expo y detalles de variables. En Compose raíz se levantan `backend`, `ocr-service`, `runt-service` y `redis`; Supabase es externo y la app móvil se ejecuta con Expo Go.
 
 ## Riesgos y deuda técnica a tener presentes
 
 - **Documentación desactualizada:** README raíz y algunos documentos describen el repo como andamiaje sin implementación. Este onboarding y los READMEs de HU deben contrastarse con el código al cambiarlo.
-- **Datos personales en logs/archivos OCR:** el gateway Nest registra datos extraídos; FastAPI registra texto y datos parseados, imprime texto y guarda la última imagen en `/tmp/last_received.jpg`. Son datos de cédula: quitar/reducir estos logs y definir retención antes de producción.
+- **Datos personales en logs:** el gateway Nest de OCR ya solo registra tamaño, tipo de documento y confianza, y ya no existe `/tmp/last_received.jpg`. Siguen registrando datos personales: `tarjeta_parser.py` (fragmento del texto de la tarjeta) en el OCR y `didit-licencia.service.ts:239` (`JSON.stringify` de los datos extraídos de la licencia). Reducirlos y definir retención antes de producción.
 - **Límite de upload tardío:** el límite de 5 MB está en el caso de uso, después de `FileInterceptor` que recibe el buffer. Debe limitarse también en Multer/proxy y en FastAPI para controlar consumo de memoria.
-- **OCR sin autenticación:** `POST /ocr/process-id` es público y procesa información de identificación. Evaluar abuso, rate limit y controles de exposición antes de producción.
+- **OCR sin límite de uso:** `POST /ocr/process-id` ya exige JWT y la aceptación de `biometria`, pero no tiene rate limit; evaluar abuso antes de producción.
 - **Chequeo de cédula duplicada:** `listUsers()` se consulta sin paginación visible; el chequeo puede quedar incompleto al crecer la cantidad de usuarios. La unicidad debe reforzarse con constraints/índices de base de datos como fuente final de verdad.
 - **Esquema tolerante a drift:** el fallback de perfil detecta errores buscando la palabra `column` y reintenta con un payload antiguo. Esto puede ocultar una migración pendiente; preferir migraciones verificables y errores explícitos.
 - **Operación multi-instancia:** rate limiting en memoria no comparte estado entre réplicas. La revocación de access token tampoco es inmediata: un JWT ya emitido puede seguir válido hasta expirar.
 - **Desalineación admin/RLS:** el rol de API y el registro administrativo de base de datos son dos fuentes coordinadas manualmente.
 - **Flujo de registro Google y OCR:** revisar `completar-registro.tsx`; el escaneo allí no debe confundirse con persistencia garantizada del perfil. El flujo persistente de perfil está separado.
+- **OCR de cédula roto desde HU03:** `HttpOCRGateway` (`backend/src/ocr/infrastructure/http-ocr.gateway.ts`) llama a `/api/v1/extract-id`, pero `ocr_service/main.py` solo expone `/health` y `/api/v1/extract-tarjeta`. Por eso `POST /ocr/process-id` (escaneo de cédula, HU02) no puede funcionar contra el servicio actual. Pendiente de decidir: restaurar el endpoint o mover el parseo de cédula.
+- **Deriva entre migraciones y base (HU03):** `20261003000000_hu03_vehiculos.sql` define `user_id` y políticas que la base real no tiene (usa `cliente_id`); `tipos_lavado`, `clientes` y varias políticas existen sin migración en el repo. Pendiente: reconciliar.
+- **`GET /vehiculos` (HU03) sin `@Roles('cliente')`:** conductor y administrador pueden llamarlo (reciben lista vacía). La HU05 usa su propio `GET /servicios/vehiculos` con rol cliente.
+- **Lectura de `user_metadata` en HU03:** si el cliente no tiene fila en `clientes`, `supabase-vehiculos.repositorio.ts` (`guardar`, ~línea 60) la crea con `user_metadata` (editable por la persona) y valores de relleno (`CLIENTE`, `PENDIENTE`, cédula `00000000`). Debería exigir el perfil real.
+- **`vehiculos` solo se protege por código:** el repositorio usa la llave de servicio y el aislamiento entre clientes depende del filtro por `cliente_id`. La política `cliente_ve_sus_vehiculos` (HU05) agrega una barrera de lectura por token; la escritura por token sigue sin políticas a propósito.
+- **Escritura de la HU06 pendiente:** `servicios` necesita su INSERT por política (`cliente_solicita_servicio`) o un repositorio con llave de servicio, y el trigger de precio ya existe en la base.
 
 ## Referencias de código
 
@@ -211,6 +243,8 @@ Desde `ocr_service/`, activar el entorno Python del proyecto e instalar `require
 - Caso de uso de auth y puerto: [backend/src/auth/application/auth.service.ts](../backend/src/auth/application/auth.service.ts), [backend/src/auth/application/auth.gateway.ts](../backend/src/auth/application/auth.gateway.ts)
 - Controlador/DTO de auth y adaptador Supabase: [backend/src/auth/presentation/auth.controller.ts](../backend/src/auth/presentation/auth.controller.ts), [backend/src/auth/presentation/dto/register.dto.ts](../backend/src/auth/presentation/dto/register.dto.ts), [backend/src/auth/infrastructure/supabase-auth.gateway.ts](../backend/src/auth/infrastructure/supabase-auth.gateway.ts)
 - Guards y manejo global HTTP: [backend/src/auth/presentation/guards/jwt-auth.guard.ts](../backend/src/auth/presentation/guards/jwt-auth.guard.ts), [backend/src/auth/presentation/guards/roles.guard.ts](../backend/src/auth/presentation/guards/roles.guard.ts), [backend/src/common/http-exception.filter.ts](../backend/src/common/http-exception.filter.ts)
-- Flujo OCR en Nest/Python: [backend/src/ocr/application/process-id-image.use-case.ts](../backend/src/ocr/application/process-id-image.use-case.ts), [ocr_service/main.py](../ocr_service/main.py), [ocr_service/app/services/id_parser.py](../ocr_service/app/services/id_parser.py)
+- Flujo OCR en Nest/Python: [backend/src/ocr/application/process-id-image.use-case.ts](../backend/src/ocr/application/process-id-image.use-case.ts), [ocr_service/main.py](../ocr_service/main.py), [ocr_service/app/services/tarjeta_parser.py](../ocr_service/app/services/tarjeta_parser.py)
 - Renovación de sesión móvil: [frontend/src/core/api/client.ts](../frontend/src/core/api/client.ts)
+- Catálogo y vehículos para elegir (HU05): [backend/src/servicios/](../backend/src/servicios/), [frontend/src/app/(app)/reservar-lavado.tsx](../frontend/src/app/%28app%29/reservar-lavado.tsx), [specs/HU05-tipo-lavado/README.md](../specs/HU05-tipo-lavado/README.md)
+- Políticas legales y guards de HU32: [specs/HU32-politicas/README.md](../specs/HU32-politicas/README.md)
 - Guía de desarrollo y pruebas HU01: [specs/HU01-auth/README.md](../specs/HU01-auth/README.md)
