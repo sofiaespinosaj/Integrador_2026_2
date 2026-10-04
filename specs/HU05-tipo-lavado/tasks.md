@@ -75,7 +75,7 @@
   - Verifica: `npx vitest run` verde.
   - Commit: `feat(servicios): cliente HTTP del catálogo y vehículos seleccionables`
 
-- [ ] **T11 · Contexto de la selección** (1,5 h) — RF-11, DD-7
+- [x] **T11 · Contexto de la selección** (1,5 h) — RF-11, DD-7
   - Crea `features/servicios/application/SeleccionLavadoContext.tsx` (`SeleccionLavadoProvider`, `useSeleccionLavado`; `limpiar()` automático al cambiar `user?.id`). Modifica `frontend/src/app/_layout.tsx`: envuelve `Navegacion` con el provider dentro de `AuthProvider`.
   - Verifica: `npx tsc --noEmit` sin errores nuevos en estos archivos; la app arranca (`npx expo export --platform android` compila); manual: cerrar sesión y entrar con otra cuenta no conserva selección (se comprueba completo en T14).
   - Commit: `feat(servicios): contexto compartido de la selección de lavado`
