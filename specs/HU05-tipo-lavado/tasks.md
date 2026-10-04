@@ -105,11 +105,18 @@
   - Verifica: cada afirmación del README y del documento coincide con el código/migraciones (se contrasta con `grep`); enlaces relativos válidos.
   - Commit: `docs(HU05): README de la HU y actualización del onboarding técnico`
 
-- [ ] **T16 · Revisión final y cierre** (2 h) — Definición de terminado
+- [x] **T16 · Revisión final y cierre** (2 h) — Definición de terminado
   - Ejecuta: `npm run build`, `npx vitest run`, `npm run test:e2e`, `npm run lint` (backend); `npx tsc --noEmit`, `npx vitest run`, `npx expo lint` y `npx expo export --platform android` (app); `npm run test:rls` (con tu confirmación).
   - Revisa: ninguna llave ni dato personal en el diff (`git diff develop...HEAD`), el historial conserva `987c174`, no se modificó `backend/src/vehiculos/`, ningún cambio de esquema fuera de las dos migraciones aprobadas, y marca el checklist de la definición de terminado del encargo.
   - Entrega en el chat: resumen de lo hecho, resultados reales (incluidos los fallos previos que siguen igual) y la **lista de lo que Santiago debe saber** para que se la envíes. No abro el PR a develop salvo que me lo pidas.
   - Commit: `docs(HU05): cierre de tareas y resultados de la revisión final`
+  - **Resultados (2026-10-04):**
+    - Backend: `npm run build` y `tsc` limpios; 199 pruebas unitarias; e2e 92/93 (el único fallo es el `429 en el registro número 11…`, igual que en `develop`); lint 3 advertencias (las mismas de `develop`).
+    - App: `tsc` limpio; 69 pruebas; lint 10 problemas (3 errores y 7 advertencias, todos previos en archivos de HU03 y de OCR; antes eran 11) y **ninguno** en los archivos de la HU05, Home, `FondoLavado`, tema ni `_layout`; el bundle de Android compila.
+    - RLS: `npm run test:rls` se ejecutó en T08 (HU32 15/15, HU05 22/22, limpieza en 0). No se volvió a correr: ni la base ni los scripts cambiaron desde entonces.
+    - Revisión del diff contra `develop` (43 archivos): sin llaves ni datos personales en líneas añadidas; sin `.env` versionados; `987c174` de Santiago es ancestro de `HEAD`; `backend/src/vehiculos/` sin cambios; el único cambio de esquema son las dos migraciones aprobadas y aplicadas.
+    - Estados de la pantalla (catálogo vacío, sin vehículos, error con reintento, «Continuar») revisados contra el código de `reservar-lavado.tsx`.
+    - Pendiente de Sofía: repetir en Expo Go los puntos 8 y 9 del README (encabezado fijo y pantalla de ~320 dp) tras los últimos ajustes de interfaz. No se abrió el PR a `develop`.
 
 ---
 
