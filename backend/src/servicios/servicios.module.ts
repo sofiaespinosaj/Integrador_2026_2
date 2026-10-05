@@ -4,6 +4,9 @@ import { ServiciosGateway } from './application/servicios.gateway.js';
 import { SupabaseServiciosGateway } from './infrastructure/supabase-servicios.gateway.js';
 import { GetCatalogoUseCase } from './application/get-catalogo.use-case.js';
 import { ListarVehiculosSeleccionablesUseCase } from './application/listar-vehiculos-seleccionables.use-case.js';
+import { ObtenerReglasUseCase } from './application/obtener-reglas.use-case.js';
+import { Reloj } from './domain/reloj.js';
+import { RelojSistema } from './infrastructure/reloj-sistema.js';
 import { ServiciosController } from './presentation/servicios.controller.js';
 import { ListarVehiculosUseCase } from '../vehiculos/application/listar-vehiculos.use-case.js';
 import { VehiculosRepositorio } from '../vehiculos/domain/vehiculos.gateway.js';
@@ -19,6 +22,8 @@ import { SupabaseVehiculosRepositorio } from '../vehiculos/infrastructure/supaba
     },
     GetCatalogoUseCase,
     ListarVehiculosSeleccionablesUseCase,
+    ObtenerReglasUseCase,
+    { provide: Reloj, useClass: RelojSistema },
     // Reutilizados de HU03 sin modificar su módulo (design.md DD-3).
     ListarVehiculosUseCase,
     {

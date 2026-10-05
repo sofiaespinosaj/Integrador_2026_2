@@ -31,7 +31,7 @@
   - Verifica: `npx vitest run` y `npx tsc --noEmit` limpios; la tabla tiene al menos 20 casos.
   - Commit: `feat(servicios): reglas de la solicitud y validación de la hora de recogida`
 
-- [ ] **T04 · Puertos, reloj y `GET /servicios/reglas`** (2,5 h) — RF-05, RF-06, RF-20, RNF-09
+- [x] **T04 · Puertos, reloj y `GET /servicios/reglas`** (2,5 h) — RF-05, RF-06, RF-20, RNF-09
   - Crea `domain/servicio.ts` (`ServicioCreado`, `DatosNuevoServicio`), `domain/servicios.repositorio.ts` (puerto), `domain/reloj.ts` y `infrastructure/reloj-sistema.ts`, `application/obtener-reglas.use-case.ts` (+ prueba). Modifica `presentation/servicios.controller.ts` (`GET /servicios/reglas`) y `servicios.module.ts`. Crea `backend/test/servicios-reglas.e2e-spec.ts`.
   - Verifica: unitarias y e2e verdes; `GET /servicios/reglas` → 200 con la forma exacta y `ahoraUtc` del reloj inyectado; 403 conductor y administrador; 401 sin token. Build y reinicio del contenedor; `curl` sin token → 401.
   - Commit: `feat(servicios): GET /servicios/reglas con la hora del servidor`
