@@ -100,6 +100,7 @@ Borrar un cliente **elimina sus vehículos en cascada** (`vehiculos_cliente_id_f
 - **El límite de activas no es atómico:** dos solicitudes **distintas** simultáneas podrían dejar un servicio más que el límite.
 - **Sin limitador de frecuencia en `POST /servicios`:** no hay un limitador global (solo `@UseGuards(ThrottlerGuard)` en login, registro y sesión de licencia); el tope de activas limita la creación pero no los intentos rechazados.
 - **Permisos amplios por defecto de Supabase** (`anon` y `authenticated` con todos los privilegios, incluido `TRUNCATE`, sobre `servicios` e `historial_estados`): lo que protege es RLS (la API de Supabase no expone `TRUNCATE`).
+- **Android 12 o superior: ubicación aproximada.** La persona puede conceder solo la ubicación aproximada (`permiso.android.accuracy === 'coarse'`); la app la acepta como válida y el punto de recogida quedaría impreciso (la dirección en texto sigue siendo lo que ve el conductor). Pendiente de decidir si se exige la precisa o se avisa; importa para la asignación por distancia de la HU08.
 - **Texto del permiso de ubicación:** el de `app.json` aplica a compilaciones propias; en **Expo Go** el cuadro del sistema muestra el texto de Expo Go, por eso la pantalla de dirección explica antes el uso.
 - Pendientes previos de la HU05 que siguen: el OCR de cédula apunta a un endpoint que ya no existe, y el e2e `429 en el registro número 11…` ya fallaba en `develop`.
 
