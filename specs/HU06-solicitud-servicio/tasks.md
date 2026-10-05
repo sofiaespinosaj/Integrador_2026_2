@@ -117,7 +117,7 @@
   - Verifica: `tsc`, lint sin advertencias nuevas, bundle; sin textos a mano de tamaño de letra.
   - Commit: `feat(servicios): pantalla de dirección con ubicación actual e indicaciones de acceso`
 
-- [ ] **T20 · Pantalla de fecha y hora** (3 h) — RF-05, RF-06
+- [x] **T20 · Pantalla de fecha y hora** (3 h) — RF-05, RF-06
   - Crea `app/solicitar/fecha-hora.tsx` y `presentation/SelectorFechaHora.tsx`: pide `GET /servicios/reglas` (cargando, error con «Reintentar»), muestra días y franjas válidas calculadas con `ahoraUtc` del servidor, la nota «Hora de Colombia» y guarda el instante en UTC. «Continuar» hasta elegir una franja.
   - Verifica: `tsc`, lint, bundle; las franjas mostradas coinciden con `esFranjaValida`; sin «NaN» ni «undefined».
   - Commit: `feat(servicios): pantalla de fecha y hora con franjas válidas del servidor`
