@@ -65,6 +65,55 @@ describe('HU32 legal y aceptaciones (e2e)', () => {
     });
   });
 
+  describe('POST /aceptaciones con la versión que la persona vio (HU28, RF-27 y RF-28)', () => {
+    const aceptar = async (cuerpo: object) =>
+      http().post('/aceptaciones').set('Authorization', await bearer('cliente')).send(cuerpo);
+
+    it('con la versión vigente → 201 y se registra la vigente', async () => {
+      const res = await aceptar({ tipo: 'servicio', version: '1.0' });
+      expect(res.status).toBe(201);
+      expect(res.body).toEqual({ tipo: 'servicio', version: '1.0', aceptadoAt: '2026-10-01T15:04:05.000Z' });
+      expect(repos.aceptaciones.registrar).toHaveBeenCalledWith(expect.any(String), 'user-1', 'servicio', '1.0');
+    });
+
+    it('con una versión que NO es la vigente → 409 con el cuerpo exacto y sin fila nueva', async () => {
+      const res = await aceptar({ tipo: 'servicio', version: '0.9' });
+      expect(res.status).toBe(409);
+      expect(res.body).toEqual({
+        statusCode: 409,
+        message: 'La versión que viste ya no es la vigente. Léela de nuevo y acéptala',
+        code: 'VERSION_NO_VIGENTE',
+      });
+      expect(repos.aceptaciones.registrar).not.toHaveBeenCalled();
+      expect(repos.filas.get('user-1') ?? []).toHaveLength(0);
+    });
+
+    it.each(['servicio', 'terminos', 'privacidad'] as const)(
+      'SIN versión (los flujos de siempre) → 201 y registra la vigente de %s, igual que antes',
+      async (tipo) => {
+        const vigente = VIGENTES.find((d) => d.tipo === tipo)!.version;
+        const res = await aceptar({ tipo });
+        expect(res.status).toBe(201);
+        expect(res.body).toEqual({ tipo, version: vigente, aceptadoAt: '2026-10-01T15:04:05.000Z' });
+        expect(repos.aceptaciones.registrar).toHaveBeenCalledWith(expect.any(String), 'user-1', tipo, vigente);
+      },
+    );
+
+    it('la re-aceptación de varios documentos (como aceptar-politicas.tsx), sin versión, sigue igual', async () => {
+      for (const tipo of ['terminos', 'privacidad'] as const) {
+        await aceptar({ tipo }).then((r) => expect(r.status).toBe(201));
+      }
+      const pendientes = await http().get('/aceptaciones/pendientes').set('Authorization', await bearer('cliente')).expect(200);
+      expect(pendientes.body).toEqual([]);
+    });
+
+    it('un tipo que no aplica al rol sigue dando 400, con o sin versión', async () => {
+      const res = await aceptar({ tipo: 'terminos_conductor', version: '1.0' });
+      expect(res.status).toBe(400);
+      expect(res.body).toEqual({ statusCode: 400, message: 'Ese documento no aplica para tu cuenta' });
+    });
+  });
+
   describe('re-aceptación no incluye servicio (CA-17)', () => {
     it('cliente con terminos y privacidad vigentes y sin servicio: sin pendientes', async () => {
       const auth = await bearer('cliente');
