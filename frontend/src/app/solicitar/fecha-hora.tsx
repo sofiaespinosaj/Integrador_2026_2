@@ -25,16 +25,24 @@ export default function FechaHoraScreen() {
   const [mensajeError, setMensajeError] = useState('');
   const [reglas, setReglas] = useState<ReglasSolicitud | null>(null);
   const [claveDia, setClaveDia] = useState<string | null>(null);
+  // Falló una recarga (p. ej. sin red) pero ya hay horarios en pantalla: se avisa sin taparlos.
+  const [recargaFallida, setRecargaFallida] = useState(false);
   const hayDatos = useRef(false);
 
   const cargar = useCallback(async () => {
     try {
       setReglas(await getReglas());
       hayDatos.current = true;
+      setRecargaFallida(false);
       setFase('listo');
     } catch (error) {
-      setMensajeError(mensajeDeError(error));
-      setFase('error');
+      if (hayDatos.current) {
+        // Ya hay horarios en pantalla: se conservan (el servidor valida de nuevo al confirmar).
+        setRecargaFallida(true);
+      } else {
+        setMensajeError(mensajeDeError(error));
+        setFase('error');
+      }
     }
   }, []);
 
@@ -101,6 +109,7 @@ export default function FechaHoraScreen() {
         </View>
       ) : reglas ? (
         <>
+          {recargaFallida ? <Aviso tipo="info" texto="No pudimos actualizar los horarios. Revisa tu conexión; te mostramos los últimos que conocíamos" /> : null}
           {horaVencida ? <Aviso texto="La hora que habías elegido ya no está disponible. Elige otra" /> : null}
           <SelectorFechaHora
             dias={dias}

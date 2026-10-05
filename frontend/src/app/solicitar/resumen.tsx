@@ -35,6 +35,8 @@ export default function ResumenScreen() {
   const [catalogo, setCatalogo] = useState<TipoLavado[]>([]);
   const [errorEnvio, setErrorEnvio] = useState<ErrorEnvio | null>(null);
   const [enviando, setEnviando] = useState(false);
+  // Falló una recarga (p. ej. sin red) pero ya hay datos en pantalla: se avisa sin taparlos.
+  const [recargaFallida, setRecargaFallida] = useState(false);
   // Precio vigente que la persona ya vio y aceptó tras un cambio de precio.
   const [precioAceptado, setPrecioAceptado] = useState<number | null>(null);
   const hayDatos = useRef(false);
@@ -53,10 +55,16 @@ export default function ResumenScreen() {
       setCatalogo(nuevoCatalogo);
       cargadoEn.current = Date.now();
       hayDatos.current = true;
+      setRecargaFallida(false);
       setFase('listo');
     } catch (error) {
-      setMensajeError(mensajeDeError(error));
-      setFase('error');
+      if (hayDatos.current) {
+        // Ya hay datos en pantalla: se conservan; al confirmar, el servidor valida de nuevo.
+        setRecargaFallida(true);
+      } else {
+        setMensajeError(mensajeDeError(error));
+        setFase('error');
+      }
     }
   }, []);
 
@@ -112,9 +120,11 @@ export default function ResumenScreen() {
     if (envioEnCurso.current || !puedeConfirmar || !reglas || !datos.coordenadas || !horaElegida) return;
 
     // Antes de enviar: con la hora del servidor más el tiempo que pasó desde que llegó, ¿la franja sigue valiendo?
+    // Si ya no vale se avisa aquí mismo (no se manda a otra pantalla: sin red, esa pantalla solo mostraría un error
+    // de conexión y se perdería el motivo) y no se llama a la API.
     const ahoraEstimado = new Date(Date.parse(reglas.ahoraUtc) + (Date.now() - cargadoEn.current));
     if (!esFranjaValida(horaElegida, ahoraEstimado, reglas)) {
-      router.back();
+      setErrorEnvio({ mensaje: 'La hora elegida ya no está disponible. Elige otra', sePuedeRevisar: true });
       return;
     }
 
@@ -183,6 +193,7 @@ export default function ResumenScreen() {
         </View>
       ) : (
         <>
+          {recargaFallida ? <Aviso tipo="info" texto="No pudimos actualizar los datos. Revisa tu conexión; te mostramos los últimos que conocíamos" /> : null}
           {tipoNoDisponible ? (
             <View style={styles.bloque}>
               <Aviso texto="Este tipo de lavado ya no está disponible. Elige otro" />
