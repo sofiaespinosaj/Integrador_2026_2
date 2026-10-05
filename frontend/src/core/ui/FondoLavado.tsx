@@ -55,12 +55,14 @@ export function FondoLavado({ titulo, subtitulo, children, encabezadoFijo, onVol
           </View>
         </LinearGradient>
 
-        <ScrollView contentContainerStyle={[styles.contenidoFijo, { paddingBottom: insets.bottom + 24 }]} keyboardShouldPersistTaps="handled">
-          <View style={styles.tarjeta}>
-            <Text style={styles.subtitulo}>{subtitulo}</Text>
-            {children}
-          </View>
-        </ScrollView>
+        <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+          <ScrollView contentContainerStyle={[styles.contenidoFijo, { paddingBottom: insets.bottom + 24 }]} keyboardShouldPersistTaps="handled">
+            <View style={styles.tarjeta}>
+              <Text style={styles.subtitulo}>{subtitulo}</Text>
+              {children}
+            </View>
+          </ScrollView>
+        </KeyboardAvoidingView>
       </View>
     );
   }

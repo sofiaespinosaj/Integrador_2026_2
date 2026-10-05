@@ -112,7 +112,7 @@
   - Verifica: `tsc`, lint y bundle; `grep` confirma que no se usa `SecureStore`, `AsyncStorage` ni `localStorage` para estos datos; sin selección, el hook lleva a `/reservar-lavado`.
   - Commit: `feat(servicios): estado compartido en memoria de la solicitud y rutas base`
 
-- [ ] **T19 · Pantalla de dirección** (3 h) — RF-01, RF-02, RF-03, RF-04
+- [x] **T19 · Pantalla de dirección** (3 h) — RF-01, RF-02, RF-03, RF-04
   - Crea `app/solicitar/direccion.tsx`: dirección (≤ 200), botón «Usar mi ubicación actual» con el aviso «Usaremos tu ubicación actual como punto de recogida. Confirma que estás en esa dirección», indicaciones multilínea con contador (≤ 500), estados de ubicación (cargando, guardada, permiso negado con «Reintentar» y «Abrir ajustes», GPS apagado, tiempo agotado). «Continuar» deshabilitado hasta tener dirección válida y coordenadas. `FondoLavado` con `encabezadoFijo` y `onVolver`, `tipografia`, sin desbordes.
   - Verifica: `tsc`, lint sin advertencias nuevas, bundle; sin textos a mano de tamaño de letra.
   - Commit: `feat(servicios): pantalla de dirección con ubicación actual e indicaciones de acceso`
