@@ -28,7 +28,8 @@ export function Casilla({ marcada, onCambiar, children }: Props) {
 }
 
 const styles = StyleSheet.create({
-  fila: { flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 14 },
+  // minHeight 44: área táctil mínima de la fila completa aunque la etiqueta quepa en una sola línea (HU28, RNF-05).
+  fila: { flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 14, minHeight: 44 },
   caja: {
     width: 24,
     height: 24,

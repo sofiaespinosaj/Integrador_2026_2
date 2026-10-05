@@ -78,7 +78,7 @@
   - Verifica: `tsc` y lint sin errores nuevos. Como no hay librería de pruebas de componentes, la lógica que importa queda en las funciones puras de T10 (ya probadas) y se verifica el hook con la secuencia de las pruebas manuales (T18); revisión de que **no** guarda nada en disco ni usa el reloj del teléfono.
   - Commit: `feat(servicios): hook para consultar y registrar la aceptación de la política de servicio`
 
-- [ ] **T14 · `Casilla` con alto mínimo de 44** (1 h) — RNF-05, RNF-07
+- [x] **T14 · `Casilla` con alto mínimo de 44** (1 h) — RNF-05, RNF-07
   - Modifica `frontend/src/core/ui/Casilla.tsx`: `minHeight: 44` en `styles.fila` (y nada más). Es un componente **compartido** (registro, autorización biométrica, re-aceptación, y ahora la política de servicio).
   - Verifica: revisión del diff (una sola línea); `tsc`, lint y el bundle de Android compilan; las pruebas existentes siguen en verde. La comprobación visual en el registro, la biometría y la re-aceptación va en las pruebas manuales (T18, punto 10 de `design.md` §7.1).
   - Commit: `fix(ui): la casilla de aceptación tiene un área táctil mínima de 44`
