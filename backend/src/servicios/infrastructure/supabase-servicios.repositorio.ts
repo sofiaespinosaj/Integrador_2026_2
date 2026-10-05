@@ -4,6 +4,8 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { ESTADOS_NO_ACTIVOS, TOPE_LISTA_SERVICIOS } from '../domain/reglas-solicitud.js';
 import type {
   ClienteDelUsuario,
+  DatosActualizacion,
+  DatosCancelacion,
   DatosNuevoServicio,
   FiltroServicios,
   ServicioDetalleGuardado,
@@ -237,6 +239,51 @@ export class SupabaseServiciosRepositorio extends ServiciosRepositorio {
       .eq('cliente_id', clienteId)
       .maybeSingle();
     if (error) this.fallar('buscar el servicio', error);
+    return data ? filaADetalle(data as unknown as FilaDetalle) : null;
+  }
+
+  async actualizar(datos: DatosActualizacion): Promise<ServicioDetalleGuardado | null> {
+    const { cambios } = datos;
+    const cambio: Record<string, unknown> = {};
+    if (cambios.direccion !== undefined && cambios.latitud !== undefined && cambios.longitud !== undefined) {
+      // La entrega es igual a la recogida (decisión provisional de la HU06).
+      cambio.direccion_recogida = cambios.direccion;
+      cambio.latitud_recogida = cambios.latitud;
+      cambio.longitud_recogida = cambios.longitud;
+      cambio.direccion_entrega = cambios.direccion;
+      cambio.latitud_entrega = cambios.latitud;
+      cambio.longitud_entrega = cambios.longitud;
+    }
+    if (cambios.fechaHoraRecogida !== undefined) cambio.fecha_hora_recogida = cambios.fechaHoraRecogida;
+    if (cambios.indicacionesAcceso !== undefined) cambio.indicaciones_acceso = cambios.indicacionesAcceso;
+    if (Object.keys(cambio).length === 0) throw new Error('No se pudo actualizar el servicio (sin cambios)');
+
+    // Sin precio, estado ni updated_at. El WHERE comprueba cliente, estado y plazo en el mismo UPDATE.
+    const { data, error } = await this.admin
+      .from('servicios')
+      .update(cambio)
+      .eq('id', datos.id)
+      .eq('cliente_id', datos.clienteId)
+      .eq('estado', 'solicitado')
+      .gte('fecha_hora_recogida', datos.limiteEdicion.toISOString())
+      .select(COLUMNAS_DETALLE)
+      .maybeSingle();
+    if (error) this.fallar('actualizar el servicio', error);
+    return data ? filaADetalle(data as unknown as FilaDetalle) : null;
+  }
+
+  async cancelar(datos: DatosCancelacion): Promise<ServicioDetalleGuardado | null> {
+    // El historial lo escribe el trigger; con la llave de servicio auth.uid() es nulo, así que el actor
+    // queda en cancelado_por.
+    const { data, error } = await this.admin
+      .from('servicios')
+      .update({ estado: 'cancelado', cancelado_at: datos.ahora.toISOString(), cancelado_por: datos.userId })
+      .eq('id', datos.id)
+      .eq('cliente_id', datos.clienteId)
+      .eq('estado', 'solicitado')
+      .select(COLUMNAS_DETALLE)
+      .maybeSingle();
+    if (error) this.fallar('cancelar el servicio', error);
     return data ? filaADetalle(data as unknown as FilaDetalle) : null;
   }
 

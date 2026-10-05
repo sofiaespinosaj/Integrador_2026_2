@@ -1,5 +1,7 @@
 import type {
   ClienteDelUsuario,
+  DatosActualizacion,
+  DatosCancelacion,
   DatosNuevoServicio,
   FiltroServicios,
   ServicioDetalleGuardado,
@@ -35,4 +37,11 @@ export abstract class ServiciosRepositorio {
   abstract listarDelCliente(clienteId: string, filtro: FiltroServicios): Promise<ServicioDetalleGuardado[]>;
   // Solo si el servicio es de ese cliente: uno ajeno y uno inexistente son indistinguibles (null).
   abstract buscarDetalle(id: string, clienteId: string): Promise<ServicioDetalleGuardado | null>;
+  // UPDATE atómico: solo si el servicio es del cliente, sigue en «solicitado» y su hora de recogida actual
+  // es de `limiteEdicion` o posterior. null = ninguna fila cumplió (otro estado, plazo vencido o ajeno).
+  // No toca precio, estado ni updated_at (lo mantiene el trigger servicios_updated_at).
+  abstract actualizar(datos: DatosActualizacion): Promise<ServicioDetalleGuardado | null>;
+  // UPDATE atómico a «cancelado», solo si es del cliente y sigue en «solicitado». null = ninguna fila.
+  // El historial lo escribe el trigger registrar_cambio_estado (cambiado_por nulo con la llave de servicio).
+  abstract cancelar(datos: DatosCancelacion): Promise<ServicioDetalleGuardado | null>;
 }

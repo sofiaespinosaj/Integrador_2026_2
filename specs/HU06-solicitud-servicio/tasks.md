@@ -159,7 +159,7 @@ Los números siguen la secuencia (T27 en adelante) para no renumerar las tareas 
   - Verifica: `.spec.ts` del DTO con `precio`, `estado`, `vehiculoId`, `tipoLavadoId`, `clienteId`, cuerpo vacío, dirección sin coordenadas, coordenadas sin dirección y mensajes en español.
   - Commit: `feat(servicios): validación de la edición de una solicitud`
 
-- [ ] **T31 · Escritura en el repositorio: editar y cancelar** (3 h) — RF-39, RF-41, RF-43, RF-46, RNF-02
+- [x] **T31 · Escritura en el repositorio: editar y cancelar** (3 h) — RF-39, RF-41, RF-43, RF-46, RNF-02
   - Agrega `actualizar(datos)` y `cancelar(datos)` al puerto y al repositorio: **`UPDATE` atómico con la llave de servicio**. Editar: `WHERE id AND cliente_id AND estado = 'solicitado' AND fecha_hora_recogida >= :limiteEdicion`, copia dirección y coordenadas a la entrega solo si cambia la dirección, **sin** `precio`, `estado`, `created_at` ni `updated_at` (lo pone el trigger). Cancelar: `estado = 'cancelado'`, `cancelado_at`, `cancelado_por = userId`, `WHERE id AND cliente_id AND estado = 'solicitado'`. Cero filas → `null`. Errores solo con código.
   - Verifica: pruebas del repositorio sobre el cliente simulado (columnas exactas del `UPDATE`, cada condición del `WHERE`, que no aparece `updated_at` ni `precio`, cero filas → `null`).
   - Commit: `feat(servicios): actualización atómica para editar y cancelar solicitudes`

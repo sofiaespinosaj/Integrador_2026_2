@@ -95,3 +95,21 @@ export interface CambiosServicio {
   // Texto vacío o nulo = borrar las indicaciones.
   indicacionesAcceso?: string | null;
 }
+
+// Lo que el repositorio actualiza al editar (UPDATE atómico). Los cambios ya vienen validados y las
+// indicaciones vacías ya son nulas. `limiteEdicion` es la hora de recogida más cercana que aún permite
+// editar (ahora + el plazo): va en el WHERE para que el plazo y el estado se comprueben en el mismo UPDATE.
+export interface DatosActualizacion {
+  id: string;
+  clienteId: string;
+  limiteEdicion: Date;
+  cambios: CambiosServicio;
+}
+
+// Lo que el repositorio escribe al cancelar. `userId` es el actor (`cancelado_por`).
+export interface DatosCancelacion {
+  id: string;
+  clienteId: string;
+  userId: string;
+  ahora: Date;
+}
