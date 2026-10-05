@@ -129,6 +129,29 @@ describe('idTrasError', () => {
   });
 });
 
+describe('403 de política de servicio pendiente (HU28, RF-20)', () => {
+  const guardado: IdSolicitud = { id: 'id-1', huella: 'h' };
+  const pendiente = { response: { status: 403, data: { message: 'Debes aceptar la política de servicio y cancelación', code: 'POLITICA_SERVICIO_PENDIENTE' } } };
+
+  it('debeReutilizarId es verdadero SOLO con el código de política pendiente', () => {
+    expect(debeReutilizarId(pendiente)).toBe(true);
+    expect(debeReutilizarId({ response: { status: 403, data: { message: 'Verifica tu identidad para solicitar un servicio' } } })).toBe(false);
+    expect(debeReutilizarId({ response: { status: 403, data: { message: 'No tienes permiso para esta acción' } } })).toBe(false);
+    expect(debeReutilizarId({ response: { status: 403, data: { message: 'x', code: 'OTRO' } } })).toBe(false);
+  });
+
+  it('idTrasError conserva el id con ese 403', () => {
+    expect(idTrasError(guardado, pendiente)).toBe(guardado);
+  });
+
+  it('los demás 4xx siguen descartando el id (400, 401, 403 de otro tipo, 404, 409 incluido el de un id ajeno)', () => {
+    for (const status of [400, 401, 403, 404, 409, 422]) {
+      expect(idTrasError(guardado, { response: { status, data: {} } })).toBeNull();
+    }
+    expect(idTrasError(guardado, { response: { status: 409, data: { code: 'VERSION_NO_VIGENTE' } } })).toBeNull();
+  });
+});
+
 describe('secuencia de confirmar (lo que hace la pantalla de resumen)', () => {
   // Reproduce, con las funciones puras, cada intento de «Confirmar solicitud».
   const intentar = (previo: IdSolicitud | null, datos: DatosSolicitud, generar: () => string) =>
@@ -156,6 +179,32 @@ describe('secuencia de confirmar (lo que hace la pantalla de resumen)', () => {
     const guardado = idTrasError(primero, { response: { status: 409 } });
     expect(guardado).toBeNull();
     const reintento = intentar(guardado, DATOS, generar);
+    expect(reintento.id).not.toBe(primero.id);
+  });
+
+  it('escenario 3: respuesta perdida → la política cambia → 403 pendiente → se acepta → reintento con el MISMO id (200 con el servicio ya creado)', () => {
+    const generar = generador();
+    const pendiente = { response: { status: 403, data: { code: 'POLITICA_SERVICIO_PENDIENTE' } } };
+    // 1) El primer envío creó el servicio pero la respuesta se perdió: se conserva el id.
+    const primero = intentar(null, DATOS, generar);
+    let guardado = idTrasError(primero, { message: 'Network Error' });
+    // 2) El reintento recibe el 403 de política pendiente: el id se conserva.
+    const segundo = intentar(guardado, DATOS, generar);
+    expect(segundo.id).toBe(primero.id);
+    guardado = idTrasError(segundo, pendiente);
+    expect(guardado).not.toBeNull();
+    // 3) Tras aceptar, el reintento usa el mismo id (el backend devuelve 200 con el servicio que ya existía).
+    const tercero = intentar(guardado, DATOS, generar);
+    expect(tercero.id).toBe(primero.id);
+    expect(generar).toHaveBeenCalledTimes(1);
+  });
+
+  it('tras el 403 pendiente, si se EDITA algo antes de reintentar, el id se renueva (límite que ya existía de la huella)', () => {
+    const generar = generador();
+    const pendiente = { response: { status: 403, data: { code: 'POLITICA_SERVICIO_PENDIENTE' } } };
+    const primero = intentar(null, DATOS, generar);
+    const guardado = idTrasError(primero, pendiente);
+    const reintento = intentar(guardado, { ...DATOS, direccion: 'Cra 23 # 45-12, torre 3' }, generar);
     expect(reintento.id).not.toBe(primero.id);
   });
 

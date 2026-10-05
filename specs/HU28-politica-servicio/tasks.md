@@ -68,7 +68,7 @@
   - Verifica: `aceptaciones.test.ts` (nuevo): `aceptar('biometria')` envía el cuerpo **exactamente** `{ tipo: 'biometria' }`; `aceptar('servicio', '1.0')` envía `{ tipo, version }` y devuelve la aceptación; `estadoAceptacion` acepta `aceptadoAt`; un 409 se propaga; `tsc` (los dos llamadores siguen compilando).
   - Commit: `feat(legal): la app envía la versión mostrada al aceptar y lee la fecha de aceptación`
 
-- [ ] **T12 · El 403 de aceptación conserva el identificador** (1,5 h) — RF-20, D-7
+- [x] **T12 · El 403 de aceptación conserva el identificador** (1,5 h) — RF-20, D-7
   - Modifica `frontend/src/features/servicios/domain/idempotencia.ts`: `debeReutilizarId(error)` devuelve `true` si `esPoliticaPendiente(error)` (antes de las reglas actuales). **Los demás 4xx siguen renovando el `id`.**
   - Verifica: ampliar `idempotencia.test.ts`: el 403 con `POLITICA_SERVICIO_PENDIENTE` **conserva** el `id`; los demás 403 y todos los 4xx **lo renuevan** (incluido el 409 de un `id` ajeno); secuencia completa del escenario 3 de `design.md` §2.4 (respuesta perdida → 403 → aceptar → mismo `id` → 200 con el mismo servicio); las pruebas existentes de la HU06 siguen en verde.
   - Commit: `fix(servicios): el rechazo por política pendiente conserva el identificador de la solicitud`
