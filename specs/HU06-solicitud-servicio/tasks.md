@@ -87,7 +87,7 @@
   - Verifica: `package.json` cambia solo en esas dos líneas; el lock **agrega** `expo-location` y `expo-crypto` en la raíz y **quita** la copia anidada `expo-auth-session/node_modules/expo-crypto` (es la misma versión `57.0.3`, solo sube de nivel; revisado con una simulación previa); `npx tsc --noEmit` y `npx expo export --platform android` compilan.
   - Commit: `chore(app): agregar expo-location y expo-crypto con el texto del permiso en español`
 
-- [ ] **T14 · Tipos y validaciones de la solicitud** (2 h) — RF-01, RF-02
+- [x] **T14 · Tipos y validaciones de la solicitud** (2 h) — RF-01, RF-02
   - Crea `frontend/src/features/servicios/domain/solicitud.ts` (`DatosSolicitud`, `ReglasSolicitud`, `ServicioCreado`, `CrearServicioReq`) y `validaciones.ts` (`validarDireccion`, `validarIndicaciones`, con los límites que llegan de las reglas) con sus pruebas.
   - Verifica: pruebas de dirección vacía, corta, de 200 y 201, solo espacios, e indicaciones vacías, de 500 y 501; `tsc` y pruebas verdes.
   - Commit: `feat(servicios): tipos y validaciones de la solicitud en la app`
