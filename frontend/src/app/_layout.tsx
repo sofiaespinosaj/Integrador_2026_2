@@ -3,6 +3,7 @@ import * as SplashScreen from 'expo-splash-screen';
 import { useEffect } from 'react';
 import { AuthProvider, useAuth } from '@/features/auth/application/AuthContext';
 import { SeleccionLavadoProvider } from '@/features/servicios/application/SeleccionLavadoContext';
+import { SolicitudProvider } from '@/features/servicios/application/SolicitudContext';
 
 // El splash se mantiene hasta saber si hay sesión.
 void SplashScreen.preventAutoHideAsync();
@@ -37,6 +38,7 @@ function Navegacion() {
         <Stack.Screen name="(app)" />
         <Stack.Screen name="escanear-tarjeta" />
         <Stack.Screen name="conductor/registrar-licencia" />
+        <Stack.Screen name="solicitar" />
       </Stack.Protected>
       {/* Los documentos se pueden leer en cualquier estado con conexión (también desde el perfil).
           Va de último: al cambiar de estado, la app abre la primera pantalla permitida, y el visor
@@ -52,7 +54,9 @@ export default function RootLayout() {
   return (
     <AuthProvider>
       <SeleccionLavadoProvider>
-        <Navegacion />
+        <SolicitudProvider>
+          <Navegacion />
+        </SolicitudProvider>
       </SeleccionLavadoProvider>
     </AuthProvider>
   );
