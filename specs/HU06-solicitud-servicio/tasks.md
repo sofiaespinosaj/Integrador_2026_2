@@ -154,7 +154,7 @@ Los números siguen la secuencia (T27 en adelante) para no renumerar las tareas 
   - Verifica: pruebas con reloj falso (acciones por cada caso de T27), 403 sin cliente, 404 idéntico.
   - Commit: `feat(servicios): casos de uso para listar y consultar servicios con acciones permitidas`
 
-- [ ] **T30 · DTO de la edición** (2 h) — RF-37, RF-38, RF-16, RF-14
+- [x] **T30 · DTO de la edición** (2 h) — RF-37, RF-38, RF-16, RF-14
   - Crea `ActualizarServicioDto` (campos opcionales con los mismos validadores y mensajes del DTO de creación): al menos un campo; `direccion`, `latitud` y `longitud` juntos o ninguno; indicaciones vacías = borrar; cualquier otro campo → 400 `El campo "x" no está permitido`. Decoradores ordenados como en `CrearServicioDto` (class-validator evalúa de abajo hacia arriba).
   - Verifica: `.spec.ts` del DTO con `precio`, `estado`, `vehiculoId`, `tipoLavadoId`, `clienteId`, cuerpo vacío, dirección sin coordenadas, coordenadas sin dirección y mensajes en español.
   - Commit: `feat(servicios): validación de la edición de una solicitud`

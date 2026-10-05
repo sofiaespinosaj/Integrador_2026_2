@@ -83,3 +83,15 @@ export interface ServicioDetalle {
 export type ServicioDetalleGuardado = Omit<ServicioDetalle, 'acciones'> & { clienteId: string };
 
 export type FiltroServicios = 'activos' | 'historial';
+
+// Lo que el cliente puede cambiar de un servicio en estado «solicitado» (PATCH /servicios/:id). Nunca
+// precio, estado, vehículo, tipo de lavado ni cliente. La dirección y las coordenadas van juntas.
+export interface CambiosServicio {
+  direccion?: string;
+  latitud?: number;
+  longitud?: number;
+  // Instante UTC en ISO 8601 con «Z».
+  fechaHoraRecogida?: string;
+  // Texto vacío o nulo = borrar las indicaciones.
+  indicacionesAcceso?: string | null;
+}
