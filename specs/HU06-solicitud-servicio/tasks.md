@@ -46,7 +46,7 @@
   - Verifica: consultas y filtros esperados; el `INSERT` no lleva `precio`; mapeo de la fila (`precio` número, fechas ISO UTC, `indicacionesAcceso` nulo); errores traducidos por **código** (`23505` y el del trigger de precio); ningún registro con dirección, coordenadas ni indicaciones.
   - Commit: `feat(servicios): repositorio de servicios con la llave de servicio`
 
-- [ ] **T07 · Caso de uso de crear la solicitud** (3 h) — RF-09, RF-14 a RF-22, RF-25, RNF-02, RNF-03
+- [x] **T07 · Caso de uso de crear la solicitud** (3 h) — RF-09, RF-14 a RF-22, RF-25, RNF-02, RNF-03
   - Crea `application/crear-servicio.use-case.ts` con el orden de `design.md` §2.4 y `crear-servicio.use-case.spec.ts`.
   - Verifica (una prueba por rama): sin identidad (403) y sin perfil (403); **`id` existente del mismo cliente → `creado: false` sin llamar a las demás validaciones, aun con límite alcanzado, hora vencida o vehículo borrado**; `id` de otro cliente → 409; vehículo ajeno e inexistente → la misma respuesta; tipo inactivo → 400; hora → 400; límite → 409; creación sin `precio` y con entrega = recogida y estado `solicitado`; `23505` mismo cliente → 200 y otro cliente → 409; error del trigger de precio → 400; error inesperado → 500; el `Logger` **no recibe** dirección, coordenadas ni indicaciones.
   - Commit: `feat(servicios): caso de uso para crear la solicitud con idempotencia`
