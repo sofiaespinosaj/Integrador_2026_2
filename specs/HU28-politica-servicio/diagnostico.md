@@ -161,3 +161,9 @@ Revisé `legal/politica-servicio-cancelacion.md` (versión 1.0). **No lo modifiq
 ## 7. Siguiente paso
 
 Cuando apruebes esta fase y me pases el resultado de la consulta de §4, escribo `requirements.md` (Fase 1). Si el resultado muestra algo inesperado (por ejemplo, que `servicio` no es un tipo válido o que el documento no está activo), lo reviso antes.
+
+## 8. Resultado de la consulta de §4 (2026-10-05, Sofía)
+
+Nada inesperado. El documento `servicio` v1.0 está **activo** (vigente desde 2026-09-30), menciona el reporte inicial y la cancelación, y **conserva marcadores sin completar** (pendiente del equipo con Credilondon). `tipo = 'servicio'` es válido en ambas tablas, **no hay aceptaciones de `servicio` todavía**, `servicios` **no** tiene columnas de aceptación y **no hace falta migración**. RLS de `aceptaciones_politica`: el usuario solo inserta a su nombre y de la versión activa, solo lee las suyas, y **no hay política de UPDATE ni DELETE** para usuarios.
+
+Dos añadidos de Sofía: (12) ampliar `test:rls` (solo el archivo; la corrida la confirma ella) para comprobar que un cliente no puede registrar una aceptación a nombre de otro usuario ni de una versión inactiva, ni modificar ni borrar la suya, y registrarlo como requisito no funcional (RNF-02 de `requirements.md`); (13) `aceptaciones_politica.user_id` tiene `ON DELETE CASCADE`: al borrar una cuenta (HU33) se borra su evidencia de aceptación; va como nota en el README, sin cambiar nada (§6 de `requirements.md`).
