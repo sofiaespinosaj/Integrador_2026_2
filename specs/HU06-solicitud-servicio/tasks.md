@@ -18,10 +18,11 @@
   - Verifica: revisión del SQL (idempotente, un único cambio de esquema, comentarios con la precondición verificada); `git diff` muestra un solo archivo nuevo.
   - Commit: `feat(db): llave foránea de servicios.vehiculo_id hacia vehiculos para la HU06`
 
-- [ ] **T02 · 🚪 👤 Aplicar la migración a la base compartida** (0,5 h) — **puerta de aprobación**
+- [x] **T02 · 🚪 👤 Aplicar la migración a la base compartida** (0,5 h) — **puerta de aprobación**
   - **Solo con tu confirmación explícita.** La ejecutas tú en el SQL Editor (o me autorizas por escrito). Antes te muestro el SQL final.
   - Verifica (solo lectura): `select conname, pg_get_constraintdef(oid) from pg_constraint where conname = 'servicios_vehiculo_id_fkey';` muestra `FOREIGN KEY (vehiculo_id) REFERENCES vehiculos(id)`; ejecutarla dos veces no cambia nada ni falla.
   - Sin commit; el resultado se anota aquí.
+  - **Resultado (2026-10-04, aplicada por Sofía en el SQL Editor):** `servicios_vehiculo_id_fkey` existe con la definición `FOREIGN KEY (vehiculo_id) REFERENCES vehiculos(id)` (sin `ON DELETE`, o sea `NO ACTION`).
 
 ## Bloque B — Backend
 
