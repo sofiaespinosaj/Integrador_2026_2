@@ -13,7 +13,7 @@
 
 ## Bloque A — Base de datos (solo archivos; nada se ejecuta aquí)
 
-- [ ] **T01 · Script de RLS de la HU28 (solo el archivo)** (3 h) — RF-19, RNF-02, RNF-01
+- [x] **T01 · Script de RLS de la HU28 (solo el archivo)** (3 h) — RF-19, RNF-02, RNF-01
   - Crea `backend/scripts/probar-rls-hu28.mjs` (mismo estilo que `probar-rls-hu06.mjs`) y lo encadena **al final** de `test:rls` en `backend/package.json`. Crea dos cuentas cliente temporales y una versión **inactiva temporal** del documento `servicio` (`hu28-rls-inactiva`); comprueba, **para el tipo `servicio`**: (1) A registra su aceptación de la versión vigente con su token → funciona; (2) A registra a nombre de B → rechazada (`42501`); (3) A registra la versión inactiva → rechazada (`42501`); (4) una versión que no existe → rechazada; (5) sin sesión (llave pública sola) → rechazada; (6) A intenta **modificar** su aceptación → no afecta ninguna fila y no cambia; (7) A intenta **borrar** su aceptación → no afecta ninguna fila y sigue; (8) B no ve las aceptaciones de A y A ve las suyas; (9) limpieza: cuentas, aceptaciones (en cascada con la cuenta) y versión temporal en 0, con conteos finales.
   - Verifica: `node --check`; revisión de que solo escribe en filas que crea, de que borra todo en un `finally`, de que no hay secretos y de que **no toca** la versión activa real. **No se ejecuta aquí.**
   - Commit: `test(legal): script de RLS de la aceptación de la política de servicio`
