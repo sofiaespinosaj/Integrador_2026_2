@@ -1,7 +1,7 @@
 # HU28 — Política de servicio: aceptación previa a solicitar el lavado · Diseño
 
 - **Cubre:** RF-01 a RF-28 y RNF-01 a RNF-10 de [requirements.md](requirements.md) (aprobado el 2026-10-05).
-- **Estado:** Fase 2 SDD, **pendiente de aprobación**.
+- **Estado:** Aprobado (Fase 2 SDD) el 2026-10-05, con los seis puntos de §9 tal cual y tres añadidos: la nota de caché y la advertencia de `legal:sync` en la puerta de §7.2, y la revisión de `Casilla` en las pruebas manuales de §7.1.
 - **Sin migración.** La única acción en la base compartida es la **puerta** de §7 (activar y revertir una versión de prueba de la política), que ejecuta Sofía.
 - **Resumen:** una casilla y un enlace en el resumen; la aceptación se registra **al solicitar** (con la versión que se mostró); el backend rechaza crear un servicio sin aceptación vigente con un 403 distinguible; editar, consultar y cancelar no cambian; y el 403 de aceptación **conserva** el `id` de la solicitud para no duplicar servicios.
 
@@ -360,10 +360,15 @@ Un script nuevo, **`backend/scripts/probar-rls-hu28.mjs`**, encadenado al final 
 7. **Editar, consultar y cancelar** un servicio con la política cambiada: siguen funcionando.
 8. **Interfaz:** casilla con área táctil cómoda, ningún texto desbordado, nunca «NaN» ni «undefined» (iPhone y Android real).
 9. **Cambio de versión** (con el SQL de abajo): escenarios A y B del diagrama; después se revierte.
+10. **`Casilla` en las demás pantallas** (por el cambio de `minHeight`): mírala en el **registro** (casillas de términos y privacidad), en la **autorización biométrica** y en la **re-aceptación de políticas**: debe verse igual que antes (algo más de aire solo si la etiqueta cabe en una línea), con la casilla alineada con su texto, sin recortes ni desbordes, en iPhone y en Android real.
 
 ### 7.2 Cómo provocar el cambio de versión sin tocar `legal/` (PUERTA)
 
 > **Puerta de aprobación: escribe en la base compartida. No la ejecuto yo.** La ejecutas tú en un momento tranquilo y **avisando al equipo**: mientras la copia `1.1-prueba` esté activa, **cualquier cliente del equipo que intente solicitar un servicio recibirá el 403** hasta aceptar esa versión (y todos los clientes verán la casilla de nuevo). Después de las pruebas se revierte.
+
+**Caché del backend (verificado en el código):** la versión vigente de los documentos **no se guarda en caché**: el guard de aceptación (`aceptoVigente`), `GET /aceptaciones/estado` y `POST /aceptaciones` leen `documentos_legales` y `aceptaciones_politica` **en cada petición**. La única caché del backend es la de `AceptacionesService.tiposPendientes` (**60 s por usuario**), que solo usa el guard de políticas generales y solo para los documentos del registro (términos, privacidad, antecedentes); **`servicio` no está ahí**. Por lo tanto, tras activar `1.1-prueba` el cambio **se nota de inmediato**, sin esperar ni reiniciar nada. En la app, `useDocumentos` guarda en memoria la lista de `GET /legal` mientras la app esté abierta, pero la HU28 **no** la usa (el enlace lleva el `slug` fijo y el visor pide el texto al servidor cada vez), así que tampoco hace falta cerrar la app.
+
+> **⚠ Nadie debe correr `legal:sync` mientras `1.1-prueba` esté activa.** `legal:sync` activaría la versión que figura en `legal/politica-servicio-cancelacion.md` (la 1.0) y desactivaría la de prueba a mitad de las pruebas (o, con cambios en `legal/`, publicaría otra versión sobre ella). Avisa al equipo junto con el aviso de que los clientes verán la casilla de nuevo.
 
 **Qué hace:** crea una copia **temporal** de la política `servicio` con versión `1.1-prueba` (mismo texto más una nota de prueba al final), la activa y desactiva la `1.0`. La `1.0` **no se toca** (conserva su fecha de vigencia). El texto de `legal/` no cambia. Usa la versión `1.1-prueba` y no `1.1` para no chocar con una futura `1.1` real publicada con `legal:sync`.
 
