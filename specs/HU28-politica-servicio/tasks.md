@@ -36,7 +36,7 @@
   - Verifica: ampliar `requiere-aceptacion.guard.spec.ts`: `servicio` sin aceptación → 403 con mensaje y `code`; `biometria` → **mismo mensaje y sin `code`**; con la versión vigente aceptada pasa; con una versión anterior, no; sin versión vigente, 403; el tipo sin mensaje propio conserva el genérico.
   - Commit: `feat(legal): el guard de aceptación responde con código para la política de servicio`
 
-- [ ] **T05 · `POST /aceptaciones` con `version` opcional** (2,5 h) — RF-27, RF-28, RF-03, RF-07
+- [x] **T05 · `POST /aceptaciones` con `version` opcional** (2,5 h) — RF-27, RF-28, RF-03, RF-07
   - Modifica `backend/src/legal/presentation/dto/aceptacion.dto.ts` (nuevo `AceptarDto` con `tipo` y `version` opcional: `@IsOptional() @IsString() @Matches(/^[0-9A-Za-z.\-]{1,20}$/)`, mensaje «La versión no es válida»; `AceptacionDto` queda para el GET), `aceptaciones.controller.ts` (el `POST` usa `AceptarDto` y pasa `version`) y `aceptaciones.service.ts` (`aceptar(..., version?)`: si `version` viene y no es la vigente → `ConflictException({ message: 'La versión que viste ya no es la vigente. Léela de nuevo y acéptala', code: CODIGO_VERSION_NO_VIGENTE })` **sin llamar a `registrar`**; siempre registra `vigente.version`).
   - Verifica: pruebas del servicio (sin `version` registra la vigente; con la vigente registra; con otra → 409 con `code` y **`registrar` no se llama**; invalida la caché solo si registró) y del DTO (opcional; formato inválido y más de 20 caracteres → 400; campos extra → 400; el DTO del GET sigue rechazando `version`); las pruebas existentes de la HU32 siguen en verde sin tocarlas (RF-27).
   - Commit: `feat(legal): POST /aceptaciones acepta una versión opcional y rechaza la que ya no es vigente`
