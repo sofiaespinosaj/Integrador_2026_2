@@ -1,0 +1,166 @@
+import { Injectable, Logger } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import { ESTADOS_NO_ACTIVOS } from '../domain/reglas-solicitud.js';
+import type { ClienteDelUsuario, DatosNuevoServicio, ServicioGuardado } from '../domain/servicio.js';
+import {
+  IdDuplicadoError,
+  ServiciosRepositorio,
+  TipoLavadoNoDisponibleError,
+} from '../domain/servicios.repositorio.js';
+
+// Columnas que devuelve el INSERT y las lecturas (el INSERT devuelve el precio que dejó el trigger).
+const COLUMNAS_SERVICIO =
+  'id, estado, cliente_id, vehiculo_id, tipo_lavado_id, fecha_hora_recogida, direccion_recogida, ' +
+  'latitud_recogida, longitud_recogida, indicaciones_acceso, precio, created_at, tipos_lavado(nombre)';
+
+const POSTGRES_CLAVE_DUPLICADA = '23505';
+const POSTGRES_EXCEPCION_DE_TRIGGER = 'P0001';
+
+interface FilaServicio {
+  id: string;
+  estado: string;
+  cliente_id: string;
+  vehiculo_id: string;
+  tipo_lavado_id: string;
+  fecha_hora_recogida: string;
+  direccion_recogida: string;
+  latitud_recogida: number;
+  longitud_recogida: number;
+  indicaciones_acceso: string | null;
+  precio: number | string;
+  created_at: string;
+  // Relación muchos-a-uno: PostgREST la entrega como objeto (se acepta también una lista de uno).
+  tipos_lavado: { nombre: string } | { nombre: string }[] | null;
+}
+
+interface ErrorPostgrest {
+  code?: string;
+  message?: string;
+}
+
+// Convierte la fila tal como la entrega la base a la respuesta de la API (camelCase, precio número,
+// fechas ISO en UTC).
+export function filaAServicio(fila: FilaServicio): ServicioGuardado {
+  const tipo = Array.isArray(fila.tipos_lavado) ? fila.tipos_lavado[0] : fila.tipos_lavado;
+  return {
+    id: fila.id,
+    estado: fila.estado,
+    clienteId: fila.cliente_id,
+    tipoLavado: { id: fila.tipo_lavado_id, nombre: tipo?.nombre ?? '' },
+    precio: Number(fila.precio),
+    vehiculoId: fila.vehiculo_id,
+    direccion: fila.direccion_recogida,
+    latitud: fila.latitud_recogida,
+    longitud: fila.longitud_recogida,
+    fechaHoraRecogida: new Date(fila.fecha_hora_recogida).toISOString(),
+    indicacionesAcceso: fila.indicaciones_acceso ?? null,
+    creadoAt: new Date(fila.created_at).toISOString(),
+  };
+}
+
+// Adaptador de la HU06 con la llave de servicio (como HU03): el servicio se crea solo desde el backend.
+// Privacidad: los registros llevan solo el código de la base, nunca la fila ni sus detalles (la dirección,
+// las coordenadas y las indicaciones son datos personales).
+@Injectable()
+export class SupabaseServiciosRepositorio extends ServiciosRepositorio {
+  private readonly logger = new Logger(SupabaseServiciosRepositorio.name);
+  private readonly admin: SupabaseClient;
+
+  constructor(config: ConfigService) {
+    super();
+    this.admin = createClient(
+      config.getOrThrow<string>('SUPABASE_URL'),
+      config.getOrThrow<string>('SUPABASE_SERVICE_ROLE_KEY'),
+      { auth: { persistSession: false, autoRefreshToken: false } },
+    );
+  }
+
+  async buscarClientePorUsuario(userId: string): Promise<ClienteDelUsuario | null> {
+    const { data, error } = await this.admin
+      .from('clientes')
+      .select('id, rostro_verificado')
+      .eq('user_id', userId)
+      .maybeSingle();
+    if (error) this.fallar('leer el cliente', error);
+    if (!data) return null;
+    const fila = data as { id: string; rostro_verificado: boolean | null };
+    return { id: fila.id, identidadVerificada: fila.rostro_verificado === true };
+  }
+
+  async buscarPorId(id: string): Promise<ServicioGuardado | null> {
+    const { data, error } = await this.admin.from('servicios').select(COLUMNAS_SERVICIO).eq('id', id).maybeSingle();
+    if (error) this.fallar('buscar el servicio', error);
+    return data ? filaAServicio(data as unknown as FilaServicio) : null;
+  }
+
+  async vehiculoEsDelCliente(vehiculoId: string, clienteId: string): Promise<boolean> {
+    const { data, error } = await this.admin
+      .from('vehiculos')
+      .select('id')
+      .eq('id', vehiculoId)
+      .eq('cliente_id', clienteId)
+      .maybeSingle();
+    if (error) this.fallar('comprobar el vehículo', error);
+    return data !== null;
+  }
+
+  async tipoLavadoActivo(tipoLavadoId: string): Promise<boolean> {
+    const { data, error } = await this.admin
+      .from('tipos_lavado')
+      .select('id')
+      .eq('id', tipoLavadoId)
+      .eq('activo', true)
+      .maybeSingle();
+    if (error) this.fallar('comprobar el tipo de lavado', error);
+    return data !== null;
+  }
+
+  async contarActivas(clienteId: string): Promise<number> {
+    const { count, error } = await this.admin
+      .from('servicios')
+      .select('id', { count: 'exact', head: true })
+      .eq('cliente_id', clienteId)
+      .not('estado', 'in', `(${ESTADOS_NO_ACTIVOS.join(',')})`);
+    if (error) this.fallar('contar los servicios activos', error);
+    return count ?? 0;
+  }
+
+  async crear(datos: DatosNuevoServicio): Promise<ServicioGuardado> {
+    // Sin `precio`: el trigger servicios_precio lo copia de tipos_lavado antes de validar NOT NULL.
+    // La entrega es igual a la recogida (decisión provisional de la HU06).
+    const fila = {
+      id: datos.id,
+      cliente_id: datos.clienteId,
+      vehiculo_id: datos.vehiculoId,
+      tipo_lavado_id: datos.tipoLavadoId,
+      fecha_hora_recogida: datos.fechaHoraRecogida,
+      direccion_recogida: datos.direccion,
+      latitud_recogida: datos.latitud,
+      longitud_recogida: datos.longitud,
+      indicaciones_acceso: datos.indicacionesAcceso,
+      direccion_entrega: datos.direccion,
+      latitud_entrega: datos.latitud,
+      longitud_entrega: datos.longitud,
+      estado: 'solicitado',
+    };
+    const { data, error } = await this.admin.from('servicios').insert(fila).select(COLUMNAS_SERVICIO).single();
+
+    if (error) {
+      const e = error as ErrorPostgrest;
+      if (e.code === POSTGRES_CLAVE_DUPLICADA) throw new IdDuplicadoError();
+      // El trigger de precio lanza un RAISE EXCEPTION (P0001) si el tipo no existe o no está activo.
+      if (e.code === POSTGRES_EXCEPCION_DE_TRIGGER && e.message?.includes('tipo de lavado')) {
+        throw new TipoLavadoNoDisponibleError();
+      }
+      this.fallar('crear el servicio', error);
+    }
+    return filaAServicio(data as unknown as FilaServicio);
+  }
+
+  // Solo el código de la base (no el mensaje ni los detalles, que pueden traer la fila con la dirección).
+  private fallar(accion: string, error: ErrorPostgrest): never {
+    this.logger.error(`No se pudo ${accion} (código ${error.code ?? 'desconocido'})`);
+    throw new Error(`No se pudo ${accion} (código ${error.code ?? 'desconocido'})`);
+  }
+}

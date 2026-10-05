@@ -41,7 +41,7 @@
   - Verifica: pruebas de cada campo, dirección corta/larga/solo espacios, coordenadas fuera de rango o no finitas, fecha que no es ISO con `Z`, y **un campo `precio` → 400 `El campo "precio" no está permitido`**.
   - Commit: `feat(servicios): DTO de la solicitud con validaciones en español`
 
-- [ ] **T06 · Repositorio con la llave de servicio** (3 h) — RF-09, RF-17, RF-18, RF-19, RF-21, RF-22
+- [x] **T06 · Repositorio con la llave de servicio** (3 h) — RF-09, RF-17, RF-18, RF-19, RF-21, RF-22
   - Crea `infrastructure/supabase-servicios.repositorio.ts` (cliente por `user_id` con `rostro_verificado`, búsqueda por `id`, vehículo del cliente, tipo activo, conteo de activas con `not in`, `INSERT` **sin `precio`** que devuelve la fila con `tipos_lavado(nombre)`) y su `.spec.ts` con el cliente de Supabase simulado.
   - Verifica: consultas y filtros esperados; el `INSERT` no lleva `precio`; mapeo de la fila (`precio` número, fechas ISO UTC, `indicacionesAcceso` nulo); errores traducidos por **código** (`23505` y el del trigger de precio); ningún registro con dirección, coordenadas ni indicaciones.
   - Commit: `feat(servicios): repositorio de servicios con la llave de servicio`
