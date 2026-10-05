@@ -51,7 +51,7 @@
   - Verifica (una prueba por rama): sin identidad (403) y sin perfil (403); **`id` existente del mismo cliente → `creado: false` sin llamar a las demás validaciones, aun con límite alcanzado, hora vencida o vehículo borrado**; `id` de otro cliente → 409; vehículo ajeno e inexistente → la misma respuesta; tipo inactivo → 400; hora → 400; límite → 409; creación sin `precio` y con entrega = recogida y estado `solicitado`; `23505` mismo cliente → 200 y otro cliente → 409; error del trigger de precio → 400; error inesperado → 500; el `Logger` **no recibe** dirección, coordenadas ni indicaciones.
   - Commit: `feat(servicios): caso de uso para crear la solicitud con idempotencia`
 
-- [ ] **T08 · `POST /servicios` y cableado del módulo** (2 h) — RF-09, RF-20, RF-22, RF-24
+- [x] **T08 · `POST /servicios` y cableado del módulo** (2 h) — RF-09, RF-20, RF-22, RF-24
   - Modifica `servicios.controller.ts` (`@Post()`, `@Res({ passthrough: true })`: 201 al crear y 200 en el reintento; comentario que marca dónde irá `@RequiereAceptacion('servicio')`) y `servicios.module.ts` (caso de uso, repositorio, reloj).
   - Verifica: `tsc`, build y unitarias; **recompilo y reinicio el contenedor** y compruebo `curl -X POST …/servicios` sin token → 401 (la ruta existe). Aviso del bloque.
   - Commit: `feat(servicios): POST /servicios para crear la solicitud`
