@@ -6,12 +6,10 @@ import { Boton } from '@/core/ui/Boton';
 import { FondoLavado } from '@/core/ui/FondoLavado';
 import { useSeleccionLavado } from '@/features/servicios/application/SeleccionLavadoContext';
 import { useSolicitud } from '@/features/servicios/application/SolicitudContext';
+import { nombreEstado } from '@/features/servicios/domain/estados';
 import { formatearFechaHora } from '@/features/servicios/domain/horario';
 import { formatearCop } from '@/features/servicios/domain/precio';
 import { ResumenSolicitud, type FilaResumen } from '@/features/servicios/presentation/ResumenSolicitud';
-
-// Estados del servicio que la app sabe nombrar; cualquier otro se muestra tal cual, sin inventar texto.
-const NOMBRES_ESTADO: Record<string, string> = { solicitado: 'Solicitado' };
 
 // Paso 4 de la solicitud (HU06): «Solicitud creada». Muestra lo que guardó el servidor (incluido el precio
 // que fijó la base), no lo que se escribió. Al salir se descartan la selección, los datos y el id.
@@ -52,7 +50,7 @@ export default function ConfirmacionScreen() {
   // El desfase llega con el servicio; si faltara, Colombia es UTC-5 todo el año.
   const desfase = utcOffsetMinutos ?? -300;
   const filas: FilaResumen[] = [
-    { etiqueta: 'Estado', valor: NOMBRES_ESTADO[servicioCreado.estado] ?? servicioCreado.estado },
+    { etiqueta: 'Estado', valor: nombreEstado(servicioCreado.estado) },
     { etiqueta: 'Tipo de lavado', valor: servicioCreado.tipoLavado.nombre },
     { etiqueta: 'Precio', valor: formatearCop(servicioCreado.precio) },
   ];

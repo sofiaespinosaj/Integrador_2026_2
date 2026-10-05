@@ -132,6 +132,15 @@ describe('servicios.api', () => {
   });
 
   it('la API del módulo solo expone las funciones esperadas', () => {
-    expect(Object.keys(serviciosApi).sort()).toEqual(['crearServicio', 'getCatalogo', 'getReglas', 'getVehiculosSeleccionables']);
+    expect(Object.keys(serviciosApi).sort()).toEqual([
+      'actualizarServicio',
+      'cancelarServicio',
+      'crearServicio',
+      'getCatalogo',
+      'getReglas',
+      'getServicio',
+      'getVehiculosSeleccionables',
+      'listarServicios',
+    ]);
   });
 });

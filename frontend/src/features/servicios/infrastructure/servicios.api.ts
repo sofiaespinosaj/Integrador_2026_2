@@ -1,4 +1,5 @@
 import { api } from '@/core/api/client';
+import type { CambiosServicioReq, FiltroServicios, ServicioDetalle } from '../domain/detalle';
 import type { CrearServicioReq, ReglasSolicitud, ServicioCreado } from '../domain/solicitud';
 import type { TipoLavado, VehiculoSeleccionable } from '../domain/tipos';
 
@@ -32,5 +33,36 @@ export const crearServicio = async (req: CrearServicioReq): Promise<ServicioCrea
     ...(req.indicacionesAcceso !== undefined ? { indicacionesAcceso: req.indicacionesAcceso } : {}),
   };
   const response = await api.post<ServicioCreado>('/servicios', cuerpo);
+  return response.data;
+};
+
+// Mis servicios (HU06, ampliación). Cada servicio trae `acciones`, calculadas por el backend con su reloj.
+export const listarServicios = async (filtro: FiltroServicios): Promise<ServicioDetalle[]> => {
+  const response = await api.get<ServicioDetalle[]>('/servicios', { params: { estado: filtro } });
+  return response.data;
+};
+
+export const getServicio = async (id: string): Promise<ServicioDetalle> => {
+  const response = await api.get<ServicioDetalle>(`/servicios/${encodeURIComponent(id)}`);
+  return response.data;
+};
+
+// Edita dirección (con sus coordenadas), fecha y hora o indicaciones. Se arma el cuerpo campo por campo y solo
+// con lo que viene: nunca precio, estado, vehículo ni tipo de lavado, aunque se los cuelen.
+export const actualizarServicio = async (id: string, cambios: CambiosServicioReq): Promise<ServicioDetalle> => {
+  const cuerpo: CambiosServicioReq = {
+    ...(cambios.direccion !== undefined ? { direccion: cambios.direccion } : {}),
+    ...(cambios.latitud !== undefined ? { latitud: cambios.latitud } : {}),
+    ...(cambios.longitud !== undefined ? { longitud: cambios.longitud } : {}),
+    ...(cambios.fechaHoraRecogida !== undefined ? { fechaHoraRecogida: cambios.fechaHoraRecogida } : {}),
+    ...(cambios.indicacionesAcceso !== undefined ? { indicacionesAcceso: cambios.indicacionesAcceso } : {}),
+  };
+  const response = await api.patch<ServicioDetalle>(`/servicios/${encodeURIComponent(id)}`, cuerpo);
+  return response.data;
+};
+
+// Cancela el servicio (sin cuerpo). 200 también si ya estaba cancelado (reintento seguro).
+export const cancelarServicio = async (id: string): Promise<ServicioDetalle> => {
+  const response = await api.post<ServicioDetalle>(`/servicios/${encodeURIComponent(id)}/cancelar`);
   return response.data;
 };
