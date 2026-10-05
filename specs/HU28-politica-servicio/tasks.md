@@ -46,7 +46,7 @@
   - Verifica: pruebas del servicio (aceptada → fecha; sin aceptar → nulo; solo una versión anterior → nulo; la aceptación de otro usuario no cuenta); `legal.e2e-spec.ts` en verde con el campo nuevo; `tsc`.
   - Commit: `feat(legal): el estado de la aceptación devuelve la fecha y hora de aceptación`
 
-- [ ] **T07 · La puerta en `POST /servicios`** (1 h) — RF-10, RF-11, RF-14, RF-15
+- [x] **T07 · La puerta en `POST /servicios`** (1 h) — RF-10, RF-11, RF-14, RF-15
   - Modifica `backend/src/servicios/presentation/servicios.controller.ts`: `@RequiereAceptacion('servicio')` **solo** en `crear` (sustituye el comentario de la HU06 sobre el gancho). Ningún otro método ni ruta lo lleva.
   - Verifica: `tsc`; las pruebas e2e de la HU06 que ya existen siguen en verde (usan `ACEPTO_TODO`, que incluye `servicio`); grep de que `@RequiereAceptacion` aparece **una sola vez** en `servicios.controller.ts` y que ninguna ruta de servicios usa `@PermitePoliticasPendientes()`.
   - Commit: `feat(servicios): exigir la aceptación de la política de servicio al solicitar`

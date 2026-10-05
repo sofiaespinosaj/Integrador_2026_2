@@ -27,6 +27,7 @@ import { ListarVehiculosSeleccionablesUseCase } from '../application/listar-vehi
 import { ObtenerReglasUseCase } from '../application/obtener-reglas.use-case.js';
 import { CurrentUser, type RequestAutenticada } from '../../auth/presentation/decorators/current-user.decorator.js';
 import { Roles } from '../../auth/presentation/decorators/roles.decorator.js';
+import { RequiereAceptacion } from '../../legal/presentation/decorators/requiere-aceptacion.decorator.js';
 import type { AuthUser } from '../../auth/domain/auth-user.js';
 
 const idValido = new ParseUUIDPipe({ exceptionFactory: () => new BadRequestException('Identificador no válido') });
@@ -66,9 +67,11 @@ export class ServiciosController {
 
   // HU06: crea el servicio en estado «solicitado». 201 al crear; 200 si es el reintento de una solicitud
   // ya creada por el mismo cliente (idempotencia por `id`).
-  // HU28: aquí se agrega `@RequiereAceptacion('servicio')` (y su mensaje en requiere-aceptacion.guard.ts);
-  // en la app, la casilla va en solicitar/resumen. No hace falta cambiar nada más de esta ruta.
+  // HU28: solo CREAR exige haber aceptado la versión vigente de la política de servicio (403 con el código
+  // POLITICA_SERVICIO_PENDIENTE si no). Editar, consultar y cancelar NO la exigen: un cliente con un servicio debe
+  // poder cancelarlo aunque la política haya cambiado. El guard corre antes del caso de uso.
   @Post()
+  @RequiereAceptacion('servicio')
   async crear(
     @CurrentUser() user: AuthUser,
     @Body() dto: CrearServicioDto,
