@@ -1,0 +1,236 @@
+import { useFocusEffect, useRouter, type Href } from 'expo-router';
+import { useCallback, useRef, useState } from 'react';
+import { ActivityIndicator, StyleSheet, View } from 'react-native';
+import { Aviso } from '@/core/ui/Aviso';
+import { Boton } from '@/core/ui/Boton';
+import { FondoLavado } from '@/core/ui/FondoLavado';
+import { colores } from '@/core/ui/tema';
+import { mensajeDeError } from '@/core/api/client';
+import { useSolicitud } from '@/features/servicios/application/SolicitudContext';
+import { useExigirSeleccion } from '@/features/servicios/application/useExigirSeleccion';
+import { esFranjaValida, formatearFechaHora } from '@/features/servicios/domain/horario';
+import { esPrecioValido, formatearCop } from '@/features/servicios/domain/precio';
+import type { ReglasSolicitud } from '@/features/servicios/domain/solicitud';
+import type { TipoLavado } from '@/features/servicios/domain/tipos';
+import { normalizarDireccion, normalizarIndicaciones, validarDireccion } from '@/features/servicios/domain/validaciones';
+import { crearServicio, getCatalogo, getReglas } from '@/features/servicios/infrastructure/servicios.api';
+import { ResumenSolicitud, type FilaResumen } from '@/features/servicios/presentation/ResumenSolicitud';
+
+type Fase = 'cargando' | 'error' | 'listo';
+
+interface ErrorEnvio {
+  mensaje: string;
+  // 400: el servidor rechazó algún dato (por ejemplo la hora): se ofrece volver a revisar fecha y hora.
+  sePuedeRevisar: boolean;
+}
+
+// Paso 3 de la solicitud (HU06): resumen y confirmación.
+export default function ResumenScreen() {
+  const router = useRouter();
+  const seleccion = useExigirSeleccion();
+  const { datos, asegurarId, registrarFalloDeEnvio, registrarCreado } = useSolicitud();
+  const [fase, setFase] = useState<Fase>('cargando');
+  const [mensajeError, setMensajeError] = useState('');
+  const [reglas, setReglas] = useState<ReglasSolicitud | null>(null);
+  const [catalogo, setCatalogo] = useState<TipoLavado[]>([]);
+  const [errorEnvio, setErrorEnvio] = useState<ErrorEnvio | null>(null);
+  const [enviando, setEnviando] = useState(false);
+  // Precio vigente que la persona ya vio y aceptó tras un cambio de precio.
+  const [precioAceptado, setPrecioAceptado] = useState<number | null>(null);
+  const hayDatos = useRef(false);
+  // Un doble toque no debe enviar dos veces: el estado tarda un ciclo en reflejarse, la referencia no.
+  const envioEnCurso = useRef(false);
+  // Al terminar bien, los datos se descartan: la guardia de abajo no debe tirar de la navegación.
+  const terminando = useRef(false);
+  // Momento (del reloj del celular) en que llegó la hora del servidor: solo sirve para medir cuánto pasó.
+  const cargadoEn = useRef(0);
+
+  const cargar = useCallback(async () => {
+    try {
+      // En paralelo: reglas con la hora del servidor y catálogo con el precio vigente.
+      const [nuevasReglas, nuevoCatalogo] = await Promise.all([getReglas(), getCatalogo()]);
+      setReglas(nuevasReglas);
+      setCatalogo(nuevoCatalogo);
+      cargadoEn.current = Date.now();
+      hayDatos.current = true;
+      setFase('listo');
+    } catch (error) {
+      setMensajeError(mensajeDeError(error));
+      setFase('error');
+    }
+  }, []);
+
+  // Al abrir y al volver de editar: vuelve a pedir reglas y catálogo.
+  useFocusEffect(
+    useCallback(() => {
+      void cargar();
+    }, [cargar]),
+  );
+
+  const horaElegida = datos.fechaHoraRecogida;
+  const datosCompletos = validarDireccion(datos.direccion) === null && datos.coordenadas !== null && horaElegida !== null;
+  const horaYaNoVale = Boolean(horaElegida && reglas && !esFranjaValida(horaElegida, reglas.ahoraUtc, reglas));
+
+  // Guardia: sin datos completos se vuelve a escribirlos; si la hora dejó de valer con la hora del servidor se
+  // vuelve a elegir (sin llamar a la API). `fecha-hora` muestra el aviso de que esa hora ya no está disponible.
+  useFocusEffect(
+    useCallback(() => {
+      if (terminando.current) return;
+      if (!datosCompletos) router.replace('/solicitar/direccion' as Href);
+      else if (horaYaNoVale) router.back();
+    }, [datosCompletos, horaYaNoVale, router]),
+  );
+
+  if (!seleccion) return null; // useExigirSeleccion ya lleva a elegir tipo de lavado y vehículo
+
+  const volver = () => (router.canGoBack() ? router.back() : router.replace('/solicitar/fecha-hora' as Href));
+  const reintentarCarga = () => {
+    if (!hayDatos.current) setFase('cargando');
+    void cargar();
+  };
+
+  // Precio vigente del catálogo para el tipo elegido (no el que se vio al elegir).
+  const tipoVigente = catalogo.find((t) => t.id === seleccion.tipoLavadoId) ?? null;
+  const tipoNoDisponible = fase === 'listo' && tipoVigente === null;
+  const precioVigente = tipoVigente?.precioBase;
+  const precioValido = esPrecioValido(precioVigente);
+  const precioAntes = seleccion.resumen.precioMostrado;
+  const precioCambio = precioValido && esPrecioValido(precioAntes) && precioVigente !== precioAntes;
+  const faltaAceptarPrecio = precioCambio && precioAceptado !== precioVigente;
+
+  // HU28: aquí se agrega la casilla de aceptación de la política de servicio; su estado se suma a `puedeConfirmar`.
+  const puedeConfirmar =
+    fase === 'listo' &&
+    datosCompletos &&
+    !horaYaNoVale &&
+    !tipoNoDisponible &&
+    precioValido &&
+    !faltaAceptarPrecio &&
+    !enviando;
+
+  const confirmar = async () => {
+    if (envioEnCurso.current || !puedeConfirmar || !reglas || !datos.coordenadas || !horaElegida) return;
+
+    // Antes de enviar: con la hora del servidor más el tiempo que pasó desde que llegó, ¿la franja sigue valiendo?
+    const ahoraEstimado = new Date(Date.parse(reglas.ahoraUtc) + (Date.now() - cargadoEn.current));
+    if (!esFranjaValida(horaElegida, ahoraEstimado, reglas)) {
+      router.back();
+      return;
+    }
+
+    envioEnCurso.current = true;
+    setEnviando(true);
+    setErrorEnvio(null);
+    try {
+      // El id se reutiliza solo si no se editó nada desde el intento anterior.
+      const id = asegurarId(seleccion);
+      const servicio = await crearServicio({
+        id,
+        tipoLavadoId: seleccion.tipoLavadoId,
+        vehiculoId: seleccion.vehiculoId,
+        direccion: normalizarDireccion(datos.direccion),
+        latitud: datos.coordenadas.latitud,
+        longitud: datos.coordenadas.longitud,
+        fechaHoraRecogida: horaElegida,
+        indicacionesAcceso: normalizarIndicaciones(datos.indicaciones),
+      });
+      // Éxito (201 o 200): se mantiene el envío «en curso» para que ningún toque tardío envíe de nuevo.
+      terminando.current = true;
+      registrarCreado(servicio);
+      router.replace('/solicitar/confirmacion' as Href);
+    } catch (error) {
+      // Resultado incierto (sin red, tiempo agotado o 5xx) → se conserva el id; rechazo 4xx → se descarta.
+      registrarFalloDeEnvio(error);
+      const estado = (error as { response?: { status?: number } } | null)?.response?.status;
+      setErrorEnvio({ mensaje: mensajeDeError(error), sePuedeRevisar: estado === 400 });
+      envioEnCurso.current = false;
+      setEnviando(false);
+    }
+  };
+
+  const filas: FilaResumen[] = [];
+  if (reglas) {
+    filas.push(
+      { etiqueta: 'Tipo de lavado', valor: tipoVigente?.nombre ?? seleccion.resumen.tipoNombre },
+      { etiqueta: 'Precio', valor: formatearCop(precioVigente) },
+      { etiqueta: 'Vehículo', valor: seleccion.resumen.vehiculoEtiqueta },
+      { etiqueta: 'Dirección de recogida', valor: normalizarDireccion(datos.direccion), onEditar: () => router.navigate('/solicitar/direccion' as Href) },
+      {
+        etiqueta: 'Fecha y hora',
+        valor: horaElegida ? formatearFechaHora(horaElegida, reglas.utcOffsetMinutos) : '',
+        onEditar: () => router.navigate('/solicitar/fecha-hora' as Href),
+      },
+    );
+    const indicaciones = normalizarIndicaciones(datos.indicaciones);
+    if (indicaciones) filas.push({ etiqueta: 'Indicaciones de acceso', valor: indicaciones, onEditar: () => router.navigate('/solicitar/direccion' as Href) });
+  }
+
+  return (
+    <FondoLavado
+      titulo="Confirma tu solicitud"
+      subtitulo="Revisa los datos antes de confirmar"
+      encabezadoFijo
+      onVolver={volver}
+    >
+      {fase === 'cargando' ? (
+        <View style={styles.centro}>
+          <ActivityIndicator size="large" color={colores.azulMedio} />
+        </View>
+      ) : fase === 'error' ? (
+        <View>
+          <Aviso texto={mensajeError} />
+          <Boton texto="Reintentar" onPress={reintentarCarga} />
+        </View>
+      ) : (
+        <>
+          {tipoNoDisponible ? (
+            <View style={styles.bloque}>
+              <Aviso texto="Este tipo de lavado ya no está disponible. Elige otro" />
+              <Boton texto="Elegir otro tipo de lavado" variante="secundario" onPress={() => router.replace('/reservar-lavado' as Href)} />
+            </View>
+          ) : null}
+          {!tipoNoDisponible && !precioValido ? <Aviso texto="Precio no disponible. Vuelve a intentarlo en un momento" /> : null}
+          {precioCambio ? (
+            <View style={styles.bloque}>
+              <Aviso
+                tipo="info"
+                texto={`El precio de este lavado cambió: ahora es ${formatearCop(precioVigente)} (antes ${formatearCop(precioAntes)})`}
+              />
+              {faltaAceptarPrecio ? (
+                <Boton texto="Entendido, seguir" variante="secundario" onPress={() => setPrecioAceptado(precioVigente ?? null)} />
+              ) : null}
+            </View>
+          ) : null}
+
+          <ResumenSolicitud filas={filas} nota="El vehículo se devolverá en la misma dirección." />
+
+          {/* HU28: aquí va la casilla «Acepto la política de servicio y cancelación» (con su enlace al documento). */}
+
+          {errorEnvio ? (
+            <View style={styles.bloque}>
+              <Aviso texto={errorEnvio.mensaje} />
+              {errorEnvio.sePuedeRevisar ? (
+                <View style={styles.separado}>
+                  <Boton texto="Cambiar fecha y hora" variante="secundario" onPress={() => router.navigate('/solicitar/fecha-hora' as Href)} />
+                </View>
+              ) : null}
+            </View>
+          ) : null}
+
+          <Boton
+            texto={errorEnvio ? 'Reintentar' : 'Confirmar solicitud'}
+            onPress={() => void confirmar()}
+            deshabilitado={!puedeConfirmar}
+            cargando={enviando}
+          />
+        </>
+      )}
+    </FondoLavado>
+  );
+}
+
+const styles = StyleSheet.create({
+  centro: { paddingVertical: 32, alignItems: 'center' },
+  bloque: { marginBottom: 4 },
+  separado: { marginBottom: 16 },
+});
