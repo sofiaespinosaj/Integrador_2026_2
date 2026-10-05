@@ -3,6 +3,7 @@ import type { ServicioDetalle, ServicioDetalleGuardado } from '../domain/servici
 
 export const MSG_SIN_PERFIL = 'No tienes permiso para esta acción';
 export const MSG_NO_ENCONTRADO = 'Servicio no encontrado';
+export const MSG_SIN_CAMBIOS = 'Indica al menos un dato para modificar';
 
 // Quita el cliente (nunca sale de la API) y agrega las acciones permitidas, calculadas con el reloj del
 // servidor. Es el único lugar donde la lista, el detalle, editar y cancelar arman el `ServicioDetalle`.

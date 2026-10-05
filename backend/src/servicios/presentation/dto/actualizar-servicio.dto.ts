@@ -24,7 +24,6 @@ const MSG_UBICACION = 'La ubicación no es válida';
 const MSG_FECHA = 'La fecha y hora no son válidas';
 const MSG_DIRECCION = `La dirección debe tener entre ${REGLAS_SOLICITUD.direccion.min} y ${REGLAS_SOLICITUD.direccion.max} caracteres`;
 export const MSG_UBICACION_JUNTA = 'Para cambiar la dirección envía también la ubicación';
-export const MSG_SIN_CAMBIOS = 'Indica al menos un dato para modificar';
 
 // La dirección y sus coordenadas viajan juntas o no viajan: no se guarda una dirección nueva con
 // coordenadas viejas (RF-37).
