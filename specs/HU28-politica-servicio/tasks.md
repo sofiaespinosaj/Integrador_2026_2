@@ -63,7 +63,7 @@
   - Verifica: `politica-servicio.test.ts`: cada función con sus bordes (código y estado correctos; el mismo estado sin código no cuenta; todas las combinaciones de `puedeSolicitarPolitica`; `textoAceptada` con y sin fecha y con fecha inválida; la frase de `TEXTO_CANCELACION` exacta); ninguna usa el reloj del teléfono; `tsc`.
   - Commit: `feat(servicios): lógica pura de la política de servicio en la app`
 
-- [ ] **T11 · Cliente HTTP de las aceptaciones** (1,5 h) — RF-27, RF-03, RF-18
+- [x] **T11 · Cliente HTTP de las aceptaciones** (1,5 h) — RF-27, RF-03, RF-18
   - Modifica `frontend/src/core/legal/aceptaciones.ts`: `EstadoAceptacion.aceptadoAt: string | null`; `aceptar(tipo, version?)` envía **exactamente** `{ tipo }` sin `version` y `{ tipo, version }` con ella, y **devuelve** la aceptación registrada (`{ tipo, version, aceptadoAt }`). Los llamadores actuales (`aceptar-politicas.tsx`, `ConAutorizacionBiometrica.tsx`) no cambian.
   - Verifica: `aceptaciones.test.ts` (nuevo): `aceptar('biometria')` envía el cuerpo **exactamente** `{ tipo: 'biometria' }`; `aceptar('servicio', '1.0')` envía `{ tipo, version }` y devuelve la aceptación; `estadoAceptacion` acepta `aceptadoAt`; un 409 se propaga; `tsc` (los dos llamadores siguen compilando).
   - Commit: `feat(legal): la app envía la versión mostrada al aceptar y lee la fecha de aceptación`
