@@ -208,7 +208,7 @@ Los números siguen la secuencia (T27 en adelante) para no renumerar las tareas 
   - Verifica: `tsc`, lint sin errores nuevos, bundle de Android; ningún texto se sale de su casilla; sin «NaN» ni «undefined».
   - Commit: `feat(servicios): sección Mis servicios con tarjetas de resumen`
 
-- [ ] **T40 · Detalle y cancelación** (3,5 h) — RF-34, RF-41, RF-42, RF-44, RF-47, RF-48
+- [x] **T40 · Detalle y cancelación** (3,5 h) — RF-34, RF-41, RF-42, RF-44, RF-47, RF-48
   - Crea `app/servicios/[id]/index.tsx`: detalle con precio e indicaciones; «Editar reserva» solo si `acciones.puedeEditar` (si no y el servicio está activo, muestra `motivoNoEditar` como nota); «Cancelar servicio» visible mientras esté activo. Con `puedeCancelar`: `Alert` «¿Seguro que quieres cancelar?», `POST …/cancelar` y vuelta a la lista; sin `puedeCancelar`: `Alert` con `motivoNoCancelar` y **sin llamar al servidor**. Botón deshabilitado con indicador mientras envía (con una referencia contra el doble toque); error de red con «Reintentar»; 409 → mensaje y detalle refrescado; 404 → vuelve a la lista. **Los permisos salen de `acciones`, nunca del reloj del celular.**
   - Verifica: `tsc`, lint, bundle; prueba de que la pantalla no importa `Date.now` ni `new Date()` para decidir permisos.
   - Commit: `feat(servicios): detalle del servicio con cancelación y alerta de las 2 horas`
