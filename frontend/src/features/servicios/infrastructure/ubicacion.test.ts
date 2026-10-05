@@ -106,6 +106,14 @@ describe('pedirUbicacionUnaVez', () => {
   it.each([
     ['E_LOCATION_SERVICES_DISABLED', 'gps_apagado'],
     ['E_LOCATION_TIMEOUT', 'tiempo_agotado'],
+    // Android (Kotlin): códigos derivados del nombre de la clase de la excepción.
+    ['ERR_LOCATION_SETTINGS_UNSATISFIED', 'gps_apagado'],
+    ['ERR_LOCATION_UNAVAILABLE', 'gps_apagado'],
+    ['ERR_CURRENT_LOCATION_IS_UNAVAILABLE', 'gps_apagado'],
+    ['ERR_LOCATION_UNAUTHORIZED', 'permiso_negado'],
+    ['E_LOCATION_UNAUTHORIZED', 'permiso_negado'],
+    ['ERR_LOCATION_UNKNOWN', 'desconocido'],
+    ['ERR_LOCATION_REQUEST_CANCELLED', 'desconocido'],
     ['E_OTRO', 'desconocido'],
   ])('un error de expo-location (%s) → %s', async (code, esperado) => {
     concedido();

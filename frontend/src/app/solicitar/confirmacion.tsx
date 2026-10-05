@@ -1,6 +1,6 @@
 import { useFocusEffect, useRouter, type Href } from 'expo-router';
 import { useCallback, useRef } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { BackHandler, StyleSheet, View } from 'react-native';
 import { Aviso } from '@/core/ui/Aviso';
 import { Boton } from '@/core/ui/Boton';
 import { FondoLavado } from '@/core/ui/FondoLavado';
@@ -21,6 +21,14 @@ export default function ConfirmacionScreen() {
   const { seleccion, limpiar: limpiarSeleccion } = useSeleccionLavado();
   const saliendo = useRef(false);
 
+  const volverAlInicio = useCallback(() => {
+    saliendo.current = true;
+    // Primero se sale (se quita todo el flujo de la solicitud) y después se descarta lo guardado.
+    router.dismissTo('/' as Href);
+    limpiarSolicitud();
+    limpiarSeleccion();
+  }, [router, limpiarSolicitud, limpiarSeleccion]);
+
   // Sin servicio creado (por ejemplo, se llegó aquí por error) no hay nada que mostrar: al inicio.
   useFocusEffect(
     useCallback(() => {
@@ -28,15 +36,18 @@ export default function ConfirmacionScreen() {
     }, [servicioCreado, router]),
   );
 
-  if (!servicioCreado) return null;
+  // Android: el botón «atrás» no vuelve a los pasos de la solicitud (ya quedó creada): lleva al inicio.
+  useFocusEffect(
+    useCallback(() => {
+      const suscripcion = BackHandler.addEventListener('hardwareBackPress', () => {
+        volverAlInicio();
+        return true;
+      });
+      return () => suscripcion.remove();
+    }, [volverAlInicio]),
+  );
 
-  const volverAlInicio = () => {
-    saliendo.current = true;
-    // Primero se sale (se quita todo el flujo de la solicitud) y después se descarta lo guardado.
-    router.dismissTo('/' as Href);
-    limpiarSolicitud();
-    limpiarSeleccion();
-  };
+  if (!servicioCreado) return null;
 
   // El desfase llega con el servicio; si faltara, Colombia es UTC-5 todo el año.
   const desfase = utcOffsetMinutos ?? -300;

@@ -48,12 +48,27 @@ export function conTiempoMaximo<T>(promesa: Promise<T>, ms: number): Promise<T> 
   });
 }
 
+// Códigos con los que expo-location avisa que la ubicación está apagada o no disponible. En Android los errores
+// nativos llevan un código derivado del nombre de su clase (ERR_LOCATION_SETTINGS_UNSATISFIED, etc.); los
+// E_LOCATION_* son los de versiones anteriores y de otras plataformas.
+const CODIGOS_GPS_APAGADO = [
+  'E_LOCATION_SERVICES_DISABLED',
+  'ERR_LOCATION_SETTINGS_UNSATISFIED',
+  'ERR_LOCATION_UNAVAILABLE',
+  'ERR_CURRENT_LOCATION_IS_UNAVAILABLE',
+];
+const CODIGOS_TIEMPO_AGOTADO = ['E_LOCATION_TIMEOUT'];
+const CODIGOS_SIN_PERMISO = ['E_LOCATION_UNAUTHORIZED', 'ERR_LOCATION_UNAUTHORIZED'];
+
 // Traduce lo que lance expo-location a un error tipado y con mensaje en español (sin datos de la persona).
 export function aErrorUbicacion(error: unknown): ErrorUbicacion {
   if (error instanceof ErrorUbicacion) return error;
   const codigo = (error as { code?: unknown } | null | undefined)?.code;
-  if (codigo === 'E_LOCATION_SERVICES_DISABLED') return new ErrorUbicacion('gps_apagado');
-  if (codigo === 'E_LOCATION_TIMEOUT') return new ErrorUbicacion('tiempo_agotado');
+  if (typeof codigo === 'string') {
+    if (CODIGOS_GPS_APAGADO.includes(codigo)) return new ErrorUbicacion('gps_apagado');
+    if (CODIGOS_TIEMPO_AGOTADO.includes(codigo)) return new ErrorUbicacion('tiempo_agotado');
+    if (CODIGOS_SIN_PERMISO.includes(codigo)) return new ErrorUbicacion('permiso_negado');
+  }
   return new ErrorUbicacion('desconocido');
 }
 
