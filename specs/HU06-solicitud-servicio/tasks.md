@@ -82,7 +82,7 @@
 
 ## Bloque C — App (Expo Go)
 
-- [ ] **T13 · Dependencias y permiso de ubicación en español** (1 h) — RF-03, RNF-02, RNF-05
+- [x] **T13 · Dependencias y permiso de ubicación en español** (1 h) — RF-03, RNF-02, RNF-05
   - Ejecuta `npx npm@11 install expo-location@~57.0.20 expo-crypto@~57.0.3` en `frontend/` y agrega el plugin en `frontend/app.json`: `["expo-location", { "locationWhenInUsePermission": "LavaCarTi usa tu ubicación una sola vez, cuando lo pides, para marcar el punto de recogida de tu servicio. No la seguimos ni la usamos en segundo plano." }]`.
   - Verifica: `package.json` cambia solo en esas dos líneas; el lock **agrega** `expo-location` y `expo-crypto` en la raíz y **quita** la copia anidada `expo-auth-session/node_modules/expo-crypto` (es la misma versión `57.0.3`, solo sube de nivel; revisado con una simulación previa); `npx tsc --noEmit` y `npx expo export --platform android` compilan.
   - Commit: `chore(app): agregar expo-location y expo-crypto con el texto del permiso en español`
