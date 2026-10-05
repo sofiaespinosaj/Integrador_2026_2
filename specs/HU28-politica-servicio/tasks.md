@@ -83,7 +83,7 @@
   - Verifica: revisión del diff (una sola línea); `tsc`, lint y el bundle de Android compilan; las pruebas existentes siguen en verde. La comprobación visual en el registro, la biometría y la re-aceptación va en las pruebas manuales (T18, punto 10 de `design.md` §7.1).
   - Commit: `fix(ui): la casilla de aceptación tiene un área táctil mínima de 44`
 
-- [ ] **T15 · Componente `PoliticaServicio`** (2 h) — RF-01, RF-02, RF-04, RF-05, RF-06, RF-26, RNF-05, RNF-07
+- [x] **T15 · Componente `PoliticaServicio`** (2 h) — RF-01, RF-02, RF-04, RF-05, RF-06, RF-26, RNF-05, RNF-07
   - Crea `frontend/src/features/servicios/presentation/PoliticaServicio.tsx` (solo presentación, recibe el estado del hook por props): **siempre** la línea fija `TEXTO_CANCELACION`; según la fase, indicador pequeño, aviso de error con «Reintentar» (sin tapar el resumen), «Aceptaste la política de servicio v… el …» + enlace (sin casilla) o `Casilla` sin marcar con `ETIQUETA_CASILLA` + enlace «Leer la política completa»; y el `aviso` si lo hay. El enlace abre `/legal/[doc]` con `SLUG_POLITICA_SERVICIO` y tiene área táctil de al menos 44 dp. Tipografía de `tipografia`; ningún texto desbordado.
   - Verifica: `tsc`, lint sin errores nuevos, bundle de Android; revisión de que usa `Casilla` sin premarcar y de que ningún texto sale de la tarjeta (`flexShrink`/líneas); prueba de lectura de archivo (estilo `sin-reloj-del-telefono.test.ts`): el componente contiene la frase de `TEXTO_CANCELACION` solo a través de la constante.
   - Commit: `feat(servicios): componente con la casilla, el enlace y la línea de cancelación de la política`
