@@ -178,6 +178,118 @@ try {
   prueba('A NO puede modificar el historial', filas(r) === 0 && (await historialDe(s1))[0].estado === 'solicitado', `filas afectadas ${filas(r)}`);
   r = await a.from('historial_estados').delete().eq('servicio_id', s1).select();
   prueba('A NO puede borrar el historial', filas(r) === 0 && (await historialDe(s1)).length === 1, `filas afectadas ${filas(r)}`);
+  // --- Editar y cancelar desde el backend (HU06, ampliación): UPDATE atómico con la llave de servicio ---
+  // Son los mismos UPDATE que hace SupabaseServiciosRepositorio; aquí se prueban contra la base real, sobre
+  // filas temporales creadas por este script. e1 se edita, e2 se cancela, e3 es de B (ajeno para A).
+  const [e1, e2, e3, e4] = [randomUUID(), randomUUID(), randomUUID(), randomUUID()];
+  for (const [id, clienteId] of [[e1, clienteA], [e2, clienteA], [e3, clienteB]]) {
+    const ins = await admin.from('servicios').insert(servicio({ id, cliente_id: clienteId }));
+    if (!ins.error) servicioIds.push(id);
+    else throw ins.error;
+  }
+  const antesE1 = (await admin.from('servicios').select('updated_at, precio, estado').eq('id', e1).single()).data;
+  const LIMITE = '2029-01-01T00:00:00.000Z';
+  const DIRECCION_2 = `${DIRECCION} (editada)`;
+
+  // Editar: WHERE id, cliente, estado «solicitado» y plazo; NO se manda precio, estado ni updated_at.
+  r = await admin
+    .from('servicios')
+    .update({
+      direccion_recogida: DIRECCION_2,
+      latitud_recogida: 1,
+      longitud_recogida: 2,
+      direccion_entrega: DIRECCION_2,
+      latitud_entrega: 1,
+      longitud_entrega: 2,
+      fecha_hora_recogida: '2030-01-02T15:00:00Z',
+      indicaciones_acceso: 'EDITADO POR EL BACKEND',
+    })
+    .eq('id', e1)
+    .eq('cliente_id', clienteA)
+    .eq('estado', 'solicitado')
+    .gte('fecha_hora_recogida', LIMITE)
+    .select('direccion_recogida, direccion_entrega, precio, estado, indicaciones_acceso, updated_at')
+    .maybeSingle();
+  prueba(
+    'el UPDATE de editar con la llave de servicio FUNCIONA (proteger_campos_servicio no lo bloquea) y copia la dirección a la entrega',
+    !r.error && r.data?.direccion_recogida === DIRECCION_2 && r.data?.direccion_entrega === DIRECCION_2 && r.data?.indicaciones_acceso === 'EDITADO POR EL BACKEND',
+    `código ${codigo(r.error)}, filas ${r.data ? 1 : 0}`,
+  );
+  prueba(
+    'editar no cambia el precio ni el estado',
+    Number(r.data?.precio) === Number(antesE1.precio) && Number(r.data?.precio) === precioCatalogo && r.data?.estado === 'solicitado',
+    `precio ${r.data?.precio ?? '—'}, estado ${r.data?.estado ?? '—'}`,
+  );
+  prueba(
+    'updated_at cambia solo (trigger servicios_updated_at) sin que el backend lo escriba',
+    !!r.data && new Date(r.data.updated_at).getTime() > new Date(antesE1.updated_at).getTime(),
+    `antes ${antesE1.updated_at}, después ${r.data?.updated_at ?? '—'}`,
+  );
+
+  // El UPDATE condicionado no toca lo que no cumple el WHERE.
+  r = await admin.from('servicios').update({ indicaciones_acceso: 'NO DEBE PASAR' }).eq('id', e1).eq('cliente_id', clienteB).eq('estado', 'solicitado').select('id');
+  prueba('editar con el cliente equivocado (el servicio es de otro) no afecta ninguna fila', !r.error && filas(r) === 0, `filas ${filas(r)}, código ${codigo(r.error)}`);
+  r = await admin.from('servicios').update({ indicaciones_acceso: 'NO DEBE PASAR' }).eq('id', e1).eq('cliente_id', clienteA).eq('estado', 'cancelado').select('id');
+  prueba('editar exigiendo otro estado no afecta ninguna fila', !r.error && filas(r) === 0, `filas ${filas(r)}, código ${codigo(r.error)}`);
+  r = await admin.from('servicios').update({ indicaciones_acceso: 'NO DEBE PASAR' }).eq('id', e1).eq('cliente_id', clienteA).eq('estado', 'solicitado').gte('fecha_hora_recogida', '2031-01-01T00:00:00.000Z').select('id');
+  prueba('editar con el plazo vencido (límite posterior a la recogida) no afecta ninguna fila', !r.error && filas(r) === 0, `filas ${filas(r)}, código ${codigo(r.error)}`);
+  const trasNegativas = (await admin.from('servicios').select('indicaciones_acceso').eq('id', e1).single()).data;
+  prueba('tras los intentos condicionados el servicio conserva la edición válida', trasNegativas.indicaciones_acceso === 'EDITADO POR EL BACKEND');
+
+  // Con su token, A sigue sin poder cambiar el servicio que el backend acaba de editar.
+  r = await a.from('servicios').update({ indicaciones_acceso: 'ALTERADO' }).eq('id', e1).select();
+  prueba('A sigue sin poder modificar su servicio con su token tras la edición del backend', filas(r) === 0, `filas afectadas ${filas(r)}, código ${codigo(r.error)}`);
+
+  // Cancelar: estado, hora y actor (cancelado_por = el usuario de la sesión), solo si sigue en «solicitado».
+  const ahoraIso = new Date().toISOString();
+  r = await admin
+    .from('servicios')
+    .update({ estado: 'cancelado', cancelado_at: ahoraIso, cancelado_por: userIds[0] })
+    .eq('id', e2)
+    .eq('cliente_id', clienteA)
+    .eq('estado', 'solicitado')
+    .select('estado, cancelado_at, cancelado_por, precio')
+    .maybeSingle();
+  prueba(
+    'el UPDATE de cancelar con la llave de servicio FUNCIONA y deja estado, hora y actor',
+    !r.error && r.data?.estado === 'cancelado' && r.data?.cancelado_por === userIds[0] && !!r.data?.cancelado_at,
+    `código ${codigo(r.error)}, estado ${r.data?.estado ?? '—'}, actor ${r.data?.cancelado_por === userIds[0] ? 'el usuario' : (r.data?.cancelado_por ?? '—')}`,
+  );
+  const h2 = await historialDe(e2);
+  prueba(
+    'el historial recibe «cancelado» con cambiado_por nulo (llave de servicio, D-11) además del «solicitado» inicial',
+    h2.length === 2 && h2.some((x) => x.estado === 'solicitado') && h2.some((x) => x.estado === 'cancelado' && x.cambiado_por === null),
+    `registros ${h2.length}: ${h2.map((x) => `${x.estado}/${x.cambiado_por ?? 'nulo'}`).join(', ')}`,
+  );
+  r = await admin.from('servicios').update({ estado: 'cancelado', cancelado_at: ahoraIso, cancelado_por: userIds[0] }).eq('id', e2).eq('cliente_id', clienteA).eq('estado', 'solicitado').select('id');
+  prueba('cancelar de nuevo (ya cancelado) no afecta ninguna fila y no duplica el historial', !r.error && filas(r) === 0 && (await historialDe(e2)).length === 2, `filas ${filas(r)}, registros ${(await historialDe(e2)).length}`);
+  r = await admin.from('servicios').update({ estado: 'cancelado', cancelado_at: ahoraIso, cancelado_por: userIds[0] }).eq('id', e3).eq('cliente_id', clienteA).eq('estado', 'solicitado').select('id');
+  const estadoE3 = (await admin.from('servicios').select('estado').eq('id', e3).single()).data.estado;
+  prueba('cancelar con el cliente equivocado no toca el servicio de otro', !r.error && filas(r) === 0 && estadoE3 === 'solicitado', `filas ${filas(r)}, estado ${estadoE3}`);
+  r = await a.from('servicios').select('estado').eq('id', e2);
+  prueba('A ve su servicio cancelado (lo lee por la política de lectura)', !r.error && r.data?.[0]?.estado === 'cancelado', `estado ${r.data?.[0]?.estado ?? '—'}`);
+  r = await a.from('servicios').update({ estado: 'solicitado', cancelado_at: null, cancelado_por: null }).eq('id', e2).select();
+  prueba('A NO puede deshacer la cancelación con su token', filas(r) === 0 && (await admin.from('servicios').select('estado').eq('id', e2).single()).data.estado === 'cancelado', `filas afectadas ${filas(r)}`);
+
+  // --- Comprobación INFORMATIVA (no hace fallar la corrida): cancelar_servicio con el token del cliente ---
+  // Documenta el riesgo de la HU29: la función tiene EXECUTE para «authenticated», así que un cliente puede
+  // cancelar su servicio directo por la API de Supabase, saltándose el bloqueo de 2 h del backend. Se prueba sobre
+  // un servicio temporal de A cuya recogida queda en 1 hora (menos de 2 h). NO se cambia nada de la función.
+  const enUnaHora = new Date(Date.now() + 60 * 60 * 1000).toISOString();
+  const insE4 = await admin.from('servicios').insert(servicio({ id: e4, fecha_hora_recogida: enUnaHora }));
+  if (insE4.error) throw insE4.error;
+  servicioIds.push(e4);
+  const rpc = await a.rpc('cancelar_servicio', { p_servicio_id: e4 });
+  const trasRpc = (await admin.from('servicios').select('estado, cobro_desplazamiento, cancelado_por').eq('id', e4).single()).data;
+  const hE4 = await historialDe(e4);
+  console.log(
+    `   INFORMATIVO → cancelar_servicio con el token de A sobre un servicio con recogida en 1 h: ${
+      rpc.error
+        ? `la base lo RECHAZÓ (código ${codigo(rpc.error)}, mensaje «${(rpc.error.message ?? '').slice(0, 120)}»); estado ${trasRpc.estado}`
+        : `la base lo PERMITIÓ: estado ${trasRpc.estado}, cobro_desplazamiento ${trasRpc.cobro_desplazamiento}, cancelado_por ${trasRpc.cancelado_por === userIds[0] ? 'el usuario' : (trasRpc.cancelado_por ?? 'nulo')}, historial ${hE4.map((x) => `${x.estado}/${x.cambiado_por ? 'usuario' : 'nulo'}`).join(', ')}`
+    }`,
+  );
+
   // Al final: si la llave faltara, esta prueba borra el vehículo temporal y no debe afectar a las demás.
   // --- Llave foránea de vehiculo_id (migración 20261005000200) ---
   const fantasma = randomUUID();

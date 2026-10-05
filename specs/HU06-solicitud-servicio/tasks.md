@@ -175,6 +175,7 @@ Los números siguen la secuencia (T27 en adelante) para no renumerar las tareas 
   - Commit: `feat(servicios): caso de uso para cancelar una solicitud`
 
 - [ ] **T34 · Rutas y cableado del módulo** (2 h) — RF-35, RF-38, RF-43, RF-45
+  - **Estado (2026-10-05):** código y pruebas listos (`aca193e`); `npm run build` hecho. **`docker restart lavacarti-backend` NO se pudo hacer:** el demonio de Docker no responde (`failed to connect to the docker API at npipe:////./pipe/dockerDesktopLinuxEngine`). Pendiente de que Sofía levante Docker Desktop y reinicie el contenedor (o me lo pida de nuevo).
   - En `servicios.controller.ts`: `GET /servicios`, `GET /servicios/:id`, `PATCH /servicios/:id`, `POST /servicios/:id/cancelar`, declaradas **después** de `reglas`, `catalogo` y `vehiculos`; `:id` con `ParseUUIDPipe` («Identificador no válido»); `estado` de la lista validado (`activos` | `historial`, otro → 400). Registra los casos de uso en `servicios.module.ts`. **Sin** `@RequiereAceptacion` en editar y cancelar (A-6). Termina con `npm run build` y `docker restart lavacarti-backend`, y te lo digo.
   - Verifica: `tsc`, lint sin advertencias nuevas, backend arriba y rutas respondiendo.
   - Commit: `feat(servicios): rutas para listar, consultar, editar y cancelar solicitudes`
@@ -184,7 +185,7 @@ Los números siguen la secuencia (T27 en adelante) para no renumerar las tareas 
   - Verifica: e2e verde (el 429 previo sigue igual); el contrato falla si se reintroduce una clave de la base.
   - Commit: `test(servicios): pruebas e2e de consultar, editar y cancelar`
 
-- [ ] **T36 · Script de RLS ampliado (solo el archivo)** (3 h) — RF-23, RF-39, RF-41, RF-46, RNF-01
+- [x] **T36 · Script de RLS ampliado (solo el archivo)** (3 h) — RF-23, RF-39, RF-41, RF-46, RNF-01
   - Amplía `backend/scripts/probar-rls-hu06.mjs` con datos propios de la corrida y limpieza al final: (a) con su token, el cliente **no** puede `UPDATE` ni `DELETE` su propia fila (exige `42501` o cero filas afectadas, como las pruebas anteriores); (b) con la llave de servicio, el `UPDATE` de editar y el de cancelar **funcionan** (`proteger_campos_servicio` no bloquea); (c) `updated_at` cambia por el trigger `servicios_updated_at` y el backend no lo escribe; (d) el historial recibe el registro `cancelado` con `cambiado_por` nulo y `cancelado_por` con el usuario; (e) el `UPDATE` condicionado no toca un servicio ya cancelado ni uno ajeno; (f) **comprobación informativa** del riesgo (con su token, un cliente puede llamar `cancelar_servicio` sobre un servicio de prueba suyo): se imprime, no hace fallar la corrida. Se cuentan las filas de `servicios` y de `historial_estados` al inicio y al final (limpieza en 0).
   - Verifica: `node --check`, y revisión de que no escribe fuera de las filas que crea y que usa las mismas cuentas de prueba (sin secretos en el archivo). **No se ejecuta aquí.**
   - Commit: `test(servicios): script de RLS con las escrituras de editar y cancelar`
