@@ -1,6 +1,26 @@
-import { Body, Controller, Get, HttpStatus, Post, Req, Res } from '@nestjs/common';
+import {
+  BadRequestException,
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  HttpStatus,
+  Param,
+  ParseUUIDPipe,
+  Patch,
+  Post,
+  Query,
+  Req,
+  Res,
+} from '@nestjs/common';
 import type { Response } from 'express';
+import { ActualizarServicioUseCase } from '../application/actualizar-servicio.use-case.js';
+import { CancelarServicioUseCase } from '../application/cancelar-servicio.use-case.js';
 import { CrearServicioUseCase } from '../application/crear-servicio.use-case.js';
+import { ListarServiciosUseCase } from '../application/listar-servicios.use-case.js';
+import { ObtenerServicioUseCase } from '../application/obtener-servicio.use-case.js';
+import type { FiltroServicios } from '../domain/servicio.js';
+import { ActualizarServicioDto } from './dto/actualizar-servicio.dto.js';
 import { CrearServicioDto } from './dto/crear-servicio.dto.js';
 import { GetCatalogoUseCase } from '../application/get-catalogo.use-case.js';
 import { ListarVehiculosSeleccionablesUseCase } from '../application/listar-vehiculos-seleccionables.use-case.js';
@@ -8,6 +28,8 @@ import { ObtenerReglasUseCase } from '../application/obtener-reglas.use-case.js'
 import { CurrentUser, type RequestAutenticada } from '../../auth/presentation/decorators/current-user.decorator.js';
 import { Roles } from '../../auth/presentation/decorators/roles.decorator.js';
 import type { AuthUser } from '../../auth/domain/auth-user.js';
+
+const idValido = new ParseUUIDPipe({ exceptionFactory: () => new BadRequestException('Identificador no válido') });
 
 // Solo los clientes eligen tipo de lavado y vehículo y piden el servicio. El precio nunca viene del
 // cliente: los GET no reciben cuerpo y POST /servicios solo acepta los campos de CrearServicioDto
@@ -20,6 +42,10 @@ export class ServiciosController {
     private readonly listarVehiculosUseCase: ListarVehiculosSeleccionablesUseCase,
     private readonly obtenerReglasUseCase: ObtenerReglasUseCase,
     private readonly crearServicioUseCase: CrearServicioUseCase,
+    private readonly listarServiciosUseCase: ListarServiciosUseCase,
+    private readonly obtenerServicioUseCase: ObtenerServicioUseCase,
+    private readonly actualizarServicioUseCase: ActualizarServicioUseCase,
+    private readonly cancelarServicioUseCase: CancelarServicioUseCase,
   ) {}
 
   @Get('catalogo')
@@ -51,5 +77,32 @@ export class ServiciosController {
     const { servicio, creado } = await this.crearServicioUseCase.execute(user.id, dto);
     res.status(creado ? HttpStatus.CREATED : HttpStatus.OK);
     return servicio;
+  }
+
+  // HU06 (ampliación) — Mis servicios. Va DESPUÉS de las rutas fijas (catalogo, vehiculos, reglas) para que
+  // «:id» no las capture. Sin @RequiereAceptacion ni @PermitePoliticasPendientes: rigen los guards globales.
+  @Get()
+  listar(@CurrentUser() user: AuthUser, @Query('estado') estado?: string) {
+    const filtro = estado ?? 'activos';
+    if (filtro !== 'activos' && filtro !== 'historial') throw new BadRequestException('El filtro no es válido');
+    return this.listarServiciosUseCase.execute(user.id, filtro as FiltroServicios);
+  }
+
+  @Get(':id')
+  obtener(@CurrentUser() user: AuthUser, @Param('id', idValido) id: string) {
+    return this.obtenerServicioUseCase.execute(user.id, id);
+  }
+
+  // Edita dirección (con sus coordenadas), fecha y hora o indicaciones; solo en «solicitado» y con 2 h o más.
+  @Patch(':id')
+  actualizar(@CurrentUser() user: AuthUser, @Param('id', idValido) id: string, @Body() dto: ActualizarServicioDto) {
+    return this.actualizarServicioUseCase.execute(user.id, id, dto);
+  }
+
+  // 200 (no 201): no crea nada, y repetirla sobre un servicio ya cancelado devuelve el mismo servicio.
+  @Post(':id/cancelar')
+  @HttpCode(HttpStatus.OK)
+  cancelar(@CurrentUser() user: AuthUser, @Param('id', idValido) id: string) {
+    return this.cancelarServicioUseCase.execute(user.id, id);
   }
 }
