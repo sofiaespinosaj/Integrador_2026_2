@@ -36,7 +36,7 @@
   - Verifica: unitarias y e2e verdes; `GET /servicios/reglas` → 200 con la forma exacta y `ahoraUtc` del reloj inyectado; 403 conductor y administrador; 401 sin token. Build y reinicio del contenedor; `curl` sin token → 401.
   - Commit: `feat(servicios): GET /servicios/reglas con la hora del servidor`
 
-- [ ] **T05 · DTO de la solicitud** (2 h) — RF-01, RF-02, RF-14, RF-16
+- [x] **T05 · DTO de la solicitud** (2 h) — RF-01, RF-02, RF-14, RF-16
   - Crea `presentation/dto/crear-servicio.dto.ts` (campos y mensajes de `design.md` §2.3; `trim`; indicaciones vacías como ausentes) y `crear-servicio.dto.spec.ts` usando `crearValidationPipe`.
   - Verifica: pruebas de cada campo, dirección corta/larga/solo espacios, coordenadas fuera de rango o no finitas, fecha que no es ISO con `Z`, y **un campo `precio` → 400 `El campo "precio" no está permitido`**.
   - Commit: `feat(servicios): DTO de la solicitud con validaciones en español`
