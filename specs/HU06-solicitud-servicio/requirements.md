@@ -5,8 +5,9 @@
 - **Estado:** Aprobado (Fase 1 SDD) el 2026-10-04, con ajustes: RF-22 reformulado (el identificador existente se resuelve primero y devuelve 200 sin otras validaciones), RF-27 afinado y RF-31 nuevo (P-13). Decisiones de diseño en §5.
 - **Rama:** `feature/HU06-solicitud-servicio` (desde `feature/HU05-tipo-lavado` @ `6fb4762`). **Se une a `develop` después de la HU05.**
 - **Insumos:** [diagnostico.md](diagnostico.md) (hallazgos verificados de la base), `specs/HU05-tipo-lavado/` (contrato de la selección), `specs/HU32-politicas/README.md` (contrato de HU28) y `legal/`.
+- **Ampliación (2026-10-05, pendiente de aprobación):** el equipo añadió consultar, editar y cancelar solicitudes. Ver §6; sustituye las exclusiones de cancelación y de «Mis servicios» de abajo. El diseño y las tareas de esa ampliación se rehacen después de aprobar §6.
 - **Alcance:** pedir dirección, fecha y hora e instrucciones; mostrar un resumen de confirmación; **crear el servicio en estado `solicitado`** a partir de la selección de la HU05.
-- **Fuera de alcance (no se implementa):** política de servicio y su aceptación previa (HU28), cancelación y tarifa de desplazamiento (HU29), lavadero (HU07), conductor (HU08), pagos, chat, seguimiento GPS, reporte de estado inicial (HU15), eliminación de cuenta (HU33), entrega en otra dirección, lista «Mis servicios».
+- **Fuera de alcance (no se implementa):** política de servicio y su aceptación previa (HU28), **cobro** de la tarifa de desplazamiento y su política (HU29; la cancelación en sí entra por §6), lavadero (HU07), conductor (HU08), pagos, chat, seguimiento GPS, reporte de estado inicial (HU15), eliminación de cuenta (HU33), entrega en otra dirección.
 
 Estado de cada requisito según el diagnóstico: ✅ ya implementado · 🟡 parcial · ❌ falta. **Solo 🟡 y ❌ generan tareas.**
 
@@ -174,3 +175,59 @@ Las preguntas abiertas de la primera versión quedaron resueltas así (se desarr
 5. **P-13 (aprobada):** RF-31 (409 al eliminar un vehículo con servicios, detectado por el código `23503`).
 6. **Para el README de la HU06:** (a) para la **HU33**: borrar un cliente elimina sus vehículos en cascada (`vehiculos_cliente_id_fkey ON DELETE CASCADE`), pero `servicios` no tiene cascada hacia clientes ni hacia vehículos, así que la eliminación de cuenta con servicios fallará hasta decidir qué pasa con ese historial; (b) el riesgo de `conductor_ve_asignados_y_disponibles`; (c) `cambiado_por` nulo en el primer registro del historial; (d) el contrato para la HU28.
 7. **Permiso de ubicación:** al instalar `expo-location`, la configuración de la app (`app.json`) lleva el texto del permiso en español, explicando que se usa una sola vez para el punto de recogida.
+
+## 6. Ampliación: consultar, editar y cancelar solicitudes (pedida el 2026-10-05)
+
+Historia ampliada: «Como cliente quiero crear, consultar, editar y cancelar mis solicitudes de reserva de lavado (dirección, fecha/hora e instrucciones de acceso), para tener control total de mi agenda de servicios y coordinar la recogida sin contratiempos». Crear ya está hecho (RF-01 a RF-31); aquí solo lo nuevo.
+
+### 6.1 Decisiones (respuestas del equipo, 2026-10-05)
+
+| ID | Decisión | Origen |
+|---|---|---|
+| D-12 | La HU06 pasa a incluir **consultar, editar y cancelar**. La HU29 conserva solo el **cobro** de la tarifa de desplazamiento y la política. | Equipo |
+| D-13 | **Editar solo en estado `solicitado`.** Con cualquier otro estado la edición se rechaza. | Equipo |
+| D-14 | **Cancelar con menos de 2 h:** el botón solo muestra una alerta y **no cancela**. No se cobra nada en esta HU. | Equipo |
+| D-15 | **Servicios activos** = los 10 estados distintos de `servicio_finalizado` y `cancelado` (D-7). Los cancelados y finalizados van a un historial aparte. | Equipo |
+
+### 6.2 Requisitos funcionales (EARS)
+
+Estado de todos: ❌ falta (nada de esto existe aún).
+
+| ID | Requisito |
+|---|---|
+| RF-32 | **El sistema debe** ofrecer la sección «Mis servicios» con dos pestañas: «Activos» e «Historial» (cancelados y finalizados), accesible desde el inicio de la app. Muestra un estado vacío con texto claro si no hay servicios, un indicador de carga y, si falla la red, un mensaje con «Reintentar». |
+| RF-33 | **El sistema debe** mostrar cada servicio como una **tarjeta de resumen** con: vehículo (placa, marca y línea), tipo de lavado, fecha y hora programada (hora de Colombia), dirección de recogida y estado actual con su nombre en español. Los activos se ordenan por fecha y hora de recogida, del más próximo al más lejano. |
+| RF-34 | **Cuando** el cliente toque una tarjeta, **el sistema debe** abrir el **detalle** con los datos de la tarjeta más el precio, las instrucciones de acceso (si hay) y los botones «Editar reserva» y «Cancelar servicio» según las reglas siguientes. |
+| RF-35 | **El sistema debe** ofrecer `GET /servicios` (lista del cliente de la sesión, con filtro activos/historial) y `GET /servicios/:id`. **Solo** devuelve servicios del propio cliente; uno ajeno o inexistente responde 404 con el mismo mensaje. Sin datos de otras personas, ni del conductor ni del lavadero. |
+| RF-36 | **Cuando** el servicio esté en `solicitado`, **el sistema debe** mostrar «Editar reserva» y dejar modificar **dirección, fecha y hora e instrucciones de acceso** con las **mismas reglas y pantallas de la creación** (RF-01 a RF-06, RF-14, RF-15). El vehículo y el tipo de lavado **no** se editan (para cambiarlos se cancela y se crea otra). **Si** el estado es otro, **entonces no debe** mostrar el botón. |
+| RF-37 | **Cuando** el cliente cambie la dirección, **el sistema debe** exigir de nuevo «Usar mi ubicación actual» para actualizar las coordenadas; no se guarda una dirección nueva con coordenadas viejas. Si solo cambia la hora o las instrucciones, las coordenadas se conservan. |
+| RF-38 | **El sistema debe** ofrecer `PATCH /servicios/:id` con los campos editables (todos opcionales, al menos uno). **Debe** rechazar con 400 cualquier otro campo (por ejemplo `precio`, `estado`, `vehiculoId`, `tipoLavadoId`), con el mismo mensaje que RF-16. La entrega se mantiene **igual a la recogida** (D-4). |
+| RF-39 | **El sistema debe** aplicar la edición de forma **atómica** solo si el servicio sigue en `solicitado` y es del cliente. **Si** el estado cambió entre tanto, **entonces debe** responder 409 «Este servicio ya no se puede editar» sin modificar nada, y la app debe refrescar el detalle. |
+| RF-40 | **El sistema debe** aplicar a la nueva fecha y hora las mismas reglas que a la creación (plazo, horario, horizonte, franja exacta; RF-15) y responder 400 «La hora elegida ya no está disponible. Elige otra» si no se cumplen. Editar no cuenta contra el límite de activas. |
+| RF-41 | **El sistema debe** mostrar «Cancelar servicio» de forma visible en el detalle mientras el servicio esté activo. **Cuando** falten **2 horas o más** para la hora de recogida y el estado sea `solicitado`, **entonces**, tras una confirmación («¿Seguro que quieres cancelar?»), **debe** cancelar de inmediato: estado `cancelado`, `cancelado_at` y `cancelado_por` (el usuario de la sesión), un registro en `historial_estados`, y el servicio pasa al historial. |
+| RF-42 | **Cuando** falten **menos de 2 horas** para la hora de recogida, **el botón debe** mostrar la alerta «No es posible cancelar sin penalización o cargo según la política del servicio» y **no cancelar**. El backend aplica la misma regla con su propio reloj y responde 409 con ese mensaje; la app no es la única barrera. |
+| RF-43 | **El sistema debe** ofrecer `POST /servicios/:id/cancelar` (sin cuerpo). **Si** el servicio ya está cancelado y es del mismo cliente, **entonces debe** responder 200 con el mismo servicio (reintento seguro, sin duplicar el historial). **Si** está en otro estado distinto de `solicitado`, **entonces debe** responder 409 «Este servicio ya no se puede cancelar desde la app». |
+| RF-44 | **Mientras** se envía la edición o la cancelación, **el sistema debe** deshabilitar el botón y mostrar un indicador; **si** falla la red, **debe** mostrar el mensaje y «Reintentar» sin perder lo escrito. |
+| RF-45 | **El sistema debe** cumplir en editar y cancelar los mismos controles de acceso que al crear (RF-19, RF-20, RF-23, RF-25): 401, 403 conductor/administrador/sin rol/identidad no verificada/políticas pendientes, y escritura solo con la llave de servicio. Las rutas de lectura (RF-35) piden sesión de cliente, pero no identidad verificada. |
+| RF-46 | **El sistema debe** guardar una edición sin tocar `precio`, `estado` ni `created_at`; y **cuando** una cancelación libere un cupo, la nueva solicitud ya puede crearse (el límite de RF-21 no cuenta cancelados). |
+
+### 6.3 Criterios de aceptación
+
+- *Dado* un servicio `solicitado` con recogida en más de 2 h, *cuando* el cliente pulsa «Cancelar servicio» y confirma, *entonces* queda `cancelado`, desaparece de «Activos», aparece en «Historial» y se registra el cambio de estado.
+- *Dado* un servicio con recogida en menos de 2 h, *cuando* pulsa «Cancelar servicio», *entonces* ve la alerta y el estado no cambia; si se llama a la API directamente, responde 409.
+- *Dado* un servicio con recogida exactamente en 2 h, *cuando* cancela, *entonces* se permite (la política dice «2 horas o más»).
+- *Dado* un servicio en `conductor_asignado` (u otro estado), *cuando* se intenta editarlo, *entonces* no hay botón y la API responde 409; ninguna fila cambia.
+- *Dado* un cliente que edita la dirección, *cuando* no vuelve a pedir la ubicación, *entonces* no puede guardar.
+- *Dado* un cliente que reintenta una cancelación ya aplicada, *entonces* recibe 200 y el historial no se duplica.
+- *Dado* un servicio de otro cliente, *cuando* se consulta, edita o cancela, *entonces* 404 igual al de un identificador inexistente.
+- *Dado* un cliente con 3 activas, *cuando* cancela una, *entonces* ya puede crear otra.
+
+### 6.4 Supuestos que necesitan confirmación
+
+1. **Cancelar solo en `solicitado`.** La política legal permite cancelar hasta que el conductor recoge el vehículo, pero hoy no hay conductor (HU08). Con otro estado la API responde 409 hasta que la HU29 lo defina.
+2. **Límite de 2 h incluyente:** con 2 h exactas se cancela (política: «2 horas o más»); el texto nuevo decía «más de 2 horas».
+3. **Editar no tiene plazo de 2 h:** se puede editar mientras esté en `solicitado`, aunque falte poco para la recogida; la nueva hora sí debe cumplir el plazo de 2 h.
+4. **Vehículo y tipo de lavado no se editan.** El texto nuevo solo menciona dirección, fecha/hora e instrucciones.
+5. **Conflicto con la política legal:** `legal/politica-servicio-cancelacion.md` dice que con menos de 2 h y **sin conductor asignado** no hay cobro. D-14 la contradice mientras no haya conductor. Hay que avisar a Credilondon y al responsable legal antes de producción; no se modifica el texto legal aquí.
+6. **No se notifica al conductor** de cambios o cancelaciones: en `solicitado` no hay conductor asignado.
+7. **Entrada a «Mis servicios»:** un acceso desde el inicio; la HU09 (seguimiento) la usará de base.
