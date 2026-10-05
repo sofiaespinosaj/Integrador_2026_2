@@ -423,3 +423,188 @@ sequenceDiagram
 5. **Dependencias:** `expo-location@~57.0.20` y `expo-crypto@~57.0.3` (versiones de `expo/bundledNativeModules.json`), con npm 11.20. Simulado sobre una copia del `package-lock.json`: se **agrega** `node_modules/expo-location` y `node_modules/expo-crypto` en la raíz, y se **quita** `node_modules/expo-auth-session/node_modules/expo-crypto`, que es la misma versión (`57.0.3`) que `expo-auth-session` ya traía anidada: al instalarla en la raíz solo se sube de nivel. Es decir, el único paquete realmente nuevo es `expo-location`.
 6. **Ajuste A:** `esHoraRecogidaValida` y su espejo exigen segundos y milisegundos en cero; una única tabla de casos compartida (`casos-hora-recogida.json`) lo cubre, incluido el caso `.500` ms.
 7. **Ajuste B:** el README incluye un SQL de limpieza para pruebas (pasa a `cancelado` los servicios activos de un cliente de prueba, sin borrar nada), que ejecuta Sofía.
+
+## 10. Ampliación: consultar, editar y cancelar (diseño del 2026-10-05)
+
+Cubre RF-32 a RF-49 de `requirements.md` §6 (aprobada con ajustes). **Fase 2 de la ampliación.** Lo único que queda abierto es el mecanismo de la cancelación en la base (§10.8), que depende de una consulta de solo lectura.
+
+### 10.1 Decisiones de diseño
+
+| # | Decisión |
+|---|---|
+| A-1 | **Una función pura por regla**, con el reloj inyectado, en un archivo nuevo del dominio: `evaluarEdicion(servicio, ahora)` y `evaluarCancelacion(servicio, ahora)`. La usan la lista, el detalle, `PATCH` y `cancelar`. La HU29 cambia solo `evaluarCancelacion`. |
+| A-2 | **El backend decide y la app muestra:** cada servicio trae `acciones` calculadas con el reloj del servidor (RF-48). La app no usa el reloj del celular para permisos. |
+| A-3 | **El POST de creación no cambia** (su contrato se probó con la fila real en T24). Lista y detalle usan una forma nueva, `ServicioDetalle`. |
+| A-4 | **Lista y detalle no devuelven coordenadas** (mínimo de datos personales: la tarjeta no las necesita). La edición solo las envía cuando cambia la dirección (RF-37). |
+| A-5 | **Escrituras solo con la llave de servicio**, con `UPDATE` condicionado (cliente, estado y plazo en el propio `WHERE`), nunca leer y luego escribir sin condición. |
+| A-6 | **Editar y cancelar no llevan el gancho de la HU28**: la aceptación de la política se exige al crear, que es lo que dice el contrato de la HU32. |
+| A-7 | **Edición de una pantalla** (no el asistente de tres pasos), que reutiliza los componentes y funciones de la creación. |
+
+### 10.2 Reglas puras (`backend/src/servicios/domain/reglas-acciones.ts`)
+
+```ts
+type Decision = { permitido: true; motivo: null } | { permitido: false; motivo: string };
+evaluarEdicion(s: { estado: string; fechaHoraRecogida: string }, ahora: Date): Decision
+evaluarCancelacion(s: { estado: string; fechaHoraRecogida: string }, ahora: Date): Decision
+limiteEdicion(ahora: Date): Date   // ahora + 2 h; lo usa también el WHERE del UPDATE
+```
+`faltan = fechaHoraRecogida − ahora`. El plazo es `REGLAS_SOLICITUD` (2 h, un solo lugar).
+
+| Caso | `evaluarEdicion` | `evaluarCancelacion` |
+|---|---|---|
+| estado ≠ `solicitado` | no: «Este servicio ya no se puede editar» | no: «Este servicio ya no se puede cancelar desde la app» |
+| `solicitado`, `faltan` ≥ 2 h (incluye exactamente 2 h) | sí | sí |
+| `solicitado`, 0 ≤ `faltan` < 2 h | no: «Este servicio ya no se puede editar» | no: «No es posible cancelar sin penalización o cargo según la política del servicio» |
+| `solicitado`, `faltan` < 0 (vencida, D-17) | no: «Este servicio ya no se puede editar» | **sí** (sin cobro) |
+
+La prueba es una **tabla** con los bordes: exactamente 2 h, 2 h menos 1 ms, 0, −1 ms y cada estado. El caso «ya cancelado» no es una regla: lo resuelve el caso de uso con 200 (RF-43).
+
+### 10.3 API
+
+Todas con `@Roles('cliente')` de la clase y los guards globales. **Orden de rutas:** `reglas`, `catalogo` y `vehiculos` (GET) se declaran antes que `:id`. `:id` lleva `ParseUUIDPipe` (identificador mal formado → 400 «Identificador no válido»; bien formado pero ajeno o inexistente → 404 igual).
+
+| Ruta | Qué hace | Respuestas |
+|---|---|---|
+| `GET /servicios?estado=activos\|historial` | Lista del cliente de la sesión; por omisión `activos` | 200 lista; 400 si `estado` es otro valor |
+| `GET /servicios/:id` | Detalle | 200; 404 «Servicio no encontrado» |
+| `PATCH /servicios/:id` | Edita dirección, coordenadas, fecha y hora, indicaciones | 200 con el detalle; 400 validación; 403; 404; 409 |
+| `POST /servicios/:id/cancelar` | Cancela | 200 con el detalle (también si ya estaba cancelado); 403; 404; 409 |
+
+**`ServicioDetalle` (lista y detalle):**
+```ts
+{ id, estado, tipoLavado: { id, nombre }, precio /*número*/,
+  vehiculo: { id, placa, marca, linea },
+  direccion, fechaHoraRecogida /*ISO UTC*/, indicacionesAcceso: string | null, creadoAt,
+  acciones: { puedeEditar: boolean, motivoNoEditar: string | null,
+              puedeCancelar: boolean, motivoNoCancelar: string | null } }
+```
+Sin cliente, conductor, lavadero ni coordenadas. Lectura: `servicios` con `tipos_lavado(nombre)` y `vehiculos(placa, marca, linea)` (relación posible gracias a la llave `servicios_vehiculo_id_fkey`). **Orden:** activos por `fecha_hora_recogida` ascendente; historial por `fecha_hora_recogida` descendente y luego `created_at` descendente. **Tope del historial: 50** (provisional; la paginación queda fuera de alcance).
+
+**`PATCH` — cuerpo (`ActualizarServicioDto`):** `direccion?`, `latitud?`, `longitud?`, `fechaHoraRecogida?`, `indicacionesAcceso?`; mismas validaciones y mensajes que `CrearServicioDto`. Reglas del DTO:
+- al menos un campo (si no, 400 «Indica al menos un dato para modificar»);
+- `direccion`, `latitud` y `longitud` van **juntos o ninguno** (RF-37; 400 «Para cambiar la dirección envía también la ubicación»);
+- `indicacionesAcceso` vacía la borra (se guarda nulo, como al crear);
+- cualquier otro campo (`precio`, `estado`, `vehiculoId`, `tipoLavadoId`, `clienteId`…) → 400 `El campo "x" no está permitido` (`whitelist` + `forbidNonWhitelisted` globales, RF-16/RF-38).
+
+### 10.4 Casos de uso
+
+**`ListarServiciosUseCase(userId, filtro)` y `ObtenerServicioUseCase(userId, id)`:** resuelven el cliente por `userId` (cliente inexistente → 403 como al crear; **no** exigen identidad verificada, RF-45), leen, adjuntan `acciones` con `evaluarEdicion` / `evaluarCancelacion` y el `Reloj` inyectado, y devuelven `ServicioDetalle`. El detalle de un servicio ajeno o inexistente es **el mismo 404**.
+
+**`ActualizarServicioUseCase(userId, id, dto)`:**
+1. Cliente de la sesión + identidad verificada (403, como RF-19).
+2. Buscar el servicio del cliente; si no existe o es ajeno → 404.
+3. `evaluarEdicion(servicio, reloj.ahora())`; si no permite → **409 «Este servicio ya no se puede editar»**.
+4. Si viene `fechaHoraRecogida`: `esHoraRecogidaValida` de la creación → si no, 400 «La hora elegida ya no está disponible. Elige otra» (RF-40).
+5. `repositorio.actualizar(...)`: `UPDATE servicios SET … WHERE id = :id AND cliente_id = :cliente AND estado = 'solicitado' AND fecha_hora_recogida >= :limiteEdicion RETURNING …`. **Cero filas → 409 con el mismo mensaje** (otro proceso cambió el estado o el plazo entre el paso 2 y el 5, RF-39). La condición de plazo usa `limiteEdicion(ahora)` de la misma función pura (una sola fuente).
+6. Si cambió la dirección, el mismo `UPDATE` copia dirección y coordenadas a la **entrega** (D-4). No toca `precio`, `estado`, `created_at`, vehículo ni tipo. Escribe `updated_at = ahora`, salvo que la consulta de §10.8 muestre que un trigger ya lo hace.
+7. Devuelve el detalle recalculado.
+
+**`CancelarServicioUseCase(userId, id)`:**
+1. Cliente + identidad verificada (403).
+2. Buscar el servicio del cliente; ajeno o inexistente → 404.
+3. Si ya está `cancelado` → **200** con el detalle, sin escribir (RF-43).
+4. `evaluarCancelacion(...)`; si no permite → **409 con el motivo** (el mensaje de RF-42 o el de estado).
+5. Cancelar de forma atómica (mecanismo en §10.8): `estado = 'cancelado'`, `cancelado_at = ahora`, `cancelado_por = userId`, solo donde `estado = 'solicitado'`. **Cero filas:** se relee; si ahora está `cancelado`, 200 (la otra petición ganó); si no, 409 «Este servicio ya no se puede cancelar desde la app».
+6. El trigger `registrar_cambio_estado` deja el registro en `historial_estados` (con `cambiado_por` nulo con la llave de servicio, D-11; el actor queda en `cancelado_por`).
+
+**Por qué la regla de plazo no necesita estar en el `WHERE` de la cancelación:** el reloj solo avanza y una edición exige 2 h o más desde ahora, así que no hay forma de pasar de «permitido» a «bloqueado» por una petición concurrente del propio cliente; lo que sí cambia entre pasos (el estado, por la HU08 más adelante) está en el `WHERE`. Quien eludiera la cancelación moviendo la hora tampoco puede: editar exige 2 h o más (D-16).
+
+### 10.5 Puerto y adaptador
+
+Se agregan a `ServiciosRepositorio`:
+```ts
+listarDelCliente(clienteId: string, filtro: 'activos' | 'historial'): Promise<ServicioDetalleGuardado[]>;
+buscarDetalle(id: string, clienteId: string): Promise<ServicioDetalleGuardado | null>;   // propio, o null
+actualizar(datos: DatosActualizacion): Promise<ServicioDetalleGuardado | null>;          // null = cero filas
+cancelar(datos: { id; clienteId; userId; ahora }): Promise<ServicioDetalleGuardado | null>;
+```
+`buscarDetalle` filtra por `id` **y** `cliente_id`: el ajeno y el inexistente son indistinguibles desde el repositorio. Los errores traen solo el código de la base, nunca dirección, coordenadas ni instrucciones (RNF-02). Se mantiene el límite de que ni logs ni mensajes llevan datos personales.
+
+### 10.6 App (Expo Go)
+
+```
+frontend/src/app/servicios/
+  _layout.tsx           ← Stack sin encabezado
+  index.tsx             ← «Mis servicios» (pestañas Activos / Historial)
+  [id]/index.tsx        ← detalle
+  [id]/editar.tsx       ← editar reserva
+frontend/src/app/_layout.tsx        ← MODIFICAR: Stack.Screen name="servicios" dentro del guard de sesión
+frontend/src/app/(app)/index.tsx    ← MODIFICAR: acceso «Mis servicios» (opción acordada para el inicio)
+frontend/src/features/servicios/
+  domain/estados.ts                 NOMBRES_ESTADO de los 12 estados + nombreEstado() (confirmacion.tsx lo reutiliza)
+  domain/detalle.ts                 tipos ServicioDetalle, Acciones, FiltroServicios
+  infrastructure/servicios.api.ts   + listarServicios(filtro), getServicio(id), actualizarServicio(id, cambios), cancelarServicio(id)
+  presentation/TarjetaServicio.tsx  tarjeta de resumen (vehículo, tipo, fecha/hora, dirección, estado)
+```
+Nombres en español: Solicitado, Conductor asignado, En camino a recoger tu vehículo, Inspección inicial, En camino al lavadero, En el lavadero, Lavado en proceso, Lavado terminado, En camino de regreso, Vehículo entregado, Finalizado, Cancelado; un estado desconocido se muestra tal cual.
+
+| Pantalla | Qué hace | Estados y errores |
+|---|---|---|
+| **Mis servicios** | Dos pestañas. Carga con `useFocusEffect` (siempre al volver). Lista de `TarjetaServicio`; toque → detalle | Cargando; vacío («Aún no tienes servicios activos» / «Tu historial está vacío»); error de red con «Reintentar» (sin tapar datos ya cargados, la lección de `bcc2afe`); 401 como en el resto |
+| **Detalle** | Tarjeta completa + precio + indicaciones. **«Editar reserva»** solo si `acciones.puedeEditar`; si no y el servicio está activo, muestra `motivoNoEditar` como nota. **«Cancelar servicio»** visible mientras el servicio esté activo | 404 → vuelve a la lista con aviso; recarga al enfocar |
+| **Cancelar** | Si `puedeCancelar`: `Alert` «¿Seguro que quieres cancelar?» con «Cancelar servicio» / «Volver»; al confirmar, `POST …/cancelar` y vuelve a la lista. Si no: `Alert` con `motivoNoCancelar` (la alerta de las 2 h) y no llama al servidor | Botón deshabilitado con indicador mientras envía; error de red con «Reintentar»; 409 → muestra el mensaje y refresca el detalle |
+| **Editar** | Una pantalla: dirección (con «Usar mi ubicación actual»), `SelectorFechaHora` y indicaciones, con las mismas validaciones y los mismos componentes que la creación. Parte de los valores actuales. Cambiar la dirección exige pulsar «Usar mi ubicación actual» de nuevo (RF-37); si no cambió, no se envían dirección ni coordenadas. Solo envía lo que cambió | «Guardar» deshabilitado sin cambios válidos; error de red con «Reintentar» sin perder lo escrito; 409 → mensaje y vuelta al detalle refrescado; 400 de hora → mensaje en el selector |
+
+Principios: **ninguna decisión con el reloj del celular** (el selector de fecha ya usa la hora del servidor de `GET /servicios/reglas`); no se persiste nada en disco; ningún texto del detalle sale de su casilla (RNF-06). Si la pantalla de editar duplicara más de unas pocas líneas de `direccion.tsx`, se extrae solo lo imprescindible (por ejemplo un hook de ubicación) sin cambiar el comportamiento de la creación, que está pendiente de las pruebas manuales T23.
+
+### 10.7 Plan de pruebas de la ampliación
+
+- **Dominio:** tabla de `reglas-acciones` (bordes de §10.2); una prueba comprueba que `limiteEdicion` y `evaluarEdicion` coinciden.
+- **Casos de uso (unitarias):** lista y detalle (filtro, orden, `acciones`, ajeno = inexistente); actualizar (404, 409 por estado y por plazo, 400 de hora, dirección sin coordenadas, cero filas → 409, no toca precio/estado); cancelar (3 caminos: normal, vencida, bloqueada < 2 h; ya cancelado → 200 sin escribir; carrera → releer).
+- **DTO:** al menos un campo, dirección con coordenadas, campos prohibidos (`precio`, `estado`, `vehiculoId`…), indicaciones vacías.
+- **Repositorio:** filtros y orden de las consultas, `WHERE` del `UPDATE` (cliente, estado, plazo), `updated_at`, solo códigos en los errores.
+- **E2E:** rutas con guards (401, 403 conductor/administrador/sin rol/identidad no verificada/políticas), 404 idéntico, 409 con cada mensaje, 200 idempotente de cancelar, y un **contrato con la forma real** de `ServicioDetalle` (claves exactas, `precio` numérico, fechas ISO, sin `cliente_id` ni coordenadas), como se hizo en T24.
+- **`test:rls` ampliado** (`probar-rls-hu06.mjs`, con confirmación antes de correrlo): con su token, el cliente **no** puede `UPDATE` ni `DELETE` su propia fila; con la llave de servicio sí se puede editar y cancelar (confirma que `proteger_campos_servicio` no bloquea); el historial recibe el registro `cancelado`; `cancelado_por` queda con el usuario; y se limpia todo lo creado.
+- **App:** `estados.ts`, funciones de `servicios.api.ts` (rutas, cuerpo solo con lo que cambió, nunca precio), una prueba que garantiza que los botones salen de `acciones` y no de la hora del celular.
+- **Manuales (README):** cancelar con más de 2 h, con menos de 2 h (alerta), vencida; editar permitido y bloqueado; editar dirección sin pedir ubicación; modo avión en cada acción; iPhone y Android.
+
+### 10.8 Lo que falta verificar en la base: consulta de solo lectura (PENDIENTE)
+
+El mensaje de `proteger_campos_servicio` («usa cancelar_servicio») sugiere que existe una función que no se revisó. Hasta ver el resultado, **no se decide el mecanismo**:
+
+| Si el resultado muestra… | Entonces |
+|---|---|
+| `cancelar_servicio` depende de `auth.uid()` (con la llave de servicio es nulo) o no recibe el usuario | **UPDATE atómico desde el backend** (§10.4). No se reutiliza |
+| `cancelar_servicio` recibe el usuario como parámetro, valida y deja el historial | Se evalúa reutilizarla; solo si aplica la regla de estado del backend y no duplica la de 2 h |
+| `proteger_campos_servicio` bloquea el `UPDATE` con la llave de servicio (cuando `es_usuario_app()` o `es_admin()` no la reconocen) | Se propone una **migración** mínima (sin ejecutarla); si no bloquea, no hay migración |
+| Existe un trigger de `updated_at` en `servicios` | El backend no escribe `updated_at` |
+
+La consulta (una sola, JSON único):
+```sql
+select jsonb_build_object(
+  'funciones', (
+    select jsonb_agg(jsonb_build_object(
+      'nombre', p.proname,
+      'argumentos', pg_get_function_identity_arguments(p.oid),
+      'security_definer', p.prosecdef,
+      'config', p.proconfig,
+      'codigo', pg_get_functiondef(p.oid)
+    ) order by p.proname)
+    from pg_proc p
+    where p.pronamespace = 'public'::regnamespace
+      and (p.proname in ('cancelar_servicio', 'es_usuario_app', 'es_admin', 'proteger_campos_servicio')
+           or p.proname ilike '%cancel%')
+  ),
+  'triggers_servicios', (
+    select jsonb_agg(jsonb_build_object('nombre', t.tgname, 'definicion', pg_get_triggerdef(t.oid)) order by t.tgname)
+    from pg_trigger t
+    where t.tgrelid = 'public.servicios'::regclass and not t.tgisinternal
+  ),
+  'ejecucion', (
+    select jsonb_agg(jsonb_build_object('funcion', routine_name, 'rol', grantee, 'permiso', privilege_type))
+    from information_schema.routine_privileges
+    where routine_schema = 'public' and routine_name ilike '%cancel%'
+      and grantee in ('anon', 'authenticated', 'service_role')
+  )
+) as resultado;
+```
+No cambia nada: solo lee `pg_proc`, `pg_trigger` y `information_schema`.
+
+### 10.9 Riesgos y pendientes de la ampliación
+
+- **Conflicto con la política legal** (`legal/politica-servicio-cancelacion.md` y la HU29): con menos de 2 h el texto legal cobra la tarifa si hay conductor y no cobra si no lo hay; esta HU bloquea. Va al README como pendiente de Credilondon y del responsable legal; no se toca el documento legal.
+- **Solicitud vencida cancelable sin cobro** (D-17): supuesto pendiente de Credilondon.
+- **Historial limitado a 50** y sin paginación.
+- **Estados posteriores a `solicitado`:** hoy ninguno se puede alcanzar sin HU08; editar y cancelar los rechazan con 409 y la lista los muestra con su nombre.
+- **HU33:** un cliente con servicios cancelados sigue sin poder borrar su cuenta (sin cascada); ya está en el README.
+- **Carga de la HU06:** `confirmacion.tsx` pasa a usar `domain/estados.ts` (cambio mínimo y con prueba).
