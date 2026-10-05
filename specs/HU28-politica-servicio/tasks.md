@@ -41,7 +41,7 @@
   - Verifica: pruebas del servicio (sin `version` registra la vigente; con la vigente registra; con otra → 409 con `code` y **`registrar` no se llama**; invalida la caché solo si registró) y del DTO (opcional; formato inválido y más de 20 caracteres → 400; campos extra → 400; el DTO del GET sigue rechazando `version`); las pruebas existentes de la HU32 siguen en verde sin tocarlas (RF-27).
   - Commit: `feat(legal): POST /aceptaciones acepta una versión opcional y rechaza la que ya no es vigente`
 
-- [ ] **T06 · `GET /aceptaciones/estado` con `aceptadoAt`** (1,5 h) — RF-18
+- [x] **T06 · `GET /aceptaciones/estado` con `aceptadoAt`** (1,5 h) — RF-18
   - Modifica `aceptaciones.service.ts` (`EstadoAceptacion.aceptadoAt: string | null`, calculado de la aceptación de la versión vigente; nulo si no la aceptó o solo aceptó una anterior). Actualiza las dos comparaciones exactas de `backend/test/legal.e2e-spec.ts` (líneas 50 y 57) para incluir el campo nuevo.
   - Verifica: pruebas del servicio (aceptada → fecha; sin aceptar → nulo; solo una versión anterior → nulo; la aceptación de otro usuario no cuenta); `legal.e2e-spec.ts` en verde con el campo nuevo; `tsc`.
   - Commit: `feat(legal): el estado de la aceptación devuelve la fecha y hora de aceptación`

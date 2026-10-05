@@ -36,6 +36,8 @@ export interface EstadoAceptacion {
   versionVigente: string;
   // null si nunca aceptó ninguna versión de ese documento.
   versionAceptada: string | null;
+  // Fecha y hora en que aceptó la versión VIGENTE (HU28); null si no la aceptó (aunque haya aceptado una anterior).
+  aceptadoAt: string | null;
 }
 
 export interface DocumentoPendiente {
@@ -59,8 +61,15 @@ export class AceptacionesService {
   async estado(userId: string, rol: Rol, tipo: TipoDocumento): Promise<EstadoAceptacion> {
     const aceptable = this.validarTipo(rol, tipo);
     const vigente = await this.vigente(aceptable);
-    const versionAceptada = versionAceptadaDe(await this.aceptaciones.deUsuario(userId), aceptable, vigente);
-    return { aceptada: versionAceptada === vigente.version, versionVigente: vigente.version, versionAceptada };
+    const aceptadas = await this.aceptaciones.deUsuario(userId);
+    const versionAceptada = versionAceptadaDe(aceptadas, aceptable, vigente);
+    const delVigente = aceptadas.find((a) => a.tipo === aceptable && a.version === vigente.version);
+    return {
+      aceptada: versionAceptada === vigente.version,
+      versionVigente: vigente.version,
+      versionAceptada,
+      aceptadoAt: delVigente?.aceptadoAt ?? null,
+    };
   }
 
   // POST /aceptaciones: la versión la pone el servidor (RF-31) y aceptar dos veces no duplica (RF-33).

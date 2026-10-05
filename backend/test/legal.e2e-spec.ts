@@ -47,14 +47,14 @@ describe('HU32 legal y aceptaciones (e2e)', () => {
       const auth = await bearer('cliente');
 
       const antes = await http().get('/aceptaciones/estado?tipo=servicio').set('Authorization', auth).expect(200);
-      expect(antes.body).toEqual({ aceptada: false, versionVigente: '1.0', versionAceptada: null });
+      expect(antes.body).toEqual({ aceptada: false, versionVigente: '1.0', versionAceptada: null, aceptadoAt: null });
 
       const aceptar = await http().post('/aceptaciones').set('Authorization', auth).send({ tipo: 'servicio' }).expect(201);
       expect(aceptar.body).toEqual({ tipo: 'servicio', version: '1.0', aceptadoAt: '2026-10-01T15:04:05.000Z' });
       expect(repos.aceptaciones.registrar).toHaveBeenCalledWith(expect.any(String), 'user-1', 'servicio', '1.0');
 
       const despues = await http().get('/aceptaciones/estado?tipo=servicio').set('Authorization', auth).expect(200);
-      expect(despues.body).toEqual({ aceptada: true, versionVigente: '1.0', versionAceptada: '1.0' });
+      expect(despues.body).toEqual({ aceptada: true, versionVigente: '1.0', versionAceptada: '1.0', aceptadoAt: '2026-10-01T15:04:05.000Z' });
     });
 
     it('aceptar dos veces no duplica (RF-33)', async () => {
@@ -86,11 +86,18 @@ describe('HU32 legal y aceptaciones (e2e)', () => {
       ['aviso, que no se acepta', { tipo: 'aviso' }, 'Ese documento no aplica para tu cuenta'],
       ['tipo inexistente', { tipo: 'nada' }, 'El tipo de documento no existe'],
       ['sin tipo', {}, 'El tipo de documento no existe'],
-      ['versión en el cuerpo', { tipo: 'servicio', version: '9.9' }, 'El campo "version" no está permitido'],
+      // HU28: `version` ahora es un campo permitido pero opcional; con formato inválido sigue siendo 400.
+      ['versión con formato inválido', { tipo: 'servicio', version: '1 0;' }, 'La versión no es válida'],
+      ['versión que no es texto', { tipo: 'servicio', version: 9 }, 'La versión no es válida'],
     ])('POST 400 con %s, sin registrar nada', async (_caso, cuerpo, mensaje) => {
       const res = await http().post('/aceptaciones').set('Authorization', await bearer('cliente')).send(cuerpo).expect(400);
       expect(res.body).toEqual({ statusCode: 400, message: mensaje });
       expect(repos.aceptaciones.registrar).not.toHaveBeenCalled();
+    });
+
+    it('GET estado sigue sin aceptar un `version` en la consulta (campo no permitido)', async () => {
+      const res = await http().get('/aceptaciones/estado?tipo=servicio&version=1.0').set('Authorization', await bearer('cliente')).expect(400);
+      expect(res.body).toEqual({ statusCode: 400, message: 'El campo "version" no está permitido' });
     });
 
     it('GET estado 400 con un tipo de otro rol', async () => {
