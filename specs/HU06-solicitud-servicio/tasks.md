@@ -179,7 +179,7 @@ Los números siguen la secuencia (T27 en adelante) para no renumerar las tareas 
   - Verifica: `tsc`, lint sin advertencias nuevas, backend arriba y rutas respondiendo.
   - Commit: `feat(servicios): rutas para listar, consultar, editar y cancelar solicitudes`
 
-- [ ] **T35 · Pruebas e2e de consultar, editar y cancelar** (4 h) — RF-32 a RF-49, RNF-08
+- [x] **T35 · Pruebas e2e de consultar, editar y cancelar** (4 h) — RF-32 a RF-49, RNF-08
   - Crea `servicios-lista.e2e-spec.ts`, `servicios-editar.e2e-spec.ts`, `servicios-cancelar.e2e-spec.ts` y un contrato de `ServicioDetalle` con la forma real (claves exactas, `precio` numérico, fechas ISO, **sin** `cliente_id`, `conductor_id`, `lavadero_id` ni coordenadas), con el repositorio real y el cliente de Supabase simulado: 401, 403 (conductor, administrador, sin rol, políticas pendientes; **editar sin identidad verificada → 403; cancelar sin identidad verificada → 200**), 404 idéntico (ajeno = inexistente), 400 de campos prohibidos y de dirección sin coordenadas, 409 con cada mensaje, 200 idempotente al cancelar, orden de rutas (`/servicios/reglas` no cae en `:id`).
   - Verifica: e2e verde (el 429 previo sigue igual); el contrato falla si se reintroduce una clave de la base.
   - Commit: `test(servicios): pruebas e2e de consultar, editar y cancelar`
