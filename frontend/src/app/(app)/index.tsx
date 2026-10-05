@@ -96,6 +96,9 @@ export default function Home() {
           {user.role === 'cliente' && (
             <View style={styles.accionTarjeta}>
               <Boton texto="Reservar lavado" onPress={() => router.push('/reservar-lavado' as Href)} />
+              <View style={styles.segundaAccion}>
+                <Boton texto="Mis servicios" variante="secundario" icono="clipboard-list-outline" onPress={() => router.push('/servicios' as Href)} />
+              </View>
             </View>
           )}
         </View>
@@ -135,6 +138,7 @@ const styles = StyleSheet.create({
     elevation: 4,
   },
   accionTarjeta: { alignSelf: 'stretch', marginTop: 20 },
+  segundaAccion: { marginTop: 12 },
   iconoTarjeta: {
     width: 72,
     height: 72,

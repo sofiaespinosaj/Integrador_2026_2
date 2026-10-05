@@ -203,7 +203,7 @@ Los números siguen la secuencia (T27 en adelante) para no renumerar las tareas 
   - Verifica: pruebas de estados, rutas y cuerpos de la API (incluida la forma real de `ServicioDetalle` del contrato de T35); `tsc`; la prueba de la confirmación sigue verde.
   - Commit: `feat(servicios): estados y cliente HTTP para consultar, editar y cancelar`
 
-- [ ] **T39 · «Mis servicios»: lista, tarjetas y acceso** (4 h) — RF-32, RF-33, RF-34, RNF-06
+- [x] **T39 · «Mis servicios»: lista, tarjetas y acceso** (4 h) — RF-32, RF-33, RF-34, RNF-06
   - Crea `app/servicios/_layout.tsx`, `app/servicios/index.tsx` (pestañas «Activos» e «Historial»; carga con `useFocusEffect`; vacíos con texto claro; error de red con «Reintentar» **sin tapar datos ya cargados**; **«Mostrando los últimos 50»** si el historial trae 50) y `presentation/TarjetaServicio.tsx` (vehículo, tipo de lavado, fecha y hora de Colombia, dirección y estado). Registra `servicios` en `app/_layout.tsx` y agrega el acceso «Mis servicios» en el inicio.
   - Verifica: `tsc`, lint sin errores nuevos, bundle de Android; ningún texto se sale de su casilla; sin «NaN» ni «undefined».
   - Commit: `feat(servicios): sección Mis servicios con tarjetas de resumen`
