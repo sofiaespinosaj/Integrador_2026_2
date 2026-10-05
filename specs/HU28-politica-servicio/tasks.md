@@ -31,7 +31,7 @@
   - Verifica: pruebas del filtro (`http-exception.filter.spec.ts`, nuevo o ampliado): con `code` el cuerpo lo lleva; **sin él es exactamente `{ statusCode, message }`** para 400, 401, 403, 404, 409 y 500 (`Object.keys` igual a `['message','statusCode']`); mensajes de arreglo (validación) siguen devolviendo el primero; `tsc`.
   - Commit: `feat(common): el filtro de errores deja pasar un código opcional`
 
-- [ ] **T04 · Guard: mensaje y código para la política de servicio** (1,5 h) — RF-10, RF-12, RF-16
+- [x] **T04 · Guard: mensaje y código para la política de servicio** (1,5 h) — RF-10, RF-12, RF-16
   - Modifica `backend/src/legal/presentation/requiere-aceptacion.guard.ts`: `MENSAJES.servicio = 'Debes aceptar la política de servicio y cancelación'`, `CODIGOS.servicio`, y lanza `ForbiddenException({ message, code })` solo cuando hay código (`biometria` sigue lanzando el texto simple: su cuerpo no cambia).
   - Verifica: ampliar `requiere-aceptacion.guard.spec.ts`: `servicio` sin aceptación → 403 con mensaje y `code`; `biometria` → **mismo mensaje y sin `code`**; con la versión vigente aceptada pasa; con una versión anterior, no; sin versión vigente, 403; el tipo sin mensaje propio conserva el genérico.
   - Commit: `feat(legal): el guard de aceptación responde con código para la política de servicio`
