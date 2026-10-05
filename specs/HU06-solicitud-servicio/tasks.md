@@ -92,7 +92,7 @@
   - Verifica: pruebas de dirección vacía, corta, de 200 y 201, solo espacios, e indicaciones vacías, de 500 y 501; `tsc` y pruebas verdes.
   - Commit: `feat(servicios): tipos y validaciones de la solicitud en la app`
 
-- [ ] **T15 · Fecha y hora en hora de Colombia** (3 h) — RF-05, RF-06
+- [x] **T15 · Fecha y hora en hora de Colombia** (3 h) — RF-05, RF-06
   - Crea `domain/horario.ts` (`diasConFranjas`, `esFranjaValida` con **segundos y milisegundos en cero**, `aHoraColombia`, `formatearFechaHora` sin `Intl`, con nombres de días y meses escritos a mano) y su prueba, que **lee `specs/HU06-solicitud-servicio/casos-hora-recogida.json`** (la misma tabla del backend) además de casos de formato y de cambio de día por el desfase.
   - Verifica: todos los casos de la tabla compartida dan lo mismo que en el backend; `tsc` y pruebas verdes.
   - Commit: `feat(servicios): cálculo de franjas y formato de fecha y hora en hora de Colombia`
