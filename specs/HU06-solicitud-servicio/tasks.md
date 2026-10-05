@@ -213,7 +213,7 @@ Los números siguen la secuencia (T27 en adelante) para no renumerar las tareas 
   - Verifica: `tsc`, lint, bundle; prueba de que la pantalla no importa `Date.now` ni `new Date()` para decidir permisos.
   - Commit: `feat(servicios): detalle del servicio con cancelación y alerta de las 2 horas`
 
-- [ ] **T41 · Editar reserva** (4 h) — RF-36, RF-37, RF-40, RF-44, RF-48
+- [x] **T41 · Editar reserva** (4 h) — RF-36, RF-37, RF-40, RF-44, RF-48
   - Crea `app/servicios/[id]/editar.tsx`: una pantalla con dirección (con «Usar mi ubicación actual»), `SelectorFechaHora` e indicaciones, con las mismas validaciones y componentes de la creación; parte de los valores actuales; cambiar la dirección exige pulsar la ubicación de nuevo; envía **solo lo que cambió**; «Guardar» deshabilitado sin cambios válidos; error de red con «Reintentar» sin perder lo escrito; 409 → mensaje y vuelta al detalle refrescado; 400 de hora → mensaje en el selector. Si duplica más de unas pocas líneas de `direccion.tsx`, extrae solo lo imprescindible **sin cambiar** el comportamiento de la creación.
   - Verifica: `tsc`, lint, bundle y pruebas; el cuerpo enviado nunca lleva `precio`, `estado`, `vehiculoId` ni `tipoLavadoId`; la creación sigue igual (pruebas de las tareas T19 a T21 en verde).
   - Commit: `feat(servicios): pantalla para editar una reserva`
