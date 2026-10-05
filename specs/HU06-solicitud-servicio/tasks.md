@@ -102,7 +102,7 @@
   - Verifica: `crearServicio` envía exactamente `id, tipoLavadoId, vehiculoId, direccion, latitud, longitud, fechaHoraRecogida, indicacionesAcceso` (**sin `precio`**); `debeReutilizarId` para 400, 404, 409 (no) y 500, tiempo agotado, sin respuesta (sí); **mismos datos → mismo id; cambiar cada uno de los 7 campos (dirección, indicaciones, latitud, longitud, fecha y hora, `tipoLavadoId`, `vehiculoId`) → id nuevo**; indicaciones vacías y ausentes → mismo id; espacios sobrantes en la dirección → mismo id; un id que ya se renovó por un rechazo 4xx no se vuelve a usar; el 200 y el 201 se tratan como éxito.
   - Commit: `feat(servicios): cliente HTTP de la solicitud y regla del identificador`
 
-- [ ] **T17 · Ubicación de una sola lectura** (2 h) — RF-03, RF-04, RNF-02
+- [x] **T17 · Ubicación de una sola lectura** (2 h) — RF-03, RF-04, RNF-02
   - Crea `infrastructure/ubicacion.ts` (`pedirUbicacionUnaVez()` con `requestForegroundPermissionsAsync`, `hasServicesEnabledAsync` y `getCurrentPositionAsync` con tiempo máximo de 15 s; errores tipados `permiso_negado`, `no_puede_preguntar`, `gps_apagado`, `tiempo_agotado` con mensajes en español). **Sin `watchPositionAsync`, segundo plano ni geocodificación.** Prueba del mapeo de errores con `expo-location` simulado.
   - Verifica: pruebas de cada error y del éxito; `grep` confirma que no aparece `watchPositionAsync` ni `startLocationUpdatesAsync`; las coordenadas no se registran.
   - Commit: `feat(servicios): lectura única de la ubicación con errores en español`
