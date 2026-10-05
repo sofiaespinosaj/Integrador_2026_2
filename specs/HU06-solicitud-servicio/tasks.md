@@ -26,7 +26,7 @@
 
 ## Bloque B — Backend
 
-- [ ] **T03 · Reglas de la solicitud y validación de la hora, con la tabla de casos compartida** (2 h) — RF-05, RF-06, RF-15, RNF-09
+- [x] **T03 · Reglas de la solicitud y validación de la hora, con la tabla de casos compartida** (2 h) — RF-05, RF-06, RF-15, RNF-09
   - Crea `backend/src/servicios/domain/reglas-solicitud.ts` (constantes «provisional, pendiente de Credilondon», `ESTADOS_NO_ACTIVOS` y `esHoraRecogidaValida(instante, ahora)`: franja exacta con **segundos y milisegundos en cero**, día hábil, entre 7:00 y 17:00 incluidas, plazo mínimo y horizonte, hora de Colombia fija en UTC-5), `specs/HU06-solicitud-servicio/casos-hora-recogida.json` (**tabla única** de casos que leerán las pruebas del backend y de la app: día hábil y domingo, 7:00 y 17:00 incluidas, 6:30 y 17:30 fuera, plazo de 2 h justo y 1 minuto antes, horizonte, cambio de día por el desfase, **una franja válida con `.500` ms es inválida**, segundos distintos de cero) y `reglas-solicitud.spec.ts` que recorre la tabla.
   - Verifica: `npx vitest run` y `npx tsc --noEmit` limpios; la tabla tiene al menos 20 casos.
   - Commit: `feat(servicios): reglas de la solicitud y validación de la hora de recogida`
