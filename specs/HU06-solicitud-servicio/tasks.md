@@ -139,7 +139,7 @@ Los números siguen la secuencia (T27 en adelante) para no renumerar las tareas 
 
 ### E1 — Backend
 
-- [ ] **T27 · Reglas puras de editar y cancelar** (2 h) — RF-36, RF-39, RF-41, RF-42, RF-47, RF-49, RNF-09
+- [x] **T27 · Reglas puras de editar y cancelar** (2 h) — RF-36, RF-39, RF-41, RF-42, RF-47, RF-49, RNF-09
   - Crea `backend/src/servicios/domain/reglas-acciones.ts` con `evaluarEdicion(servicio, ahora)`, `evaluarCancelacion(servicio, ahora)` y `limiteEdicion(ahora)` (plazo de `REGLAS_SOLICITUD`, un solo lugar), con los mensajes de `design.md` §10.2, y su `.spec.ts` como **tabla de casos**: cada estado; exactamente 2 h (permite); 2 h menos 1 ms (bloquea); 0 (bloquea); −1 ms (vencida: cancelar sí, editar no); `limiteEdicion` coincide con `evaluarEdicion`.
   - Verifica: pruebas del dominio verdes; sin imports de Nest ni de Supabase (función pura, reloj como argumento).
   - Commit: `feat(servicios): reglas puras para editar y cancelar con el reloj inyectado`
