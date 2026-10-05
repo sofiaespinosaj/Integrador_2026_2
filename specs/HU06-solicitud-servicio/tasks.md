@@ -61,7 +61,7 @@
   - Verifica: `npm run test:e2e` → solo falla el 429 previo; todos los nuevos pasan.
   - Commit: `test(servicios): pruebas e2e de la creación de la solicitud`
 
-- [ ] **T10 · Script de RLS de la HU06 (solo el archivo)** (3 h) — RF-10, RF-16, RF-23, RF-31
+- [x] **T10 · Script de RLS de la HU06 (solo el archivo)** (3 h) — RF-10, RF-16, RF-23, RF-31
   - Crea `backend/scripts/probar-rls-hu06.mjs` y modifica `test:rls` en `backend/package.json` para encadenar los tres scripts. **No se ejecuta aquí.** Crea con valores aleatorios (cédula, correo, placa) dos cuentas y clientes, un vehículo, un servicio por la llave de servicio y un tipo inactivo temporal. Comprobaciones (design §6): un cliente con su token **no inserta** en `servicios`, **no actualiza ni borra** los suyos y **solo ve los suyos**; INSERT omitiendo `precio` funciona y queda con el del catálogo; INSERT con precio distinto termina con el del catálogo; tipo inactivo falla con «El tipo de lavado no existe o no está activo»; historial con un registro `solicitado` y `cambiado_por` nulo; `id` repetido → `23505` sin duplicar historial; **con la llave aplicada, borrar un vehículo con servicios devuelve el error y se imprime su `code`**; limpieza en orden (servicios, vehículo, clientes, tipos temporales, cuentas) con conteos finales en 0.
   - Verifica: `node --check` y lint del script; revisión de que ninguna operación de un cliente toca datos reales.
   - Commit: `test(rls): prueba de RLS de servicios y de la llave foránea para la HU06`
