@@ -56,7 +56,7 @@
   - Verifica: `tsc`, build y unitarias; **recompilo y reinicio el contenedor** y compruebo `curl -X POST …/servicios` sin token → 401 (la ruta existe). Aviso del bloque.
   - Commit: `feat(servicios): POST /servicios para crear la solicitud`
 
-- [ ] **T09 · Pruebas e2e de la creación** (3 h) — RF-14 a RF-22, RF-25, RF-30
+- [x] **T09 · Pruebas e2e de la creación** (3 h) — RF-14 a RF-22, RF-25, RF-30
   - Crea `backend/test/servicios-crear.e2e-spec.ts` con el repositorio y el reloj simulados (`crearApp` con `sobrescribir`): 201 con la forma exacta; 200 en reintento; **400 `El campo "precio" no está permitido`**; 400 por cada campo del DTO; **403 sin identidad verificada**; 403 conductor, administrador, sin rol y con políticas pendientes; 401 sin token; 404 vehículo ajeno igual al inexistente (cuerpos idénticos); 400 tipo inactivo y hora; 409 límite y 409 `id` de otro cliente; 500 con mensaje fijo. **Un e2e por cada caso de RF-22** (mismo cliente con límite alcanzado, mismo cliente con hora vencida, otro cliente, `id` nuevo con reglas). Incluye un contrato con una fila de ejemplo (se sustituye por la real en T24).
   - Verifica: `npm run test:e2e` → solo falla el 429 previo; todos los nuevos pasan.
   - Commit: `test(servicios): pruebas e2e de la creación de la solicitud`
