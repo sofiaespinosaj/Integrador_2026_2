@@ -149,7 +149,7 @@ Los números siguen la secuencia (T27 en adelante) para no renumerar las tareas 
   - Verifica: pruebas del repositorio (filtros, orden, tope, claves de la fila, ajeno = `null`); `tsc`.
   - Commit: `feat(servicios): lectura de servicios del cliente en el repositorio`
 
-- [ ] **T29 · Casos de uso de consulta** (2,5 h) — RF-32 a RF-35, RF-45, RF-48
+- [x] **T29 · Casos de uso de consulta** (2,5 h) — RF-32 a RF-35, RF-45, RF-48
   - Crea `listar-servicios.use-case.ts` y `obtener-servicio.use-case.ts`: resuelven el cliente (sin perfil → 403; **no** exigen identidad verificada), leen y agregan `acciones` con las funciones de T27 y el `Reloj` inyectado (`puedeEditar`, `motivoNoEditar`, `puedeCancelar`, `motivoNoCancelar`). Ajeno e inexistente: el mismo 404 «Servicio no encontrado».
   - Verifica: pruebas con reloj falso (acciones por cada caso de T27), 403 sin cliente, 404 idéntico.
   - Commit: `feat(servicios): casos de uso para listar y consultar servicios con acciones permitidas`
