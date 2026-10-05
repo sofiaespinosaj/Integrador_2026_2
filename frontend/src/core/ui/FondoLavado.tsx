@@ -2,9 +2,9 @@ import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { StatusBar } from 'expo-status-bar';
 import type { ReactNode } from 'react';
-import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { colores, degradado, radio } from './tema';
+import { colores, degradado, radio, tipografia } from './tema';
 
 // Burbujas decorativas del encabezado: [tamaño, top, left|right].
 const BURBUJAS: { size: number; top: number; left?: number; right?: number; opacidad: number }[] = [
@@ -19,11 +19,53 @@ interface Props {
   titulo: string;
   subtitulo: string;
   children: ReactNode;
+  // Barra superior fija (flecha + título) en lugar del encabezado que se desplaza con el contenido.
+  // Solo se desplaza la tarjeta; el título nunca queda bajo la barra de estado.
+  encabezadoFijo?: boolean;
+  // Con encabezadoFijo: flecha para volver a la izquierda de la barra.
+  onVolver?: () => void;
 }
 
 // Pantalla con encabezado azul degradado (logo + burbujas) y una tarjeta blanca para el contenido.
-export function FondoLavado({ titulo, subtitulo, children }: Props) {
+export function FondoLavado({ titulo, subtitulo, children, encabezadoFijo, onVolver }: Props) {
   const insets = useSafeAreaInsets();
+
+  if (encabezadoFijo) {
+    return (
+      <View style={styles.raiz}>
+        <StatusBar style="light" />
+        <LinearGradient
+          colors={degradado}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+          style={[styles.barraFija, { paddingTop: insets.top + 8 }]}
+        >
+          <View style={styles.barraFila}>
+            {onVolver ? (
+              <Pressable onPress={onVolver} hitSlop={12} accessibilityRole="button" accessibilityLabel="Volver" style={styles.volver}>
+                <MaterialCommunityIcons name="arrow-left" size={24} color={colores.blanco} />
+              </Pressable>
+            ) : (
+              <View style={styles.hueco} />
+            )}
+            <Text style={styles.barraTitulo} numberOfLines={1}>
+              {titulo}
+            </Text>
+            <View style={styles.hueco} />
+          </View>
+        </LinearGradient>
+
+        <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+          <ScrollView contentContainerStyle={[styles.contenidoFijo, { paddingBottom: insets.bottom + 24 }]} keyboardShouldPersistTaps="handled">
+            <View style={styles.tarjeta}>
+              <Text style={styles.subtitulo}>{subtitulo}</Text>
+              {children}
+            </View>
+          </ScrollView>
+        </KeyboardAvoidingView>
+      </View>
+    );
+  }
 
   return (
     <View style={styles.raiz}>
@@ -70,6 +112,20 @@ const styles = StyleSheet.create({
   degradado: { position: 'absolute', top: 0, left: 0, right: 0, height: 340, overflow: 'hidden' },
   burbuja: { position: 'absolute', backgroundColor: colores.blanco },
   contenido: { flexGrow: 1, paddingHorizontal: 20 },
+  // Barra fija: flecha | título centrado | hueco del mismo ancho (para que el título quede centrado).
+  barraFija: { paddingHorizontal: 12, paddingBottom: 16, borderBottomLeftRadius: 24, borderBottomRightRadius: 24 },
+  barraFila: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  barraTitulo: { flex: 1, textAlign: 'center', color: colores.blanco, ...tipografia.seccion },
+  volver: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(255,255,255,0.2)',
+  },
+  hueco: { width: 40, height: 40 },
+  contenidoFijo: { padding: 20 },
   marca: { alignItems: 'center', marginBottom: 24 },
   logo: {
     width: 84,

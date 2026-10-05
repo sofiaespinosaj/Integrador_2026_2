@@ -315,6 +315,11 @@ export class SupabaseVehiculosRepositorio extends VehiculosRepositorio {
       .eq('id', vehiculoId);
 
     if (errDelete) {
+      // 23503 = violación de llave foránea: el vehículo tiene servicios asociados (servicios_vehiculo_id_fkey, HU06).
+      // Se detecta por el código de Postgres, no por el texto del error.
+      if (errDelete.code === '23503') {
+        throw new ConflictException('Este vehículo tiene servicios asociados y no se puede eliminar');
+      }
       this.logger.error(`Error eliminando vehículo ${vehiculoId}: ${errDelete.message}`);
       throw new InternalServerErrorException('No se pudo eliminar el vehículo de la base de datos.');
     }

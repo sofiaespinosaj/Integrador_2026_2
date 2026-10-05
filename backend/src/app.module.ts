@@ -11,6 +11,7 @@ import { RetencionModule } from './retencion/retencion.module.js';
 import { VehiculosModule } from './vehiculos/vehiculos.module.js';
 import { PoliticasGuard } from './legal/presentation/politicas.guard.js';
 import { RequiereAceptacionGuard } from './legal/presentation/requiere-aceptacion.guard.js';
+import { ServiciosModule } from './servicios/servicios.module.js';
 import { JwtAuthGuard } from './auth/presentation/guards/jwt-auth.guard.js';
 import { RolesGuard } from './auth/presentation/guards/roles.guard.js';
 import { HttpExceptionFilter } from './common/http-exception.filter.js';
@@ -42,6 +43,7 @@ import { validateEnv } from './config/env.validation.js';
     LegalModule,
     RetencionModule,
     VehiculosModule,
+    ServiciosModule,
   ],
   providers: [
     // Registrados aquí (no en main.ts) para que también apliquen en las pruebas e2e.

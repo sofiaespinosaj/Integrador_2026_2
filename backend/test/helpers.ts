@@ -1,5 +1,5 @@
 import type { INestApplication } from '@nestjs/common';
-import { Test } from '@nestjs/testing';
+import { Test, type TestingModuleBuilder } from '@nestjs/testing';
 import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT, type CryptoKey } from 'jose';
 import { AppModule } from '../src/app.module.js';
 import { AuthGateway } from '../src/auth/application/auth.gateway.js';
@@ -122,8 +122,10 @@ export async function crearApp(
   gateway: GatewayFalso,
   jwks: ReturnType<typeof createLocalJWKSet>,
   legal: ReposLegalFalsos = reposLegalFalsos(),
+  // Para que cada prueba sustituya proveedores propios (por ejemplo, los de HU05).
+  sobrescribir: (builder: TestingModuleBuilder) => TestingModuleBuilder = (builder) => builder,
 ) {
-  const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
+  const base = Test.createTestingModule({ imports: [AppModule] })
     .overrideProvider(AuthGateway)
     .useValue(gateway)
     .overrideProvider(TokenVerifier)
@@ -134,8 +136,8 @@ export async function crearApp(
     .useValue(legal.aceptaciones)
     // La retención corre al arrancar; en las pruebas e2e no hay Supabase real.
     .overrideProvider(RetencionBiometricosService)
-    .useValue({ ejecutar: vi.fn().mockResolvedValue({ procesadas: 0, completas: 0, conError: 0 }) })
-    .compile();
+    .useValue({ ejecutar: vi.fn().mockResolvedValue({ procesadas: 0, completas: 0, conError: 0 }) });
+  const moduleRef = await sobrescribir(base).compile();
   const app: INestApplication = moduleRef.createNestApplication({ logger: false });
   await app.init();
   return app;
