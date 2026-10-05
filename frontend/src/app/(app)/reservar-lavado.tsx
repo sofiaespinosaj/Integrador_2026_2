@@ -1,6 +1,6 @@
 import { useCallback, useRef, useState } from 'react';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
-import { useFocusEffect, useRouter } from 'expo-router';
+import { useFocusEffect, useRouter, type Href } from 'expo-router';
 import { Aviso } from '@/core/ui/Aviso';
 import { Boton } from '@/core/ui/Boton';
 import { FondoLavado } from '@/core/ui/FondoLavado';
@@ -26,7 +26,6 @@ export default function ReservarLavadoScreen() {
   // Se guardan los IDs elegidos: si tras recargar ya no existen, la selección se descarta sola (abajo).
   const [tipoId, setTipoId] = useState<string | null>(null);
   const [vehiculoId, setVehiculoId] = useState<string | null>(null);
-  const [continuado, setContinuado] = useState(false);
   const hayDatos = useRef(false);
 
   // Un tipo sin precio válido nunca queda elegido (la tarjeta tampoco deja tocarlo).
@@ -63,21 +62,19 @@ export default function ReservarLavadoScreen() {
   const elegirTipo = (tipo: TipoLavado) => {
     if (!tipoSeleccionable(tipo)) return;
     setTipoId(tipo.id);
-    setContinuado(false);
     limpiar();
   };
 
   const elegirVehiculo = (vehiculo: VehiculoSeleccionable) => {
     setVehiculoId(vehiculo.id);
-    setContinuado(false);
     limpiar();
   };
 
-  // No crea nada en la base ni llama a la API: deja la selección para la HU06.
+  // Aquí no se crea nada: se deja la selección y se sigue al paso de dirección (HU06).
   const continuar = () => {
     if (!tipoElegido || !vehiculoElegido) return;
     guardar(construirSeleccion(tipoElegido, vehiculoElegido));
-    setContinuado(true);
+    router.push('/solicitar/direccion' as Href);
   };
 
   const volver = () => (router.canGoBack() ? router.back() : router.replace('/'));
@@ -131,7 +128,6 @@ export default function ReservarLavadoScreen() {
 
           <View style={styles.pie}>
             <Boton texto="Continuar" onPress={continuar} deshabilitado={!tipoElegido || !vehiculoElegido} />
-            {continuado ? <Text style={styles.siguiente}>Siguiente paso: dirección y hora (próximamente)</Text> : null}
           </View>
 
           {/* Espacio para que la barra de pestañas y los botones flotantes no tapen el último botón. */}
@@ -158,6 +154,5 @@ const styles = StyleSheet.create({
   resumenTexto: { ...tipografia.cuerpo, color: colores.texto },
   resumenPrecio: { ...tipografia.seccion, color: colores.azulProfundo, marginVertical: 2 },
   pie: { marginTop: 20 },
-  siguiente: { ...tipografia.detalle, marginTop: 12, textAlign: 'center', color: colores.textoSuave },
   espacioInferior: { height: 72 },
 });

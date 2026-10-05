@@ -136,7 +136,7 @@ export default function ResumenScreen() {
       });
       // Éxito (201 o 200): se mantiene el envío «en curso» para que ningún toque tardío envíe de nuevo.
       terminando.current = true;
-      registrarCreado(servicio);
+      registrarCreado(servicio, reglas.utcOffsetMinutos);
       router.replace('/solicitar/confirmacion' as Href);
     } catch (error) {
       // Resultado incierto (sin red, tiempo agotado o 5xx) → se conserva el id; rechazo 4xx → se descarta.

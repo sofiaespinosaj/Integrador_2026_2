@@ -13,6 +13,8 @@ interface Estado {
   datos: DatosSolicitud;
   idSolicitud: IdSolicitud | null;
   servicioCreado: ServicioCreado | null;
+  // Desfase horario del servidor con el que se mostrará la hora del servicio creado.
+  utcOffsetMinutos: number | null;
 }
 
 interface SolicitudValue {
@@ -25,8 +27,9 @@ interface SolicitudValue {
   // descarta si el servidor rechazó la solicitud (4xx).
   registrarFalloDeEnvio: (error: unknown) => void;
   servicioCreado: ServicioCreado | null;
+  utcOffsetMinutos: number | null;
   // Guarda el servicio creado para la pantalla de confirmación y descarta lo escrito y el id.
-  registrarCreado: (servicio: ServicioCreado) => void;
+  registrarCreado: (servicio: ServicioCreado, utcOffsetMinutos: number) => void;
   // Descarta todo: datos, id y servicio creado.
   limpiar: () => void;
 }
@@ -38,6 +41,7 @@ const vacio = (userId: string): Estado => ({
   datos: DATOS_SOLICITUD_VACIOS,
   idSolicitud: null,
   servicioCreado: null,
+  utcOffsetMinutos: null,
 });
 
 // Estado de los pasos de la solicitud (HU06): dirección, indicaciones, ubicación, fecha y hora, e id de la
@@ -92,8 +96,8 @@ export function SolicitudProvider({ children }: { children: ReactNode }) {
   );
 
   const registrarCreado = useCallback(
-    (servicio: ServicioCreado) =>
-      cambiar((e) => ({ ...e, datos: DATOS_SOLICITUD_VACIOS, idSolicitud: null, servicioCreado: servicio })),
+    (servicio: ServicioCreado, utcOffsetMinutos: number) =>
+      cambiar((e) => ({ ...e, datos: DATOS_SOLICITUD_VACIOS, idSolicitud: null, servicioCreado: servicio, utcOffsetMinutos })),
     [cambiar],
   );
 
@@ -109,6 +113,7 @@ export function SolicitudProvider({ children }: { children: ReactNode }) {
       asegurarId,
       registrarFalloDeEnvio,
       servicioCreado: actual?.servicioCreado ?? null,
+      utcOffsetMinutos: actual?.utcOffsetMinutos ?? null,
       registrarCreado,
       limpiar,
     }),

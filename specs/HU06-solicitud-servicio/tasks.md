@@ -127,7 +127,7 @@
   - Verifica: `tsc`, lint, bundle y pruebas; revisión de que el cuerpo enviado no incluye `precio`; **prueba de la secuencia con las funciones de T16**: confirmar → fallo de red → reintento sin editar → **mismo id**; confirmar → fallo de red → editar la dirección (o cambiar la hora, las coordenadas, las indicaciones, el tipo o el vehículo) → reintento → **id nuevo**; rechazo 4xx → id nuevo.
   - Commit: `feat(servicios): resumen de la solicitud con confirmación, reintento e identificador`
 
-- [ ] **T22 · Confirmación y enlace desde Reservar lavado** (2 h) — RF-11, RF-12
+- [x] **T22 · Confirmación y enlace desde Reservar lavado** (2 h) — RF-11, RF-12
   - Crea `app/solicitar/confirmacion.tsx` («Solicitud creada» con el resumen **de la respuesta**, el aviso «Aún no hay un conductor asignado; te avisaremos cuando lo haya» y «Volver al inicio» con `router.replace('/')`, que descarta selección, datos e identificador) y modifica `app/(app)/reservar-lavado.tsx`: «Continuar» navega a `/solicitar/direccion` y desaparece el texto «Siguiente paso: … (próximamente)».
   - Verifica: `tsc`, lint, bundle y pruebas (la de la HU05 sobre el texto se actualiza); sin `servicioCreado`, la pantalla vuelve al Home.
   - Commit: `feat(servicios): pantalla de confirmación y enlace desde Reservar lavado`
