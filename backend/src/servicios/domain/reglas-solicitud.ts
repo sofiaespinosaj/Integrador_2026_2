@@ -34,6 +34,9 @@ export const REGLAS_SOLICITUD: ReglasSolicitud = {
   indicacionesMax: 500,
 };
 
+// Tope de la lista «Mis servicios» (HU06, ampliación): provisional, sin paginación.
+export const TOPE_LISTA_SERVICIOS = 50;
+
 // Un servicio sigue «activo» en todos los estados menos estos dos.
 export const ESTADOS_NO_ACTIVOS = ['servicio_finalizado', 'cancelado'] as const;
 

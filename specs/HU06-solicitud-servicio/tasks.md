@@ -144,7 +144,7 @@ Los números siguen la secuencia (T27 en adelante) para no renumerar las tareas 
   - Verifica: pruebas del dominio verdes; sin imports de Nest ni de Supabase (función pura, reloj como argumento).
   - Commit: `feat(servicios): reglas puras para editar y cancelar con el reloj inyectado`
 
-- [ ] **T28 · Tipos y lectura en el repositorio** (3 h) — RF-33, RF-35, RNF-02
+- [x] **T28 · Tipos y lectura en el repositorio** (3 h) — RF-33, RF-35, RNF-02
   - Agrega a `domain/servicio.ts` los tipos `ServicioDetalle` (con `acciones`) y `ServicioDetalleGuardado`; al puerto, `listarDelCliente(clienteId, filtro)` y `buscarDetalle(id, clienteId)`; implementación en `supabase-servicios.repositorio.ts`: relaciones `tipos_lavado(id, nombre)` y `vehiculos(id, placa, marca, linea)`; activos = estados distintos de los no activos, por `fecha_hora_recogida` ascendente; historial por `fecha_hora_recogida` descendente y `created_at` descendente, **tope 50**; ni coordenadas ni datos de otras personas; errores solo con código.
   - Verifica: pruebas del repositorio (filtros, orden, tope, claves de la fila, ajeno = `null`); `tsc`.
   - Commit: `feat(servicios): lectura de servicios del cliente en el repositorio`

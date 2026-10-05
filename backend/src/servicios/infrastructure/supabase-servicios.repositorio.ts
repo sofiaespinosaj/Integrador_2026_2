@@ -1,8 +1,14 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
-import { ESTADOS_NO_ACTIVOS } from '../domain/reglas-solicitud.js';
-import type { ClienteDelUsuario, DatosNuevoServicio, ServicioGuardado } from '../domain/servicio.js';
+import { ESTADOS_NO_ACTIVOS, TOPE_LISTA_SERVICIOS } from '../domain/reglas-solicitud.js';
+import type {
+  ClienteDelUsuario,
+  DatosNuevoServicio,
+  FiltroServicios,
+  ServicioDetalleGuardado,
+  ServicioGuardado,
+} from '../domain/servicio.js';
 import {
   IdDuplicadoError,
   ServiciosRepositorio,
@@ -13,6 +19,11 @@ import {
 const COLUMNAS_SERVICIO =
   'id, estado, cliente_id, vehiculo_id, tipo_lavado_id, fecha_hora_recogida, direccion_recogida, ' +
   'latitud_recogida, longitud_recogida, indicaciones_acceso, precio, created_at, tipos_lavado(nombre)';
+
+// Columnas de la lista y el detalle (HU06, ampliación): sin coordenadas ni conductor ni lavadero.
+const COLUMNAS_DETALLE =
+  'id, estado, cliente_id, vehiculo_id, tipo_lavado_id, fecha_hora_recogida, direccion_recogida, ' +
+  'indicaciones_acceso, precio, created_at, tipos_lavado(nombre), vehiculos(placa, marca, linea)';
 
 const POSTGRES_CLAVE_DUPLICADA = '23505';
 const POSTGRES_EXCEPCION_DE_TRIGGER = 'P0001';
@@ -34,6 +45,23 @@ interface FilaServicio {
   tipos_lavado: { nombre: string } | { nombre: string }[] | null;
 }
 
+type RelacionUno<T> = T | T[] | null;
+
+export interface FilaDetalle {
+  id: string;
+  estado: string;
+  cliente_id: string;
+  vehiculo_id: string;
+  tipo_lavado_id: string;
+  fecha_hora_recogida: string;
+  direccion_recogida: string;
+  indicaciones_acceso: string | null;
+  precio: number | string;
+  created_at: string;
+  tipos_lavado: RelacionUno<{ nombre: string }>;
+  vehiculos: RelacionUno<{ placa: string; marca: string; linea: string }>;
+}
+
 interface ErrorPostgrest {
   code?: string;
   message?: string;
@@ -53,6 +81,31 @@ export function filaAServicio(fila: FilaServicio): ServicioGuardado {
     direccion: fila.direccion_recogida,
     latitud: fila.latitud_recogida,
     longitud: fila.longitud_recogida,
+    fechaHoraRecogida: new Date(fila.fecha_hora_recogida).toISOString(),
+    indicacionesAcceso: fila.indicaciones_acceso ?? null,
+    creadoAt: new Date(fila.created_at).toISOString(),
+  };
+}
+
+const unica = <T>(relacion: RelacionUno<T>): T | null => (Array.isArray(relacion) ? (relacion[0] ?? null) : relacion);
+
+// Fila del detalle → respuesta de la API (camelCase, precio número, fechas ISO en UTC), sin las acciones.
+export function filaADetalle(fila: FilaDetalle): ServicioDetalleGuardado {
+  const tipo = unica(fila.tipos_lavado);
+  const vehiculo = unica(fila.vehiculos);
+  return {
+    id: fila.id,
+    estado: fila.estado,
+    clienteId: fila.cliente_id,
+    tipoLavado: { id: fila.tipo_lavado_id, nombre: tipo?.nombre ?? '' },
+    precio: Number(fila.precio),
+    vehiculo: {
+      id: fila.vehiculo_id,
+      placa: vehiculo?.placa ?? '',
+      marca: vehiculo?.marca ?? '',
+      linea: vehiculo?.linea ?? '',
+    },
+    direccion: fila.direccion_recogida,
     fechaHoraRecogida: new Date(fila.fecha_hora_recogida).toISOString(),
     indicacionesAcceso: fila.indicaciones_acceso ?? null,
     creadoAt: new Date(fila.created_at).toISOString(),
@@ -156,6 +209,35 @@ export class SupabaseServiciosRepositorio extends ServiciosRepositorio {
       this.fallar('crear el servicio', error);
     }
     return filaAServicio(data as unknown as FilaServicio);
+  }
+
+  async listarDelCliente(clienteId: string, filtro: FiltroServicios): Promise<ServicioDetalleGuardado[]> {
+    const base = this.admin.from('servicios').select(COLUMNAS_DETALLE).eq('cliente_id', clienteId);
+    const noActivos = `(${ESTADOS_NO_ACTIVOS.join(',')})`;
+    const { data, error } =
+      filtro === 'activos'
+        ? await base
+            .not('estado', 'in', noActivos)
+            .order('fecha_hora_recogida', { ascending: true })
+            .limit(TOPE_LISTA_SERVICIOS)
+        : await base
+            .in('estado', [...ESTADOS_NO_ACTIVOS])
+            .order('fecha_hora_recogida', { ascending: false })
+            .order('created_at', { ascending: false })
+            .limit(TOPE_LISTA_SERVICIOS);
+    if (error) this.fallar('listar los servicios', error);
+    return ((data ?? []) as unknown as FilaDetalle[]).map(filaADetalle);
+  }
+
+  async buscarDetalle(id: string, clienteId: string): Promise<ServicioDetalleGuardado | null> {
+    const { data, error } = await this.admin
+      .from('servicios')
+      .select(COLUMNAS_DETALLE)
+      .eq('id', id)
+      .eq('cliente_id', clienteId)
+      .maybeSingle();
+    if (error) this.fallar('buscar el servicio', error);
+    return data ? filaADetalle(data as unknown as FilaDetalle) : null;
   }
 
   // Solo el código de la base (no el mensaje ni los detalles, que pueden traer la fila con la dirección).

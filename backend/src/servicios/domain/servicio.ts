@@ -52,3 +52,34 @@ export interface ClienteDelUsuario {
   id: string;
   identidadVerificada: boolean;
 }
+
+// Qué acciones permite el servidor sobre un servicio, calculadas con SU reloj (la app no decide con la
+// hora del celular). El motivo es un texto en español, o nulo si se permite.
+export interface AccionesServicio {
+  puedeEditar: boolean;
+  motivoNoEditar: string | null;
+  puedeCancelar: boolean;
+  motivoNoCancelar: string | null;
+}
+
+// Respuesta de GET /servicios y GET /servicios/:id (y de PATCH y cancelar). Sin coordenadas, cliente,
+// conductor ni lavadero: solo lo que muestran la tarjeta y el detalle.
+export interface ServicioDetalle {
+  id: string;
+  estado: string;
+  tipoLavado: { id: string; nombre: string };
+  precio: number;
+  vehiculo: { id: string; placa: string; marca: string; linea: string };
+  direccion: string;
+  // ISO 8601 en UTC.
+  fechaHoraRecogida: string;
+  indicacionesAcceso: string | null;
+  creadoAt: string;
+  acciones: AccionesServicio;
+}
+
+// Lo que entrega el repositorio: el detalle sin las acciones (las calcula el caso de uso con el reloj)
+// y con el cliente al que pertenece.
+export type ServicioDetalleGuardado = Omit<ServicioDetalle, 'acciones'> & { clienteId: string };
+
+export type FiltroServicios = 'activos' | 'historial';

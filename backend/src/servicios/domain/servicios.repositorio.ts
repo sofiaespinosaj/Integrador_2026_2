@@ -1,4 +1,10 @@
-import type { ClienteDelUsuario, DatosNuevoServicio, ServicioGuardado } from './servicio.js';
+import type {
+  ClienteDelUsuario,
+  DatosNuevoServicio,
+  FiltroServicios,
+  ServicioDetalleGuardado,
+  ServicioGuardado,
+} from './servicio.js';
 
 // El id de la solicitud ya existe (clave primaria repetida): llegó otra igual entre la búsqueda y el INSERT.
 export class IdDuplicadoError extends Error {
@@ -24,4 +30,9 @@ export abstract class ServiciosRepositorio {
   abstract contarActivas(clienteId: string): Promise<number>;
   // Lanza IdDuplicadoError o TipoLavadoNoDisponibleError; cualquier otro fallo es un Error genérico.
   abstract crear(datos: DatosNuevoServicio): Promise<ServicioGuardado>;
+  // Lista del cliente: activos por hora de recogida ascendente; historial del más reciente al más antiguo.
+  // Máximo TOPE_LISTA_SERVICIOS.
+  abstract listarDelCliente(clienteId: string, filtro: FiltroServicios): Promise<ServicioDetalleGuardado[]>;
+  // Solo si el servicio es de ese cliente: uno ajeno y uno inexistente son indistinguibles (null).
+  abstract buscarDetalle(id: string, clienteId: string): Promise<ServicioDetalleGuardado | null>;
 }
