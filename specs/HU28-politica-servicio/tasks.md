@@ -58,7 +58,7 @@
 
 ## Bloque C — App (Expo Go)
 
-- [ ] **T10 · Lógica pura de la política de servicio** (2 h) — RF-04, RF-07, RF-08, RF-26, RNF-04
+- [x] **T10 · Lógica pura de la política de servicio** (2 h) — RF-04, RF-07, RF-08, RF-26, RNF-04
   - Crea `frontend/src/features/servicios/domain/politica-servicio.ts` con las constantes (`SLUG_POLITICA_SERVICIO`, `CODIGO_POLITICA_PENDIENTE`, `CODIGO_VERSION_NO_VIGENTE`, `ETIQUETA_CASILLA`, `TEXTO_CANCELACION`) y las funciones `esPoliticaPendiente`, `esVersionNoVigente`, `puedeSolicitarPolitica`, `mensajeVersionNueva` y `textoAceptada` (con `fechaLegible`) de `design.md` §3.1. `TEXTO_CANCELACION` lleva el comentario «texto de la app, no del documento legal; lo cambiará la HU29; pendiente de Credilondon».
   - Verifica: `politica-servicio.test.ts`: cada función con sus bordes (código y estado correctos; el mismo estado sin código no cuenta; todas las combinaciones de `puedeSolicitarPolitica`; `textoAceptada` con y sin fecha y con fecha inválida; la frase de `TEXTO_CANCELACION` exacta); ninguna usa el reloj del teléfono; `tsc`.
   - Commit: `feat(servicios): lógica pura de la política de servicio en la app`
