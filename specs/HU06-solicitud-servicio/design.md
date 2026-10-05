@@ -491,23 +491,23 @@ Sin cliente, conductor, lavadero ni coordenadas. Lectura: `servicios` con `tipos
 **`ListarServiciosUseCase(userId, filtro)` y `ObtenerServicioUseCase(userId, id)`:** resuelven el cliente por `userId` (cliente inexistente → 403 como al crear; **no** exigen identidad verificada, RF-45), leen, adjuntan `acciones` con `evaluarEdicion` / `evaluarCancelacion` y el `Reloj` inyectado, y devuelven `ServicioDetalle`. El detalle de un servicio ajeno o inexistente es **el mismo 404**.
 
 **`ActualizarServicioUseCase(userId, id, dto)`:**
-1. Cliente de la sesión + identidad verificada (403, como RF-19).
+1. Cliente de la sesión + **identidad verificada** (403, como RF-19; aquí sí se exige).
 2. Buscar el servicio del cliente; si no existe o es ajeno → 404.
 3. `evaluarEdicion(servicio, reloj.ahora())`; si no permite → **409 «Este servicio ya no se puede editar»**.
 4. Si viene `fechaHoraRecogida`: `esHoraRecogidaValida` de la creación → si no, 400 «La hora elegida ya no está disponible. Elige otra» (RF-40).
 5. `repositorio.actualizar(...)`: `UPDATE servicios SET … WHERE id = :id AND cliente_id = :cliente AND estado = 'solicitado' AND fecha_hora_recogida >= :limiteEdicion RETURNING …`. **Cero filas → 409 con el mismo mensaje** (otro proceso cambió el estado o el plazo entre el paso 2 y el 5, RF-39). La condición de plazo usa `limiteEdicion(ahora)` de la misma función pura (una sola fuente).
-6. Si cambió la dirección, el mismo `UPDATE` copia dirección y coordenadas a la **entrega** (D-4). No toca `precio`, `estado`, `created_at`, vehículo ni tipo. Escribe `updated_at = ahora`, salvo que la consulta de §10.8 muestre que un trigger ya lo hace.
+6. Si cambió la dirección, el mismo `UPDATE` copia dirección y coordenadas a la **entrega** (D-4). No toca `precio`, `estado`, `created_at`, vehículo ni tipo. No escribe `updated_at`: lo mantiene el trigger `servicios_updated_at` (verificado en la base, §10.8).
 7. Devuelve el detalle recalculado.
 
 **`CancelarServicioUseCase(userId, id)`:**
-1. Cliente + identidad verificada (403).
+1. Resuelve el cliente de la sesión (sin perfil de cliente → 403). **No exige identidad verificada** (RF-45): una persona siempre debe poder cancelar lo suyo.
 2. Buscar el servicio del cliente; ajeno o inexistente → 404.
 3. Si ya está `cancelado` → **200** con el detalle, sin escribir (RF-43).
 4. `evaluarCancelacion(...)`; si no permite → **409 con el motivo** (el mensaje de RF-42 o el de estado).
 5. Cancelar de forma atómica (mecanismo en §10.8): `estado = 'cancelado'`, `cancelado_at = ahora`, `cancelado_por = userId`, solo donde `estado = 'solicitado'`. **Cero filas:** se relee; si ahora está `cancelado`, 200 (la otra petición ganó); si no, 409 «Este servicio ya no se puede cancelar desde la app».
 6. El trigger `registrar_cambio_estado` deja el registro en `historial_estados` (con `cambiado_por` nulo con la llave de servicio, D-11; el actor queda en `cancelado_por`).
 
-**Por qué la regla de plazo no necesita estar en el `WHERE` de la cancelación:** el reloj solo avanza y una edición exige 2 h o más desde ahora, así que no hay forma de pasar de «permitido» a «bloqueado» por una petición concurrente del propio cliente; lo que sí cambia entre pasos (el estado, por la HU08 más adelante) está en el `WHERE`. Quien eludiera la cancelación moviendo la hora tampoco puede: editar exige 2 h o más (D-16).
+**Por qué la regla de plazo no está en el `WHERE` de la cancelación:** el reloj avanza, así que se puede pasar de «permitido» a «bloqueado» entre la evaluación y el `UPDATE`: en el borde de las 2 h, una cancelación admitida al llegar puede completarse unos milisegundos después de cruzarlo. Es aceptable e inocuo (no hay cobro en esta HU y la diferencia es de milisegundos). Lo que sí puede cambiar de verdad entre pasos, el estado (por la HU08 más adelante), está en el `WHERE`. Moverle la hora a un servicio para eludir las 2 h tampoco funciona: editar exige 2 h o más (D-16).
 
 ### 10.5 Puerto y adaptador
 
@@ -540,7 +540,7 @@ Nombres en español: Solicitado, Conductor asignado, En camino a recoger tu veh�
 
 | Pantalla | Qué hace | Estados y errores |
 |---|---|---|
-| **Mis servicios** | Dos pestañas. Carga con `useFocusEffect` (siempre al volver). Lista de `TarjetaServicio`; toque → detalle | Cargando; vacío («Aún no tienes servicios activos» / «Tu historial está vacío»); error de red con «Reintentar» (sin tapar datos ya cargados, la lección de `bcc2afe`); 401 como en el resto |
+| **Mis servicios** | Dos pestañas. Carga con `useFocusEffect` (siempre al volver). Lista de `TarjetaServicio`; toque → detalle. Si el historial trae 50, muestra «Mostrando los últimos 50» | Cargando; vacío («Aún no tienes servicios activos» / «Tu historial está vacío»); error de red con «Reintentar» (sin tapar datos ya cargados, la lección de `bcc2afe`); 401 como en el resto |
 | **Detalle** | Tarjeta completa + precio + indicaciones. **«Editar reserva»** solo si `acciones.puedeEditar`; si no y el servicio está activo, muestra `motivoNoEditar` como nota. **«Cancelar servicio»** visible mientras el servicio esté activo | 404 → vuelve a la lista con aviso; recarga al enfocar |
 | **Cancelar** | Si `puedeCancelar`: `Alert` «¿Seguro que quieres cancelar?» con «Cancelar servicio» / «Volver»; al confirmar, `POST …/cancelar` y vuelve a la lista. Si no: `Alert` con `motivoNoCancelar` (la alerta de las 2 h) y no llama al servidor | Botón deshabilitado con indicador mientras envía; error de red con «Reintentar»; 409 → muestra el mensaje y refresca el detalle |
 | **Editar** | Una pantalla: dirección (con «Usar mi ubicación actual»), `SelectorFechaHora` y indicaciones, con las mismas validaciones y los mismos componentes que la creación. Parte de los valores actuales. Cambiar la dirección exige pulsar «Usar mi ubicación actual» de nuevo (RF-37); si no cambió, no se envían dirección ni coordenadas. Solo envía lo que cambió | «Guardar» deshabilitado sin cambios válidos; error de red con «Reintentar» sin perder lo escrito; 409 → mensaje y vuelta al detalle refrescado; 400 de hora → mensaje en el selector |
@@ -550,55 +550,26 @@ Principios: **ninguna decisión con el reloj del celular** (el selector de fecha
 ### 10.7 Plan de pruebas de la ampliación
 
 - **Dominio:** tabla de `reglas-acciones` (bordes de §10.2); una prueba comprueba que `limiteEdicion` y `evaluarEdicion` coinciden.
-- **Casos de uso (unitarias):** lista y detalle (filtro, orden, `acciones`, ajeno = inexistente); actualizar (404, 409 por estado y por plazo, 400 de hora, dirección sin coordenadas, cero filas → 409, no toca precio/estado); cancelar (3 caminos: normal, vencida, bloqueada < 2 h; ya cancelado → 200 sin escribir; carrera → releer).
+- **Casos de uso (unitarias):** lista y detalle (filtro, orden, `acciones`, ajeno = inexistente); actualizar (403 sin identidad verificada, 404, 409 por estado y por plazo, 400 de hora, dirección sin coordenadas, cero filas → 409, no toca precio/estado); cancelar (**funciona con identidad no verificada**; 3 caminos: normal, vencida, bloqueada < 2 h; ya cancelado → 200 sin escribir; carrera → releer).
 - **DTO:** al menos un campo, dirección con coordenadas, campos prohibidos (`precio`, `estado`, `vehiculoId`…), indicaciones vacías.
 - **Repositorio:** filtros y orden de las consultas, `WHERE` del `UPDATE` (cliente, estado, plazo), `updated_at`, solo códigos en los errores.
 - **E2E:** rutas con guards (401, 403 conductor/administrador/sin rol/identidad no verificada/políticas), 404 idéntico, 409 con cada mensaje, 200 idempotente de cancelar, y un **contrato con la forma real** de `ServicioDetalle` (claves exactas, `precio` numérico, fechas ISO, sin `cliente_id` ni coordenadas), como se hizo en T24.
-- **`test:rls` ampliado** (`probar-rls-hu06.mjs`, con confirmación antes de correrlo): con su token, el cliente **no** puede `UPDATE` ni `DELETE` su propia fila; con la llave de servicio sí se puede editar y cancelar (confirma que `proteger_campos_servicio` no bloquea); el historial recibe el registro `cancelado`; `cancelado_por` queda con el usuario; y se limpia todo lo creado.
+- **`test:rls` ampliado** (`probar-rls-hu06.mjs`, **puerta**: con confirmación antes de correrlo). Confirma con la base real, no solo por lectura del código: con su token, el cliente **no** puede `UPDATE` ni `DELETE` su propia fila por la API; con la llave de servicio sí se puede editar y cancelar (`proteger_campos_servicio` no bloquea); `updated_at` cambia solo por el trigger `servicios_updated_at`; el historial recibe el registro `cancelado` con `cambiado_por` nulo y `cancelado_por` con el usuario; una **comprobación informativa** del riesgo (un cliente con su token puede llamar `cancelar_servicio` sobre un servicio de prueba suyo, §10.9); y se limpia todo lo creado.
 - **App:** `estados.ts`, funciones de `servicios.api.ts` (rutas, cuerpo solo con lo que cambió, nunca precio), una prueba que garantiza que los botones salen de `acciones` y no de la hora del celular.
 - **Manuales (README):** cancelar con más de 2 h, con menos de 2 h (alerta), vencida; editar permitido y bloqueado; editar dirección sin pedir ubicación; modo avión en cada acción; iPhone y Android.
 
-### 10.8 Lo que falta verificar en la base: consulta de solo lectura (PENDIENTE)
+### 10.8 Mecanismo de cancelación (CERRADO con la consulta de solo lectura, 2026-10-05)
 
-El mensaje de `proteger_campos_servicio` («usa cancelar_servicio») sugiere que existe una función que no se revisó. Hasta ver el resultado, **no se decide el mecanismo**:
+**Decisión: `UPDATE` atómico desde el backend con la llave de servicio (§10.4). No se reutiliza `cancelar_servicio`. No hay migración.**
 
-| Si el resultado muestra… | Entonces |
+| Hallazgo de la base | Consecuencia |
 |---|---|
-| `cancelar_servicio` depende de `auth.uid()` (con la llave de servicio es nulo) o no recibe el usuario | **UPDATE atómico desde el backend** (§10.4). No se reutiliza |
-| `cancelar_servicio` recibe el usuario como parámetro, valida y deja el historial | Se evalúa reutilizarla; solo si aplica la regla de estado del backend y no duplica la de 2 h |
-| `proteger_campos_servicio` bloquea el `UPDATE` con la llave de servicio (cuando `es_usuario_app()` o `es_admin()` no la reconocen) | Se propone una **migración** mínima (sin ejecutarla); si no bloquea, no hay migración |
-| Existe un trigger de `updated_at` en `servicios` | El backend no escribe `updated_at` |
+| `cancelar_servicio` depende de `es_cliente_de()` y `es_admin()`, que usan `auth.uid()` (nulo con la llave de servicio) | Con la llave de servicio respondería «No autorizado»: no sirve desde el backend |
+| `proteger_campos_servicio` solo actúa si `es_usuario_app()` (`current_user` en `authenticated`, `anon`); `service_role` no cuenta | **No bloquea** el `UPDATE` del backend: sin migración |
+| Existe el trigger `servicios_updated_at` | El backend **no** escribe `updated_at` |
+| `registrar_cambio_estado` usa `auth.uid()` | El historial queda con `cambiado_por` nulo y el actor en `cancelado_por` (D-11) |
 
-La consulta (una sola, JSON único):
-```sql
-select jsonb_build_object(
-  'funciones', (
-    select jsonb_agg(jsonb_build_object(
-      'nombre', p.proname,
-      'argumentos', pg_get_function_identity_arguments(p.oid),
-      'security_definer', p.prosecdef,
-      'config', p.proconfig,
-      'codigo', pg_get_functiondef(p.oid)
-    ) order by p.proname)
-    from pg_proc p
-    where p.pronamespace = 'public'::regnamespace
-      and (p.proname in ('cancelar_servicio', 'es_usuario_app', 'es_admin', 'proteger_campos_servicio')
-           or p.proname ilike '%cancel%')
-  ),
-  'triggers_servicios', (
-    select jsonb_agg(jsonb_build_object('nombre', t.tgname, 'definicion', pg_get_triggerdef(t.oid)) order by t.tgname)
-    from pg_trigger t
-    where t.tgrelid = 'public.servicios'::regclass and not t.tgisinternal
-  ),
-  'ejecucion', (
-    select jsonb_agg(jsonb_build_object('funcion', routine_name, 'rol', grantee, 'permiso', privilege_type))
-    from information_schema.routine_privileges
-    where routine_schema = 'public' and routine_name ilike '%cancel%'
-      and grantee in ('anon', 'authenticated', 'service_role')
-  )
-) as resultado;
-```
-No cambia nada: solo lee `pg_proc`, `pg_trigger` y `information_schema`.
+**Esto se confirma con una prueba real, no solo por lectura del código:** en el e2e (con el cliente de Supabase simulado solo se prueba la forma del `UPDATE`) y, sobre todo, en `test:rls` ampliado contra la base (T36, ejecución en la puerta T37).
 
 ### 10.9 Riesgos y pendientes de la ampliación
 
@@ -608,3 +579,5 @@ No cambia nada: solo lee `pg_proc`, `pg_trigger` y `information_schema`.
 - **Estados posteriores a `solicitado`:** hoy ninguno se puede alcanzar sin HU08; editar y cancelar los rechazan con 409 y la lista los muestra con su nombre.
 - **HU33:** un cliente con servicios cancelados sigue sin poder borrar su cuenta (sin cascada); ya está en el README.
 - **Carga de la HU06:** `confirmacion.tsx` pasa a usar `domain/estados.ts` (cambio mínimo y con prueba).
+- **Riesgo nuevo (para el README y la HU29):** `cancelar_servicio` tiene `EXECUTE` para `authenticated`, así que un cliente con su token puede cancelar su servicio directo por la API de Supabase, **saltándose el bloqueo de 2 h**. La función permite cancelar en `solicitado`, `conductor_asignado` y `en_camino_recogida`, y marca `cobro_desplazamiento` solo si hay conductor y faltan menos de 2 h (igual que la política legal; D-14 es más estricto). **No se cambia ni se revoca el permiso ahora.** La HU29 decide si revoca el permiso o reutiliza la función; **RF-42 vale para la ruta del backend, no para la base.** También es evidencia para el conflicto con la política legal.
+- **Políticas pendientes y cancelar:** el guard global bloquea también la cancelación; `@PermitePoliticasPendientes()` existe si se quiere eximirla (pendiente de confirmar, requirements §6.4 punto 10).

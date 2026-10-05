@@ -1,5 +1,6 @@
 # HU06 — Solicitud del servicio · Tareas
 
+- **Ampliación (2026-10-05):** consultar, editar y cancelar (requisitos §6 y diseño §10 aprobados con ajustes). Tareas nuevas en el **Bloque E** (T27 a T42), después de T22 y antes de T24; T25 y T26 se amplían; la puerta es T37 (`test:rls`); sin migración; T23 no se bloquea.
 - **Estado:** Aprobado (Fase 3 SDD) el 2026-10-04, con dos correcciones: (1) el SQL de limpieza resuelve al cliente de prueba con la misma subconsulta en la vista previa y en el UPDATE; (2) el identificador de la solicitud se renueva con una huella de los campos que viajan al backend (T16, T18, T21).
 - **Requisitos / diseño:** [requirements.md](requirements.md) · [design.md](design.md) (aprobados) · [diagnostico.md](diagnostico.md).
 - **Reglas:** una tarea a la vez, en orden; un commit por tarea (Conventional Commits, en español); se marca `[x]` al terminar. Te aviso **al terminar cada bloque** (A, B, C, D), salvo en las puertas, donde me detengo. **No abro ningún PR.** `.gitignore`, `.agents/` y `skills-lock.json` quedan fuera de todos los commits.
@@ -132,6 +133,95 @@
   - Verifica: `tsc`, lint, bundle y pruebas (la de la HU05 sobre el texto se actualiza); sin `servicioCreado`, la pantalla vuelve al Home.
   - Commit: `feat(servicios): pantalla de confirmación y enlace desde Reservar lavado`
 
+## Bloque E — Ampliación: consultar, editar y cancelar (RF-32 a RF-49; va después de T22 y antes de T24)
+
+Los números siguen la secuencia (T27 en adelante) para no renumerar las tareas ya hechas; el **orden de ejecución** es el de este bloque, después de T22. **Sin migración.** **T23 no se bloquea ni se pierde:** sigue siendo tuya y se puede hacer en cualquier momento. La puerta del bloque es T37 (`test:rls`).
+
+### E1 — Backend
+
+- [ ] **T27 · Reglas puras de editar y cancelar** (2 h) — RF-36, RF-39, RF-41, RF-42, RF-47, RF-49, RNF-09
+  - Crea `backend/src/servicios/domain/reglas-acciones.ts` con `evaluarEdicion(servicio, ahora)`, `evaluarCancelacion(servicio, ahora)` y `limiteEdicion(ahora)` (plazo de `REGLAS_SOLICITUD`, un solo lugar), con los mensajes de `design.md` §10.2, y su `.spec.ts` como **tabla de casos**: cada estado; exactamente 2 h (permite); 2 h menos 1 ms (bloquea); 0 (bloquea); −1 ms (vencida: cancelar sí, editar no); `limiteEdicion` coincide con `evaluarEdicion`.
+  - Verifica: pruebas del dominio verdes; sin imports de Nest ni de Supabase (función pura, reloj como argumento).
+  - Commit: `feat(servicios): reglas puras para editar y cancelar con el reloj inyectado`
+
+- [ ] **T28 · Tipos y lectura en el repositorio** (3 h) — RF-33, RF-35, RNF-02
+  - Agrega a `domain/servicio.ts` los tipos `ServicioDetalle` (con `acciones`) y `ServicioDetalleGuardado`; al puerto, `listarDelCliente(clienteId, filtro)` y `buscarDetalle(id, clienteId)`; implementación en `supabase-servicios.repositorio.ts`: relaciones `tipos_lavado(id, nombre)` y `vehiculos(id, placa, marca, linea)`; activos = estados distintos de los no activos, por `fecha_hora_recogida` ascendente; historial por `fecha_hora_recogida` descendente y `created_at` descendente, **tope 50**; ni coordenadas ni datos de otras personas; errores solo con código.
+  - Verifica: pruebas del repositorio (filtros, orden, tope, claves de la fila, ajeno = `null`); `tsc`.
+  - Commit: `feat(servicios): lectura de servicios del cliente en el repositorio`
+
+- [ ] **T29 · Casos de uso de consulta** (2,5 h) — RF-32 a RF-35, RF-45, RF-48
+  - Crea `listar-servicios.use-case.ts` y `obtener-servicio.use-case.ts`: resuelven el cliente (sin perfil → 403; **no** exigen identidad verificada), leen y agregan `acciones` con las funciones de T27 y el `Reloj` inyectado (`puedeEditar`, `motivoNoEditar`, `puedeCancelar`, `motivoNoCancelar`). Ajeno e inexistente: el mismo 404 «Servicio no encontrado».
+  - Verifica: pruebas con reloj falso (acciones por cada caso de T27), 403 sin cliente, 404 idéntico.
+  - Commit: `feat(servicios): casos de uso para listar y consultar servicios con acciones permitidas`
+
+- [ ] **T30 · DTO de la edición** (2 h) — RF-37, RF-38, RF-16, RF-14
+  - Crea `ActualizarServicioDto` (campos opcionales con los mismos validadores y mensajes del DTO de creación): al menos un campo; `direccion`, `latitud` y `longitud` juntos o ninguno; indicaciones vacías = borrar; cualquier otro campo → 400 `El campo "x" no está permitido`. Decoradores ordenados como en `CrearServicioDto` (class-validator evalúa de abajo hacia arriba).
+  - Verifica: `.spec.ts` del DTO con `precio`, `estado`, `vehiculoId`, `tipoLavadoId`, `clienteId`, cuerpo vacío, dirección sin coordenadas, coordenadas sin dirección y mensajes en español.
+  - Commit: `feat(servicios): validación de la edición de una solicitud`
+
+- [ ] **T31 · Escritura en el repositorio: editar y cancelar** (3 h) — RF-39, RF-41, RF-43, RF-46, RNF-02
+  - Agrega `actualizar(datos)` y `cancelar(datos)` al puerto y al repositorio: **`UPDATE` atómico con la llave de servicio**. Editar: `WHERE id AND cliente_id AND estado = 'solicitado' AND fecha_hora_recogida >= :limiteEdicion`, copia dirección y coordenadas a la entrega solo si cambia la dirección, **sin** `precio`, `estado`, `created_at` ni `updated_at` (lo pone el trigger). Cancelar: `estado = 'cancelado'`, `cancelado_at`, `cancelado_por = userId`, `WHERE id AND cliente_id AND estado = 'solicitado'`. Cero filas → `null`. Errores solo con código.
+  - Verifica: pruebas del repositorio sobre el cliente simulado (columnas exactas del `UPDATE`, cada condición del `WHERE`, que no aparece `updated_at` ni `precio`, cero filas → `null`).
+  - Commit: `feat(servicios): actualización atómica para editar y cancelar solicitudes`
+
+- [ ] **T32 · Caso de uso de editar** (3 h) — RF-36, RF-37, RF-39, RF-40, RF-45
+  - Crea `actualizar-servicio.use-case.ts` con el orden de `design.md` §10.4: cliente + **identidad verificada** (403) → buscar (404) → `evaluarEdicion` (409 «Este servicio ya no se puede editar») → hora nueva con `esHoraRecogidaValida` (400) → `actualizar` (cero filas → 409) → detalle recalculado.
+  - Verifica: pruebas con repositorio y reloj falsos: 403 sin identidad verificada, 404, 409 por estado y por plazo (exactamente 2 h edita), 400 de hora, cero filas → 409, no toca precio ni estado, el detalle devuelto lleva `acciones` nuevas.
+  - Commit: `feat(servicios): caso de uso para editar una solicitud`
+
+- [ ] **T33 · Caso de uso de cancelar** (2,5 h) — RF-41 a RF-43, RF-45, RF-47
+  - Crea `cancelar-servicio.use-case.ts`: cliente (**sin exigir identidad verificada**; sin perfil → 403) → buscar (404) → ya cancelado → 200 sin escribir → `evaluarCancelacion` (409 con el motivo) → `cancelar` → cero filas: releer (cancelado → 200; otro estado → 409 «Este servicio ya no se puede cancelar desde la app») → detalle.
+  - Verifica: pruebas con reloj falso: normal (≥ 2 h), exactamente 2 h, bloqueada < 2 h, **vencida (sí cancela)**, estado distinto de `solicitado`, ya cancelado (200 sin `cancelar`), carrera, **identidad no verificada (cancela)**, ajeno = 404.
+  - Commit: `feat(servicios): caso de uso para cancelar una solicitud`
+
+- [ ] **T34 · Rutas y cableado del módulo** (2 h) — RF-35, RF-38, RF-43, RF-45
+  - En `servicios.controller.ts`: `GET /servicios`, `GET /servicios/:id`, `PATCH /servicios/:id`, `POST /servicios/:id/cancelar`, declaradas **después** de `reglas`, `catalogo` y `vehiculos`; `:id` con `ParseUUIDPipe` («Identificador no válido»); `estado` de la lista validado (`activos` | `historial`, otro → 400). Registra los casos de uso en `servicios.module.ts`. **Sin** `@RequiereAceptacion` en editar y cancelar (A-6). Termina con `npm run build` y `docker restart lavacarti-backend`, y te lo digo.
+  - Verifica: `tsc`, lint sin advertencias nuevas, backend arriba y rutas respondiendo.
+  - Commit: `feat(servicios): rutas para listar, consultar, editar y cancelar solicitudes`
+
+- [ ] **T35 · Pruebas e2e de consultar, editar y cancelar** (4 h) — RF-32 a RF-49, RNF-08
+  - Crea `servicios-lista.e2e-spec.ts`, `servicios-editar.e2e-spec.ts`, `servicios-cancelar.e2e-spec.ts` y un contrato de `ServicioDetalle` con la forma real (claves exactas, `precio` numérico, fechas ISO, **sin** `cliente_id`, `conductor_id`, `lavadero_id` ni coordenadas), con el repositorio real y el cliente de Supabase simulado: 401, 403 (conductor, administrador, sin rol, políticas pendientes; **editar sin identidad verificada → 403; cancelar sin identidad verificada → 200**), 404 idéntico (ajeno = inexistente), 400 de campos prohibidos y de dirección sin coordenadas, 409 con cada mensaje, 200 idempotente al cancelar, orden de rutas (`/servicios/reglas` no cae en `:id`).
+  - Verifica: e2e verde (el 429 previo sigue igual); el contrato falla si se reintroduce una clave de la base.
+  - Commit: `test(servicios): pruebas e2e de consultar, editar y cancelar`
+
+- [ ] **T36 · Script de RLS ampliado (solo el archivo)** (3 h) — RF-23, RF-39, RF-41, RF-46, RNF-01
+  - Amplía `backend/scripts/probar-rls-hu06.mjs` con datos propios de la corrida y limpieza al final: (a) con su token, el cliente **no** puede `UPDATE` ni `DELETE` su propia fila (exige `42501` o cero filas afectadas, como las pruebas anteriores); (b) con la llave de servicio, el `UPDATE` de editar y el de cancelar **funcionan** (`proteger_campos_servicio` no bloquea); (c) `updated_at` cambia por el trigger `servicios_updated_at` y el backend no lo escribe; (d) el historial recibe el registro `cancelado` con `cambiado_por` nulo y `cancelado_por` con el usuario; (e) el `UPDATE` condicionado no toca un servicio ya cancelado ni uno ajeno; (f) **comprobación informativa** del riesgo (con su token, un cliente puede llamar `cancelar_servicio` sobre un servicio de prueba suyo): se imprime, no hace fallar la corrida. Se cuentan las filas de `servicios` y de `historial_estados` al inicio y al final (limpieza en 0).
+  - Verifica: `node --check`, y revisión de que no escribe fuera de las filas que crea y que usa las mismas cuentas de prueba (sin secretos en el archivo). **No se ejecuta aquí.**
+  - Commit: `test(servicios): script de RLS con las escrituras de editar y cancelar`
+
+- [ ] **T37 · 🚪 Ejecutar `npm run test:rls` (con tu confirmación)** (1 h) — **puerta de aprobación** — *requiere T36*
+  - Antes de ejecutar: me confirmas, y verifico que no haya otra corrida en curso. Ejecuto el script (HU32, HU05 y HU06) y te muestro la **salida real**. Si algo falla o la limpieza no queda en 0, **no corrijo nada**: te lo reporto. Es la confirmación real de las suposiciones de §10.8 (sin migración).
+  - Verifica: salida completa pegada; limpieza en 0; la comprobación informativa del riesgo de `cancelar_servicio` queda documentada con su resultado.
+  - Sin commit; el resultado se registra en T26.
+
+### E2 — App (Expo Go) — *requiere T34*
+
+- [ ] **T38 · Estados, tipos y cliente HTTP** (2,5 h) — RF-33, RF-48
+  - Crea `domain/estados.ts` (`NOMBRES_ESTADO` de los 12 estados y `nombreEstado()`, un estado desconocido se muestra tal cual) y `domain/detalle.ts` (`ServicioDetalle`, `Acciones`, `FiltroServicios`); agrega a `servicios.api.ts`: `listarServicios(filtro)`, `getServicio(id)`, `actualizarServicio(id, cambios)` (solo lo que cambió; nunca `precio` ni `estado`) y `cancelarServicio(id)`; `confirmacion.tsx` pasa a usar `nombreEstado()` (cambio mínimo).
+  - Verifica: pruebas de estados, rutas y cuerpos de la API (incluida la forma real de `ServicioDetalle` del contrato de T35); `tsc`; la prueba de la confirmación sigue verde.
+  - Commit: `feat(servicios): estados y cliente HTTP para consultar, editar y cancelar`
+
+- [ ] **T39 · «Mis servicios»: lista, tarjetas y acceso** (4 h) — RF-32, RF-33, RF-34, RNF-06
+  - Crea `app/servicios/_layout.tsx`, `app/servicios/index.tsx` (pestañas «Activos» e «Historial»; carga con `useFocusEffect`; vacíos con texto claro; error de red con «Reintentar» **sin tapar datos ya cargados**; **«Mostrando los últimos 50»** si el historial trae 50) y `presentation/TarjetaServicio.tsx` (vehículo, tipo de lavado, fecha y hora de Colombia, dirección y estado). Registra `servicios` en `app/_layout.tsx` y agrega el acceso «Mis servicios» en el inicio.
+  - Verifica: `tsc`, lint sin errores nuevos, bundle de Android; ningún texto se sale de su casilla; sin «NaN» ni «undefined».
+  - Commit: `feat(servicios): sección Mis servicios con tarjetas de resumen`
+
+- [ ] **T40 · Detalle y cancelación** (3,5 h) — RF-34, RF-41, RF-42, RF-44, RF-47, RF-48
+  - Crea `app/servicios/[id]/index.tsx`: detalle con precio e indicaciones; «Editar reserva» solo si `acciones.puedeEditar` (si no y el servicio está activo, muestra `motivoNoEditar` como nota); «Cancelar servicio» visible mientras esté activo. Con `puedeCancelar`: `Alert` «¿Seguro que quieres cancelar?», `POST …/cancelar` y vuelta a la lista; sin `puedeCancelar`: `Alert` con `motivoNoCancelar` y **sin llamar al servidor**. Botón deshabilitado con indicador mientras envía (con una referencia contra el doble toque); error de red con «Reintentar»; 409 → mensaje y detalle refrescado; 404 → vuelve a la lista. **Los permisos salen de `acciones`, nunca del reloj del celular.**
+  - Verifica: `tsc`, lint, bundle; prueba de que la pantalla no importa `Date.now` ni `new Date()` para decidir permisos.
+  - Commit: `feat(servicios): detalle del servicio con cancelación y alerta de las 2 horas`
+
+- [ ] **T41 · Editar reserva** (4 h) — RF-36, RF-37, RF-40, RF-44, RF-48
+  - Crea `app/servicios/[id]/editar.tsx`: una pantalla con dirección (con «Usar mi ubicación actual»), `SelectorFechaHora` e indicaciones, con las mismas validaciones y componentes de la creación; parte de los valores actuales; cambiar la dirección exige pulsar la ubicación de nuevo; envía **solo lo que cambió**; «Guardar» deshabilitado sin cambios válidos; error de red con «Reintentar» sin perder lo escrito; 409 → mensaje y vuelta al detalle refrescado; 400 de hora → mensaje en el selector. Si duplica más de unas pocas líneas de `direccion.tsx`, extrae solo lo imprescindible **sin cambiar** el comportamiento de la creación.
+  - Verifica: `tsc`, lint, bundle y pruebas; el cuerpo enviado nunca lleva `precio`, `estado`, `vehiculoId` ni `tipoLavadoId`; la creación sigue igual (pruebas de las tareas T19 a T21 en verde).
+  - Commit: `feat(servicios): pantalla para editar una reserva`
+
+### E3 — Pruebas manuales de la ampliación
+
+- [ ] **T42 · 👤 Pruebas manuales de consultar, editar y cancelar** (2 h) — RF-32 a RF-49, RNF-06, RNF-07 — *requiere T34, T37 y T41, el backend recompilado y reiniciado*
+  - Te dejo la lista (la misma del README) y tú la ejecutas en iPhone y en Android real: lista de activos e historial; tarjeta con los cinco datos; detalle; **cancelar con más de 2 h** (pasa al historial y libera un cupo); **cancelar con menos de 2 h** (alerta, no cancela); **solicitud vencida** (sí cancela; para probarla hace falta una fila con la hora pasada, que se prepara con una consulta que te daré); **editar** hora, instrucciones y dirección (con y sin pedir de nuevo la ubicación); editar con menos de 2 h (sin botón); **modo avión** en cada acción; doble toque; botón atrás de Android; con el teléfono con la hora adelantada o atrasada, los botones siguen la hora del servidor.
+  - Sin commit; lo que falle se corrige en una tarea nueva con su commit.
+
 ## Bloque D — Pruebas manuales y cierre
 
 - [ ] **T23 · 👤 Pruebas manuales en Expo Go** (2 h) — todos los criterios, RNF-05 a RNF-07 — *requiere T02, el backend recompilado y reiniciado, y la IP de tu Wi-Fi en `frontend/.env.local`*
@@ -145,7 +235,8 @@
   - Verifica: pruebas del backend y de la app verdes; las pruebas fallan si se reintroduce una forma distinta (comprobación puntual).
   - Commit: `test(servicios): contrato de la solicitud con la forma real de la respuesta`
 
-- [x] **T25 · README de la HU06** (2 h) — Definición de terminado
+- [ ] **T25 · README de la HU06** (2 h; **ampliada: +1,5 h**) — Definición de terminado — *la parte de creación ya está hecha; falta la ampliación y requiere T37*
+  - **Ampliación (2026-10-05):** el README suma consultar, editar y cancelar: qué hace cada una; API (`GET /servicios`, `GET /servicios/:id`, `PATCH /servicios/:id`, `POST /servicios/:id/cancelar`), errores y la forma de `acciones`; las reglas (2 h inclusivas, solicitud vencida, editar solo en `solicitado` con 2 h o más) y **dónde viven** (`reglas-acciones.ts`, para que la HU29 las cambie sin tocar pantallas); que **cancelar no exige identidad verificada y editar sí**; el **conflicto con `legal/politica-servicio-cancelacion.md` y la HU29** como pendiente de Credilondon y del responsable legal, con la evidencia de que la base solo cobra con conductor (y sin tocar el texto legal); el **riesgo de `cancelar_servicio`** (`EXECUTE` para `authenticated`: se salta el bloqueo de 2 h; la HU29 decide si revoca el permiso o reutiliza la función; RF-42 vale para el backend, no para la base); el supuesto de la solicitud vencida; el tope de 50 del historial; el mecanismo de cancelación (UPDATE atómico, `cambiado_por` nulo y actor en `cancelado_por`, `servicios_updated_at`); la lista manual de T42; **y se actualiza el SQL de limpieza**: ya no es la única forma de cancelar (la app cancela), así que el texto «antes de la HU29 no hay cancelación» se corrige.
   - Crea `specs/HU06-solicitud-servicio/README.md` con: qué hace la HU; API (`POST /servicios`, `GET /servicios/reglas`) y errores; **contrato de la HU28** (`@RequiereAceptacion('servicio')` en `POST /servicios`, mensaje en el guard, casilla en `resumen.tsx`; endpoints de `legal` y `aceptaciones`); **supuestos** (entrega = recogida, ubicación de una sola lectura, sin zona geográfica, reglas provisionales); **pendientes de Credilondon** (plazo de 2 h, horario lunes a sábado 7:00 a 17:00, horizonte de 14 días, límite de 3 activas, largos de texto, zona de servicio); **para la HU33**: borrar un cliente elimina sus vehículos en cascada, pero `servicios` no tiene cascada hacia clientes ni hacia vehículos, así que la eliminación de cuenta con servicios fallará hasta decidir qué pasa con ese historial; **riesgos** (`conductor_ve_asignados_y_disponibles` y `conductor_acepta_y_actualiza`, `cambiado_por` nulo en el primer registro del historial, sin `CHECK` en la base, límite de activas no atómico, sin limitador de frecuencia); **la HU06 se une a `develop` después de la HU05**; cómo correr y probar (incluido recompilar el backend); y el **SQL de limpieza para pruebas** (abajo).
   - **Cómo se resuelve el cliente de prueba (verificado 2026-10-04):** `clientes` no tiene migración en el repositorio, así que la columna `correo` no se puede ver ahí. La evidencia es que el código que ya corre contra la base escribe `correo` en `clientes` (`supabase-auth.gateway.ts`, `didit.service.ts`) y que el script `probar-rls-hu05.mjs` insertó filas con `correo` (22/22 correctas); además `correo` es `NOT NULL` y único. Por eso el SELECT de vista previa y el UPDATE resuelven el cliente por `clientes.correo` con **la misma subconsulta**. Si Sofía prefiere confirmarlo, una consulta de solo lectura: `select column_name, is_nullable from information_schema.columns where table_schema = 'public' and table_name = 'clientes' and column_name = 'correo';`.
   - **SQL de limpieza para pruebas (lo ejecuta Sofía; solo para pruebas, no borra nada):**
@@ -167,7 +258,8 @@
   - Verifica: cada afirmación coincide con el código y las migraciones (`grep`); enlaces relativos válidos.
   - Commit: `docs(HU06): README con el contrato de la HU28, supuestos, pendientes y riesgos`
 
-- [ ] **T26 · Revisión final y lista para avisar al equipo** (2 h) — Definición de terminado
+- [ ] **T26 · Revisión final y lista para avisar al equipo** (2 h; **ampliada: +1 h**) — Definición de terminado — *requiere T25, T37 y T42*
+  - **Ampliación (2026-10-05):** la revisión cubre también consultar, editar y cancelar: las pruebas nuevas (reglas, casos de uso, e2e, app) dentro de los totales; **el resultado real de `test:rls` ampliado (T37) con las escrituras desde el backend** (se corre solo con tu confirmación, puerta T37; si ya corrió allí, se cita la salida y se decide contigo si se repite); que `backend/src/servicios` es el único módulo con cambios de backend (más RF-31); que el POST de creación no cambió (contrato de T24 intacto); y la lista para el equipo suma: las cuatro rutas nuevas, que cancelar no exige identidad verificada, el riesgo de `cancelar_servicio` y el conflicto con la política legal (pendientes de Credilondon y legal), el tope de 50 del historial, y que **sigue sin haber migración nueva** además de la llave foránea.
   - Ejecuta: backend `npm run build`, `tsc`, `npx vitest run`, `npm run test:e2e`, `npm run lint`; app `tsc`, `npx vitest run`, `npx expo lint`, `npx expo export --platform android`; `npm run test:rls` solo con tu confirmación (puerta). Revisa: que la rama conserve el historial de la HU05 y de Santiago; ninguna llave ni dato personal en el diff (`git diff`), sin `.env` versionados, ningún cambio de esquema fuera de la migración aprobada, `backend/src/vehiculos/` solo con el cambio de RF-31, y los criterios de `requirements.md`.
   - Entrega en el chat: resumen, resultados reales (incluidos los fallos previos que siguen igual) y **la lista de lo que debes avisar al equipo** (la HU06 se une después de la HU05; la migración de la llave foránea aplicada; 409 al borrar un vehículo con servicios; dependencias nuevas `expo-location` y `expo-crypto`; recompilar el backend; el límite de 3 activas durante las pruebas y el SQL de limpieza; los riesgos de las políticas de conductor). **No abro ningún PR.**
   - Commit: `docs(HU06): cierre de tareas y resultados de la revisión final`
@@ -209,6 +301,24 @@
 | RF-29 hora rechazada | T21 |
 | RF-30 sesión vencida | T09 (401), T21 (interceptor existente) |
 | RF-31 409 al borrar vehículo | T10, T11, T12 |
+| RF-32 «Mis servicios» | T39, T42 |
+| RF-33 tarjeta y orden | T28, T38, T39 |
+| RF-34 detalle | T39, T40 |
+| RF-35 `GET /servicios` y `/:id` | T28, T29, T34, T35 |
+| RF-36 editar solo en `solicitado` con 2 h o más | T27, T32, T41 |
+| RF-37 dirección exige ubicación | T30, T41 |
+| RF-38 `PATCH` y campos prohibidos | T30, T34, T35 |
+| RF-39 edición atómica | T27, T31, T32, T36, T37 |
+| RF-40 hora nueva con las reglas de creación | T32, T41 |
+| RF-41 cancelar con 2 h o más | T27, T31, T33, T36, T37, T40 |
+| RF-42 alerta con menos de 2 h | T27, T33, T40 |
+| RF-43 `POST …/cancelar` e idempotencia | T31, T33, T34, T35 |
+| RF-44 doble toque y red | T40, T41 |
+| RF-45 controles de acceso | T29, T32, T33, T35 |
+| RF-46 sin tocar precio ni estado; cupo libre | T31, T35, T36 |
+| RF-47 solicitud vencida | T27, T33, T40, T42 |
+| RF-48 `acciones` del servidor | T29, T38, T40 |
+| RF-49 una función por regla | T27 |
 | RNF-01 a RNF-09 | T06, T07, T10, T13, T17, T18, T19 a T22, T23, T26 |
 
-**Orden de dependencias:** T01 → T02 (puerta) → (T11, T23); T03 → T04 → T05 → T06 → T07 → T08 → T09; T10 → T11 (puerta) → T12 (puerta); T13 → T14 → T15 → T16 → T17 → T18 → T19 → T20 → T21 → T22; T23 → T24 → T25 → T26. Los bloques B y C no esperan a T02 (sus pruebas usan simulaciones); solo T11, T12 y T23 necesitan la base ya migrada. **Puertas de aprobación:** T02 (migración de la llave foránea), T11 (ejecución de `test:rls`) y T12 (verificación del código del borrado antes de implementar RF-31). Total estimado: ~55 h.
+**Orden de dependencias:** T01 → T02 (puerta) → (T11, T23); T03 → T04 → T05 → T06 → T07 → T08 → T09; T10 → T11 (puerta) → T12 (puerta); T13 → T14 → T15 → T16 → T17 → T18 → T19 → T20 → T21 → T22; T23 → T24 → T25 → T26. **Ampliación:** T22 → T27 → T28 → T29 → T30 → T31 → T32 → T33 → T34 → T35; T36 → T37 (puerta); T34 → T38 → T39 → T40 → T41 → T42; T25 requiere T37 y T41; T26 requiere T25, T37 y T42. T23 y T24 no dependen del Bloque E. Los bloques B y C no esperan a T02 (sus pruebas usan simulaciones); solo T11, T12 y T23 necesitan la base ya migrada. **Puertas de aprobación:** T02 (migración de la llave foránea), T11 (ejecución de `test:rls`), T12 (verificación del código del borrado antes de implementar RF-31) y **T37 (ejecución de `test:rls` ampliado)**. Total estimado: ~55 h de la creación + ~46,5 h de la ampliación (T27 a T42 ≈ 44 h, más 2,5 h de T25 y T26).
