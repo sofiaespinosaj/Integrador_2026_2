@@ -7,24 +7,36 @@ import { VehiculosRepositorio } from '../src/vehiculos/domain/vehiculos.gateway.
 import { ACEPTO_TODO, crearApp, crearLlaves, emitirToken, gatewayFalso, reposLegalFalsos } from './helpers.js';
 
 // Contrato de punta a punta: AppModule con el SupabaseServiciosRepositorio REAL; solo se simula el cliente de
-// Supabase. La fila es del ejemplo con la forma que entrega PostgREST tras INSERT … RETURNING (relación como
-// objeto, fechas con «+00:00» y microsegundos, precio numérico).
-// ⚠ EJEMPLO PROVISIONAL: la tarea T24 lo sustituye por una fila real capturada de la base.
+// Supabase. La forma de la fila es la que entrega PostgREST tras INSERT … RETURNING (relación como objeto,
+// fechas con «+00:00» y microsegundos, precio numérico).
+// Fila REAL capturada de la base (T24): una solicitud creada desde la app, con las columnas completas de
+// public.servicios y la relación tipos_lavado como objeto. Solo cliente_id es de relleno: el doble de clientes
+// devuelve «cli-1».
 const { FILA, insertados } = vi.hoisted(() => ({
   FILA: {
-    id: '3f2b8c1e-6d4a-4b8e-9c1d-2a7e5f0b9d41',
+    id: 'ac8e5331-5309-40f7-bb0b-b07864b84c3e',
     estado: 'solicitado',
+    precio: 60000,
     cliente_id: 'cli-1',
-    vehiculo_id: '11111111-1111-4111-8111-111111111111',
-    tipo_lavado_id: '622b0ea0-ee12-421c-8f54-bb1ee48dc6ca',
-    fecha_hora_recogida: '2026-10-07T12:00:00+00:00',
-    direccion_recogida: 'Cra 23 # 45-12, torre 2',
-    latitud_recogida: 5.0703,
-    longitud_recogida: -75.5138,
-    indicaciones_acceso: 'Llaves en portería',
-    precio: 45000,
-    created_at: '2026-10-06T19:10:04.120112+00:00',
-    tipos_lavado: { nombre: 'Estándar' },
+    created_at: '2026-10-05T01:24:32.250579+00:00',
+    updated_at: '2026-10-05T01:24:32.250579+00:00',
+    lavadero_id: null,
+    vehiculo_id: 'ea284f73-559e-4e84-9b32-32666d0a1d96',
+    cancelado_at: null,
+    conductor_id: null,
+    tipos_lavado: { nombre: 'Lavado Premium' },
+    cancelado_por: null,
+    tipo_lavado_id: 'f9a3ef53-1e0c-46a1-b654-6a4a7086b503',
+    latitud_entrega: 5.07720658914041,
+    latitud_recogida: 5.07720658914041,
+    longitud_entrega: -75.5255410368985,
+    direccion_entrega: 'cra 5 # 8 -22',
+    longitud_recogida: -75.5255410368985,
+    direccion_recogida: 'cra 5 # 8 -22',
+    fecha_hora_recogida: '2026-10-08T20:30:00+00:00',
+    indicaciones_acceso: 'En portería',
+    cobro_desplazamiento: false,
+    kilometraje_reportado: null,
   },
   insertados: [] as unknown[],
 }));
@@ -74,7 +86,7 @@ describe('HU06 contrato de POST /servicios con el repositorio real (e2e)', () =>
         .overrideProvider(VehiculosRepositorio)
         .useValue({ listarPorUsuario: vi.fn() })
         .overrideProvider(Reloj)
-        .useValue({ ahora: () => new Date('2026-10-06T19:10:00.000Z') }),
+        .useValue({ ahora: () => new Date('2026-10-05T01:24:00.000Z') }),
     );
   });
   afterEach(() => app.close());
@@ -87,11 +99,11 @@ describe('HU06 contrato de POST /servicios con el repositorio real (e2e)', () =>
         id: FILA.id,
         tipoLavadoId: FILA.tipo_lavado_id,
         vehiculoId: FILA.vehiculo_id,
-        direccion: 'Cra 23 # 45-12, torre 2',
-        latitud: 5.0703,
-        longitud: -75.5138,
-        fechaHoraRecogida: '2026-10-07T12:00:00.000Z',
-        indicacionesAcceso: 'Llaves en portería',
+        direccion: 'cra 5 # 8 -22',
+        latitud: 5.07720658914041,
+        longitud: -75.5255410368985,
+        fechaHoraRecogida: '2026-10-08T20:30:00.000Z',
+        indicacionesAcceso: 'En portería',
       });
 
   it('201 con exactamente las claves de la API, precio numérico y fechas ISO en UTC', async () => {
@@ -104,15 +116,15 @@ describe('HU06 contrato de POST /servicios con el repositorio real (e2e)', () =>
     expect(res.body).toEqual({
       id: FILA.id,
       estado: 'solicitado',
-      tipoLavado: { id: FILA.tipo_lavado_id, nombre: 'Estándar' },
-      precio: 45000,
+      tipoLavado: { id: FILA.tipo_lavado_id, nombre: 'Lavado Premium' },
+      precio: 60000,
       vehiculoId: FILA.vehiculo_id,
-      direccion: 'Cra 23 # 45-12, torre 2',
-      latitud: 5.0703,
-      longitud: -75.5138,
-      fechaHoraRecogida: '2026-10-07T12:00:00.000Z',
-      indicacionesAcceso: 'Llaves en portería',
-      creadoAt: '2026-10-06T19:10:04.120Z',
+      direccion: 'cra 5 # 8 -22',
+      latitud: 5.07720658914041,
+      longitud: -75.5255410368985,
+      fechaHoraRecogida: '2026-10-08T20:30:00.000Z',
+      indicacionesAcceso: 'En portería',
+      creadoAt: '2026-10-05T01:24:32.250Z',
     });
     expect(typeof res.body.precio).toBe('number');
   });
@@ -132,10 +144,10 @@ describe('HU06 contrato de POST /servicios con el repositorio real (e2e)', () =>
     expect(fila).toMatchObject({
       cliente_id: 'cli-1',
       estado: 'solicitado',
-      direccion_recogida: 'Cra 23 # 45-12, torre 2',
-      direccion_entrega: 'Cra 23 # 45-12, torre 2',
-      latitud_entrega: 5.0703,
-      longitud_entrega: -75.5138,
+      direccion_recogida: 'cra 5 # 8 -22',
+      direccion_entrega: 'cra 5 # 8 -22',
+      latitud_entrega: 5.07720658914041,
+      longitud_entrega: -75.5255410368985,
     });
   });
 });

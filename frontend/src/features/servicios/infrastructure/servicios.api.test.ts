@@ -84,6 +84,32 @@ describe('servicios.api', () => {
       }
     });
 
+    it('contrato: el cuerpo real que devuelve el backend (fila real de la base) llega con claves exactas, precio numérico y fechas ISO', async () => {
+      // Es lo que responde POST /servicios para la fila real capturada en el contrato e2e del backend (T24).
+      const real = {
+        id: 'ac8e5331-5309-40f7-bb0b-b07864b84c3e',
+        estado: 'solicitado',
+        tipoLavado: { id: 'f9a3ef53-1e0c-46a1-b654-6a4a7086b503', nombre: 'Lavado Premium' },
+        precio: 60000,
+        vehiculoId: 'ea284f73-559e-4e84-9b32-32666d0a1d96',
+        direccion: 'cra 5 # 8 -22',
+        latitud: 5.07720658914041,
+        longitud: -75.5255410368985,
+        fechaHoraRecogida: '2026-10-08T20:30:00.000Z',
+        indicacionesAcceso: 'En portería',
+        creadoAt: '2026-10-05T01:24:32.250Z',
+      };
+      (api.post as ReturnType<typeof vi.fn>).mockResolvedValueOnce({ data: real, status: 201 });
+
+      const servicio = await serviciosApi.crearServicio(REQ);
+      expect(Object.keys(servicio).sort()).toEqual(
+        ['creadoAt', 'direccion', 'estado', 'fechaHoraRecogida', 'id', 'indicacionesAcceso', 'latitud', 'longitud', 'precio', 'tipoLavado', 'vehiculoId'],
+      );
+      expect(typeof servicio.precio).toBe('number');
+      expect(new Date(servicio.fechaHoraRecogida).toISOString()).toBe(servicio.fechaHoraRecogida);
+      expect(new Date(servicio.creadoAt).toISOString()).toBe(servicio.creadoAt);
+    });
+
     it('sin indicaciones no envía el campo', async () => {
       (api.post as ReturnType<typeof vi.fn>).mockResolvedValueOnce({ data: creado });
       const { indicacionesAcceso: _omitida, ...sin } = REQ;
