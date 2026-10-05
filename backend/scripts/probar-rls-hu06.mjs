@@ -2,7 +2,7 @@
 // token (solo el backend, con la llave de servicio), que solo ve los suyos, que el trigger deja el precio del
 // catálogo aunque no se envíe o se envíe otro, que el historial se crea solo y que la llave foránea de
 // vehiculo_id protege el borrado de vehículos. Crea dos cuentas cliente, sus filas en clientes, un vehículo,
-// dos servicios y un tipo de lavado inactivo temporales, y los borra al terminar.
+// seis servicios (dos de las pruebas de lectura y cuatro de editar y cancelar) y un tipo de lavado inactivo temporales, y los borra al terminar.
 // Los cambios y borrados de prueba se hacen SOLO contra filas temporales; del catálogo real solo se LEE.
 // Uso (desde backend/): npm run test:rls   — necesita backend/.env con las tres claves de Supabase.
 import { randomInt, randomUUID } from 'node:crypto';
@@ -211,7 +211,7 @@ try {
     .select('direccion_recogida, direccion_entrega, precio, estado, indicaciones_acceso, updated_at')
     .maybeSingle();
   prueba(
-    'el UPDATE de editar con la llave de servicio FUNCIONA (proteger_campos_servicio no lo bloquea) y copia la dirección a la entrega',
+    'el UPDATE de editar con la llave de servicio FUNCIONA (proteger_campos_servicio no lo bloquea) con entrega = recogida',
     !r.error && r.data?.direccion_recogida === DIRECCION_2 && r.data?.direccion_entrega === DIRECCION_2 && r.data?.indicaciones_acceso === 'EDITADO POR EL BACKEND',
     `código ${codigo(r.error)}, filas ${r.data ? 1 : 0}`,
   );
