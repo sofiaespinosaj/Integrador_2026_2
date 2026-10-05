@@ -73,7 +73,7 @@
   - Verifica: ampliar `idempotencia.test.ts`: el 403 con `POLITICA_SERVICIO_PENDIENTE` **conserva** el `id`; los demás 403 y todos los 4xx **lo renuevan** (incluido el 409 de un `id` ajeno); secuencia completa del escenario 3 de `design.md` §2.4 (respuesta perdida → 403 → aceptar → mismo `id` → 200 con el mismo servicio); las pruebas existentes de la HU06 siguen en verde.
   - Commit: `fix(servicios): el rechazo por política pendiente conserva el identificador de la solicitud`
 
-- [ ] **T13 · Hook `usePoliticaServicio`** (2,5 h) — RF-01 a RF-09, RF-25
+- [x] **T13 · Hook `usePoliticaServicio`** (2,5 h) — RF-01 a RF-09, RF-25
   - Crea `frontend/src/features/servicios/application/usePoliticaServicio.ts` con `fase`, `estado`, `marcada`, `errorCarga`, `aviso`, `aceptando`, `puedeSolicitar` y las funciones `cargar`, `marcar`, `aceptarSiHaceFalta` (**nunca lanza**; devuelve `'ok' | 'cambio' | 'error'`) y `alPoliticaPendiente` de `design.md` §3.2. Sin `useEffect` para cargar (lo llama `resumen.tsx` desde su `useFocusEffect`); si la versión vigente cambió, desmarca la casilla; un fallo de recarga con datos ya cargados no los pierde.
   - Verifica: `tsc` y lint sin errores nuevos. Como no hay librería de pruebas de componentes, la lógica que importa queda en las funciones puras de T10 (ya probadas) y se verifica el hook con la secuencia de las pruebas manuales (T18); revisión de que **no** guarda nada en disco ni usa el reloj del teléfono.
   - Commit: `feat(servicios): hook para consultar y registrar la aceptación de la política de servicio`
