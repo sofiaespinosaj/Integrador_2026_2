@@ -164,12 +164,12 @@ Los números siguen la secuencia (T27 en adelante) para no renumerar las tareas 
   - Verifica: pruebas del repositorio sobre el cliente simulado (columnas exactas del `UPDATE`, cada condición del `WHERE`, que no aparece `updated_at` ni `precio`, cero filas → `null`).
   - Commit: `feat(servicios): actualización atómica para editar y cancelar solicitudes`
 
-- [ ] **T32 · Caso de uso de editar** (3 h) — RF-36, RF-37, RF-39, RF-40, RF-45
+- [x] **T32 · Caso de uso de editar** (3 h) — RF-36, RF-37, RF-39, RF-40, RF-45
   - Crea `actualizar-servicio.use-case.ts` con el orden de `design.md` §10.4: cliente + **identidad verificada** (403) → buscar (404) → `evaluarEdicion` (409 «Este servicio ya no se puede editar») → hora nueva con `esHoraRecogidaValida` (400) → `actualizar` (cero filas → 409) → detalle recalculado.
   - Verifica: pruebas con repositorio y reloj falsos: 403 sin identidad verificada, 404, 409 por estado y por plazo (exactamente 2 h edita), 400 de hora, cero filas → 409, no toca precio ni estado, el detalle devuelto lleva `acciones` nuevas.
   - Commit: `feat(servicios): caso de uso para editar una solicitud`
 
-- [ ] **T33 · Caso de uso de cancelar** (2,5 h) — RF-41 a RF-43, RF-45, RF-47
+- [x] **T33 · Caso de uso de cancelar** (2,5 h) — RF-41 a RF-43, RF-45, RF-47
   - Crea `cancelar-servicio.use-case.ts`: cliente (**sin exigir identidad verificada**; sin perfil → 403) → buscar (404) → ya cancelado → 200 sin escribir → `evaluarCancelacion` (409 con el motivo) → `cancelar` → cero filas: releer (cancelado → 200; otro estado → 409 «Este servicio ya no se puede cancelar desde la app») → detalle.
   - Verifica: pruebas con reloj falso: normal (≥ 2 h), exactamente 2 h, bloqueada < 2 h, **vencida (sí cancela)**, estado distinto de `solicitado`, ya cancelado (200 sin `cancelar`), carrera, **identidad no verificada (cancela)**, ajeno = 404.
   - Commit: `feat(servicios): caso de uso para cancelar una solicitud`
