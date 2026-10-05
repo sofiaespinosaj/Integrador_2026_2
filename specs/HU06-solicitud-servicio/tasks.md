@@ -74,7 +74,7 @@
   - **RF-31 (verificación previa):** al borrar un vehículo con servicios, `supabase-js` devuelve el código **`23503`** y el mensaje `update or delete on table "vehiculos" violates foreign key constraint "servicios_vehiculo_id_fkey" on table "servicios"`. El código es el esperado: se puede implementar T12 detectándolo por código.
   - También quedó demostrado: INSERT omitiendo `precio` y mandando `precio: 1` terminan con el precio del catálogo (30000); un tipo inactivo falla con `P0001` y el mensaje del trigger; `id` repetido → `23505` sin duplicar historial; el historial lo crea el trigger con `cambiado_por` nulo; un cliente no inserta (`42501`), no actualiza ni borra, y solo ve sus servicios.
 
-- [ ] **T12 · 🚪 RF-31: 409 al eliminar un vehículo con servicios** (1,5 h) — **puerta de verificación** — *requiere T11*
+- [x] **T12 · 🚪 RF-31: 409 al eliminar un vehículo con servicios** (1,5 h) — **puerta de verificación** — *requiere T11*
   - **Solo si T11 mostró `23503`.** Si la base devuelve otro código, **me detengo y te digo qué devuelve** antes de escribir nada.
   - Modifica `eliminar` en `backend/src/vehiculos/infrastructure/supabase-vehiculos.repositorio.ts` (si `errDelete.code === '23503'` → `ConflictException('Este vehículo tiene servicios asociados y no se puede eliminar')`; lo demás sigue en 500) y crea su prueba (cliente simulado: con `23503` → 409; con otro código o texto parecido → 500). **Cambio mínimo, en un commit propio.** Build y reinicio del contenedor.
   - Verifica: pruebas verdes; `git diff --stat` solo toca ese archivo y su prueba; el frontend no cambia (ya muestra `mensajeDeError`).
