@@ -66,10 +66,13 @@
   - Verifica: `node --check` y lint del script; revisión de que ninguna operación de un cliente toca datos reales.
   - Commit: `test(rls): prueba de RLS de servicios y de la llave foránea para la HU06`
 
-- [ ] **T11 · 🚪 Ejecutar `npm run test:rls` (con tu confirmación)** (1 h) — **puerta de aprobación** — *requiere T02 y T10*
+- [x] **T11 · 🚪 Ejecutar `npm run test:rls` (con tu confirmación)** (1 h) — **puerta de aprobación** — *requiere T02 y T10*
   - Escribe filas temporales en la base compartida (las borra). **Antes de correrlo te pido confirmación.** Si algo falla, te muestro la salida real y no corrijo nada en la base sin tu aprobación.
   - Verifica: todas las comprobaciones de HU32, HU05 y HU06 correctas; limpieza en 0; **se anota qué `code` devuelve `supabase-js` al borrar un vehículo con servicios**.
   - Sin commit; el resultado se anota aquí.
+  - **Resultado (2026-10-04, ejecutado con tu confirmación; sin otra corrida en curso, sin conexiones al puerto 3000 y con el backend apagado):** `npm run test:rls` → HU32 **15/15**, HU05 **22/22** y HU06 **25/25**; `exit=0`. Limpieza final de HU32: aceptaciones 0, documento temporal 0; de HU05: vehículos 0, clientes 0, tipos temporales 0, cuentas de Auth 0; de HU06: servicios 0, historial 0, vehículos 0, clientes 0, tipos temporales 0, cuentas de Auth 0.
+  - **RF-31 (verificación previa):** al borrar un vehículo con servicios, `supabase-js` devuelve el código **`23503`** y el mensaje `update or delete on table "vehiculos" violates foreign key constraint "servicios_vehiculo_id_fkey" on table "servicios"`. El código es el esperado: se puede implementar T12 detectándolo por código.
+  - También quedó demostrado: INSERT omitiendo `precio` y mandando `precio: 1` terminan con el precio del catálogo (30000); un tipo inactivo falla con `P0001` y el mensaje del trigger; `id` repetido → `23505` sin duplicar historial; el historial lo crea el trigger con `cambiado_por` nulo; un cliente no inserta (`42501`), no actualiza ni borra, y solo ve sus servicios.
 
 - [ ] **T12 · 🚪 RF-31: 409 al eliminar un vehículo con servicios** (1,5 h) — **puerta de verificación** — *requiere T11*
   - **Solo si T11 mostró `23503`.** Si la base devuelve otro código, **me detengo y te digo qué devuelve** antes de escribir nada.
