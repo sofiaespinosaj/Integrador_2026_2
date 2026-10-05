@@ -26,7 +26,7 @@
 
 ## Bloque B — Backend
 
-- [ ] **T03 · Códigos de error y filtro con `code` opcional** (1,5 h) — RF-12, A-2
+- [x] **T03 · Códigos de error y filtro con `code` opcional** (1,5 h) — RF-12, A-2
   - Crea `backend/src/legal/domain/codigos.ts` (`CODIGO_POLITICA_SERVICIO_PENDIENTE`, `CODIGO_VERSION_NO_VIGENTE`) y modifica `backend/src/common/http-exception.filter.ts`: lee un `code` opcional de la excepción (`extraerCodigo`) y solo entonces lo agrega al cuerpo. **Nada más cambia.**
   - Verifica: pruebas del filtro (`http-exception.filter.spec.ts`, nuevo o ampliado): con `code` el cuerpo lo lleva; **sin él es exactamente `{ statusCode, message }`** para 400, 401, 403, 404, 409 y 500 (`Object.keys` igual a `['message','statusCode']`); mensajes de arreglo (validación) siguen devolviendo el primero; `tsc`.
   - Commit: `feat(common): el filtro de errores deja pasar un código opcional`
