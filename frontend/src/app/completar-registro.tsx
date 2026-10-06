@@ -6,7 +6,6 @@ import { useAuth } from '@/features/auth/application/AuthContext';
 import { Aviso } from '@/core/ui/Aviso';
 import { Boton } from '@/core/ui/Boton';
 import { FondoLavado } from '@/core/ui/FondoLavado';
-import { EnlaceEliminarCuenta } from '@/features/cuenta/presentation/EnlaceEliminarCuenta';
 import { SelectorRol } from '@/core/ui/SelectorRol';
 import { colores } from '@/core/ui/tema';
 import { CasillasRegistro } from '@/core/legal/CasillasRegistro';
@@ -68,7 +67,6 @@ export default function CompletarRegistro() {
       <View style={styles.botones}>
         <Boton texto="Continuar" onPress={continuar} cargando={enviando} deshabilitado={!valido || saliendo} />
         <Boton texto="Cerrar sesión" variante="secundario" onPress={cerrarSesion} cargando={saliendo} deshabilitado={enviando} />
-        <EnlaceEliminarCuenta />
       </View>
     </FondoLavado>
   );

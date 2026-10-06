@@ -5,7 +5,6 @@ import { mensajeDeError } from '@/core/api/client';
 import { Aviso } from '@/core/ui/Aviso';
 import { Boton } from '@/core/ui/Boton';
 import { FondoLavado } from '@/core/ui/FondoLavado';
-import { EnlaceEliminarCuenta } from '@/features/cuenta/presentation/EnlaceEliminarCuenta';
 import { colores } from '@/core/ui/tema';
 import { useAuth } from '@/features/auth/application/AuthContext';
 import { BotonVerificacionDidit } from '@/features/didit/presentation/BotonVerificacionDidit';
@@ -50,7 +49,6 @@ export default function VerificaIdentidad() {
 
       <View style={styles.botones}>
         <Boton texto="Cerrar sesión" variante="secundario" onPress={cerrarSesion} cargando={saliendo} />
-        <EnlaceEliminarCuenta />
       </View>
     </FondoLavado>
   );

@@ -1073,7 +1073,6 @@ export default function PerfilScreen() {
       <View style={styles.botones}>
         <Boton texto="Guardar perfil" onPress={continuar} cargando={enviando} deshabilitado={!valido || saliendo} />
         <Boton texto="Cerrar sesión" variante="secundario" onPress={cerrarSesion} cargando={saliendo} deshabilitado={enviando} />
-        <EnlaceEliminarCuenta />
       </View>
     </FondoLavado>
   );

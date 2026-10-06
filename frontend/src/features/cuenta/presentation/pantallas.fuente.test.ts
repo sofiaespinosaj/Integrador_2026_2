@@ -80,16 +80,21 @@ describe('EnlaceEliminarCuenta', () => {
   });
 });
 
-describe('dónde aparece «Eliminar mi cuenta» (RF-01)', () => {
-  it.each([
-    ['Mi perfil (perfil completo y perfil incompleto)', '../../../app/(app)/perfil.tsx', 2],
-    ['completar registro (sin rol)', '../../../app/completar-registro.tsx', 1],
-    ['aceptar políticas', '../../../app/aceptar-politicas.tsx', 1],
-    ['verificar identidad', '../../../app/verifica-identidad.tsx', 1],
-  ])('%s', (_nombre, ruta, veces) => {
-    const codigo = sinComentarios(leer(ruta));
-    expect(codigo.split('<EnlaceEliminarCuenta />').length - 1).toBe(veces);
+describe('dónde aparece «Eliminar mi cuenta» (RF-01): solo con el perfil creado', () => {
+  it('Mi perfil lo muestra UNA sola vez: en el modo «perfil completado», no en «Completa tu perfil»', () => {
+    const codigo = sinComentarios(leer('../../../app/(app)/perfil.tsx'));
+    expect(codigo.split('<EnlaceEliminarCuenta />').length - 1).toBe(1);
     expect(codigo).toContain("from '@/features/cuenta/presentation/EnlaceEliminarCuenta'");
+    // El enlace va dentro del bloque que se muestra con el perfil completado, antes del modo de onboarding.
+    expect(codigo.indexOf('<EnlaceEliminarCuenta />')).toBeLessThan(codigo.indexOf('titulo="Completa tu perfil"'));
+  });
+
+  it.each([
+    ['completar registro (sin rol)', '../../../app/completar-registro.tsx'],
+    ['aceptar políticas', '../../../app/aceptar-politicas.tsx'],
+    ['verificar identidad', '../../../app/verifica-identidad.tsx'],
+  ])('%s NO lo muestra (la cuenta aún no tiene perfil)', (_nombre, ruta) => {
+    expect(sinComentarios(leer(ruta))).not.toContain('EnlaceEliminarCuenta');
   });
 });
 
@@ -103,13 +108,13 @@ describe('navegación raíz (_layout.tsx)', () => {
     expect(pendiente).toBeLessThan(sin.indexOf("estado === 'sinRol'"));
   });
 
-  it('«cuenta» se puede abrir con sesión en cualquier estado salvo cargando, sin sesión y sin conexión, y va antes del visor legal', () => {
+  it('«cuenta» solo se abre con el perfil creado (conSesion) y va antes del visor legal', () => {
     const grupo = sin.indexOf('name="cuenta"');
     expect(grupo).toBeGreaterThan(-1);
     expect(grupo).toBeLessThan(sin.indexOf('name="legal/[doc]"'));
-    for (const e of ['conSesion', 'sinRol', 'politicasPendientes', 'sinVerificar']) {
-      expect(sin.slice(0, grupo)).toContain(`estado === '${e}'`);
-    }
+    const guardia = sin.slice(sin.lastIndexOf('<Stack.Protected', grupo), grupo);
+    expect(guardia).toContain("guard={estado === 'conSesion'}");
+    for (const e of ['sinRol', 'politicasPendientes', 'sinVerificar']) expect(guardia).not.toContain(e);
   });
 });
 

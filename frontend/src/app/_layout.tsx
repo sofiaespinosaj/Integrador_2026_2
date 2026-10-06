@@ -44,10 +44,9 @@ function Navegacion() {
         <Stack.Screen name="solicitar" />
         <Stack.Screen name="servicios" />
       </Stack.Protected>
-      {/* «Eliminar mi cuenta» (HU33): también la ve quien aún no completó el registro, aceptó las políticas o verificó su
-          identidad (cuentas recién creadas). Va después de las pantallas propias de cada estado: al cambiar de estado, la app
-          abre la primera pantalla permitida. */}
-      <Stack.Protected guard={estado === 'conSesion' || estado === 'sinRol' || estado === 'politicasPendientes' || estado === 'sinVerificar'}>
+      {/* «Eliminar mi cuenta» (HU33): solo con el perfil creado (estado conSesion), que es donde está el enlace (Mi perfil).
+          Va después de las pantallas propias de cada estado: al cambiar de estado, la app abre la primera pantalla permitida. */}
+      <Stack.Protected guard={estado === 'conSesion'}>
         <Stack.Screen name="cuenta" />
       </Stack.Protected>
       {/* Los documentos se pueden leer en cualquier estado con conexión (también desde el perfil).
