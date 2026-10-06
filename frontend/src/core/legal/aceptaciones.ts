@@ -14,6 +14,15 @@ export interface EstadoAceptacion {
   aceptada: boolean;
   versionVigente: string;
   versionAceptada: string | null;
+  // Fecha y hora en que aceptó la versión vigente (HU28); nulo si no la aceptó.
+  aceptadoAt: string | null;
+}
+
+// Lo que devuelve POST /aceptaciones: la aceptación registrada, con la versión vigente que puso el servidor.
+export interface AceptacionRegistrada {
+  tipo: TipoDocumento;
+  version: string;
+  aceptadoAt: string;
 }
 
 // Documentos del registro cuya versión vigente falta aceptar (HU32, RF-12).
@@ -27,7 +36,11 @@ export async function estadoAceptacion(tipo: TipoDocumento): Promise<EstadoAcept
   return data;
 }
 
-// Acepta la versión vigente; la versión la pone la API (RF-31).
-export async function aceptar(tipo: TipoDocumento): Promise<void> {
-  await api.post('/aceptaciones', { tipo });
+// Acepta la versión vigente; la versión la pone la API (RF-31). `version` (HU28) es OPCIONAL: la que la persona vio;
+// si ya no es la vigente la API responde 409 y no registra nada. Sin `version` el cuerpo es exactamente `{ tipo }`
+// (registro, autorización biométrica y re-aceptación siguen igual).
+export async function aceptar(tipo: TipoDocumento, version?: string): Promise<AceptacionRegistrada> {
+  const cuerpo = version === undefined ? { tipo } : { tipo, version };
+  const { data } = await api.post<AceptacionRegistrada>('/aceptaciones', cuerpo);
+  return data;
 }

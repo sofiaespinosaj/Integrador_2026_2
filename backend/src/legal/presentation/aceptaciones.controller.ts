@@ -9,7 +9,7 @@ import {
 } from '../application/aceptaciones.service.js';
 import type { Aceptacion } from '../domain/documento.js';
 import { PermitePoliticasPendientes } from './decorators/permite-politicas-pendientes.decorator.js';
-import { AceptacionDto } from './dto/aceptacion.dto.js';
+import { AceptacionDto, AceptarDto } from './dto/aceptacion.dto.js';
 
 // Contrato de aceptaciones (design.md §5.2 y §7). Exigen rol: RolesGuard ya garantiza que no es null.
 // Se pueden usar con documentos pendientes: son las que permiten ponerse al día (RF-13).
@@ -32,8 +32,8 @@ export class AceptacionesController {
   aceptar(
     @CurrentUser() user: AuthUser,
     @Req() req: RequestAutenticada,
-    @Body() { tipo }: AceptacionDto,
+    @Body() { tipo, version }: AceptarDto,
   ): Promise<Aceptacion> {
-    return this.aceptaciones.aceptar(req.accessToken, user.id, user.role as Rol, tipo);
+    return this.aceptaciones.aceptar(req.accessToken, user.id, user.role as Rol, tipo, version);
   }
 }

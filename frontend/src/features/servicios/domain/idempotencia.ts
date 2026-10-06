@@ -1,3 +1,4 @@
+import { esPoliticaPendiente } from './politica-servicio';
 import type { DatosSolicitud } from './solicitud';
 import type { SeleccionLavado } from './tipos';
 import { normalizarDireccion, normalizarIndicaciones } from './validaciones';
@@ -42,7 +43,11 @@ export function resolverIdSolicitud(
 // ¿Se puede reutilizar el id tras este error? Solo cuando no se sabe si el servidor llegó a crear el servicio:
 // sin respuesta (sin red, tiempo agotado) o error 5xx. Un rechazo 4xx garantiza que no se creó nada, así que
 // el id se renueva (incluido el 409 de un id ajeno).
+// Excepción (HU28): el 403 de «política de servicio pendiente» lo da el guard ANTES de mirar el id, así que NO dice
+// que el intento anterior no se haya creado (la respuesta pudo perderse y la política cambiar después): el id se
+// conserva, para que tras aceptar el reintento devuelva el mismo servicio (200) y no cree otro.
 export function debeReutilizarId(error: unknown): boolean {
+  if (esPoliticaPendiente(error)) return true;
   const respuesta = (error as { response?: { status?: unknown } } | null | undefined)?.response;
   if (typeof respuesta?.status !== 'number') return true;
   return respuesta.status >= 500;

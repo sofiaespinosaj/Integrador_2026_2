@@ -8,12 +8,15 @@ import { colores } from '@/core/ui/tema';
 import { mensajeDeError } from '@/core/api/client';
 import { useSolicitud } from '@/features/servicios/application/SolicitudContext';
 import { useExigirSeleccion } from '@/features/servicios/application/useExigirSeleccion';
+import { usePoliticaServicio } from '@/features/servicios/application/usePoliticaServicio';
 import { esFranjaValida, formatearFechaHora } from '@/features/servicios/domain/horario';
+import { esPoliticaPendiente } from '@/features/servicios/domain/politica-servicio';
 import { esPrecioValido, formatearCop } from '@/features/servicios/domain/precio';
 import type { ReglasSolicitud } from '@/features/servicios/domain/solicitud';
 import type { TipoLavado } from '@/features/servicios/domain/tipos';
 import { normalizarDireccion, normalizarIndicaciones, validarDireccion } from '@/features/servicios/domain/validaciones';
 import { crearServicio, getCatalogo, getReglas } from '@/features/servicios/infrastructure/servicios.api';
+import { PoliticaServicio } from '@/features/servicios/presentation/PoliticaServicio';
 import { ResumenSolicitud, type FilaResumen } from '@/features/servicios/presentation/ResumenSolicitud';
 
 type Fase = 'cargando' | 'error' | 'listo';
@@ -29,6 +32,8 @@ export default function ResumenScreen() {
   const router = useRouter();
   const seleccion = useExigirSeleccion();
   const { datos, asegurarId, registrarFalloDeEnvio, registrarCreado } = useSolicitud();
+  // HU28: aceptación de la política de servicio (casilla sin marcar al empezar; se registra al solicitar).
+  const politica = usePoliticaServicio();
   const [fase, setFase] = useState<Fase>('cargando');
   const [mensajeError, setMensajeError] = useState('');
   const [reglas, setReglas] = useState<ReglasSolicitud | null>(null);
@@ -68,11 +73,13 @@ export default function ResumenScreen() {
     }
   }, []);
 
-  // Al abrir y al volver de editar: vuelve a pedir reglas y catálogo.
+  // Al abrir y al volver de editar: vuelve a pedir reglas, catálogo y el estado de la política de servicio.
+  const cargarPolitica = politica.cargar;
   useFocusEffect(
     useCallback(() => {
       void cargar();
-    }, [cargar]),
+      void cargarPolitica();
+    }, [cargar, cargarPolitica]),
   );
 
   const horaElegida = datos.fechaHoraRecogida;
@@ -106,7 +113,7 @@ export default function ResumenScreen() {
   const precioCambio = precioValido && esPrecioValido(precioAntes) && precioVigente !== precioAntes;
   const faltaAceptarPrecio = precioCambio && precioAceptado !== precioVigente;
 
-  // HU28: aquí se agrega la casilla de aceptación de la política de servicio; su estado se suma a `puedeConfirmar`.
+  // HU28: además, la política de servicio debe estar aceptada o la casilla marcada.
   const puedeConfirmar =
     fase === 'listo' &&
     datosCompletos &&
@@ -114,6 +121,7 @@ export default function ResumenScreen() {
     !tipoNoDisponible &&
     precioValido &&
     !faltaAceptarPrecio &&
+    politica.puedeSolicitar &&
     !enviando;
 
   const confirmar = async () => {
@@ -131,6 +139,17 @@ export default function ResumenScreen() {
     envioEnCurso.current = true;
     setEnviando(true);
     setErrorEnvio(null);
+
+    // HU28: primero se registra la aceptación (con la versión que se mostró), solo si hace falta. Si la versión
+    // cambió o no se pudo registrar, no se envía la solicitud: el aviso ya está en pantalla y todo se conserva.
+    // `aceptarSiHaceFalta` nunca lanza. Si la creación falla después, la aceptación queda registrada (es correcto).
+    const aceptacion = await politica.aceptarSiHaceFalta();
+    if (aceptacion !== 'ok') {
+      envioEnCurso.current = false;
+      setEnviando(false);
+      return;
+    }
+
     try {
       // El id se reutiliza solo si no se editó nada desde el intento anterior.
       const id = asegurarId(seleccion);
@@ -150,9 +169,15 @@ export default function ResumenScreen() {
       router.replace('/solicitar/confirmacion' as Href);
     } catch (error) {
       // Resultado incierto (sin red, tiempo agotado o 5xx) → se conserva el id; rechazo 4xx → se descarta.
+      // Excepción (HU28): el 403 de política pendiente también conserva el id (ver idempotencia.ts).
       registrarFalloDeEnvio(error);
-      const estado = (error as { response?: { status?: number } } | null)?.response?.status;
-      setErrorEnvio({ mensaje: mensajeDeError(error), sePuedeRevisar: estado === 400 });
+      if (esPoliticaPendiente(error)) {
+        // La política cambió de versión: se vuelve a consultar, se desmarca la casilla y se avisa; sin error genérico.
+        await politica.alPoliticaPendiente();
+      } else {
+        const estado = (error as { response?: { status?: number } } | null)?.response?.status;
+        setErrorEnvio({ mensaje: mensajeDeError(error), sePuedeRevisar: estado === 400 });
+      }
       envioEnCurso.current = false;
       setEnviando(false);
     }
@@ -215,7 +240,7 @@ export default function ResumenScreen() {
 
           <ResumenSolicitud filas={filas} nota="El vehículo se devolverá en la misma dirección." />
 
-          {/* HU28: aquí va la casilla «Acepto la política de servicio y cancelación» (con su enlace al documento). */}
+          <PoliticaServicio politica={politica} />
 
           {errorEnvio ? (
             <View style={styles.bloque}>
@@ -229,7 +254,7 @@ export default function ResumenScreen() {
           ) : null}
 
           <Boton
-            texto={errorEnvio ? 'Reintentar' : 'Confirmar solicitud'}
+            texto={errorEnvio || politica.falloAceptar ? 'Reintentar' : 'Solicitar servicio'}
             onPress={() => void confirmar()}
             deshabilitado={!puedeConfirmar}
             cargando={enviando}

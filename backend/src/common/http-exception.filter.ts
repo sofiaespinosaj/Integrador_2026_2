@@ -10,7 +10,9 @@ import type { Response } from 'express';
 
 const MENSAJE_500 = 'Ocurrió un error inesperado. Intenta de nuevo';
 
-// Toda respuesta de error tiene la forma { statusCode, message } (RNF-09).
+// Toda respuesta de error tiene la forma { statusCode, message } (RNF-09). Solo si la excepción trae un `code`
+// (HU28: el 403 de la política de servicio y el 409 de versión no vigente) el cuerpo lo lleva también; el resto de
+// los errores conserva exactamente { statusCode, message }.
 @Catch()
 export class HttpExceptionFilter implements ExceptionFilter {
   private readonly logger = new Logger(HttpExceptionFilter.name);
@@ -20,7 +22,9 @@ export class HttpExceptionFilter implements ExceptionFilter {
 
     if (exception instanceof HttpException) {
       const statusCode = exception.getStatus();
-      res.status(statusCode).json({ statusCode, message: extraerMensaje(exception) });
+      const message = extraerMensaje(exception);
+      const code = extraerCodigo(exception);
+      res.status(statusCode).json(code ? { statusCode, message, code } : { statusCode, message });
       return;
     }
 
@@ -41,4 +45,12 @@ function extraerMensaje(exception: HttpException): string {
   if (Array.isArray(message)) return String(message[0]);
   if (typeof message === 'string') return message;
   return exception.message;
+}
+
+// Código opcional para que la app distinga un error de otro con el mismo estado HTTP; solo si es un texto.
+function extraerCodigo(exception: HttpException): string | undefined {
+  const body = exception.getResponse();
+  if (typeof body === 'string') return undefined;
+  const code = (body as { code?: unknown }).code;
+  return typeof code === 'string' ? code : undefined;
 }
