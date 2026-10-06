@@ -24,7 +24,7 @@
 
 3. **Quitar FK, no `SET NULL`** (diagnóstico §3.2). Migración 2 y 3.
 4. **Valores neutros únicos** derivados del **id de la fila** (no del UUID de Auth): `E-` + 12 hex de `md5(id)`; correo `e-<hex>@eliminada.invalid`; placa `X` + 6 dígitos de una secuencia (no puede ser una placa colombiana real). Son estables: repetir la anonimización da el mismo resultado.
-5. **El conductor anonimizado queda `bloqueado`** en `estado_disponibilidad` (los valores conocidos son `disponible`, `no_disponible`, `bloqueado`). **Aviso para el equipo:** cuando exista la asignación de conductores, debe excluir cuentas no `activa`.
+5. **El conductor anonimizado queda `inactivo`** en `estado_disponibilidad`. El enum `estado_conductor` solo tiene `disponible`, `ocupado` e `inactivo` (consulta 03): **no se agregan valores a tipos existentes**. **Aviso para el equipo:** la asignación de conductores ya debe excluir a los `inactivo` y conviene que además excluya cuentas que no estén `activa` en `estado_cuenta`; y **un administrador no debe reactivar (poner `disponible`) a un conductor cuya cédula empiece por `E-`**.
 6. **`GET /me` y la sesión llevan `estadoCuenta`** (campo nuevo y aditivo) para que la app sepa si la cuenta está desactivada o a medias de eliminarse.
 7. **`AuthGateway.deleteUser` pasa a ignorar `user_not_found`.** Cambio mínimo en código existente: hace idempotente el paso de Auth (RF-35) y no afecta al deshacer-registro.
 8. **El reintento de Didit vive en un scheduler del módulo nuevo**, no en `RetencionScheduler` (cambio quirúrgico: la retención de la HU32 no se toca).
@@ -180,7 +180,7 @@ begin
       ('estado_servicio','lavado_en_proceso'),('estado_servicio','lavado_terminado'),
       ('estado_servicio','en_camino_regreso'),('estado_servicio','vehiculo_entregado'),
       ('estado_servicio','servicio_finalizado'),('estado_servicio','cancelado'),
-      ('estado_conductor','bloqueado')
+      ('estado_conductor','inactivo')
     ) as v(e, l)
     where not exists (
       select 1 from pg_enum x join pg_type t on t.oid = x.enumtypid
@@ -483,7 +483,7 @@ begin
                            lugar_expedicion = null, tipo_sangre = null, sexo = null, foto_perfil_url = null,
                            foto_cedula_url = null, reconocimiento_facial_url = null,
                            rostro_verificado = false, rostro_verificado_at = null,
-                           estado_disponibilidad = 'bloqueado'
+                           estado_disponibilidad = 'inactivo'
      where id = v_conductor;
   end if;
 
@@ -984,7 +984,7 @@ Archivo `backend/scripts/probar-flujo-hu33.mjs`, mismo estilo que `probar-flujo-
 | S1 | Cliente completo (perfil, vehículo con y sin servicios, servicios cancelados y finalizados, mensajes, evidencias, inspección, PQRS cerrada, pago `pagado`, aceptaciones, verificación facial) elimina | 200; **sin nombre, cédula, correo, teléfono, foto ni acceso**; usuario de Auth inexistente; servicios con dirección/coordenadas neutras y precio, tipo y fechas intactos; vehículo sin servicios borrado y con servicios anonimizado; texto libre propio neutralizado y el de la otra parte intacto; historial, evidencias y pagos conservados; solicitud `completada` sin UUID |
 | S2 | Un caso por bloqueo | `SERVICIO_EN_CURSO` (con un estado intermedio y con `vehiculo_entregado`), `SERVICIOS_SOLICITADOS`, `PAGO_PENDIENTE` (solo como cliente; un conductor con un pago pendiente de un servicio **sí** puede eliminar): 409, **nada cambió**; **una PQRS abierta no bloquea**: elimina y la PQRS queda intacta (`usuario_id` huérfano) mientras la cerrada se neutraliza; con todo cerrado, elimina |
 | S3 | Cuenta **sin perfil** y cuenta **sin rol** | 200 y limpieza total (caso frecuente) |
-| S4 | Conductor con licencia, categorías, GPS y verificaciones | filas borradas; `conductores` anonimizado con cédula y licencia neutras y únicas; servicios atendidos conservan los datos del cliente; con servicio en curso, 409 |
+| S4 | Conductor con licencia, categorías, GPS y verificaciones | filas borradas; `conductores` anonimizado con cédula y licencia neutras y únicas **y `estado_disponibilidad = 'inactivo'`**; servicios atendidos conservan los datos del cliente; con servicio en curso, 409 |
 | S5 | Tokens previos | 401 en todos los endpoints; login con el correo falla; refresh falla |
 | S6 | **Volver a registrarse** | mismo correo y misma cédula, licencia y placa se registran sin 409; **volver a entrar con Google** con ese correo crea un UUID nuevo sin rastro de la cuenta anterior (se comprueba con la API de administración; el inicio de sesión de Google real queda a prueba manual) |
 | S7 | Dos eliminaciones **simultáneas** y un reintento | una sola solicitud; mismo resultado final |
@@ -1011,7 +1011,7 @@ Contrastado con el JSON de la consulta 02 (el mensaje llegó **cortado** despué
 - **Todas las columnas que se ponen en `NULL` admiten `NULL`** (`is_nullable = YES`); `mensajes.contenido`, `clientes.nombre/apellido/cedula/correo`, `conductores.nombre/apellido/cedula/licencia_conduccion` y `servicios.direccion_*`/`latitud_*`/`longitud_*` son `NOT NULL` y reciben valor neutro. Longitudes: `cedula` 50, `correo` 150, `licencia_conduccion` 50, `nombre`/`apellido` 100, `placa` 7: los neutros caben.
 - **Índices únicos confirmados:** `clientes` (cédula, correo, user_id), `conductores` (cédula, licencia_conduccion, user_id), `licencias_conduccion` (`conductor_id` y `upper(numero_licencia)`), `aceptaciones_politica` (user_id, tipo, versión), `inspecciones` (servicio, tipo). Los de `vehiculos` y demás: pendientes de `sql/03`.
 - **Triggers confirmados:** `clientes_proteger` y `conductores_proteger` (BEFORE UPDATE, `proteger_campos_perfil`), `servicios_proteger` (BEFORE UPDATE), `servicios_historial` (**AFTER INSERT OR UPDATE OF estado**), `servicios_precio` (BEFORE INSERT), `servicios_updated_at`, `pagos_updated_at`, `pqrs_updated_at`, `licencias_conduccion_updated_at`.
-- **`conductores.estado_disponibilidad` es el enum `estado_conductor`**; la verificación previa comprueba que exista `bloqueado`.
+- **`conductores.estado_disponibilidad` es el enum `estado_conductor`**; la verificación previa comprueba que exista `inactivo` (los valores reales son `disponible`, `ocupado` e `inactivo`; una versión anterior de este diseño suponía `bloqueado`, que **no existe**).
 - **`evidencias_lavado.subido_por` e `historial_estados.cambiado_por` admiten `NULL`**; `mensajes.remitente_id` y `pqrs.usuario_id` no (se mantienen como UUID huérfano, como estaba diseñado).
 - **`ubicaciones_conductor` tiene `servicio_id`**: `anonimizar_cuenta` (cliente) borra el GPS de los servicios del cliente.
 - **`sesiones_didit_de`** omite las sesiones de `verificaciones_rostro` con `borrado_didit_at` no nulo (ya borradas por la retención de la HU32); **las de `licencias_conduccion` se mantienen**.
@@ -1024,12 +1024,12 @@ Contrastado con el JSON de la consulta 02 (el mensaje llegó **cortado** despué
 | El borrado en Didit es irreversible | Se hace **después** del bloqueo definitivo (§2.2) y con ids guardados en la solicitud. |
 | `anonimizar_cuenta` no verificada contra los triggers reales | S8 con triggers reales; si falla se corrige la función, **no se desactiva ningún trigger**. |
 | El reintento de Didit solo corre con el backend encendido | Documentado; el administrador ve `didit_pendiente` y `didit_requiere_atencion`. |
-| Conductor anonimizado `bloqueado` | Aviso al equipo: la asignación debe excluir cuentas no `activa`. |
+| Conductor anonimizado `inactivo` | Aviso al equipo: la asignación ya debe excluir `inactivo` y conviene que excluya cuentas no `activa`; un administrador no debe reactivar a un conductor con cédula `E-…`. |
 | `deleteUser` pasa a ignorar `user_not_found` | Cambio mínimo; afecta también al deshacer-registro (inocuo). |
 | JWT hasta 7 días | La marca de cuenta eliminada dura **8 días** (JWT + 1) y se purga también al arrancar; **verificar la duración configurada** en Supabase y ajustar `CUENTA_MARCA_DIAS`. |
 
 **Decisiones tomadas (Sofía, 2026-10-06)**
 
-1. Reactivación: **opción A** (§5.6). 2. Las tres migraciones, con las correcciones a–d. 3. Conductor anonimizado **`bloqueado`**. 4. «Eliminar mi cuenta» también en `sinRol`, `politicasPendientes` y `sinVerificar`. 5. Correo `hu33-<corrida>-<n>@example.com`, marca `app_metadata.hu33_prueba` y backend en el puerto **3100**.
+1. Reactivación: **opción A** (§5.6). 2. Las tres migraciones, con las correcciones a–d. 3. Conductor anonimizado **`inactivo`** (corregido: `bloqueado` no existe en el enum). 4. «Eliminar mi cuenta» también en `sinRol`, `politicasPendientes` y `sinVerificar`. 5. Correo `hu33-<corrida>-<n>@example.com`, marca `app_metadata.hu33_prueba` y backend en el puerto **3100**.
 
 **Una desviación mía, a confirmar:** al salir de `eliminando` por un bloqueo tardío (e), la cuenta vuelve a su **estado anterior** (`activa` o `desactivada`), no siempre a `activa`, para no saltarse una revocación vigente. Por eso `estado_cuenta` lleva `estado_previo`.

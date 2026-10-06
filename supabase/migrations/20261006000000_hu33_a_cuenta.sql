@@ -134,7 +134,7 @@ begin
       ('estado_servicio','lavado_en_proceso'),('estado_servicio','lavado_terminado'),
       ('estado_servicio','en_camino_regreso'),('estado_servicio','vehiculo_entregado'),
       ('estado_servicio','servicio_finalizado'),('estado_servicio','cancelado'),
-      ('estado_conductor','bloqueado')
+      ('estado_conductor','inactivo')
     ) as v(e, l)
     where not exists (
       select 1 from pg_enum x join pg_type t on t.oid = x.enumtypid
@@ -437,7 +437,7 @@ begin
                            lugar_expedicion = null, tipo_sangre = null, sexo = null, foto_perfil_url = null,
                            foto_cedula_url = null, reconocimiento_facial_url = null,
                            rostro_verificado = false, rostro_verificado_at = null,
-                           estado_disponibilidad = 'bloqueado'
+                           estado_disponibilidad = 'inactivo'
      where id = v_conductor;
   end if;
 

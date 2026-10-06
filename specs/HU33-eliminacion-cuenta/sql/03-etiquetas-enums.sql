@@ -39,7 +39,7 @@ select jsonb_build_object(
          ('estado_servicio', 'lavado_en_proceso'), ('estado_servicio', 'lavado_terminado'),
          ('estado_servicio', 'en_camino_regreso'), ('estado_servicio', 'vehiculo_entregado'),
          ('estado_servicio', 'servicio_finalizado'), ('estado_servicio', 'cancelado'),
-         ('estado_conductor', 'bloqueado')
+         ('estado_conductor', 'inactivo')
        ) as v(e, l)),
 
   'fk_hacia_auth_users',
