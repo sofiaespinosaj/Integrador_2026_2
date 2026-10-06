@@ -234,22 +234,25 @@
 
 ## Bloque F — Entrega 2: revocación, desactivación y reactivación
 
-### [ ] T25 · Backend: revocar, reaceptar y reactivar
+### [x] T25 · Backend: revocar, reaceptar y reactivar
 - **Archivos:** `application/revocar-biometria.use-case.ts`, `reaceptar-biometria.use-case.ts`, `reactivar-cuenta.use-case.ts`, rutas en `cuenta.controller.ts` (`POST /cuenta/biometria/revocar`, `/cuenta/biometria/reaceptar`, `POST /cuenta/reactivar`), decorador `@ExigeReaceptacionBiometrica()` y `@PermiteCuenta('desactivada')` en `aceptaciones.controller.ts`, `didit.controller.ts` (solo `session` y `verify-status`; **no** `/didit/licencia/*`), y el borrado en Didit de la revocación con la misma garantía de reintento; pruebas unitarias y e2e.
 - **Verifica:** revocar con el criterio de RF-10 a RF-12; desactivada → `CUENTA_DESACTIVADA` en `POST /servicios` y en el resto; matriz de rutas permitidas (la de §4.2 del diseño); `REACEPTACION_BIOMETRICA_PENDIENTE`; `reactivar` falla sin verificación posterior y con `409 VERSION_NO_VIGENTE` correcto; **`aceptaciones_politica` no se modifica**.
 - **Cubre:** RF-70 a RF-76, RF-72, RF-74.
 - **Commit:** `feat(cuenta): revocar la autorización biométrica, desactivar y reactivar la cuenta`.
+- **Hecha (2026-10-06).** Rutas `POST /cuenta/biometria/revocar`, `/cuenta/biometria/reaceptar` y `/cuenta/reactivar` (cliente y conductor; el administrador recibe 403). El borrado en Didit de la eliminación se **extrajo** a `borrar-sesiones-didit.ts` y lo comparten ambas (sin cambiar su comportamiento). `@PermiteCuenta('desactivada')` en `aceptaciones` y en `/didit/session` y `/didit/verify-status` (este último con `@ExigeReaceptacionBiometrica`); `/didit/licencia/*` y todo lo demás responden 403 `CUENTA_DESACTIVADA`. **Reaceptar** reutiliza `AceptacionesService.aceptar` (asegura la aceptación vigente y da el 409 `VERSION_NO_VIGENTE`) y registra fecha y versión con `registrar_reaceptacion`; **no se toca `aceptaciones_politica`**. Código nuevo: 409 `REACTIVACION_INCOMPLETA`. 28 pruebas unitarias nuevas y 19 e2e (matriz de rutas, reaceptación posterior a la revocación, aceptación anterior que no cuenta, DELETE desde la cuenta desactivada).
 
-### [ ] T26 · Compilar, reiniciar y verificar el backend de la entrega 2
+### [x] T26 · Compilar, reiniciar y verificar el backend de la entrega 2
 - **Qué:** `npm run build`, `docker restart lavacarti-backend` (y aviso), `npx vitest run`, `npm run test:e2e`, `npm run lint`.
 - **Verifica:** nada peor que la línea base.
 - **Commit:** `chore(HU33): backend de la entrega 2 verificado`.
+- **Medido (2026-10-06):** `tsc` sin errores; unitarias **691** pasan (45 archivos); e2e **302 de 303** (solo falla el previo del registro número 11); lint **3 advertencias**; `npm run build` compila. **No se reinició ningún backend** (el de Sofía, en el 3000, sigue con el código anterior hasta que lo reinicie).
 
-### [ ] T27 · App: revocar, cuenta desactivada y reactivar
+### [x] T27 · App: revocar, cuenta desactivada y reactivar
 - **Archivos:** `features/cuenta/application/useRevocarBiometria.ts`, `useReactivarCuenta.ts`, `app/cuenta/revocar.tsx`, `app/cuenta/desactivada.tsx` (casilla con el texto vigente → `reaceptar` → `BotonVerificacionDidit` → `reactivar` → `refrescarUsuario`; «Eliminar mi cuenta»), botón «Revocar autorización biométrica» en `EnlaceCuenta`; pruebas; `tsc`, `vitest`, `expo lint`, `expo export --platform android`.
 - **Verifica:** `estadoCuenta = desactivada` lleva a la pantalla nueva y no a «Verifica tu identidad»; sin desbordes ni `NaN`; lint de la app no peor que la línea base.
 - **Cubre:** RF-70 a RF-75, RNF-06.
 - **Commit:** `feat(app): revocar la autorización biométrica y reactivar la cuenta`. **Push.**
+- **Hecha (2026-10-06), con una diferencia:** la pantalla de cuenta desactivada es `app/cuenta-desactivada.tsx` (en la **raíz**, como `eliminacion-pendiente` y `verifica-identidad`), no `app/cuenta/desactivada.tsx`, para que sea la primera pantalla permitida de su estado. Estado nuevo `cuentaDesactivada` (antes de «sin verificar»: al revocar, la identidad queda sin verificar y no debe mandarla a verificar sin autorizar de nuevo). «Mi perfil» muestra «Revocar autorización biométrica» (solo con la identidad verificada y nunca al administrador) junto a «Eliminar mi cuenta». La pantalla de revocar pide un toque extra (`Alert`) y, al terminar, renueva la sesión: la app pasa sola a «Tu cuenta está desactivada». Ahí: casilla sin marcar, autorizar de nuevo con la versión del documento que se mostró, verificar con Didit, reactivar; además «Eliminar mi cuenta» y «Cerrar sesión». **Medido:** `tsc` sin errores; **412 pruebas** pasan (31 archivos; antes 390); `expo lint` **3 errores y 7 advertencias** (los de siempre); `expo export --platform android` genera el bundle.
 
 ### [ ] T28 · 👤 PUERTA · Ampliar y correr `test:hu33` (entrega 2)
 - **Qué:** agrego S9 (revocar → desactivada → reaceptar → verificar → reactivar; `reactivar` falla sin verificación posterior; evidencia en `estado_cuenta` y en las solicitudes) y S10 (una desactivada elimina) y corro **con tu confirmación**.
