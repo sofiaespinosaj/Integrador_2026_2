@@ -55,7 +55,8 @@ export class SupabaseAuthGateway extends AuthGateway {
 
   async deleteUser(userId: string) {
     const { error } = await this.admin.auth.admin.deleteUser(userId);
-    if (error) throw traducirError(error);
+    // Repetir el borrado (HU33, RF-35) no es un error: el usuario ya no existe.
+    if (error && !(isAuthError(error) && error.code === 'user_not_found')) throw traducirError(error);
   }
 
   async signIn(email: string, password: string) {

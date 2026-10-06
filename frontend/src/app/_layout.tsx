@@ -22,6 +22,12 @@ function Navegacion() {
         <Stack.Screen name="login" />
         <Stack.Screen name="registro" />
       </Stack.Protected>
+      <Stack.Protected guard={estado === 'eliminacionPendiente'}>
+        <Stack.Screen name="eliminacion-pendiente" />
+      </Stack.Protected>
+      <Stack.Protected guard={estado === 'cuentaDesactivada'}>
+        <Stack.Screen name="cuenta-desactivada" />
+      </Stack.Protected>
       <Stack.Protected guard={estado === 'sinRol'}>
         <Stack.Screen name="completar-registro" />
       </Stack.Protected>
@@ -40,6 +46,12 @@ function Navegacion() {
         <Stack.Screen name="conductor/registrar-licencia" />
         <Stack.Screen name="solicitar" />
         <Stack.Screen name="servicios" />
+      </Stack.Protected>
+      {/* «Eliminar mi cuenta» (HU33): solo con el perfil creado (conSesion, que es donde está el enlace en Mi perfil) y desde la pantalla de cuenta desactivada,
+          que también ofrece eliminarla.
+          Va después de las pantallas propias de cada estado: al cambiar de estado, la app abre la primera pantalla permitida. */}
+      <Stack.Protected guard={estado === 'conSesion' || estado === 'cuentaDesactivada'}>
+        <Stack.Screen name="cuenta" />
       </Stack.Protected>
       {/* Los documentos se pueden leer en cualquier estado con conexión (también desde el perfil).
           Va de último: al cambiar de estado, la app abre la primera pantalla permitida, y el visor

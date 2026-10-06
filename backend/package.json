@@ -22,7 +22,8 @@
     "test:e2e": "vitest run --config ./vitest.config.e2e.ts",
     "legal:sync": "node scripts/legal-sync.ts",
     "test:rls": "node scripts/probar-rls-hu32.mjs && node scripts/probar-rls-hu05.mjs && node scripts/probar-rls-hu06.mjs && node scripts/probar-rls-hu28.mjs",
-    "test:hu28": "node scripts/probar-flujo-hu28.mjs"
+    "test:hu28": "node scripts/probar-flujo-hu28.mjs",
+    "test:hu33": "node scripts/probar-flujo-hu33.mjs"
   },
   "dependencies": {
     "@nestjs/common": "^12.0.1",
