@@ -1,6 +1,7 @@
 import { BadRequestException, ConflictException, InternalServerErrorException, Logger } from '@nestjs/common';
 import type { AuthUser, Sesion, SesionAuth } from '../domain/auth-user.js';
 import type { AuthGateway } from './auth.gateway.js';
+import type { EstadoCuentaRepository } from '../../cuenta/application/estado-cuenta.repository.js';
 import type { AceptacionesService } from '../../legal/application/aceptaciones.service.js';
 import type { Documento, TipoDocumento } from '../../legal/domain/documento.js';
 import { AuthService } from './auth.service.js';
@@ -40,17 +41,23 @@ function aceptacionesFalso() {
   };
 }
 
-const SESION_AL_DIA: Sesion = { ...SESION, user: { ...SESION.user, profileCompleted: false, identidadVerificada: false, politicasPendientes: [] } };
+const SESION_AL_DIA: Sesion = { ...SESION, user: { ...SESION.user, profileCompleted: false, identidadVerificada: false, politicasPendientes: [], estadoCuenta: 'activa' } };
 
 describe('AuthService', () => {
   let gateway: ReturnType<typeof gatewayFalso>;
   let aceptaciones: ReturnType<typeof aceptacionesFalso>;
+  let estados: { estadoDe: ReturnType<typeof vi.fn> };
   let service: AuthService;
 
   beforeEach(() => {
     gateway = gatewayFalso();
     aceptaciones = aceptacionesFalso();
-    service = new AuthService(gateway as unknown as AuthGateway, aceptaciones as unknown as AceptacionesService);
+    estados = { estadoDe: vi.fn().mockResolvedValue(null) };
+    service = new AuthService(
+      gateway as unknown as AuthGateway,
+      aceptaciones as unknown as AceptacionesService,
+      estados as unknown as EstadoCuentaRepository,
+    );
     vi.spyOn(Logger.prototype, 'error').mockImplementation(() => {});
   });
 
@@ -136,6 +143,7 @@ describe('AuthService', () => {
         names: 'SOFIA',
         documentNumber: '1032456789',
         politicasPendientes: [],
+        estadoCuenta: 'activa',
       });
     });
 
@@ -174,7 +182,7 @@ describe('AuthService', () => {
 
     it('registra las aceptaciones y después asigna el rol (D-6)', async () => {
       await expect(service.completeRegistration(SIN_ROL, 'access', 'conductor', ACEPTA)).resolves.toEqual({
-        user: { ...SIN_ROL, role: 'conductor', profileCompleted: false, identidadVerificada: false, politicasPendientes: [] },
+        user: { ...SIN_ROL, role: 'conductor', profileCompleted: false, identidadVerificada: false, politicasPendientes: [], estadoCuenta: 'activa' },
       });
       expect(aceptaciones.registrarEnAlta).toHaveBeenCalledWith('access', 'user-1', DOCS);
       expect(gateway.setUserRole).toHaveBeenCalledWith('user-1', 'conductor');
@@ -204,6 +212,39 @@ describe('AuthService', () => {
       await expect(service.completeRegistration(SIN_ROL, 'access', 'cliente', ACEPTA)).resolves.toBeDefined();
       expect(aceptaciones.registrarEnAlta).toHaveBeenCalledTimes(2);
       expect(gateway.setUserRole).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  describe('estado de la cuenta (HU33)', () => {
+    const fila = (estado: string) => ({ estado, biometriaRevocadaAt: null, biometriaReaceptadaAt: null });
+
+    it('sin fila en estado_cuenta → activa (en el login y en la sesión de un usuario sin rol)', async () => {
+      const conRol = await service.login('a@b.co', 'Lavado2026');
+      expect(conRol.user.estadoCuenta).toBe('activa');
+      const sinRol = await service.usuarioDeSesion({ id: 'user-1', email: 'a@b.co', role: null });
+      expect(sinRol.estadoCuenta).toBe('activa');
+    });
+
+    it.each(['desactivada', 'eliminando'])('devuelve el estado «%s» para que la app muestre su pantalla', async (estado) => {
+      estados.estadoDe.mockResolvedValue(fila(estado));
+      await expect(service.login('a@b.co', 'Lavado2026')).resolves.toMatchObject({ user: { estadoCuenta: estado } });
+      await expect(service.refresh('refresh')).resolves.toMatchObject({ user: { estadoCuenta: estado } });
+    });
+
+    it('si el estado ya lo leyó el guard, no lo vuelve a leer', async () => {
+      const u = await service.usuarioDeSesion(SESION.user, 'desactivada');
+      expect(u.estadoCuenta).toBe('desactivada');
+      expect(estados.estadoDe).not.toHaveBeenCalled();
+    });
+
+    it('una cuenta eliminada no tiene sesión: 401', async () => {
+      estados.estadoDe.mockResolvedValue(fila('eliminada'));
+      await expect(service.login('a@b.co', 'Lavado2026')).rejects.toThrow('Tu sesión expiró. Inicia sesión de nuevo');
+    });
+
+    it('si no se puede leer el estado, el error se propaga (falla cerrado): no se entrega una sesión a ciegas', async () => {
+      estados.estadoDe.mockRejectedValue(new Error('No se pudo leer el estado de la cuenta (08006)'));
+      await expect(service.login('a@b.co', 'Lavado2026')).rejects.toThrow('No se pudo leer el estado de la cuenta');
     });
   });
 
