@@ -113,7 +113,7 @@ describe('navegación raíz (_layout.tsx)', () => {
     expect(grupo).toBeGreaterThan(-1);
     expect(grupo).toBeLessThan(sin.indexOf('name="legal/[doc]"'));
     const guardia = sin.slice(sin.lastIndexOf('<Stack.Protected', grupo), grupo);
-    expect(guardia).toContain("guard={estado === 'conSesion'}");
+    expect(guardia).toContain("estado === 'conSesion'"); // y, desde la entrega 2, también la pantalla de cuenta desactivada
     for (const e of ['sinRol', 'politicasPendientes', 'sinVerificar']) expect(guardia).not.toContain(e);
   });
 });
@@ -125,5 +125,82 @@ describe('cierre de sesión tras eliminar', () => {
     expect(linea).toBeDefined();
     expect(linea).toContain('cerrarLocal(mensajeCuentaEliminada(');
     expect(linea).not.toContain('logout');
+  });
+});
+
+describe('entrega 2: app/cuenta/revocar.tsx', () => {
+  const codigo = sinComentarios(leer('../../../app/cuenta/revocar.tsx'));
+
+  it('usa FondoLavado con barra fija y la tipografía de tema.ts, sin tamaños a mano', () => {
+    expect(codigo).toContain('<FondoLavado');
+    expect(codigo).toContain('encabezadoFijo');
+    expect(codigo).toContain('...tipografia.');
+    expect(codigo).not.toMatch(/fontSize\s*:/);
+  });
+
+  it('pide un toque de confirmación extra (Alert) antes de revocar y no revoca directamente al pulsar el botón', () => {
+    expect(codigo).toContain('Alert.alert(');
+    expect(codigo).toContain('onPress={confirmar}');
+    expect(codigo).not.toContain('onPress={revocar}');
+  });
+
+  it('muestra los textos de las constantes y «Ver mis servicios» solo con la acción del bloqueo', () => {
+    expect(codigo).toContain('TEXTOS_REVOCAR');
+    expect(codigo).toContain("error.accion === 'verServicios'");
+  });
+});
+
+describe('entrega 2: app/cuenta-desactivada.tsx', () => {
+  const codigo = sinComentarios(leer('../../../app/cuenta-desactivada.tsx'));
+
+  it('ofrece reactivar (autorizar de nuevo y verificar), eliminar la cuenta y cerrar sesión; nada más', () => {
+    expect(codigo).toContain('useReactivarCuenta');
+    expect(codigo).toContain('<BotonVerificacionDidit');
+    expect(codigo).toContain('<EnlaceEliminarCuenta />');
+    expect(codigo).toContain('Cerrar sesión');
+    expect(codigo).not.toContain('router.replace');
+  });
+
+  it('la casilla empieza SIN marcar (la maneja el hook) y el botón depende de puedeAutorizar', () => {
+    expect(codigo).toContain('<Casilla marcada={reactivacion.marcada} onCambiar={reactivacion.setMarcada}>');
+    expect(codigo).toContain('puedeAutorizar(reactivacion.marcada');
+    expect(codigo).not.toMatch(/marcada=\{true\}/);
+  });
+
+  it('el texto de la autorización lo pide al servidor (enlace al visor con el slug); la app no lo copia', () => {
+    expect(codigo).toContain("pathname: '/legal/[doc]'");
+    expect(codigo).toContain('doc: documento.slug');
+  });
+
+  it('usa FondoLavado, la tipografía compartida y no muestra el rol', () => {
+    expect(codigo).toContain('<FondoLavado');
+    expect(codigo).toContain('...tipografia.');
+    expect(codigo).not.toMatch(/\{\s*user\??\.role\s*\}/);
+  });
+});
+
+describe('entrega 2: enlaces y navegación', () => {
+  it('Mi perfil muestra «Revocar autorización biométrica» una vez, junto a «Eliminar mi cuenta» y antes del modo de onboarding', () => {
+    const codigo = sinComentarios(leer('../../../app/(app)/perfil.tsx'));
+    expect(codigo.split('<EnlaceRevocarBiometria />').length - 1).toBe(1);
+    expect(codigo.indexOf('<EnlaceRevocarBiometria />')).toBeLessThan(codigo.indexOf('titulo="Completa tu perfil"'));
+  });
+
+  it('el enlace de revocar no se muestra al administrador ni a quien no tiene identidad verificada', () => {
+    const codigo = sinComentarios(leer('./EnlaceRevocarBiometria.tsx'));
+    expect(codigo).toContain("user.role === 'admin'");
+    expect(codigo).toContain('!user.identidadVerificada');
+    expect(codigo).toContain('minHeight: 44');
+  });
+
+  it('_layout: la pantalla de cuenta desactivada va antes que las de sinRol y las demás, y «cuenta» se abre también desde ella', () => {
+    const sin = sinComentarios(leer('../../../app/_layout.tsx'));
+    expect(sin.indexOf("estado === 'cuentaDesactivada'")).toBeGreaterThan(-1);
+    expect(sin.indexOf("estado === 'cuentaDesactivada'")).toBeLessThan(sin.indexOf("estado === 'sinRol'"));
+    const grupo = sin.indexOf('name="cuenta"');
+    const guardia = sin.slice(sin.lastIndexOf('<Stack.Protected', grupo), grupo);
+    expect(guardia).toContain("estado === 'conSesion'");
+    expect(guardia).toContain("estado === 'cuentaDesactivada'");
+    for (const e of ['sinRol', 'politicasPendientes', 'sinVerificar']) expect(guardia).not.toContain(e);
   });
 });

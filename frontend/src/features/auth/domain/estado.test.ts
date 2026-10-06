@@ -22,10 +22,16 @@ describe('estadoDe (HU32, design.md §6.2)', () => {
       ).toBe('eliminacionPendiente');
     });
 
-    it('activa, sin el campo (servidor anterior) o desactivada (entrega 2) no cambian el flujo de siempre', () => {
+    it('activa o sin el campo (servidor anterior) no cambian el flujo de siempre', () => {
       expect(estadoDe(usuario({ estadoCuenta: 'activa' }))).toBe('conSesion');
       expect(estadoDe(usuario({}))).toBe('conSesion');
-      expect(estadoDe(usuario({ estadoCuenta: 'desactivada' }))).toBe('conSesion');
+    });
+
+    it('desactivada (revocó la autorización biométrica) → pantalla de cuenta desactivada, antes que «sin verificar»', () => {
+      // Al revocar, la identidad queda sin verificar: debe ver «Tu cuenta está desactivada», no «Verifica tu identidad».
+      expect(estadoDe(usuario({ estadoCuenta: 'desactivada', identidadVerificada: false }))).toBe('cuentaDesactivada');
+      expect(estadoDe(usuario({ estadoCuenta: 'desactivada', politicasPendientes: ['privacidad'] }))).toBe('cuentaDesactivada');
+      expect(estadoDe(usuario({ estadoCuenta: 'desactivada', role: 'conductor', identidadVerificada: false }))).toBe('cuentaDesactivada');
     });
   });
 

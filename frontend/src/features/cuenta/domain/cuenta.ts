@@ -89,3 +89,31 @@ export function clasificarError(error: unknown, mensajeDe: (error: unknown) => s
 export function textoBotonEliminar(error: ErrorEliminacion | null): string {
   return error && (error.tipo === 'fallida' || error.tipo === 'sinConexion') ? 'Reintentar' : 'Eliminar definitivamente';
 }
+
+// ---- Entrega 2: revocar la autorización biométrica, cuenta desactivada y reactivación ----
+
+export const TITULO_REVOCAR_AVISO = 'Revocar la autorización no elimina tu cuenta: la desactiva.';
+export const TITULO_REVOCAR_PREGUNTA = '¿Revocar la autorización?';
+export const TEXTO_REVOCAR_PREGUNTA =
+  'Tu cuenta quedará desactivada y no podrás usar la app hasta reactivarla. Para reactivarla tendrás que autorizar de nuevo y verificar tu identidad.';
+
+// Lo que pasa al revocar. No se afirma que Didit ya borró sus copias: se le pide y puede tardar (RF-80).
+export const TEXTOS_REVOCAR = [
+  'Borramos de nuestros sistemas las fotos y los datos de tu verificación de identidad, y pedimos a nuestro proveedor de verificación que borre los suyos (ese paso puede tardar).',
+  'Tu cuenta queda desactivada: no podrás pedir servicios ni usar la app hasta reactivarla.',
+  'Para reactivarla tendrás que autorizar de nuevo el tratamiento de tus datos biométricos y verificar otra vez tu identidad.',
+  'Tu historial de servicios se conserva.',
+  'Si prefieres eliminar tu cuenta por completo, usa «Eliminar mi cuenta».',
+];
+
+export const TITULO_DESACTIVADA = 'Tu cuenta está desactivada';
+export const SUBTITULO_DESACTIVADA = 'Revocaste la autorización de tus datos biométricos';
+export const TEXTO_DESACTIVADA =
+  'Mientras esté desactivada no puedes pedir servicios ni usar la app. Para reactivarla: primero autoriza de nuevo el tratamiento de tus datos biométricos y después verifica tu identidad.';
+export const ETIQUETA_REAUTORIZAR = 'Autorizo de nuevo el tratamiento de mis datos biométricos para verificar mi identidad y mi mayoría de edad.';
+export const TEXTO_PASO_VERIFICAR = 'Listo, autorizaste de nuevo. Ahora verifica tu identidad para reactivar tu cuenta.';
+
+// «Autorizar y continuar» solo con la casilla marcada y con la versión del documento cargada.
+export function puedeAutorizar(marcada: boolean, versionVista: string | null): boolean {
+  return marcada && versionVista !== null;
+}

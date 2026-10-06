@@ -10,6 +10,11 @@ import {
   textoBotonEliminar,
   textosQueSeBorra,
   textosQueSeConserva,
+  ETIQUETA_REAUTORIZAR,
+  TEXTOS_REVOCAR,
+  TEXTO_DESACTIVADA,
+  TEXTO_PASO_VERIFICAR,
+  puedeAutorizar,
 } from './cuenta';
 
 const respuesta = (status: number, code?: string, message = 'texto del servidor') => ({
@@ -112,5 +117,32 @@ describe('textoBotonEliminar', () => {
     expect(textoBotonEliminar({ tipo: 'bloqueo', codigo: 'PAGO_PENDIENTE', mensaje: 'x', accion: 'ninguna' })).toBe(
       'Eliminar definitivamente',
     );
+  });
+});
+
+describe('entrega 2: revocar, cuenta desactivada y reactivar', () => {
+  it('lo que pasa al revocar dice que la cuenta se desactiva (no se elimina), que se puede reactivar y NO afirma que Didit ya borró sus copias', () => {
+    const texto = TEXTOS_REVOCAR.join(' ');
+    expect(texto).toMatch(/desactivada/);
+    expect(texto).toMatch(/reactivarla/);
+    expect(texto).toMatch(/historial de servicios se conserva/);
+    expect(texto).toMatch(/Eliminar mi cuenta/);
+    expect(texto).toMatch(/puede tardar/);
+    expect(texto).not.toMatch(/ya (fueron|se) borr/i);
+  });
+
+  it('los textos de la pantalla de cuenta desactivada explican los dos pasos y nunca llevan undefined, NaN ni el rol', () => {
+    for (const texto of [...TEXTOS_REVOCAR, TEXTO_DESACTIVADA, ETIQUETA_REAUTORIZAR, TEXTO_PASO_VERIFICAR]) {
+      expect(texto).not.toMatch(/undefined|NaN|null|cliente|conductor/i);
+    }
+    expect(TEXTO_DESACTIVADA).toMatch(/autoriza de nuevo/);
+    expect(TEXTO_DESACTIVADA).toMatch(/verifica tu identidad/);
+  });
+
+  it('«Autorizar y continuar» solo con la casilla marcada y con la versión del documento cargada', () => {
+    expect(puedeAutorizar(true, '1.0')).toBe(true);
+    expect(puedeAutorizar(false, '1.0')).toBe(false);
+    expect(puedeAutorizar(true, null)).toBe(false);
+    expect(puedeAutorizar(false, null)).toBe(false);
   });
 });

@@ -18,6 +18,7 @@ import { FondoLavado } from '@/core/ui/FondoLavado';
 import { colores } from '@/core/ui/tema';
 import { BotonVerificacionDidit } from '@/features/didit/presentation/BotonVerificacionDidit';
 import { EnlaceEliminarCuenta } from '@/features/cuenta/presentation/EnlaceEliminarCuenta';
+import { EnlaceRevocarBiometria } from '@/features/cuenta/presentation/EnlaceRevocarBiometria';
 import { ConAutorizacionBiometrica } from '@/features/legal/ConAutorizacionBiometrica';
 import type { DatosExtraidos } from '@/features/ocr/domain/tipos';
 import { obtenerMisVehiculos, eliminarVehiculo } from '@/features/vehiculos/infrastructure/vehiculosApi';
@@ -946,6 +947,7 @@ export default function PerfilScreen() {
 
         <View style={styles.botones}>
           <Boton texto="Cerrar sesión" variante="secundario" onPress={cerrarSesion} cargando={saliendo} />
+          <EnlaceRevocarBiometria />
           <EnlaceEliminarCuenta />
         </View>
       </FondoLavado>
