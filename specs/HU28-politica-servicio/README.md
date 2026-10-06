@@ -2,6 +2,7 @@
 
 Como cliente, quiero leer y aceptar la política del servicio antes de solicitar el lavado, para conocer mis compromisos durante el proceso. **Must Have.**
 
+- **Estado: COMPLETADA, LISTA PARA PR (2026-10-05).** Verificada con pruebas unitarias, e2e, `test:rls`, `test:hu28` (32/32 y 41/41) y pruebas manuales en iPhone y Android real.
 - **Rama:** `feature/HU28-politica-servicio`, creada desde `develop` @ `3768440` (con la HU05 y la HU06 ya unidas).
 - **Documentos:** [diagnostico.md](diagnostico.md) · [requirements.md](requirements.md) · [design.md](design.md) · [tasks.md](tasks.md) · [sql/](sql/) (plan B, ver «Cómo probar»).
 - **Sin migración.** `tipo = 'servicio'` ya era válido en `aceptaciones_politica` y `documentos_legales`, la política RLS de inserción ya exigía el usuario y la versión activa, y el documento `servicio` 1.0 ya estaba activo. **`legal/` no se tocó.**
@@ -131,7 +132,7 @@ Solo si se pide o si el script no pudo restaurar la política. Los ejecuta Sofí
 
 ### Pruebas manuales en Expo Go (celular físico)
 
-La lista está en [design.md](design.md) §7.1 y **sigue pendiente de verificación manual** (no se puede comprobar desde el script): la casilla **sin marcar** y el botón **deshabilitado**; la falla de red al aceptar (mensaje y «Reintentar» sin perder lo escrito); el doble toque (una sola aceptación y un solo servicio); el texto de la política sin cargar; la interfaz sin desbordes en iPhone y **Android real**; y **`Casilla` en el registro, la autorización biométrica y la re-aceptación de políticas** (por el cambio de `minHeight`).
+La lista está en [design.md](design.md) §7.1. **Hecha por Sofía el 2026-10-05 en iPhone y Android real: todo funciona** (no se puede comprobar desde el script). Cubre: la casilla **sin marcar** y el botón **deshabilitado**; la falla de red al aceptar (mensaje y «Reintentar» sin perder lo escrito); el doble toque (una sola aceptación y un solo servicio); el texto de la política sin cargar; la interfaz sin desbordes en iPhone y **Android real**; y **`Casilla` en el registro, la autorización biométrica y la re-aceptación de políticas** (por el cambio de `minHeight`).
 
 ## Estado de la verificación
 
@@ -141,8 +142,8 @@ La lista está en [design.md](design.md) §7.1 y **sigue pendiente de verificaci
 | `test:rls` (HU28: 15/15) | ✔ 2026-10-05 |
 | `test:hu28`, modo por defecto: 32/32 | ✔ |
 | `test:hu28 -- --con-cambio-de-version`: **41/41 PASS** (escenarios A y B de punta a punta; ventana cerrada con la 1.0 activa y su `vigente_desde` original verificado; copia borrada; limpieza en 0) | ✔ |
-| Confirmación de Sofía con `01-verificar-antes.sql` (una sola versión activa: la 1.0) | ⏳ pendiente de su confirmación |
-| Pruebas manuales en el celular (casilla, botón, falla de red, doble toque, Android, `Casilla` en otras pantallas) | ⏳ pendiente de la verificación manual de Sofía |
+| Confirmación de Sofía con `01-verificar-antes.sql`: una sola versión de `servicio` activa, la 1.0, con `vigente_desde` 2026-09-30 17:47:58.136+00 (el original) | ✔ 2026-10-05 |
+| Pruebas manuales en el celular (casilla sin marcar con el botón deshabilitado, falla de red al aceptar, doble toque, Android, `Casilla` en registro, biometría y re-aceptación) | ✔ 2026-10-05 (Sofía, iPhone y Android real: todo funciona) |
 
 ## Qué avisar al equipo
 
