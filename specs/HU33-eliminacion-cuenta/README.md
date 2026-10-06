@@ -83,7 +83,7 @@ Si la app permite crear la cuenta dentro de la app: (1) **ruta dentro de la app*
 
 ## Lo que queda fuera o con límites
 
-- **Enlace web público (entrega 3):** con **Google desde la primera versión** (15 de 22 identidades son de Google y no tienen contraseña) y correo y contraseña; reutiliza `DELETE /cuenta` con el token de esa sesión. Necesita una URL estable (decidir dónde se despliega el backend) y la URL de redirección en Supabase y Google.
+- **Enlace web público (entrega 3), aplazado al siguiente sprint:** propuesta lista en [entrega-3-enlace-web.md](entrega-3-enlace-web.md) (página servida por el backend, tareas T32 a T37). Es requisito de Google Play, no de la demo. Con **Google desde la primera versión** (15 de 22 identidades son de Google y no tienen contraseña) y correo y contraseña; reutiliza `DELETE /cuenta` con el token de esa sesión. Necesita una URL estable (decidir dónde se despliega el backend) y la URL de redirección en Supabase y Google.
 - **Archivos de Storage:** la eliminación **no** borra archivos; el bucket `identidad` está vacío por diseño (las fotos viven en Didit). Si algún día se guardan ahí, hay que agregar el borrado.
 - **Didit:** el reintento y la retención solo corren con el backend encendido (hoy corre en un computador, DD-6).
 - **Volver a entrar con Google tras eliminar crea una cuenta nueva** (otro UUID); no recupera nada de la anterior. El correo ya quedó libre. Se prueba a mano (`test:hu33` no puede iniciar sesión con Google).

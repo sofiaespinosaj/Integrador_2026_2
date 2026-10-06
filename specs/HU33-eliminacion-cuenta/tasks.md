@@ -297,7 +297,7 @@
 | RF-55 a RF-58 (solicitudes y plazo) | T03, T10, T30 |
 | RF-70 a RF-76 (revocación) | T25, T27, T28, T29 |
 | RF-80 a RF-83 (Didit) | T06, T09, T11, T21 |
-| RF-60 a RF-62 (web) | **fuera de esta rama** |
+| RF-60 a RF-62 (web) | **aplazado al siguiente sprint**: T32 a T37 en [entrega-3-enlace-web.md](entrega-3-enlace-web.md) |
 | RNF-01 a RNF-11 | T03, T05 a T15, T20, T31 |
 
 ## Qué necesito de ti ahora
