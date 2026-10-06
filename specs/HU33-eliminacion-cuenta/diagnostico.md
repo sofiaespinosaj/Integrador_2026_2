@@ -23,8 +23,10 @@
 | **Cuenta/perfil** | `AuthService` + `AuthGateway` (puerto) + `SupabaseAuthGateway` (llave de servicio). Ya existen `deleteUser` (para deshacer un registro a medias), `signOut`, `getPerfil`, `updateUserProfile`. **No hay módulo de cuenta**: lo nuevo iría en `cuenta/`. |
 | **Escrituras de identidad** | `DiditService` (clientes/conductores `upsert`, `verificaciones_rostro` `insert`), `DiditLicenciaService` (`conductores`, `licencias_conduccion`, `licencia_categorias_autorizadas`). `updateProfile` copia nombre/cédula a `user_metadata` de Auth. |
 | **Unicidad de cédula** | La valida el código (`updateProfile` → 409) **y** hay índices únicos en la base (§3.3). |
-| **Estados de servicio** | En código: `solicitado`, `conductor_asignado`, `en_camino_recogida`, `en_lavadero`, `servicio_finalizado`, `cancelado`. Son un **enum** `estado_servicio` (por eso `checks` salió vacío). «Vencida» no es estado: es `solicitado` con la hora pasada. Valores reales: segunda consulta. |
-| **Cancelar** | Solo desde `solicitado` y con ≥ 2 h de margen; la solicitud vencida sí se cancela (RF-47). Un `solicitado` a menos de 2 h de la recogida **no se puede cancelar ni eliminar** hasta que pase la hora. |
+| **Estados de servicio** | Enum `estado_servicio` con **12 valores** (segunda consulta): `solicitado`, `conductor_asignado`, `en_camino_recogida`, `inspeccion_inicial`, `en_camino_lavadero`, `en_lavadero`, `lavado_en_proceso`, `lavado_terminado`, `en_camino_regreso`, `vehiculo_entregado`, `servicio_finalizado`, `cancelado`. **Terminales: `servicio_finalizado` y `cancelado`.** «Vencida» no es estado: es `solicitado` con la hora pasada. |
+| **Otros enums** | `estado_pago`, `estado_pqrs` (`abierto`, `en_proceso`, `resuelto`, `cerrado`) y `estado_verificacion`. `pagos.estado = 'pendiente'` es el valor que importa aquí. |
+| **Cancelar (app, HU06)** | Solo desde `solicitado` y con ≥ 2 h de margen; la solicitud vencida sí se cancela (RF-47). Un `solicitado` a menos de 2 h de la recogida **no se puede cancelar ni eliminar** hasta que pase la hora. |
+| **Cancelar (RPC `cancelar_servicio(uuid)`)** | `SECURITY DEFINER`, ejecutable por `authenticated`; exige `es_cliente_de(servicio) or es_admin()` con `auth.uid()`. Con la llave de servicio fallaría con «No autorizado», así que **esta HU no cancela en nombre de la persona**. La RPC permite cancelar desde `solicitado`, `conductor_asignado` y `en_camino_recogida`, **más amplio que el bloqueo de 2 h de la HU06**. El mensaje de `SERVICIO_EN_CURSO` **no debe prometer** que un servicio con conductor se pueda cancelar hasta que exista la HU29. |
 | **Autorización biométrica** | Es **una fila de `aceptaciones_politica` con `tipo='biometria'`**, de solo inserción. No existe «revocar» ni «cuenta desactivada». Los textos legales mandan a revocar en una «sección PQRS de la app» **que no existe**; sí existe la tabla `pqrs` (§3.2). |
 | **Borrado a los 30 días (HU32)** | `RetencionScheduler` (`@nestjs/schedule`, al arrancar y a las 3 a. m. Bogotá; el backend corre en un computador que no siempre está encendido, DD-6) → `RetencionBiometricosService`. Lee `verificaciones_rostro` vencidas, borra fotos propias y llama `DiditApiClient.deleteSession` (**404 cuenta como borrado**; otro error se lanza). Reintenta porque deja `fotos_eliminadas_at` en `null` mientras falle. **Si se borran las filas de `verificaciones_rostro`, este reintento se pierde** (clave para §6). |
 | **Menú/ajustes** | No hay ajustes; `(app)/perfil.tsx` cierra con «Cerrar sesión», en el modo «perfil completo» y en el de «perfil incompleto». Lugar natural del botón. |
@@ -78,11 +80,11 @@ Las FK que se quitan se reemplazan por **ninguna** (no `SET NULL`): `SET NULL` f
 
 | Trigger | Qué impide | Riesgo |
 |---|---|---|
-| `clientes_proteger`, `conductores_proteger` (`proteger_campos_perfil`) | Cambiar `rostro_verificado`, `rostro_verificado_at` y `user_id` **a usuarios de la app** | La anonimización pone `rostro_verificado=false` y toca `user_id`. Depende de cómo decida «usuario de la app» (`es_usuario_app()`), probablemente por `auth.uid()` o `current_user`. **No lo puedo afirmar sin ver la definición.** |
-| `servicios_proteger` | Cambiar `cliente_id`, `vehiculo_id`, `precio`, etc. | La anonimización de servicios toca dirección, coordenadas e indicaciones (no `cliente_id` ni precio). Hay que confirmar que esas columnas **no** están protegidas. |
-| `servicios_historial` | Inserta en `historial_estados` con `cambiado_por = auth.uid()` en cada cambio de estado | Si la anonimización **no cambia estado**, no dispara. Si en algún caso cancelo (no lo propongo), `auth.uid()` sería `NULL` con la llave de servicio y podría romper un `NOT NULL`. |
+| `clientes_proteger`, `conductores_proteger` (`proteger_campos_perfil`) | Cambiar `rostro_verificado`, `rostro_verificado_at` y `user_id` **a usuarios de la app** | **No bloquean.** `es_usuario_app()` es `select current_user in ('authenticated','anon')`: con la llave de servicio (`service_role`) o dentro de una función `SECURITY DEFINER` (corre como su dueño) da falso. Además **no se toca `user_id`** (solo se quita la FK). |
+| `servicios_proteger` | Cambiar `cliente_id`, `vehiculo_id`, `precio`, etc. | **No bloquea**, por el mismo motivo; y la anonimización no toca esas columnas. |
+| `servicios_historial` | Inserta en `historial_estados` con `cambiado_por = auth.uid()` al cambiar `estado` | Solo se dispara si cambia `estado`; la anonimización **no lo cambia**. |
 
-Segunda consulta: definiciones de `es_usuario_app()`, `es_admin()`, `cancelar_servicio(uuid)`, `mi_cliente_id()`, de **todas las funciones de triggers** de `public` y los **enums**. Sin eso no escribo `design.md` (pero puedo escribir `requirements.md`).
+**Estado: supuesto a comprobar, no certeza.** La conclusión sale de leer las definiciones, no de ejecutarlas. `test:hu33` debe **demostrar** que `anonimizar_cuenta` no falla por estos triggers, con los triggers reales de la base y filas temporales (cliente, conductor, servicio, historial). Si fallara, se corrige la función, no se desactiva ningún trigger.
 
 ### 3.5 Storage y Didit
 
@@ -115,7 +117,7 @@ Segunda consulta: definiciones de `es_usuario_app()`, `es_admin()`, `cancelar_se
 | `servicios.cancelado_por` | `servicios` | Persona | UUID huérfano (§3.2) | Seudónimo. |
 | Precio, tipo de lavado, estado, fechas | `servicios` | — | **Conservar** | Sin datos personales; historial y base de pagos. |
 | **Mensajes** (contenido libre, `remitente_id`) | `mensajes` | **Ambas partes** | Mensajes **escritos por la persona**: reemplazar el contenido por un texto neutro («Mensaje eliminado»), FK fuera. Los de la **otra parte** se conservan | El contenido libre puede traer nombre, teléfono, dirección. La conversación sigue siendo evidencia del servicio de la otra parte. **Límite:** la otra parte pudo citar datos de la persona; no es corregible. |
-| **PQRS** (`asunto`, `descripcion`, `respuesta`, `usuario_id` NOT NULL) | `pqrs` | Persona | Recomiendo **conservar la fila como constancia de que se atendió el reclamo** y **neutralizar el texto libre**; **bloquear la eliminación mientras haya una PQRS abierta** (la política dice «salvo reclamaciones pendientes») | **Decisión de legal** (pregunta 5). Valores del enum `estado_pqrs`: segunda consulta. |
+| **PQRS** (`asunto`, `descripcion`, `respuesta`, `usuario_id` NOT NULL) | `pqrs` | Persona | **Abierta** (`abierto`, `en_proceso`): **la eliminación se bloquea** (`PQRS_ABIERTA`) y la fila queda **intacta**. **Cerrada** (`resuelto`, `cerrado`): se conserva la fila como constancia y **se neutraliza el texto libre** | Aprobado por Sofía. La política dice «salvo reclamaciones pendientes». |
 | **Inspecciones** (`observaciones_conductor`, `correcciones_cliente`, `reporte_ia`) | `inspecciones` | **Ambas** | Borrar **solo el texto libre escrito por la persona** (la columna según su rol); conservar `reporte_ia` | Evidencia del estado del vehículo, también de la otra parte; plazo de conservación: legal. |
 | **Fotos de inspección** | `inspeccion_fotos` (+ archivo) | **Ambas** | **Conservar** (muestran el vehículo, no a la persona), pendiente de legal | Evidencia en reclamos por daños; **puede mostrar la placa**: si legal exige, se desvincula del vehículo anonimizado. |
 | **Evidencias de lavado** (`archivo_url`, `nota`, `subido_por`) | `evidencias_lavado` | **Ambas** | **Conservar** `archivo_url`; neutralizar `nota` si la escribió la persona; FK fuera | Evidencia del servicio. |
@@ -132,7 +134,7 @@ Segunda consulta: definiciones de `es_usuario_app()`, `es_admin()`, `cancelar_se
 |---|---|---|
 | 1 | Borrado en backend, id del token | **De acuerdo.** `DELETE /cuenta`, sin cuerpo con ids; solo `@Roles('cliente','conductor')`. |
 | 2 | Anonimizar, no borrar filas | **De acuerdo**, con **una función SQL transaccional** (`SECURITY DEFINER`, ejecutable solo por `service_role`) que hace toda la parte de base de datos. Inventario en §4. |
-| 3 | Bloqueo por servicios en curso | **De acuerdo.** `SERVICIO_EN_CURSO` (estado distinto de `solicitado`, `servicio_finalizado`, `cancelado`) y `SERVICIOS_SOLICITADOS` (cancélalos antes). Para el conductor, cualquier servicio asignado no terminado. La función SQL **vuelve a comprobarlo con bloqueo de filas** (carrera con una asignación). Actualmente solo existen `solicitado` y `cancelado`: el bloqueo por «en curso» se prueba con filas temporales. |
+| 3 | Bloqueos de la eliminación (**aprobados**) | Cuatro códigos, evaluados en este orden: `SERVICIO_EN_CURSO` (cualquier estado que **no** sea `solicitado`, `servicio_finalizado` ni `cancelado`; incluye `vehiculo_entregado`, que aún espera pago y finalización), `SERVICIOS_SOLICITADOS` (`solicitado`, vencido o no: «cancélalos antes»), `PAGO_PENDIENTE` (algún `pagos.estado = 'pendiente'` de sus servicios; una cancelación con `cobro_desplazamiento` puede dejarlo) y `PQRS_ABIERTA`. Mismo criterio para el conductor. La función SQL **vuelve a comprobar todo con bloqueo de filas** (carrera con una asignación). Hoy solo existen `solicitado` y `cancelado` y `pagos` está vacía: se prueba con filas temporales. |
 | 4 | Revocar biometría desactiva la cuenta | Máquina de estado de cuenta compartida: `activa` → `desactivada` → `activa` o `eliminada`. «Desactivada» = puede iniciar sesión pero el backend responde 403 `CUENTA_DESACTIVADA` salvo `/me`, `/cuenta/*`, `/legal`, `/aceptaciones`. Revocar **no** es paso previo a eliminar. Al revocar se piden borrar los biométricos en Didit (§6). |
 | 5 | Tabla `solicitudes_eliminacion` | **De acuerdo**, con columnas ampliadas en §6. Lectura solo `admin`. |
 | 6 | Enlace web | Ver nota de diseño en §7. **Fuera de esta rama.** |
@@ -170,10 +172,10 @@ Sofía corrigió mi respuesta anterior: **no puede ser solo contraseña**. 15 de
 2. **`servicios.cancelado_por` y `historial_estados.cambiado_por`: ¿UUID huérfano o `NULL`?** Recomiendo huérfano (coherencia del historial); si legal prefiere, `NULL` donde la columna lo admita.
 3. **Plazo y si es inmediata.** El texto legal (§10 y §14) habla de conservar «cuenta e identidad» **[PLAZO]** tras eliminar, lo que **contradice** un borrado inmediato; los reclamos de la Ley 1581 se atienden en 15 días hábiles (+8). Recomiendo **eliminación inmediata**, con **15 días hábiles como plazo máximo** solo para solicitudes `fallida` que requieran revisión. **Pendiente de Credilondon y legal.** No toco `legal/`.
 4. **Mensajes, inspecciones, evidencias y pagos (otra parte):** el tratamiento de §4 es mi propuesta; **plazos y deber fiscal son de legal**. Lo dejo documentado como pendiente, sin implementar nada que cambie esas tablas más allá de quitar la FK y neutralizar texto libre de la persona.
-5. **PQRS:** ¿bloquear la eliminación mientras haya una PQRS abierta (recomiendo, nuevo código `PQRS_ABIERTA`) o permitirla y conservar la fila?
-6. **Didit** (§6): ¿«completada con marca visible»?
-7. **Evidencia de aceptación** (`aceptaciones_politica`): A) borrar con el usuario; **B) quitar la FK y conservar (recomiendo)**. Decisión de legal.
-8. **Servicios `solicitado` sin conductor:** exigir cancelarlos (recomiendo) o cancelarlos automáticamente.
+5. ~~PQRS~~ **Resuelta (Sofía):** abierta (`abierto`, `en_proceso`) bloquea con `PQRS_ABIERTA` y queda intacta; cerrada se neutraliza.
+6. **Didit** (§6): ¿«completada con marca visible»? *(sin respuesta explícita: la doy por aprobada como recomendé, ya que Sofía aprobó el diagnóstico v2)*.
+7. **Evidencia de aceptación** (`aceptaciones_politica`): A) borrar con el usuario; **B) quitar la FK y conservar (recomiendo)**. Decisión de legal; se implementa B salvo que legal diga lo contrario.
+8. ~~Servicios `solicitado`~~ **Resuelta:** «cancélalos antes»; no se cancela en nombre de la persona (la RPC `cancelar_servicio` falla con la llave de servicio).
 9. **Dónde se llega en la app:** pantalla `/cuenta/eliminar` desde un botón al final de `perfil.tsx`, con confirmación escribiendo `ELIMINAR`.
 10. **Migración:** un solo archivo idempotente con: `solicitudes_eliminacion`, `estado_cuenta`, quitar las FK de §3.2, la función `anonimizar_cuenta(uuid)`, RLS y concesiones. La ejecutas tú; **no la escribo hasta tener la segunda consulta**.
 
@@ -193,3 +195,7 @@ Recomiendo 1 y 2 en esta rama. Google Play exige el enlace web: la HU **no queda
 2. Responder las preguntas de §8 (las que marques «como recomiendas» las doy por aprobadas).
 3. Si puedes, pegarme el JSON completo de la primera consulta (solo lo tengo resumido).
 4. Aprobar este diagnóstico para pasar a `requirements.md`.
+
+## 11. Hallazgo ajeno a la HU33 (para el README y el equipo; no se toca)
+
+`es_admin()` es `SECURITY DEFINER` **sin `SET search_path` fijo** y ejecutable por `anon`; las demás funciones `SECURITY DEFINER` sí lo fijan. Es un endurecimiento pendiente del equipo de base de datos. La HU33 no lo modifica.
