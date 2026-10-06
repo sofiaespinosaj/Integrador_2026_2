@@ -10,6 +10,7 @@ export const CODIGO_ELIMINACION_FALLIDA = 'ELIMINACION_FALLIDA';
 export const CODIGO_ELIMINACION_NO_DISPONIBLE = 'ELIMINACION_NO_DISPONIBLE';
 export const CODIGO_CUENTA_DESACTIVADA = 'CUENTA_DESACTIVADA';
 export const CODIGO_REACEPTACION_PENDIENTE = 'REACEPTACION_BIOMETRICA_PENDIENTE';
+export const CODIGO_REACTIVACION_INCOMPLETA = 'REACTIVACION_INCOMPLETA';
 export const CODIGO_ESTADO_CUENTA_NO_DISPONIBLE = 'ESTADO_CUENTA_NO_DISPONIBLE';
 
 export type CodigoCuenta =
@@ -19,6 +20,7 @@ export type CodigoCuenta =
   | typeof CODIGO_ELIMINACION_NO_DISPONIBLE
   | typeof CODIGO_CUENTA_DESACTIVADA
   | typeof CODIGO_REACEPTACION_PENDIENTE
+  | typeof CODIGO_REACTIVACION_INCOMPLETA
   | typeof CODIGO_ESTADO_CUENTA_NO_DISPONIBLE;
 
 // Mensajes en español. El de SERVICIO_EN_CURSO no promete cancelar: con conductor asignado la cancelación
@@ -33,6 +35,7 @@ export const MENSAJES: Record<CodigoCuenta, string> = {
   ELIMINACION_NO_DISPONIBLE: 'La eliminación de cuentas aún no está disponible',
   CUENTA_DESACTIVADA: 'Tu cuenta está desactivada. Reactívala o elimínala',
   REACEPTACION_BIOMETRICA_PENDIENTE: 'Acepta de nuevo la autorización biométrica para continuar',
+  REACTIVACION_INCOMPLETA: 'Verifica tu identidad para reactivar tu cuenta',
   ESTADO_CUENTA_NO_DISPONIBLE: 'Servicio no disponible. Intenta de nuevo en unos minutos',
 };
 

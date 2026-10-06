@@ -1,6 +1,7 @@
 import { Body, Controller, Get, Post, Query, Req } from '@nestjs/common';
 import type { AuthUser } from '../../auth/domain/auth-user.js';
 import type { Rol } from '../../auth/domain/rol.js';
+import { PermiteCuenta } from '../../cuenta/presentation/decorators/permite-cuenta.decorator.js';
 import { CurrentUser, type RequestAutenticada } from '../../auth/presentation/decorators/current-user.decorator.js';
 import {
   AceptacionesService,
@@ -15,6 +16,8 @@ import { AceptacionDto, AceptarDto } from './dto/aceptacion.dto.js';
 // Se pueden usar con documentos pendientes: son las que permiten ponerse al día (RF-13).
 @Controller('aceptaciones')
 @PermitePoliticasPendientes()
+// Una cuenta desactivada (biometría revocada) puede leer y aceptar documentos: lo necesita para reactivarse (HU33, RF-72).
+@PermiteCuenta('desactivada')
 export class AceptacionesController {
   constructor(private readonly aceptaciones: AceptacionesService) {}
 

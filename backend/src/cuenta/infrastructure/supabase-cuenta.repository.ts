@@ -6,8 +6,11 @@ import {
   CuentaNoEnEliminacionError,
   type CanalSolicitud,
   type FiltroSolicitudes,
+  type CodigoErrorReactivacion,
   type PasoEliminacion,
   type ResultadoAnonimizacion,
+  type ResultadoReactivacion,
+  type ResultadoRevocacionRepo,
   type ResultadoInicio,
   type RolCuenta,
   type SolicitudDiditPendiente,
@@ -107,6 +110,36 @@ export class SupabaseCuentaRepository extends CuentaRepository {
       .single();
     if (error) throw this.fallo('leer didit_pendiente', error.code);
     return (data as { didit_pendiente: boolean }).didit_pendiente === true;
+  }
+
+  async revocarBiometria(userId: string, rol: RolCuenta, canal: CanalSolicitud): Promise<ResultadoRevocacionRepo> {
+    const { data, error } = await this.admin.rpc('revocar_biometria', { p_user_id: userId, p_rol: rol, p_canal: canal });
+    if (error) throw this.fallo('revocar_biometria', error.code);
+    const r = data as Json;
+    if (esCodigoBloqueo(r?.bloqueo)) return { tipo: 'bloqueo', codigo: r.bloqueo };
+    if (r?.ya_desactivada === true) return { tipo: 'ya_desactivada' };
+    if (r?.estado === 'eliminando' || r?.estado === 'eliminada') return { tipo: 'no_disponible', estado: r.estado };
+    if (typeof r?.solicitud_id === 'string') return { tipo: 'revocada', solicitudId: r.solicitud_id };
+    throw new Error('revocar_biometria devolvió una respuesta inesperada');
+  }
+
+  async registrarReaceptacion(userId: string, version: string): Promise<boolean> {
+    const { data, error } = await this.admin.rpc('registrar_reaceptacion', { p_user_id: userId, p_version: version });
+    if (error) throw this.fallo('registrar_reaceptacion', error.code);
+    const r = data as Json;
+    if (r?.ok === true) return true;
+    if (r?.error === 'NO_DESACTIVADA') return false;
+    throw new Error('registrar_reaceptacion devolvió una respuesta inesperada');
+  }
+
+  async reactivarCuenta(userId: string): Promise<ResultadoReactivacion> {
+    const { data, error } = await this.admin.rpc('reactivar_cuenta', { p_user_id: userId });
+    if (error) throw this.fallo('reactivar_cuenta', error.code);
+    const r = data as Json;
+    if (r?.ok === true) return { tipo: 'ok' };
+    const codigos: readonly string[] = ['NO_DESACTIVADA', 'REACEPTACION_BIOMETRICA_PENDIENTE', 'VERIFICACION_PENDIENTE'];
+    if (typeof r?.error === 'string' && codigos.includes(r.error)) return { tipo: 'error', codigo: r.error as CodigoErrorReactivacion };
+    throw new Error('reactivar_cuenta devolvió una respuesta inesperada');
   }
 
   async solicitudesConDiditPendiente(): Promise<SolicitudDiditPendiente[]> {

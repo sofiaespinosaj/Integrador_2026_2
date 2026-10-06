@@ -18,6 +18,7 @@ import {
   MSG_SESION_EXPIRADA,
   type CodigoBloqueo,
 } from '../domain/codigos.js';
+import { borrarSesionesDeSolicitud } from './borrar-sesiones-didit.js';
 import { CuentaNoEnEliminacionError, CuentaRepository, type CanalSolicitud, type PasoEliminacion, type RolCuenta } from './cuenta.repository.js';
 import { DiditBorradoGateway } from './didit-borrado.gateway.js';
 
@@ -98,28 +99,10 @@ export class EliminarCuentaUseCase {
     return { estado: 'completada', diditPendiente };
   }
 
-  // Mejor esfuerzo: un fallo de Didit NO bloquea la eliminación; los ids pendientes ya están guardados en la solicitud
-  // y la tarea programada los reintenta hasta confirmar.
-  private async borrarEnDidit(solicitudId: string): Promise<void> {
-    let sesiones: string[];
-    try {
-      sesiones = await this.repo.sesionesPendientes(solicitudId);
-    } catch {
-      return;
-    }
-    let fallo: string | null = null;
-    for (const sesion of sesiones) {
-      try {
-        await this.didit.borrarSesion(sesion);
-        await this.repo.confirmarSesionDidit(solicitudId, sesion);
-      } catch (error) {
-        fallo = descripcion(error);
-      }
-    }
-    if (fallo !== null) {
-      await this.repo.falloDidit(solicitudId, fallo).catch(() => undefined);
-      this.logger.warn(`Didit no confirmó todos los borrados de la solicitud ${solicitudId} (${fallo})`);
-    }
+  // Mejor esfuerzo (compartido con la revocación): un fallo de Didit NO bloquea la eliminación; los ids pendientes ya están
+  // guardados en la solicitud y la tarea programada los reintenta hasta confirmar.
+  private borrarEnDidit(solicitudId: string): Promise<void> {
+    return borrarSesionesDeSolicitud(this.repo, this.didit, this.logger, solicitudId);
   }
 }
 

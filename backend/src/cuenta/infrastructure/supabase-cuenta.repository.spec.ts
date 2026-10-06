@@ -97,6 +97,45 @@ describe('SupabaseCuentaRepository', () => {
     });
   });
 
+  describe('revocación y reactivación (entrega 2)', () => {
+    it('revocar_biometria: entiende cada respuesta', async () => {
+      cliente.rpc.mockResolvedValueOnce({ data: { solicitud_id: 'sol-9' }, error: null });
+      await expect(repo.revocarBiometria('u-1', 'cliente', 'app')).resolves.toEqual({ tipo: 'revocada', solicitudId: 'sol-9' });
+      expect(cliente.rpc).toHaveBeenCalledWith('revocar_biometria', { p_user_id: 'u-1', p_rol: 'cliente', p_canal: 'app' });
+      cliente.rpc.mockResolvedValueOnce({ data: { ya_desactivada: true }, error: null });
+      await expect(repo.revocarBiometria('u-1', 'cliente', 'app')).resolves.toEqual({ tipo: 'ya_desactivada' });
+      cliente.rpc.mockResolvedValueOnce({ data: { bloqueo: 'PAGO_PENDIENTE' }, error: null });
+      await expect(repo.revocarBiometria('u-1', 'conductor', 'app')).resolves.toEqual({ tipo: 'bloqueo', codigo: 'PAGO_PENDIENTE' });
+      cliente.rpc.mockResolvedValueOnce({ data: { estado: 'eliminando' }, error: null });
+      await expect(repo.revocarBiometria('u-1', 'cliente', 'app')).resolves.toEqual({ tipo: 'no_disponible', estado: 'eliminando' });
+      cliente.rpc.mockResolvedValueOnce({ data: { bloqueo: 'PQRS_ABIERTA' }, error: null });
+      await expect(repo.revocarBiometria('u-1', 'cliente', 'app')).rejects.toThrow('respuesta inesperada');
+      cliente.rpc.mockResolvedValueOnce({ data: null, error: { code: 'P0001', message: 'detalle con datos' } });
+      await expect(repo.revocarBiometria('u-1', 'cliente', 'app')).rejects.toThrow('revocar_biometria falló (P0001)');
+    });
+
+    it('registrar_reaceptacion: true si quedó registrada, false si la cuenta no está desactivada', async () => {
+      cliente.rpc.mockResolvedValueOnce({ data: { ok: true }, error: null });
+      await expect(repo.registrarReaceptacion('u-1', '1.0')).resolves.toBe(true);
+      expect(cliente.rpc).toHaveBeenCalledWith('registrar_reaceptacion', { p_user_id: 'u-1', p_version: '1.0' });
+      cliente.rpc.mockResolvedValueOnce({ data: { error: 'NO_DESACTIVADA' }, error: null });
+      await expect(repo.registrarReaceptacion('u-1', '1.0')).resolves.toBe(false);
+      cliente.rpc.mockResolvedValueOnce({ data: {}, error: null });
+      await expect(repo.registrarReaceptacion('u-1', '1.0')).rejects.toThrow('respuesta inesperada');
+    });
+
+    it('reactivar_cuenta: ok o el código de lo que falta', async () => {
+      cliente.rpc.mockResolvedValueOnce({ data: { ok: true }, error: null });
+      await expect(repo.reactivarCuenta('u-1')).resolves.toEqual({ tipo: 'ok' });
+      for (const codigo of ['NO_DESACTIVADA', 'REACEPTACION_BIOMETRICA_PENDIENTE', 'VERIFICACION_PENDIENTE']) {
+        cliente.rpc.mockResolvedValueOnce({ data: { error: codigo }, error: null });
+        await expect(repo.reactivarCuenta('u-1')).resolves.toEqual({ tipo: 'error', codigo });
+      }
+      cliente.rpc.mockResolvedValueOnce({ data: { error: 'OTRA' }, error: null });
+      await expect(repo.reactivarCuenta('u-1')).rejects.toThrow('respuesta inesperada');
+    });
+  });
+
   describe('funciones restantes', () => {
     it('confirmar, fallo de Didit, cerrar y purgar llaman a su función con sus parámetros', async () => {
       cliente.rpc.mockResolvedValue({ data: 4, error: null });
