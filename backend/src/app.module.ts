@@ -6,6 +6,9 @@ import { ThrottlerModule } from '@nestjs/throttler';
 import { AuthModule } from './auth/auth.module.js';
 import { OCRModule } from './ocr/ocr.module.js';
 import { DiditModule } from './didit/didit.module.js';
+import { CuentaModule } from './cuenta/cuenta.module.js';
+import { EstadoCuentaModule } from './cuenta/estado-cuenta.module.js';
+import { EstadoCuentaGuard } from './cuenta/presentation/estado-cuenta.guard.js';
 import { LegalModule } from './legal/legal.module.js';
 import { RetencionModule } from './retencion/retencion.module.js';
 import { VehiculosModule } from './vehiculos/vehiculos.module.js';
@@ -44,13 +47,18 @@ import { validateEnv } from './config/env.validation.js';
     RetencionModule,
     VehiculosModule,
     ServiciosModule,
+    // HU33: estado de la cuenta (lo lee el guard global) y eliminación de cuenta.
+    EstadoCuentaModule,
+    CuentaModule,
   ],
   providers: [
     // Registrados aquí (no en main.ts) para que también apliquen en las pruebas e2e.
     { provide: APP_PIPE, useFactory: crearValidationPipe },
     { provide: APP_FILTER, useClass: HttpExceptionFilter },
-    // Guards globales, en este orden: primero el token, después el rol (D-8) la re-aceptación y @RequiereAceptacion (HU32).
+    // Guards globales, en este orden: primero el token, después el estado de la cuenta (HU33: 401 si fue eliminada,
+    // 503 si no se puede leer), luego el rol (D-8), la re-aceptación y @RequiereAceptacion (HU32).
     { provide: APP_GUARD, useClass: JwtAuthGuard },
+    { provide: APP_GUARD, useClass: EstadoCuentaGuard },
     { provide: APP_GUARD, useClass: RolesGuard },
     { provide: APP_GUARD, useClass: PoliticasGuard },
     { provide: APP_GUARD, useClass: RequiereAceptacionGuard },
