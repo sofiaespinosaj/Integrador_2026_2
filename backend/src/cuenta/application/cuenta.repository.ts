@@ -1,5 +1,14 @@
 import type { CodigoBloqueo } from '../domain/codigos.js';
 
+// anonimizar_cuenta encontró la cuenta fuera de «eliminando»: otra llamada simultánea ya la terminó (o la devolvió a su
+// estado por un bloqueo tardío). No es un fallo del sistema: la eliminación se vuelve a evaluar desde el principio.
+export class CuentaNoEnEliminacionError extends Error {
+  constructor() {
+    super('La cuenta ya no está en eliminación');
+    this.name = 'CuentaNoEnEliminacionError';
+  }
+}
+
 export type CanalSolicitud = 'app' | 'web';
 export type RolCuenta = 'cliente' | 'conductor';
 export type PasoEliminacion = 'didit' | 'anonimizar' | 'auth' | 'cerrar';

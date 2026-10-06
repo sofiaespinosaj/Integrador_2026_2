@@ -90,6 +90,11 @@ describe('SupabaseCuentaRepository', () => {
       cliente.rpc.mockResolvedValueOnce({ data: null, error: { code: 'P0001' } });
       await expect(repo.anonimizar('u-1', 'sol-1')).rejects.toThrow('anonimizar_cuenta falló (P0001)');
     });
+
+    it('ANONIMIZAR_SIN_INICIAR (otra llamada simultánea ya terminó) es un error tipado, no un fallo del sistema', async () => {
+      cliente.rpc.mockResolvedValueOnce({ data: null, error: { code: 'P0001', message: 'ANONIMIZAR_SIN_INICIAR' } });
+      await expect(repo.anonimizar('u-1', 'sol-1')).rejects.toThrow('La cuenta ya no está en eliminación');
+    });
   });
 
   describe('funciones restantes', () => {

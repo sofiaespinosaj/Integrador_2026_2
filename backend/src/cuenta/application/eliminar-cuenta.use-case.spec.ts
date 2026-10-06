@@ -8,7 +8,7 @@ import {
 } from '@nestjs/common';
 import type { AuthGateway } from '../../auth/application/auth.gateway.js';
 import type { AuthUser } from '../../auth/domain/auth-user.js';
-import type { CuentaRepository } from './cuenta.repository.js';
+import { CuentaNoEnEliminacionError, type CuentaRepository } from './cuenta.repository.js';
 import type { DiditBorradoGateway } from './didit-borrado.gateway.js';
 import { EliminarCuentaUseCase } from './eliminar-cuenta.use-case.js';
 
@@ -225,6 +225,45 @@ describe('EliminarCuentaUseCase', () => {
       repo.anonimizar.mockRejectedValue(new Error('x'));
       repo.marcarFallida.mockRejectedValue(new Error('y'));
       await expect(useCase.ejecutar(USER)).rejects.toBeInstanceOf(InternalServerErrorException);
+    });
+
+    describe('dos llamadas simultáneas de la misma cuenta (la que llega tarde)', () => {
+      it('si la otra ya la eliminó: se vuelve a evaluar y responde 401 «Tu sesión expiró», NO un 500', async () => {
+        const { useCase, repo, auth } = preparar();
+        repo.anonimizar.mockRejectedValueOnce(new CuentaNoEnEliminacionError());
+        repo.iniciarEliminacion
+          .mockResolvedValueOnce({ tipo: 'iniciada', solicitudId: SOLICITUD } as never)
+          .mockResolvedValueOnce({ tipo: 'eliminada' } as never);
+        await expect(useCase.ejecutar(USER)).rejects.toBeInstanceOf(UnauthorizedException);
+        expect(repo.marcarFallida).not.toHaveBeenCalled();
+        expect(auth.deleteUser).not.toHaveBeenCalled();
+      });
+
+      it('si la otra devolvió la cuenta a su estado (bloqueo tardío): la segunda pasada la bloquea con el mismo code', async () => {
+        const { useCase, repo } = preparar();
+        repo.anonimizar.mockRejectedValueOnce(new CuentaNoEnEliminacionError());
+        repo.iniciarEliminacion
+          .mockResolvedValueOnce({ tipo: 'iniciada', solicitudId: SOLICITUD } as never)
+          .mockResolvedValueOnce({ tipo: 'bloqueo', codigo: 'SERVICIOS_SOLICITADOS' } as never);
+        const e = await fallo(useCase.ejecutar(USER));
+        expect(e).toBeInstanceOf(ConflictException);
+        expect((e.getResponse() as { code: string }).code).toBe('SERVICIOS_SOLICITADOS');
+      });
+
+      it('si la segunda pasada puede seguir, termina bien (200)', async () => {
+        const { useCase, repo } = preparar();
+        repo.anonimizar.mockRejectedValueOnce(new CuentaNoEnEliminacionError());
+        await expect(useCase.ejecutar(USER)).resolves.toEqual({ estado: 'completada', diditPendiente: false });
+        expect(repo.iniciarEliminacion).toHaveBeenCalledTimes(2);
+      });
+
+      it('si la carrera se repite dos veces seguidas, responde el 500 reintentable (no hay bucle)', async () => {
+        const { useCase, repo } = preparar();
+        repo.anonimizar.mockRejectedValue(new CuentaNoEnEliminacionError());
+        const e = await fallo(useCase.ejecutar(USER));
+        expect(e).toBeInstanceOf(InternalServerErrorException);
+        expect(repo.iniciarEliminacion).toHaveBeenCalledTimes(2);
+      });
     });
 
     it('un reintento tras un fallo vuelve a llamar al mismo flujo completo y termina bien', async () => {

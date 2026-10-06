@@ -18,7 +18,7 @@ import {
   MSG_SESION_EXPIRADA,
   type CodigoBloqueo,
 } from '../domain/codigos.js';
-import { CuentaRepository, type CanalSolicitud, type PasoEliminacion } from './cuenta.repository.js';
+import { CuentaNoEnEliminacionError, CuentaRepository, type CanalSolicitud, type PasoEliminacion, type RolCuenta } from './cuenta.repository.js';
 import { DiditBorradoGateway } from './didit-borrado.gateway.js';
 
 export interface ResultadoEliminacion {
@@ -44,6 +44,16 @@ export class EliminarCuentaUseCase {
     const rol = await this.auth.getUserRole(user.id);
     if (rol === 'admin') throw new ForbiddenException(MSG_ADMIN_NO_ELIMINA);
 
+    // Dos llamadas simultáneas de la misma cuenta: la que llega tarde se encuentra con que la otra ya terminó. En vez de un 500
+    // se vuelve a evaluar desde el principio una vez (eliminada → 401; si la otra la devolvió a su estado, continúa o se bloquea).
+    const resultado = await this.intentar(user, rol, canal);
+    if (resultado !== 'repetir') return resultado;
+    const segundo = await this.intentar(user, rol, canal);
+    if (segundo !== 'repetir') return segundo;
+    throw new InternalServerErrorException({ message: MENSAJES.ELIMINACION_FALLIDA, code: CODIGO_ELIMINACION_FALLIDA });
+  }
+
+  private async intentar(user: AuthUser, rol: RolCuenta | null, canal: CanalSolicitud): Promise<ResultadoEliminacion | 'repetir'> {
     const inicio = await this.repo.iniciarEliminacion(user.id, rol, canal);
     switch (inicio.tipo) {
       case 'bloqueo':
@@ -76,6 +86,7 @@ export class EliminarCuentaUseCase {
       await this.repo.cerrarEliminacion(user.id, solicitudId);
     } catch (error) {
       if (error instanceof HttpException) throw error;
+      if (error instanceof CuentaNoEnEliminacionError) return 'repetir';
       await this.repo.marcarFallida(solicitudId, paso).catch(() => undefined);
       // Solo identificadores: ni correo, ni nombre, ni ids de sesión de Didit.
       this.logger.error(`Eliminación fallida (solicitud ${solicitudId}, paso ${paso}): ${descripcion(error)}`);

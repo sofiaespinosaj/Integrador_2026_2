@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import {
   CuentaRepository,
+  CuentaNoEnEliminacionError,
   type CanalSolicitud,
   type FiltroSolicitudes,
   type PasoEliminacion,
@@ -75,6 +76,8 @@ export class SupabaseCuentaRepository extends CuentaRepository {
 
   async anonimizar(userId: string, solicitudId: string): Promise<ResultadoAnonimizacion> {
     const { data, error } = await this.admin.rpc('anonimizar_cuenta', { p_user_id: userId, p_solicitud_id: solicitudId });
+    // La función lanza ANONIMIZAR_SIN_INICIAR cuando la cuenta ya no está «eliminando» (otra llamada simultánea la terminó).
+    if (error?.message === 'ANONIMIZAR_SIN_INICIAR') throw new CuentaNoEnEliminacionError();
     if (error) throw this.fallo('anonimizar_cuenta', error.code);
     const resultado = data as Json;
     if (resultado && esCodigoBloqueo(resultado.bloqueo)) return { bloqueo: resultado.bloqueo };
