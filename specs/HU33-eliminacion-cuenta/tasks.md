@@ -42,11 +42,12 @@
 
 ## Bloque A — Base de datos (entrega 1)
 
-### [ ] T03 · Migración 1 y su reversa, como archivos (no se ejecutan)
+### [x] T03 · Migración 1 y su reversa, como archivos (no se ejecutan)
 - **Qué:** `supabase/migrations/20261006000000_hu33_a_cuenta.sql` (verificación previa que aborta sin cambios, `estado_cuenta`, `solicitudes_eliminacion`, secuencia de placas, las 13 funciones y las concesiones) y `specs/HU33-eliminacion-cuenta/sql/reversas/1-reversa-cuenta.sql`. Además `sql/verificar-1-solo-lectura.sql` (un JSON): tablas con RLS activo, política `solicitudes_admin_lee`, y `has_function_privilege` para `anon`, `authenticated` y `service_role` en cada función.
 - **Verifica:** revisión línea a línea contra el JSON de T01; `grep` de que ninguna sentencia toca una tabla existente salvo lectura; el archivo es idempotente donde corresponde y no contiene llaves ni datos.
 - **Cubre:** RNF-01, RNF-07, RNF-11, RF-20 a RF-28, RF-30, RF-55 a RF-57.
 - **Commit:** `feat(db): migración 1 de la HU33, estado de cuenta, solicitudes y funciones`.
+- **Hecha (2026-10-06).** Archivos: `supabase/migrations/20261006000000_hu33_a_cuenta.sql` (y, adelantadas, la 2 y la 3 como archivos **sin ejecutar**), reversas en `sql/reversas/`, `sql/verificar-1-solo-lectura.sql` y `sql/verificar-2-solo-lectura.sql`. **Validación hecha:** el SQL pasa el analizador real de Postgres (`libpg-query`: sintaxis de todas las sentencias y de los 12 cuerpos PL/pgSQL). **No validado** (solo se puede en la base): que las columnas y los triggers se comporten como se espera; eso lo cubren la verificación previa de la migración, la puerta T04 y `test:hu33`.
 
 ### [ ] T04 · 👤 PUERTA · Ejecutar la migración 1
 - **Qué:** además de la migración, Sofía corre [sql/03-etiquetas-enums.sql](sql/03-etiquetas-enums.sql) (solo lectura; trae las etiquetas de los enums y lo que quedó cortado en el JSON de T01: FK hacia `auth.users`, índices únicos restantes y columnas con ids de Didit) **antes** de ejecutar la migración y me pega `diagnostico_hu33_d`. Yo te aviso del bloque; Sofía **avisa al equipo** (es aditiva, pero crea tablas y funciones en la base compartida), ejecuta el archivo en el SQL Editor y pega el resultado de `verificar-1-solo-lectura.sql`.
