@@ -60,54 +60,62 @@
 
 ## Bloque B — Backend, entrega 1
 
-### [ ] T05 · Dominio y puertos del módulo `cuenta`
+### [x] T05 · Dominio y puertos del módulo `cuenta`
 - **Archivos:** `backend/src/cuenta/domain/codigos.ts` (`SERVICIO_EN_CURSO`, `SERVICIOS_SOLICITADOS`, `PAGO_PENDIENTE`, `ELIMINACION_EN_CURSO`, `ELIMINACION_FALLIDA`, `CUENTA_DESACTIVADA`, `ESTADO_CUENTA_NO_DISPONIBLE`, `ELIMINACION_NO_DISPONIBLE`, … con sus mensajes en español), `domain/estado-cuenta.ts`, `application/cuenta.repository.ts` (puerto), `application/didit-borrado.gateway.ts` (puerto) y sus pruebas.
 - **Verifica:** `npx vitest run src/cuenta/domain` y `npx tsc --noEmit`; los mensajes del bloqueo de solicitados dicen que podrá cancelar «cuando pase la hora de recogida»; el de servicio en curso **no** promete cancelar.
 - **Cubre:** RF-10 a RF-12, RF-16, RF-44, RNF-03.
 - **Commit:** `feat(cuenta): códigos, mensajes y puertos del módulo de cuenta`.
+- **Hecha (2026-10-06).** El bloqueo `PQRS_ABIERTA` ya no existe (decisión de Sofía): hay tres bloqueos.
 
-### [ ] T06 · Repositorio Supabase y adaptador de Didit
+### [x] T06 · Repositorio Supabase y adaptador de Didit
 - **Archivos:** `infrastructure/supabase-cuenta.repository.ts` (llama a las funciones por `rpc`, repite `iniciar_eliminacion` una vez ante `23505`, traduce `{bloqueo}`, `{error: 'ESQUEMA_NO_LISTO'}` y errores de base), `infrastructure/didit-borrado.adapter.ts` (envuelve `DiditApiClient.deleteSession`), con pruebas unitarias con cliente simulado.
 - **Verifica:** una prueba por función SQL (argumentos y traducción de la respuesta); el `Logger` no recibe ids de sesión ni datos personales (espía).
 - **Cubre:** RF-30, RF-33, RF-35, RF-80 a RF-83, RNF-02.
 - **Commit:** `feat(cuenta): repositorio de cuenta sobre las funciones SQL y adaptador de Didit`.
+- **Hecha (2026-10-06).** Un bloqueo con un código fuera de los tres se rechaza como respuesta inesperada.
 
-### [ ] T07 · `EstadoCuentaGuard` y decoradores
+### [x] T07 · `EstadoCuentaGuard` y decoradores
 - **Archivos:** `presentation/estado-cuenta.guard.ts`, `presentation/decorators/permite-cuenta.decorator.ts`; registro en `app.module.ts` (**segundo** guard global, tras `JwtAuthGuard`); `@PermiteCuenta('desactivada','eliminando')` en `me.controller.ts` y en `POST /auth/logout`.
 - **Verifica:** pruebas de matriz estado × decorador × ruta pública; **sin fila = activa**; `eliminada` → 401; **error de lectura → 503 `ESTADO_CUENTA_NO_DISPONIBLE`** (falla cerrado); `eliminando` → 409 `ELIMINACION_EN_CURSO` salvo rutas permitidas; el orden de guards queda fijado por una prueba.
 - **Cubre:** RF-31, RF-40 a RF-44.
 - **Commit:** `feat(cuenta): guard de estado de cuenta que falla cerrado`.
+- **Hecha (2026-10-06).** Se agregó `EstadoCuentaModule` (solo la lectura del estado) para que `AuthModule` y el guard global lo usen sin dependencia circular con `CuentaModule`. `@PermiteCuenta` en `GET /me` y `POST /auth/logout`; los de `aceptaciones` y `didit` quedan para la entrega 2 (T25).
 
-### [ ] T08 · `estadoCuenta` en la sesión y `deleteUser` idempotente
+### [x] T08 · `estadoCuenta` en la sesión y `deleteUser` idempotente
 - **Archivos:** `auth/application/auth.service.ts` (`usuarioDeSesion` suma `estadoCuenta`), `auth/domain/auth-user.ts`, `auth/infrastructure/supabase-auth.gateway.ts` (`deleteUser` ignora `user_not_found`), sus pruebas.
 - **Verifica:** pruebas existentes de auth siguen verdes; el deshacer-registro sigue igual; `/me` y el login devuelven `estadoCuenta: 'activa'` sin fila.
 - **Cubre:** RF-35, RF-43; aviso al equipo (cambio compartido).
 - **Commit:** `feat(auth): estado de cuenta en la sesión y borrado de usuario idempotente`.
+- **Hecha (2026-10-06).** `AuthModule` ahora exporta `AuthGateway` (lo usa el caso de uso). `/me` reutiliza el estado que dejó el guard (una sola lectura). Las pruebas existentes de auth solo cambiaron en el campo nuevo `estadoCuenta: 'activa'`.
 
-### [ ] T09 · `EliminarCuentaUseCase`
+### [x] T09 · `EliminarCuentaUseCase`
 - **Archivos:** `application/eliminar-cuenta.use-case.ts` y pruebas.
 - **Qué:** orden de §4.4 del diseño: admin → 403; `iniciar_eliminacion`; Didit (mejor esfuerzo); `anonimizar_cuenta`; `deleteUser`; `cerrar_eliminacion`; manejo de `bloqueo` tardío (409, cuenta de vuelta a su estado anterior); marca `fallida` con el paso.
 - **Verifica:** orden exacto de llamadas; bloqueo → nada más se llama; Didit falla → sigue y `diditPendiente: true`; falla `anonimizar` → no se llama a Auth; `user_not_found` → éxito; reintento tras cada paso; `role = null` elimina; el `Logger` no recibe datos personales.
 - **Cubre:** RF-06, RF-10 a RF-15, RF-30 a RF-36, RF-45, RF-50 a RF-53, RNF-02.
 - **Commit:** `feat(cuenta): caso de uso de eliminación de cuenta con reintento idempotente`.
+- **Hecha (2026-10-06).**
 
-### [ ] T10 · Controlador, límite de intentos y lectura para el administrador
+### [x] T10 · Controlador, límite de intentos y lectura para el administrador
 - **Archivos:** `presentation/cuenta.controller.ts` (`DELETE /cuenta`, sin parámetros ni cuerpo; `@AllowWithoutRole`, `@PermitePoliticasPendientes`, `@PermiteCuenta('desactivada','eliminando')`, `ThrottlerGuard` con el límite nuevo `eliminacion` 5/15 min), `presentation/admin-solicitudes.controller.ts` (`GET /admin/solicitudes-eliminacion`, `@Roles('admin')`, sin ids de Didit), `cuenta.module.ts`, `app.module.ts` (módulo y límite), e2e.
 - **Verifica (e2e con fakes):** borra la **propia**; **no la ajena** (id en URL → 404; en cuerpo → 400; token de otro rol no sirve); 409 con cada `code` sin cambios; 401 sin token y con cuenta `eliminada`; 403 admin; 503 fail-closed; token previo rechazado tras eliminar; límite `eliminacion`.
 - **Cubre:** RF-51 a RF-54, RF-57, RNF-08.
 - **Commit:** `feat(cuenta): endpoint DELETE /cuenta y lectura de solicitudes para el administrador`.
+- **Hecha (2026-10-06).** **Dos desviaciones respecto al texto de la tarea:** (1) el límite de intentos **reutiliza el límite `login`** (5 cada 15 min por IP, con su propio contador por ruta) en vez de crear uno nuevo: un límite nuevo en `ThrottlerModule` se habría aplicado también a registro, login y licencia, porque esas rutas solo saltan los que nombran; (2) un id **en el cuerpo** de `DELETE /cuenta` **se ignora** (no hay `@Body`), no responde 400; lo que se prueba es que solo se borra la cuenta del token. En `test/helpers.ts` (compartido) `crearApp` ahora sustituye por fakes `EstadoCuentaRepository`, `CuentaRepository` y los dos servicios del scheduler; sin eso todo e2e fallaría por el guard que falla cerrado.
 
-### [ ] T11 · Scheduler: reintento de Didit y purga de marcas
+### [x] T11 · Scheduler: reintento de Didit y purga de marcas
 - **Archivos:** `application/reintentar-didit.service.ts`, `application/purgar-eliminadas.service.ts`, `cuenta.scheduler.ts` (al arrancar y a las 3:30 a. m. de Bogotá; `CUENTA_MARCA_DIAS`, por omisión 8, en `.env.example`), pruebas.
 - **Verifica:** 200 y 404 confirman; 500 deja pendiente y suma intentos; a los **7 días** enciende `didit_requiere_atencion`; la purga usa los días configurados; un fallo no tumba el arranque; solo se registran conteos.
 - **Cubre:** RF-41, RF-46 (RF-83), RNF-02.
 - **Commit:** `feat(cuenta): reintento de borrado en Didit y purga de marcas de cuentas eliminadas`.
+- **Hecha (2026-10-06).** `CUENTA_MARCA_DIAS` (8 por omisión) en `.env.example`.
 
-### [ ] T12 · Compilar, reiniciar y comparar con la línea base
+### [ ] T12 · Compilar, reiniciar y comparar con la línea base (**parcial: medido y compilado, SIN reiniciar**)
 - **Qué:** `npm run build` en `backend/`, `docker restart lavacarti-backend` y **te lo aviso**; `npx vitest run`, `npm run test:e2e`, `npm run lint`, `npx tsc --noEmit`.
 - **Verifica:** nada peor que la línea base de T02 (lint con 3 advertencias; e2e con 1 fallo previo, el 429 del registro número 11); el contenedor arranca; `GET /legal` responde.
 - **Cubre:** RNF-09.
 - **Commit:** `chore(HU33): bloque B del backend verificado` (anota cifras en `tasks.md`). **Push.**
+- **Medido (2026-10-06):** unitarias **634** pasan (41 archivos; antes 560); e2e **280 de 281** (el único fallo es el previo, «429 en el registro número 11»; antes 257 de 258); lint **3 advertencias** (las de siempre; las 5 nuevas que salieron se corrigieron); `tsc` sin errores; `npm run build` compila. **Pendiente: `docker restart lavacarti-backend`**: por instrucción de Sofía no se reinicia hasta que T04 (migración 1) esté hecha; con el contenedor reiniciado antes, el guard leería `estado_cuenta` y, al no existir la tabla, **todas las rutas autenticadas responderían 503**.
 
 ---
 
