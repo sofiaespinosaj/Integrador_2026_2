@@ -111,12 +111,13 @@
 - **Commit:** `feat(cuenta): reintento de borrado en Didit y purga de marcas de cuentas eliminadas`.
 - **Hecha (2026-10-06).** `CUENTA_MARCA_DIAS` (8 por omisión) en `.env.example`.
 
-### [ ] T12 · Compilar, reiniciar y comparar con la línea base (**parcial: medido y compilado, SIN reiniciar**)
+### [x] T12 · Compilar, reiniciar y comparar con la línea base (**compilado y verificado; el contenedor no existe: ver nota**)
 - **Qué:** `npm run build` en `backend/`, `docker restart lavacarti-backend` y **te lo aviso**; `npx vitest run`, `npm run test:e2e`, `npm run lint`, `npx tsc --noEmit`.
 - **Verifica:** nada peor que la línea base de T02 (lint con 3 advertencias; e2e con 1 fallo previo, el 429 del registro número 11); el contenedor arranca; `GET /legal` responde.
 - **Cubre:** RNF-09.
 - **Commit:** `chore(HU33): bloque B del backend verificado` (anota cifras en `tasks.md`). **Push.**
-- **Medido (2026-10-06):** unitarias **634** pasan (41 archivos; antes 560); e2e **280 de 281** (el único fallo es el previo, «429 en el registro número 11»; antes 257 de 258); lint **3 advertencias** (las de siempre; las 5 nuevas que salieron se corrigieron); `tsc` sin errores; `npm run build` compila. **Pendiente: `docker restart lavacarti-backend`**: por instrucción de Sofía no se reinicia hasta que T04 (migración 1) esté hecha; con el contenedor reiniciado antes, el guard leería `estado_cuenta` y, al no existir la tabla, **todas las rutas autenticadas responderían 503**.
+- **Hecha (2026-10-06, tras T04).** `npm run build` compila. **El contenedor `lavacarti-backend` NO existe** (`docker restart` responde «No such container»; no hay contenedores en ninguno de los dos contextos de Docker y nada escucha en 3000), así que no hubo nada que reiniciar. Se comprobó el arranque con **el mismo build** como proceso local en el puerto **3100** (sin tocar el 3000), contra la base real ya con la migración 1: arranca; `GET /legal` → **200**; `DELETE /cuenta` sin sesión → **401**; `GET /me` sin sesión → **401**; al arrancar, el reintento de Didit leyó `solicitudes_eliminacion` (0 solicitudes), la purga ejecutó `purgar_cuentas_eliminadas` (0) y la retención de la HU32 corrió (0). Eso confirma que las funciones y tablas de la migración 1 son accesibles para el backend. El proceso de prueba se detuvo (3100 libre). **No se creó ninguna cuenta ni se escribió nada a propósito.** Cifras: `tsc` sin errores; unitarias **634** pasan (41 archivos); e2e **283 de 284** (el único fallo es el previo del registro número 11); lint **3 advertencias**.
+- **Medido (2026-10-06):** unitarias **634** pasan (41 archivos; antes 560); e2e **280 de 281** (el único fallo es el previo, «429 en el registro número 11»; antes 257 de 258); lint **3 advertencias** (las de siempre; las 5 nuevas que salieron se corrigieron); `tsc` sin errores; `npm run build` compila. **(Resuelto el 2026-10-06, tras T04; ver «Hecha» más abajo.) Antes estaba pendiente `docker restart lavacarti-backend`**: por instrucción de Sofía no se reinicia hasta que T04 (migración 1) esté hecha; con el contenedor reiniciado antes, el guard leería `estado_cuenta` y, al no existir la tabla, **todas las rutas autenticadas responderían 503**.
 
 ---
 
@@ -147,14 +148,16 @@
 
 ## Bloque D — Migración 2 y migración 3
 
-### [ ] T16 · Migración 2 y su reversa, como archivos
+### [x] T16 · Migración 2 y su reversa, como archivos
 - **Archivos:** `sql/pendientes/20261006000100_hu33_b_quitar_fk_auth.sql` (7 columnas; imprime las FK extra si las hay) y `sql/pendientes/2-reversa-fk-auth.sql` (`not valid`); **se copia a `supabase/migrations/` solo en T17**, más `sql/verificar-2-solo-lectura.sql` (`fk_que_bloquean_auth()` vacío; ninguna FK de `public` a `public` cambió).
 - **Verifica:** contra `fk_hacia_auth_users` de T01 (nombres y reglas); **no** se toca ninguna FK entre tablas de `public`; `aceptaciones_politica` no está.
+- **Hecha (2026-10-06).** Revisada contra el resultado de T01/03 y `verificar-1` (`fk_que_bloquean_auth_hoy` = las 7 columnas esperadas): el archivo quita exactamente esas 7 y ninguna más. Sigue en `sql/pendientes/`. **Agregado:** `sql/pendientes/1-capturar-fk-antes-solo-lectura.sql` (solo lectura): el SQL Editor no siempre muestra los `RAISE NOTICE`, así que el nombre y la regla de cada FK **se capturan antes** para poder deshacer con exactitud.
 - **Cubre:** RF-26, RNF-07.
 - **Commit:** `feat(db): migración 2 de la HU33, quitar claves foráneas hacia auth.users`.
 
 ### [ ] T17 · 👤 PUERTA · Aviso al equipo y ejecución de la migración 2
 - **Qué:** dejo el **texto del aviso** listo para el equipo (afecta a quien use la base: ya no se borra en cascada al borrar un usuario de Auth desde el panel; las filas de `clientes`/`conductores` quedan con UUID huérfano). Sofía avisa **antes**; **yo copio la migración 2 de `sql/pendientes/` a `supabase/migrations/`** (commit aparte) y ella la ejecuta y pega `verificar-2`.
+- **Preparada, sin ejecutar (2026-10-06):** el texto del aviso está en [aviso-migracion-2.md](aviso-migracion-2.md). Orden: (1) Sofía envía el aviso; (2) corre `sql/pendientes/1-capturar-fk-antes-solo-lectura.sql` y `verificar-2-solo-lectura.sql` (**antes**) y guarda los resultados; (3) yo copio la migración 2 a `supabase/migrations/` en un commit aparte; (4) Sofía la ejecuta; (5) corre `verificar-2` (**después**): `fk_que_bloquean_auth` debe quedar `[]` y `fk_entre_tablas_public` idéntica. **Revisión de código que dependía del borrado en cascada:** no hay nada que cambiar antes de T17 (ver el resumen de la sesión: scripts HU05, HU06 y `test:hu28` limpian por id; `test:rls` HU32/HU28 solo usan `aceptaciones_politica`, que la migración 2 no toca; el deshacer-registro no deja perfiles; los e2e usan fakes). Sí hay una tarea previa a **T19**: T18b.
 - **Verifica:** `fk_que_bloquean_auth()` devuelve `{}`; `GET /cuenta` en el backend ya no responde 503 `ELIMINACION_NO_DISPONIBLE`.
 - **Cubre:** RF-26.
 - **Commit:** `docs(HU33): migración 2 ejecutada y verificada`.
@@ -164,6 +167,13 @@
 - **Verifica:** solo toca la FK de `aceptaciones_politica.user_id`.
 - **Cubre:** RF-27.
 - **Commit:** `feat(db): migración 3 de la HU33, conservar la evidencia de aceptación (pendiente de legal)`.
+
+### [ ] T18b · Antes de T19: scripts de prueba que dependen del borrado en cascada de `aceptaciones_politica`
+- **Por qué:** con la migración 3 (opción B) la FK de `aceptaciones_politica.user_id` se quita y **borrar el usuario ya no borra sus aceptaciones**. Los tres scripts que solo crean cuentas con aceptaciones dejarían filas: `probar-rls-hu32.mjs` (línea 90), `probar-rls-hu28.mjs` (línea 111) y `probar-flujo-hu28.mjs` (línea 96), y además **su propio conteo de «limpieza en 0» fallaría** (cuentan `aceptaciones_politica` de esos ids después de borrar los usuarios).
+- **Cambio mínimo:** en cada `finally`, **antes** de `auth.admin.deleteUser`, borrar con la llave de servicio `aceptaciones_politica` donde `user_id in (ids que creó el script)`. Solo por los ids creados en la corrida, nunca por correo.
+- **Verifica:** `node --check` y revisión; la corrida real de `test:rls` / `test:hu28` solo con tu confirmación, y después de la migración 3.
+- **Commit:** `test(legal): los scripts de prueba borran sus aceptaciones por id antes de borrar la cuenta`.
+- **No hace falta para T17** (la migración 2 no toca `aceptaciones_politica`).
 
 ### [ ] T19 · 👤 PUERTA condicionada · Ejecutar la migración 3 (cuando legal decida)
 - **Qué:** **no bloquea la entrega 1.** Mientras legal no decida, la evidencia se borra en cascada con el usuario (opción A), y `README` lo deja dicho. Si legal elige la opción B, **copio la 3 a `supabase/migrations/`** (commit aparte), Sofía la ejecuta y verifico con una consulta de solo lectura.
