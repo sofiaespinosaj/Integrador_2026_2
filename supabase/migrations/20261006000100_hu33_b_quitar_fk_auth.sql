@@ -1,8 +1,7 @@
 -- ============================================================
 -- HU33 · Migración 2 de 3 · Quitar FK hacia auth.users (7 columnas)
 -- Requiere la migración 1. Reversa: sql/pendientes/2-reversa-fk-auth.sql.
--- ESTE ARCHIVO ESTÁ EN sql/pendientes/ A PROPÓSITO: se copia a supabase/migrations/ solo en la puerta T17
--- (con el aviso al equipo hecho), para que un supabase db push no pueda ejecutarlo antes.
+-- Movida a supabase/migrations/ en la puerta T17, tras el aviso al equipo y la captura de la línea base.
 -- ============================================================
 begin;
 do $$
