@@ -24,18 +24,19 @@
 
 ## Bloque 0 — Datos reales de la base
 
-### [ ] T01 · 👤 PUERTA · Consulta de columnas y restricciones (solo lectura)
+### [x] T01 · 👤 PUERTA · Consulta de columnas y restricciones (solo lectura)
 - **Qué:** Sofía ejecuta [sql/02-consulta-columnas-y-restricciones.sql](sql/02-consulta-columnas-y-restricciones.sql) en el SQL Editor y me pega la celda `diagnostico_hu33_c`. No hay datos personales ni valores de filas: solo catálogo.
 - **Verifica:** el JSON trae `tablas_ausentes` (idealmente vacío), columnas con `nulo` y `max_len`, CHECK, índices únicos, triggers, `fk_hacia_auth_users` con su `on_delete` y `columnas_con_ids_de_didit`.
 - **Cubre:** RNF-07 (parte del esquema real); desbloquea T02.
 - **Commit:** — (no hay cambios; solo la respuesta de Sofía).
 
-### [ ] T02 · Ajustar `design.md` y el SQL borrador con el resultado; medir la línea base
+### [x] T02 · Ajustar `design.md` y el SQL borrador con el resultado; medir la línea base
 - **Qué:** corrijo en [design.md](design.md) §3 los nombres de columnas, longitudes, `NOT NULL`, CHECK, FK extra (si `fk_hacia_auth_users` trae alguna no prevista, la agrego al diseño y a la migración 2) y las columnas con ids de Didit (`registrar_sesiones_didit` y `anonimizar_cuenta` las usan). Si hay algo que no cuadra (tabla ausente, CHECK sobre `placa`, columna inexistente), **me detengo y te lo cuento antes de seguir**. Mido la línea base: `npx vitest run`, `npm run test:e2e`, `npm run lint` (backend); `npx tsc --noEmit`, `npx vitest run`, `npx expo lint` (app).
 - **Archivos:** `specs/HU33-eliminacion-cuenta/design.md`, `diagnostico.md` (anexo con las cifras).
 - **Verifica:** el SQL de §3.1 vuelve a pasar mi revisión contra el JSON; las cifras de línea base quedan anotadas.
 - **Cubre:** RNF-07, RNF-09.
 - **Commit:** `docs(HU33): diseño ajustado al esquema real y línea base`.
+- **Hecha (2026-10-06).** Línea base medida en `develop` @ `1914d49`: **backend** 560 pruebas unitarias pasan (34 archivos); e2e 257/258 (único fallo: «429 en el registro número 11 de la misma IP en una hora», el previo); lint 3 advertencias; `tsc` sin errores. **App:** `tsc` sin errores; 335 pruebas pasan (27 archivos); `expo lint` 3 errores y 7 advertencias. Ajustes del diseño: ver [design.md](design.md) §8.5.
 
 ---
 
@@ -48,7 +49,7 @@
 - **Commit:** `feat(db): migración 1 de la HU33, estado de cuenta, solicitudes y funciones`.
 
 ### [ ] T04 · 👤 PUERTA · Ejecutar la migración 1
-- **Qué:** yo te aviso del bloque; Sofía **avisa al equipo** (es aditiva, pero crea tablas y funciones en la base compartida), ejecuta el archivo en el SQL Editor y pega el resultado de `verificar-1-solo-lectura.sql`.
+- **Qué:** además de la migración, Sofía corre [sql/03-etiquetas-enums.sql](sql/03-etiquetas-enums.sql) (solo lectura; trae las etiquetas de los enums y lo que quedó cortado en el JSON de T01: FK hacia `auth.users`, índices únicos restantes y columnas con ids de Didit) **antes** de ejecutar la migración y me pega `diagnostico_hu33_d`. Yo te aviso del bloque; Sofía **avisa al equipo** (es aditiva, pero crea tablas y funciones en la base compartida), ejecuta el archivo en el SQL Editor y pega el resultado de `verificar-1-solo-lectura.sql`.
 - **Verifica:** las 2 tablas existen con RLS activo; las 13 funciones solo son ejecutables por `service_role`; `select public.fk_que_bloquean_auth()` devuelve las FK pendientes (esperado hasta la migración 2).
 - **Cubre:** RNF-01, RNF-11.
 - **Commit:** `docs(HU33): migración 1 ejecutada y verificada` (anota el resultado en `tasks.md`).
@@ -225,6 +226,7 @@
 
 ### [ ] T30 · README de la HU33
 - **Contenido:** estado y alcance (entregas 1 y 2; **el enlace web, pendiente**: con Google desde el inicio, requiere desplegar el backend); qué se borra y qué se conserva y por qué; la nota para legal sobre la evidencia de aceptación (opción A/B y migración 3); lo que queda fuera (borrado real en Didit con reintento y límite DD-6, pagos y facturas, plazo de conservación del texto legal); cómo probar; **volver a entrar con Google crea una cuenta nueva**; el desfase entre `supabase/migrations/` y la base y la sugerencia de versionar el esquema; **hallazgos ajenos**: `es_admin()` sin `search_path` fijo y ejecutable por `anon`, `perfil.tsx` muestra el rol al cliente.
+- **Decisiones y preguntas a dejar escritas:** (a) **el rastro GPS** (`ubicaciones_conductor`) de los servicios de un cliente que se elimina **se borra**: termina en la dirección del cliente; (b) **pregunta para legal/Credilondon:** `inspeccion_fotos` y `evidencias_lavado` se conservan y **pueden mostrar la placa** del vehículo.
 - **Lista de avisos al equipo (obligatoria):** (1) **el conductor anonimizado queda `bloqueado`**: la asignación futura debe excluir cuentas no `activa`; (2) `es_admin()` sin `search_path`; (3) **`deleteUser` ignora `user_not_found`**; (4) **`/me` y la sesión devuelven `estadoCuenta`**; (5) hay un guard nuevo (el segundo) que lee `estado_cuenta` en cada petición y falla cerrado; (6) migraciones 1 y 2 ejecutadas y qué hacen; (7) las FK hacia `auth.users` ya no existen en esas 7 columnas; (8) `CUENTA_MARCA_DIAS`; (9) `test:hu33` escribe en la base compartida; (10) hay que reconstruir y reiniciar el backend.
 - **Commit:** `docs(HU33): README de la eliminación de cuenta`.
 

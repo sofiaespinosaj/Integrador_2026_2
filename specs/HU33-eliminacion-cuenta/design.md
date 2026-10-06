@@ -57,7 +57,6 @@ do $$
 declare
   falta text[] := '{}';
   r     record;
-  udt   text;
 begin
   for r in
     select v.t, v.c
@@ -84,14 +83,14 @@ begin
       ('vehiculos','chasis'),('vehiculos','vin'),('vehiculos','licencia_transito'),
       ('vehiculos','cedula_propietario'),('vehiculos','propietario_nombres'),
       ('vehiculos','soat_info'),('vehiculos','rtm_info'),
-      ('verificaciones_rostro','user_id'),('verificaciones_rostro','didit_session_id'),
+      ('verificaciones_rostro','user_id'),('verificaciones_rostro','didit_session_id'),('verificaciones_rostro','borrado_didit_at'),
       ('licencias_conduccion','conductor_id'),('licencias_conduccion','didit_session_id'),
-      ('verificaciones_conductor','conductor_id'),('ubicaciones_conductor','conductor_id'),
+      ('verificaciones_conductor','conductor_id'),('ubicaciones_conductor','conductor_id'),('ubicaciones_conductor','servicio_id'),
       ('mensajes','remitente_id'),('mensajes','contenido'),
       ('evidencias_lavado','subido_por'),('evidencias_lavado','nota'),
       ('inspecciones','servicio_id'),('inspecciones','observaciones_conductor'),
       ('inspecciones','correcciones_cliente'),
-      ('pqrs','usuario_id'),('pqrs','asunto'),('pqrs','descripcion'),('pqrs','respuesta'),('pqrs','estado'),
+      ('pqrs','usuario_id'),('pqrs','asunto'),('pqrs','descripcion'),('pqrs','respuesta_admin'),('pqrs','estado'),
       ('pagos','servicio_id'),('pagos','estado'),
       ('aceptaciones_politica','user_id')
     ) as v(t, c)
@@ -169,16 +168,28 @@ begin
           and pg_get_constraintdef(c.oid) ~* '\y(cedula|correo|nombre|apellido|telefono|licencia_conduccion|placa|latitud_recogida|longitud_recogida|latitud_entrega|longitud_entrega|direccion_recogida|direccion_entrega)\y');
   end if;
 
-  -- 'bloqueado' debe ser un valor válido de estado_disponibilidad (si es un enum).
-  select c.udt_name into udt
-    from information_schema.columns c
-   where c.table_schema = 'public' and c.table_name = 'conductores'
-     and c.column_name = 'estado_disponibilidad' and c.data_type = 'USER-DEFINED';
-  if udt is not null and not exists (
-    select 1 from pg_enum e join pg_type t on t.oid = e.enumtypid
-     where t.typname = udt and e.enumlabel = 'bloqueado'
-  ) then
-    raise exception 'HU33: el enum % no tiene el valor bloqueado. No se aplicó nada.', udt;
+  -- Las etiquetas de enum que las funciones comparan por texto deben existir.
+  for r in
+    select v.e, v.l
+    from (values
+      ('estado_pago','pendiente'),
+      ('estado_pqrs','abierto'),('estado_pqrs','en_proceso'),('estado_pqrs','resuelto'),('estado_pqrs','cerrado'),
+      ('estado_servicio','solicitado'),('estado_servicio','conductor_asignado'),
+      ('estado_servicio','en_camino_recogida'),('estado_servicio','inspeccion_inicial'),
+      ('estado_servicio','en_camino_lavadero'),('estado_servicio','en_lavadero'),
+      ('estado_servicio','lavado_en_proceso'),('estado_servicio','lavado_terminado'),
+      ('estado_servicio','en_camino_regreso'),('estado_servicio','vehiculo_entregado'),
+      ('estado_servicio','servicio_finalizado'),('estado_servicio','cancelado'),
+      ('estado_conductor','bloqueado')
+    ) as v(e, l)
+    where not exists (
+      select 1 from pg_enum x join pg_type t on t.oid = x.enumtypid
+       where t.typnamespace = 'public'::regnamespace and t.typname = v.e and x.enumlabel = v.l)
+  loop
+    falta := falta || ('enum ' || r.e || ': ' || r.l);
+  end loop;
+  if cardinality(falta) > 0 then
+    raise exception 'HU33: faltan etiquetas de enum: %. No se aplicó nada.', array_to_string(falta, ', ');
   end if;
 end $$;
 
@@ -290,7 +301,8 @@ create or replace function public.sesiones_didit_de(p_user_id uuid, p_incluye_li
 returns text[] language sql stable security definer set search_path = public, pg_temp as $$
   select coalesce(array_agg(distinct x), '{}')
     from (
-      select v.didit_session_id as x from verificaciones_rostro v where v.user_id = p_user_id
+      select v.didit_session_id as x from verificaciones_rostro v
+       where v.user_id = p_user_id and v.borrado_didit_at is null   -- las ya borradas por la retención (HU32) se omiten
       union all
       select l.didit_session_id from licencias_conduccion l
         join conductores c on c.id = l.conductor_id
@@ -430,7 +442,7 @@ begin
   update mensajes           set contenido = 'Mensaje eliminado' where remitente_id = p_user_id;
   update evidencias_lavado  set nota = null                     where subido_por  = p_user_id;
   update pqrs set asunto = 'Contenido eliminado', descripcion = 'Contenido eliminado',
-                  respuesta = case when respuesta is null then null else 'Contenido eliminado' end
+                  respuesta_admin = case when respuesta_admin is null then null else 'Contenido eliminado' end
    where usuario_id = p_user_id and estado::text in ('resuelto','cerrado');
 
   if v_cliente is not null then
@@ -441,6 +453,9 @@ begin
      where cliente_id = v_cliente;
     update inspecciones i set correcciones_cliente = null
       from servicios s where s.id = i.servicio_id and s.cliente_id = v_cliente;
+    -- Decisión: el rastro GPS del conductor termina en la dirección del cliente.
+    delete from ubicaciones_conductor
+     where servicio_id in (select s.id from servicios s where s.cliente_id = v_cliente);
     delete from vehiculos v
      where v.cliente_id = v_cliente and not exists (select 1 from servicios s where s.vehiculo_id = v.id);
     update vehiculos set placa = 'X' || lpad(nextval('public.seq_placa_anonima')::text, 6, '0'),
@@ -664,7 +679,7 @@ commit;
 
 Son las 7 columnas del RF-26 sin `aceptaciones_politica` (que va sola en la 3): `clientes.user_id`, `conductores.user_id`, `servicios.cancelado_por`, `historial_estados.cambiado_por`, `mensajes.remitente_id`, `pqrs.usuario_id` y `evidencias_lavado.subido_por`.
 
-**Reversa 2.** Vuelve a crear las FK **`not valid`** (no revisa las filas ya anonimizadas, que tendrían UUID huérfano; sí valida lo nuevo). Los nombres y reglas salen del `notice` de la migración; si no coinciden, ajustar:
+**Reversa 2 (comprobada contra el JSON de T01 y la nota de Sofía).** Coincide con las reglas reales: **`CASCADE` en `clientes.user_id` y `conductores.user_id`; `NO ACTION` en las otras cinco** (`servicios.cancelado_por`, `historial_estados.cambiado_por`, `mensajes.remitente_id`, `pqrs.usuario_id`, `evidencias_lavado.subido_por`). **`administradores.user_id` es `CASCADE` y no interviene** (el administrador no se elimina en esta HU). Vuelve a crear las FK **`not valid`** (no revisa las filas ya anonimizadas, que tendrían UUID huérfano; sí valida lo nuevo). Los nombres y reglas salen del `notice` de la migración; si no coinciden, ajustar:
 
 ```sql
 begin;
@@ -974,7 +989,7 @@ Archivo `backend/scripts/probar-flujo-hu33.mjs`, mismo estilo que `probar-flujo-
 | S6 | **Volver a registrarse** | mismo correo y misma cédula, licencia y placa se registran sin 409; **volver a entrar con Google** con ese correo crea un UUID nuevo sin rastro de la cuenta anterior (se comprueba con la API de administración; el inicio de sesión de Google real queda a prueba manual) |
 | S7 | Dos eliminaciones **simultáneas** y un reintento | una sola solicitud; mismo resultado final |
 | S7b | **Bloqueo tardío** | con la cuenta temporal en `eliminando` (estado fijado por la propia cuenta de prueba), crear un servicio `solicitado` **directamente en la base**; reintentar `DELETE /cuenta` → **409** `SERVICIOS_SOLICITADOS`, la cuenta **vuelve a `activa`**, la solicitud queda `rechazada` y no se anonimizó nada (nombre y cédula intactos) |
-| S8 | **Triggers reales** (`clientes_proteger`, `conductores_proteger`, `servicios_proteger`, `servicios_historial`) | `anonimizar_cuenta` **no falla** y **no crea filas** en `historial_estados`. *Si sembrar un estado intermedio falla por el trigger de historial, el script lo informa; no desactiva ningún trigger.* |
+| S8 | **Triggers reales** (`clientes_proteger`, `conductores_proteger`, `servicios_proteger`, `servicios_historial`) | `anonimizar_cuenta` **no falla** y **no crea filas** en `historial_estados`. `servicios_historial` es `AFTER INSERT OR UPDATE OF estado`: **sembrar servicios ya crea filas de historial**, así que el conteo «antes» se toma **después de sembrar**, y la comprobación es que `anonimizar_cuenta` **no cambia ese conteo**. *Si sembrar un estado intermedio falla por el trigger de historial, el script lo informa; no desactiva ningún trigger.* |
 | S9 | Revocar → desactivada → reaceptar → verificar (con `rostro_verificado_at` simulado por la propia cuenta temporal) → reactivar | `CUENTA_DESACTIVADA` en `POST /servicios`; `REACEPTACION_BIOMETRICA_PENDIENTE`; `reactivar` falla sin verificación posterior; evidencia en `estado_cuenta` y solicitudes |
 | S10 | Desactivada elimina | funciona |
 | S11 | Didit | con ids de sesión inexistentes → 404 → `didit_pendiente = false` |
@@ -986,6 +1001,20 @@ Archivo `backend/scripts/probar-flujo-hu33.mjs`, mismo estilo que `probar-flujo-
 ### 8.4 Pruebas manuales en Expo Go (cuenta desechable que crea Sofía)
 
 Opción visible solo para cliente/conductor y **no** para el administrador · aviso completo sin desbordes ni `NaN` · botón deshabilitado hasta escribir `ELIMINAR` (con espacios y minúsculas) · bloqueos con cada mensaje (con un servicio `solicitado` y a menos de 2 h) · doble toque = una solicitud · **modo avión** al confirmar y «Reintentar» · eliminación con éxito → inicio de sesión con el aviso · iniciar sesión de nuevo con ese correo falla · volver a registrar el mismo correo y cédula · **volver a entrar con Google** crea cuenta nueva · desde `sinRol`, `politicasPendientes` y `sinVerificar` aparece «Eliminar mi cuenta» · revocar → pantalla «desactivada» → reaceptar y verificar con Didit → vuelve la app · eliminar desde la pantalla de desactivada · interrupción a medias → «Terminar de eliminar» · iPhone y Android, ~320 dp.
+
+## 8.5 Resultado de T01 aplicado (2026-10-06)
+
+Contrastado con el JSON de la consulta 02 (el mensaje llegó **cortado** después de los índices únicos de `pagos`; la parte de `fk_hacia_auth_users`, `columnas_con_ids_de_didit` y los índices de las demás tablas se pide de nuevo en `sql/03-etiquetas-enums.sql`):
+
+- **Todas las tablas existen** (16 con `inspeccion_fotos`) y **todas las columnas supuestas existen**, salvo una: `pqrs.respuesta` es **`pqrs.respuesta_admin`** (corregido en la verificación previa y en `anonimizar_cuenta`).
+- **Ningún CHECK** afecta a `clientes`, `conductores`, `vehiculos` ni `servicios` (no hay CHECK de placa): la placa neutra `X000001` cabe. Los CHECK que sí existen son de otras tablas: `mensajes_contenido_check` (1 a 1000 caracteres: «Mensaje eliminado» cumple), `pagos_monto_check`, `evidencias_lavado_tipo_check`, `licencias_conduccion_estado_check`, `verificaciones_rostro_*` y `aceptaciones_politica_tipo_check`.
+- **Todas las columnas que se ponen en `NULL` admiten `NULL`** (`is_nullable = YES`); `mensajes.contenido`, `clientes.nombre/apellido/cedula/correo`, `conductores.nombre/apellido/cedula/licencia_conduccion` y `servicios.direccion_*`/`latitud_*`/`longitud_*` son `NOT NULL` y reciben valor neutro. Longitudes: `cedula` 50, `correo` 150, `licencia_conduccion` 50, `nombre`/`apellido` 100, `placa` 7: los neutros caben.
+- **Índices únicos confirmados:** `clientes` (cédula, correo, user_id), `conductores` (cédula, licencia_conduccion, user_id), `licencias_conduccion` (`conductor_id` y `upper(numero_licencia)`), `aceptaciones_politica` (user_id, tipo, versión), `inspecciones` (servicio, tipo). Los de `vehiculos` y demás: pendientes de `sql/03`.
+- **Triggers confirmados:** `clientes_proteger` y `conductores_proteger` (BEFORE UPDATE, `proteger_campos_perfil`), `servicios_proteger` (BEFORE UPDATE), `servicios_historial` (**AFTER INSERT OR UPDATE OF estado**), `servicios_precio` (BEFORE INSERT), `servicios_updated_at`, `pagos_updated_at`, `pqrs_updated_at`, `licencias_conduccion_updated_at`.
+- **`conductores.estado_disponibilidad` es el enum `estado_conductor`**; la verificación previa comprueba que exista `bloqueado`.
+- **`evidencias_lavado.subido_por` e `historial_estados.cambiado_por` admiten `NULL`**; `mensajes.remitente_id` y `pqrs.usuario_id` no (se mantienen como UUID huérfano, como estaba diseñado).
+- **`ubicaciones_conductor` tiene `servicio_id`**: `anonimizar_cuenta` (cliente) borra el GPS de los servicios del cliente.
+- **`sesiones_didit_de`** omite las sesiones de `verificaciones_rostro` con `borrado_didit_at` no nulo (ya borradas por la retención de la HU32); **las de `licencias_conduccion` se mantienen**.
 
 ## 9. Riesgos y lo que necesito de ti
 
