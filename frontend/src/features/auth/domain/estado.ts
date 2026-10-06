@@ -6,6 +6,7 @@ export type Estado =
   | 'cargando'
   | 'sinConexion'
   | 'sinSesion'
+  | 'eliminacionPendiente'
   | 'sinRol'
   | 'politicasPendientes'
   | 'sinVerificar'
@@ -15,6 +16,9 @@ export type Estado =
 // pendientes → «Actualizamos nuestras políticas» (RF-12); sin verificar → «Verifica tu identidad»
 // (RF-37). El administrador no tiene fila en clientes/conductores ni se verifica con Didit.
 export function estadoDe(user: AuthUser): Estado {
+  // HU33: una eliminación a medias va antes que todo; el servidor no atiende nada más hasta terminarla (RF-31).
+  // `desactivada` (revocación biométrica) se resuelve en la entrega 2, con su pantalla.
+  if (user.estadoCuenta === 'eliminando') return 'eliminacionPendiente';
   if (!user.role) return 'sinRol';
   if (user.politicasPendientes.length > 0) return 'politicasPendientes';
   if (user.role !== 'admin' && !user.identidadVerificada) return 'sinVerificar';

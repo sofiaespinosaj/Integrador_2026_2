@@ -13,6 +13,22 @@ const usuario = (cambios: Partial<AuthUser>): AuthUser => ({
 });
 
 describe('estadoDe (HU32, design.md §6.2)', () => {
+  describe('eliminación a medias (HU33)', () => {
+    it('estadoCuenta = eliminando gana sobre todo lo demás, incluso sin rol o con documentos pendientes', () => {
+      expect(estadoDe(usuario({ estadoCuenta: 'eliminando' }))).toBe('eliminacionPendiente');
+      expect(estadoDe(usuario({ estadoCuenta: 'eliminando', role: null }))).toBe('eliminacionPendiente');
+      expect(
+        estadoDe(usuario({ estadoCuenta: 'eliminando', politicasPendientes: ['terminos'], identidadVerificada: false })),
+      ).toBe('eliminacionPendiente');
+    });
+
+    it('activa, sin el campo (servidor anterior) o desactivada (entrega 2) no cambian el flujo de siempre', () => {
+      expect(estadoDe(usuario({ estadoCuenta: 'activa' }))).toBe('conSesion');
+      expect(estadoDe(usuario({}))).toBe('conSesion');
+      expect(estadoDe(usuario({ estadoCuenta: 'desactivada' }))).toBe('conSesion');
+    });
+  });
+
   it('sin rol → completar registro, aunque falte todo lo demás', () => {
     expect(estadoDe(usuario({ role: null, identidadVerificada: false, politicasPendientes: ['terminos'] }))).toBe('sinRol');
   });

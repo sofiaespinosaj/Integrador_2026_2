@@ -22,6 +22,9 @@ function Navegacion() {
         <Stack.Screen name="login" />
         <Stack.Screen name="registro" />
       </Stack.Protected>
+      <Stack.Protected guard={estado === 'eliminacionPendiente'}>
+        <Stack.Screen name="eliminacion-pendiente" />
+      </Stack.Protected>
       <Stack.Protected guard={estado === 'sinRol'}>
         <Stack.Screen name="completar-registro" />
       </Stack.Protected>
@@ -40,6 +43,12 @@ function Navegacion() {
         <Stack.Screen name="conductor/registrar-licencia" />
         <Stack.Screen name="solicitar" />
         <Stack.Screen name="servicios" />
+      </Stack.Protected>
+      {/* «Eliminar mi cuenta» (HU33): también la ve quien aún no completó el registro, aceptó las políticas o verificó su
+          identidad (cuentas recién creadas). Va después de las pantallas propias de cada estado: al cambiar de estado, la app
+          abre la primera pantalla permitida. */}
+      <Stack.Protected guard={estado === 'conSesion' || estado === 'sinRol' || estado === 'politicasPendientes' || estado === 'sinVerificar'}>
+        <Stack.Screen name="cuenta" />
       </Stack.Protected>
       {/* Los documentos se pueden leer en cualquier estado con conexión (también desde el perfil).
           Va de último: al cambiar de estado, la app abre la primera pantalla permitida, y el visor
