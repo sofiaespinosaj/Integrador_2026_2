@@ -113,6 +113,7 @@ Prueba la política contra el backend en marcha (el contenedor `lavacarti-backen
 - Prepara las cuentas **fuera** de la ventana, crea una copia temporal `1.1-prueba` del documento activo, desactiva la 1.0 y activa la copia, hace solo las llamadas del escenario y **cierra la ventana enseguida**.
 - **Escenario B:** quien aceptó la 1.0 recibe el 403 con código, acepta la nueva versión y se crea **un solo** servicio con el mismo `id`. **Escenario A:** quien leyó la 1.0 recibe el 409 al aceptar y no se registra nada.
 - **Siempre revierte** (al terminar, ante un error, SIGINT y SIGTERM) y después **relee y verifica** que la 1.0 vuelve a estar activa con su fecha de vigencia original. Borra la copia de prueba al final (si otra persona no la aceptó mientras tanto).
+- **Resultado (ejecutado por Sofía): 41/41 PASS**, con la ventana cerrada y la 1.0 activa con su fecha original verificada, la copia borrada y la limpieza en 0. Los escenarios A (409 al aceptar) y B (403, aceptar la nueva, un solo servicio con el mismo `id`) quedaron cubiertos de punta a punta. Para este cierre se usó el script **en lugar de los SQL 02 y 03**.
 - ⚠ **Limitación: no usa una transacción.** El cliente de Supabase no tiene transacciones y el backend no tiene acceso directo a Postgres (no hay cadena de conexión ni librería `pg`). El script hace los **mismos pasos y en el mismo orden que los SQL 02 y 03** (primero se desactiva la vigente y después se activa la copia, por el índice de una sola versión activa por tipo), con las mismas precondiciones, **uno por uno**: hay un instante de milisegundos sin política activa. Si el proceso se **mata a la fuerza** (`kill -9`, corte de luz) puede quedar la política cambiada. **Por eso los SQL 02/03 quedan como plan B.**
 
 ### Plan B con SQL (`specs/HU28-politica-servicio/sql/`)
@@ -139,5 +140,19 @@ La lista está en [design.md](design.md) §7.1 y **sigue pendiente de verificaci
 | Unitarias, e2e, lint, `tsc`, bundle de Android | ✔ (cifras arriba) |
 | `test:rls` (HU28: 15/15) | ✔ 2026-10-05 |
 | `test:hu28`, modo por defecto: 32/32 | ✔ |
-| `test:hu28 -- --con-cambio-de-version` (escenarios A y B con cambio de versión) | ⏳ pendiente (lo corre Sofía, avisando al equipo) |
+| `test:hu28 -- --con-cambio-de-version`: **41/41 PASS** (escenarios A y B de punta a punta; ventana cerrada con la 1.0 activa y su `vigente_desde` original verificado; copia borrada; limpieza en 0) | ✔ |
+| Confirmación de Sofía con `01-verificar-antes.sql` (una sola versión activa: la 1.0) | ⏳ pendiente de su confirmación |
 | Pruebas manuales en el celular (casilla, botón, falla de red, doble toque, Android, `Casilla` en otras pantallas) | ⏳ pendiente de la verificación manual de Sofía |
+
+## Qué avisar al equipo
+
+1. **El filtro de errores es compartido** (`common/http-exception.filter.ts`) y ahora puede llevar un `code`: solo lo llevan dos errores nuevos; los demás conservan `{ statusCode, message }`.
+2. **`POST /aceptaciones` acepta `version` opcional** (la que la persona vio); con otra distinta de la vigente responde 409 `VERSION_NO_VIGENTE`. Los flujos que no la envían (registro, biometría, re-aceptación, conductor) siguen igual. *Cambió una prueba de la HU32* que exigía 400 al enviar `version`.
+3. **`GET /aceptaciones/estado` devuelve `aceptadoAt`** (campo nuevo).
+4. **`Casilla` tiene `minHeight: 44`**: mirar el registro, la autorización biométrica y la re-aceptación de políticas.
+5. **A partir de esta HU un cliente debe aceptar la política de servicio para crear un servicio**, por la app o llamando al endpoint (403 con código si no). Editar, consultar y cancelar no la exigen.
+6. **Hay que reconstruir el backend** (`npm run build` y reiniciar el contenedor); sin eso la app nueva recibe «El campo "version" no está permitido».
+7. **No correr `legal:sync` durante pruebas de cambio de versión** (`test:hu28 -- --con-cambio-de-version`): durante esa ventana ningún cliente puede solicitar servicios.
+8. **El texto legal sigue pendiente de Credilondon y legal** (aviso de borrador, marcadores sin completar, funciones aún inexistentes, tensión con el bloqueo de 2 h); y la línea de cancelación del resumen es texto de la app que cambiará la HU29.
+9. Hay un script nuevo, `npm run test:hu28` (separado de `test:rls`), que escribe cuentas temporales en la base compartida y las borra; el modo `--con-cambio-de-version` cambia la política vigente unos segundos y pide escribir SI.
+10. Nota para la HU33: `aceptaciones_politica.user_id` tiene `ON DELETE CASCADE`.
