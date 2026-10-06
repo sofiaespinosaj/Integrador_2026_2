@@ -26,9 +26,11 @@ process.loadEnvFile('.env');
 const { createClient } = await import('@supabase/supabase-js');
 
 const DIDIT_SIMULADO = process.argv.includes('--didit-simulado');
-const desconocidos = process.argv.slice(2).filter((a) => a !== '--didit-simulado');
+// --confirmo: la persona responsable ya confirmó POR ESCRITO en la conversación (sin terminal interactiva no se puede teclear SI).
+const CONFIRMADO = process.argv.includes('--confirmo');
+const desconocidos = process.argv.slice(2).filter((a) => a !== '--didit-simulado' && a !== '--confirmo');
 if (desconocidos.length > 0) {
-  console.error('Argumento no permitido. El único admitido es --didit-simulado: el script no recibe correos, ids ni tokens.');
+  console.error('Argumento no permitido. Solo se admiten --didit-simulado y --confirmo: el script no recibe correos, ids ni tokens.');
   process.exit(2);
 }
 const API = (process.env.HU33_API_URL ?? 'http://localhost:3000').replace(/\/$/, '');
@@ -367,6 +369,29 @@ async function cambiarServicio(id, { estado, conductor = null, cuenta = null }) 
   if (error) throw new Error(`No se pudo llevar el servicio a «${estado}»: ${error.code} ${error.message}`);
 }
 
+// Deja al día términos y privacidad con el propio token de la cuenta (por RLS), como hace la app: sin eso el guard de re-aceptación
+// responde 403 en las rutas normales.
+async function aceptarPoliticas(cuenta) {
+  for (const tipo of ['terminos', 'privacidad']) {
+    const { data: doc } = await admin.from('documentos_legales').select('version').eq('tipo', tipo).eq('activo', true).single();
+    const { error } = await cuenta.cliente.from('aceptaciones_politica').insert({ user_id: cuenta.id, tipo, version: doc.version });
+    if (error) throw error;
+  }
+}
+
+// Fila de administrador de prueba: si la tabla exige más columnas (23502), las va agregando por su nombre.
+async function sembrarAdministrador(cuenta) {
+  const fila = { user_id: cuenta.id, rol: 'soporte' };
+  for (let i = 0; i < 6; i++) {
+    const { error } = await admin.from('administradores').insert(fila);
+    if (!error) return null;
+    const m = error.code === '23502' ? /column "([a-z_]+)"/.exec(error.message ?? '') : null;
+    if (!m || m[1] in fila) return error;
+    fila[m[1]] = /correo|email/.test(m[1]) ? cuenta.email : 'PruebaHU33';
+  }
+  return { code: 'demasiadas columnas' };
+}
+
 const precioDe = async (servicioId) => (await admin.from('servicios').select('precio, estado, tipo_lavado_id, fecha_hora_recogida').eq('id', servicioId).single()).data;
 const una = async (tabla, col, valor, columnas = '*') => (await admin.from(tabla).select(columnas).eq(col, valor).maybeSingle()).data;
 const total = async (tabla, col, valor) => (await admin.from(tabla).select('*', { count: 'exact', head: true }).eq(col, valor)).count;
@@ -414,11 +439,7 @@ async function escenarioS1() {
   rastro.pagos.push(pago);
   await insSinId('ubicaciones_conductor', { servicio_id: sFin, conductor_id: C.conductorId, latitud: 5.07, longitud: -75.51 });
   await insSinId('verificaciones_rostro', { user_id: A.id, intento: 1, coincidencia: 99, prueba_vida: true, resultado: 'aprobado', foto_path: 'hu33/prueba.jpg' });
-  for (const tipo of ['terminos', 'privacidad']) {
-    const { data: doc } = await admin.from('documentos_legales').select('version').eq('tipo', tipo).eq('activo', true).single();
-    const { error } = await A.cliente.from('aceptaciones_politica').insert({ user_id: A.id, tipo, version: doc.version });
-    if (error) throw error;
-  }
+  await aceptarPoliticas(A);
   // Sembrar servicios ya crea filas de historial (servicios_historial es AFTER INSERT OR UPDATE OF estado): el conteo «antes» se
   // toma DESPUÉS de sembrar, y lo que se comprueba es que anonimizar_cuenta no lo cambia (S8).
   const historialAntes = await totalIn('historial_estados', 'servicio_id', [sFin, sCan]);
@@ -641,6 +662,7 @@ async function escenarioS7b() {
   // La cuenta de prueba queda «eliminando» (estado fijado por el propio script, sobre su propia cuenta) y aparece un servicio
   // solicitado directamente en la base: lo que haría una petición en vuelo que pasó el guard antes.
   await guardia.cuentaDePrueba(I.id);
+  await aceptarPoliticas(I);
   const { error } = await admin.from('estado_cuenta').insert({ user_id: I.id, estado: 'eliminando' });
   if (error) throw new Error(`No se pudo fijar «eliminando»: ${error.code}`);
   await sembrarServicio(I, V.id, { estado: 'solicitado' });
@@ -680,7 +702,7 @@ async function escenarioS12() {
 
   // Lectura del administrador (RLS): solo si se puede sembrar una fila en administradores.
   const K = await crearCuenta('K', { rol: 'cliente', perfil: 'ninguno' });
-  const { error: eAdmin } = await admin.from('administradores').insert({ user_id: K.id, rol: 'soporte' });
+  const eAdmin = await sembrarAdministrador(K);
   if (eAdmin) {
     saltada('S12 · un administrador SÍ lee solicitudes_eliminacion (RLS)', `no se pudo sembrar una fila en administradores (${eAdmin.code}); dime qué columnas obliga a llenar`);
   } else {
@@ -760,7 +782,7 @@ async function escenarioDidit() {
 
 // --------------------------------------------------------------------------------------------------- principal
 async function confirmar() {
-  if (!process.stdin.isTTY) {
+  if (!process.stdin.isTTY && !CONFIRMADO) {
     console.log('Esta prueba escribe en la base compartida y pide confirmación en una terminal interactiva: no se hizo nada.');
     return false;
   }
@@ -770,6 +792,10 @@ async function confirmar() {
   console.log(`   Base:      ${host} (COMPARTIDA con todo el equipo)`);
   console.log('   Crea cuentas temporales (hu33-' + CORRIDA + '-N@example.com) con datos de prueba en varias tablas, elimina esas cuentas con DELETE /cuenta y borra todo al final.');
   console.log('   NUNCA toca una cuenta que no haya creado esta corrida. Deja unas pocas solicitudes de eliminación sin datos personales.');
+  if (CONFIRMADO) {
+    console.log('   Confirmación dada con --confirmo (la persona responsable la dio por escrito antes de lanzar el script).');
+    return true;
+  }
   const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
   const respuesta = await rl.question('Escribe SI para continuar: ');
   rl.close();

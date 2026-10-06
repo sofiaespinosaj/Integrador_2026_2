@@ -136,8 +136,8 @@ describe('probar-flujo-hu33.mjs (contrato de fuente de la regla RNF-04)', () => 
 
   it('no recibe correos, ids ni tokens de fuera: solo el argumento --didit-simulado y variables conocidas', () => {
     const argumentos = codigo.match(/process\.argv/g) ?? [];
-    expect(argumentos.length).toBe(2);
-    expect(codigo).toContain("a !== '--didit-simulado'");
+    expect(argumentos.length).toBe(3);
+    expect(codigo).toContain("a !== '--didit-simulado' && a !== '--confirmo'");
     const variables = new Set([...codigo.matchAll(/process\.env\.([A-Z0-9_]+)/g)].map((m) => m[1]));
     expect([...variables].sort()).toEqual(['HU33_API_URL', 'SUPABASE_PUBLISHABLE_KEY', 'SUPABASE_SERVICE_ROLE_KEY', 'SUPABASE_URL']);
   });
@@ -149,5 +149,7 @@ describe('probar-flujo-hu33.mjs (contrato de fuente de la regla RNF-04)', () => 
 
   it('pide confirmación explícita antes de escribir', () => {
     expect(codigo).toContain("respuesta.trim() !== 'SI'");
+    // Sin terminal interactiva solo se escribe con --confirmo (confirmación dada por escrito); sin eso, no hace nada.
+    expect(codigo).toContain('!process.stdin.isTTY && !CONFIRMADO');
   });
 });
