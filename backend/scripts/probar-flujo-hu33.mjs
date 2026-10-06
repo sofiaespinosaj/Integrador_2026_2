@@ -16,6 +16,7 @@
 //  - El barrido de restos de una corrida anterior caída solo toca cuentas con prefijo Y marca.
 //  - Limpieza en `finally` y con SIGINT/SIGTERM; verifica «limpieza en 0».
 //
+// Cubre también la entrega 2 (S9: revocar, cuenta desactivada, reaceptar, verificar y reactivar; S10: una cuenta desactivada se elimina).
 // ESCRIBE en la base compartida (cuentas, perfiles y filas de prueba que luego borra): lo ejecuta Sofía, con su confirmación
 // (hay que escribir SI). Si el backend no responde o no está listo, aborta sin tocar nada.
 import { randomInt, randomUUID } from 'node:crypto';
@@ -379,6 +380,15 @@ async function aceptarPoliticas(cuenta) {
   }
 }
 
+// Autorización biométrica vigente aceptada con el propio token de la cuenta (RLS). Devuelve la versión vigente (null si no hay).
+async function aceptarBiometria(cuenta) {
+  const { data: doc } = await admin.from('documentos_legales').select('version').eq('tipo', 'biometria').eq('activo', true).maybeSingle();
+  if (!doc) return null;
+  const { error } = await cuenta.cliente.from('aceptaciones_politica').insert({ user_id: cuenta.id, tipo: 'biometria', version: doc.version });
+  if (error) throw error;
+  return doc.version;
+}
+
 // Fila de administrador de prueba: si la tabla exige más columnas (23502), las va agregando por su nombre.
 async function sembrarAdministrador(cuenta) {
   const fila = { user_id: cuenta.id, rol: 'soporte' };
@@ -715,6 +725,122 @@ async function escenarioS12() {
   }
 }
 
+// ------------------------------------------------------------------ S9 y S10 · entrega 2: revocar y reactivar
+async function cuentaVerificada(etiqueta) {
+  const c = await crearCuenta(etiqueta, { rol: 'cliente' });
+  await aceptarPoliticas(c);
+  const version = await aceptarBiometria(c);
+  await insSinId('verificaciones_rostro', { user_id: c.id, intento: 1, coincidencia: 99, prueba_vida: true, resultado: 'aprobado', foto_path: 'hu33/prueba.jpg' });
+  return { c, version };
+}
+const estadoDe = async (id) => una('estado_cuenta', 'user_id', id, 'estado, biometria_revocada_at, biometria_reaceptada_at, biometria_reaceptada_version');
+// Lo que haría /didit/verify-status al aprobar una verificación: la propia cuenta de prueba, con la llave de servicio.
+async function simularVerificacion(cuenta) {
+  await guardia.cuentaDePrueba(cuenta.id);
+  const { error } = await admin.from('clientes').update({ rostro_verificado: true, rostro_verificado_at: new Date().toISOString() }).eq('id', cuenta.clienteId);
+  if (error) throw new Error(`No se pudo simular la verificación: ${error.code}`);
+}
+
+async function escenarioS9() {
+  titulo('S9 · Revocar la autorización biométrica → cuenta desactivada → reaceptar → verificar → reactivar');
+  const { c: R, version } = await cuentaVerificada('R');
+  if (!version) {
+    saltada('S9 · revocar y reactivar', 'no hay una versión activa del documento «biometria» en documentos_legales');
+    return;
+  }
+  const T = R.token;
+
+  // — Revocar.
+  let r = await http_('POST', '/cuenta/biometria/revocar', { token: T });
+  prueba('S9 · revocar responde 200 { estado: desactivada, diditPendiente: false }', r.status === 200 && r.body?.estado === 'desactivada' && r.body?.diditPendiente === false, `estado ${r.status}, cuerpo ${JSON.stringify(r.body)}`);
+  const cli = await una('clientes', 'id', R.clienteId, 'rostro_verificado, rostro_verificado_at, foto_cedula_url, reconocimiento_facial_url, nombre');
+  prueba('S9 · los biométricos se borraron (rostro sin verificar, sin fotos, sin verificaciones faciales) y el perfil sigue (no se elimina)',
+    cli?.rostro_verificado === false && cli?.rostro_verificado_at === null && cli?.foto_cedula_url === null && cli?.reconocimiento_facial_url === null && cli?.nombre === 'PruebaHU33' && (await total('verificaciones_rostro', 'user_id', R.id)) === 0);
+  const est = await estadoDe(R.id);
+  prueba('S9 · la cuenta queda «desactivada» con la fecha de la revocación', est?.estado === 'desactivada' && Boolean(est?.biometria_revocada_at) && est?.biometria_reaceptada_at === null);
+  const { data: sol } = await admin.from('solicitudes_eliminacion').select('tipo, estado, canal, user_id').eq('user_id', R.id).eq('tipo', 'revocacion');
+  prueba('S9 · queda registrada la solicitud de revocación (completada, por la app)', (sol ?? []).length === 1 && sol[0].estado === 'completada' && sol[0].canal === 'app');
+  prueba('S9 · la aceptación de la autorización biométrica (evidencia) NO se modificó', (await total('aceptaciones_politica', 'user_id', R.id)) === 3);
+
+  // — Desactivada: qué se puede y qué no.
+  r = await http_('GET', '/me', { token: T });
+  prueba('S9 · /me responde 200 con estadoCuenta «desactivada»', r.status === 200 && r.body?.estadoCuenta === 'desactivada', `estado ${r.status}`);
+  for (const [metodo, ruta] of [['GET', '/servicios'], ['POST', '/servicios'], ['POST', '/didit/licencia/session']]) {
+    r = await http_(metodo, ruta, { token: T, cuerpo: metodo === 'POST' ? {} : undefined });
+    prueba(`S9 · ${metodo} ${ruta} con la cuenta desactivada → 403 CUENTA_DESACTIVADA`, r.status === 403 && r.body?.code === 'CUENTA_DESACTIVADA', `estado ${r.status}, code ${r.body?.code}`);
+  }
+  r = await http_('POST', '/didit/session', { token: T });
+  prueba('S9 · verificar identidad ANTES de aceptar de nuevo → 403 REACEPTACION_BIOMETRICA_PENDIENTE', r.status === 403 && r.body?.code === 'REACEPTACION_BIOMETRICA_PENDIENTE', `estado ${r.status}, code ${r.body?.code}`);
+  r = await http_('GET', '/aceptaciones/estado?tipo=biometria', { token: T });
+  prueba('S9 · pero sí puede leer sus aceptaciones (las necesita para reactivarse)', r.status === 200);
+  r = await http_('POST', '/cuenta/reactivar', { token: T });
+  prueba('S9 · reactivar sin haber aceptado de nuevo → 403 REACEPTACION_BIOMETRICA_PENDIENTE', r.status === 403 && r.body?.code === 'REACEPTACION_BIOMETRICA_PENDIENTE');
+
+  // — Reaceptar.
+  r = await http_('POST', '/cuenta/biometria/reaceptar', { token: T, cuerpo: { version: '0.0.1' } });
+  prueba('S9 · reaceptar una versión que ya no es la vigente → 409 VERSION_NO_VIGENTE y no se registra nada', r.status === 409 && r.body?.code === 'VERSION_NO_VIGENTE' && (await estadoDe(R.id))?.biometria_reaceptada_at === null);
+  r = await http_('POST', '/cuenta/biometria/reaceptar', { token: T, cuerpo: { version } });
+  prueba('S9 · reaceptar la versión vigente → 200', r.status === 200 && r.body?.ok === true, `estado ${r.status}`);
+  const tras = await estadoDe(R.id);
+  prueba('S9 · queda la fecha y la versión de la nueva aceptación', Boolean(tras?.biometria_reaceptada_at) && tras?.biometria_reaceptada_version === version);
+  const { data: reac } = await admin.from('solicitudes_eliminacion').select('estado, version_documento').eq('user_id', R.id).eq('tipo', 'reactivacion');
+  prueba('S9 · queda la solicitud de reactivación (en proceso) con la versión como evidencia', (reac ?? []).length === 1 && reac[0].estado === 'en_proceso' && reac[0].version_documento === version);
+  prueba('S9 · aceptaciones_politica sigue SIN duplicar la misma versión (no se modificó la tabla de evidencia)', (await total('aceptaciones_politica', 'user_id', R.id)) === 3);
+
+  // — Reactivar sin verificación posterior, y con ella.
+  r = await http_('POST', '/cuenta/reactivar', { token: T });
+  prueba('S9 · reactivar sin una verificación posterior a la aceptación → 409 REACTIVACION_INCOMPLETA', r.status === 409 && r.body?.code === 'REACTIVACION_INCOMPLETA' && (await estadoDe(R.id))?.estado === 'desactivada');
+  await simularVerificacion(R);
+  r = await http_('POST', '/cuenta/reactivar', { token: T });
+  prueba('S9 · con la verificación posterior → 200 { estado: activa }', r.status === 200 && r.body?.estado === 'activa', `estado ${r.status}, cuerpo ${JSON.stringify(r.body)}`);
+  prueba('S9 · la cuenta vuelve a «activa» y la solicitud de reactivación queda completada', (await estadoDe(R.id))?.estado === 'activa' && ((await admin.from('solicitudes_eliminacion').select('estado').eq('user_id', R.id).eq('tipo', 'reactivacion')).data ?? [])[0]?.estado === 'completada');
+  r = await http_('GET', '/me', { token: T });
+  prueba('S9 · /me vuelve a decir «activa» y /servicios responde otra vez', r.status === 200 && r.body?.estadoCuenta === 'activa' && (await http_('GET', '/servicios', { token: T })).status === 200);
+
+  // — Una verificación ANTERIOR a la nueva aceptación no cuenta.
+  const { c: R2, version: v2 } = await cuentaVerificada('R2');
+  await http_('POST', '/cuenta/biometria/revocar', { token: R2.token });
+  await simularVerificacion(R2);
+  await new Promise((ok) => setTimeout(ok, 1100));
+  await http_('POST', '/cuenta/biometria/reaceptar', { token: R2.token, cuerpo: { version: v2 } });
+  r = await http_('POST', '/cuenta/reactivar', { token: R2.token });
+  prueba('S9 · una verificación hecha ANTES de aceptar de nuevo no basta: 409 REACTIVACION_INCOMPLETA', r.status === 409 && r.body?.code === 'REACTIVACION_INCOMPLETA');
+
+  // — Repetir la revocación no cambia nada; los bloqueos son los de la eliminación (sin la PQRS).
+  const { c: U } = await cuentaVerificada('U');
+  const VU = await sembrarVehiculo(U);
+  const sU = await sembrarServicio(U, VU.id, { estado: 'solicitado' });
+  const pq = await ins('pqrs', { usuario_id: U.id, tipo: 'peticion', estado: 'abierto', asunto: 'Abierta de U', descripcion: 'No bloquea la revocación' });
+  rastro.pqrs.push(pq);
+  r = await http_('POST', '/cuenta/biometria/revocar', { token: U.token });
+  prueba('S9 · con un servicio «solicitado», revocar → 409 SERVICIOS_SOLICITADOS y la cuenta sigue activa', r.status === 409 && r.body?.code === 'SERVICIOS_SOLICITADOS' && (await estadoDe(U.id)) === null);
+  await cambiarServicio(sU, { estado: 'servicio_finalizado' });
+  const pago = await ins('pagos', { servicio_id: sU, concepto: 'servicio', monto: 50000, estado: 'pendiente', pasarela: 'hu33', requiere_factura: false });
+  rastro.pagos.push(pago);
+  r = await http_('POST', '/cuenta/biometria/revocar', { token: U.token });
+  prueba('S9 · con un pago pendiente, revocar → 409 PAGO_PENDIENTE', r.status === 409 && r.body?.code === 'PAGO_PENDIENTE');
+  await admin.from('pagos').update({ estado: 'aprobado' }).eq('id', pago);
+  r = await http_('POST', '/cuenta/biometria/revocar', { token: U.token });
+  prueba('S9 · con todo cerrado y una PQRS ABIERTA, revocar funciona (200): la PQRS no bloquea', r.status === 200 && r.body?.estado === 'desactivada');
+  r = await http_('POST', '/cuenta/biometria/revocar', { token: U.token });
+  prueba('S9 · revocar otra vez con la cuenta ya desactivada es rechazado por el guard (403 CUENTA_DESACTIVADA), sin cambiar nada', r.status === 403 && r.body?.code === 'CUENTA_DESACTIVADA');
+  const pqU = await una('pqrs', 'id', pq, 'descripcion');
+  prueba('S9 · la PQRS abierta queda intacta', pqU?.descripcion === 'No bloquea la revocación');
+}
+
+async function escenarioS10() {
+  titulo('S10 · Una cuenta desactivada puede eliminarse');
+  const { c: D10 } = await cuentaVerificada('D10');
+  let r = await http_('POST', '/cuenta/biometria/revocar', { token: D10.token });
+  prueba('S10 · se revoca primero (200)', r.status === 200);
+  r = await eliminarCuentaDePrueba(D10);
+  prueba('S10 · desactivada, DELETE /cuenta responde 200', r.status === 200 && r.body?.estado === 'completada', `estado ${r.status}, cuerpo ${JSON.stringify(r.body)}`);
+  prueba('S10 · el usuario de Auth desaparece y el perfil queda anonimizado', !(await existeEnAuth(D10.id)) && (await una('clientes', 'id', D10.clienteId, 'nombre'))?.nombre === 'Cuenta');
+  const { data: solicitudes } = await admin.from('solicitudes_eliminacion').select('id').eq('user_id', D10.id);
+  prueba('S10 · las solicitudes de revocación de esa persona pierden el UUID (ninguna lo conserva)', (solicitudes ?? []).length === 0);
+  prueba('S10 · queda la marca de «eliminada»', (await estadoDe(D10.id))?.estado === 'eliminada');
+}
+
 // --------------------------------------------------------------------------------------- S11 · Didit (modo simulado)
 async function escenarioDidit() {
   titulo('S11 · Borrado en Didit (servidor Didit falso en el puerto ' + PUERTO_DIDIT_FALSO + ')');
@@ -837,6 +963,8 @@ try {
     await escenarioS7();
     await escenarioS7b();
     await escenarioS12();
+    await escenarioS9();
+    await escenarioS10();
   }
 } catch (e) {
   abortado = true;

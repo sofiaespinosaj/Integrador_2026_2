@@ -258,6 +258,7 @@
 - **Qué:** agrego S9 (revocar → desactivada → reaceptar → verificar → reactivar; `reactivar` falla sin verificación posterior; evidencia en `estado_cuenta` y en las solicitudes) y S10 (una desactivada elimina) y corro **con tu confirmación**.
 - **Cubre:** CA-14.
 - **Commit:** `test(cuenta): escenarios de revocación y reactivación en test:hu33`.
+- **Escritos (2026-10-06), SIN correrlos todavía (la corrida necesita tu confirmación escrita, como la de T22):** **S9** (revocar → cuenta desactivada → qué se permite y qué no → reaceptar con una versión vieja y con la vigente → reactivar sin y con verificación posterior → una verificación anterior a la nueva aceptación no cuenta → los bloqueos de la revocación y que la PQRS abierta no bloquea → repetir la revocación) y **S10** (una cuenta desactivada se elimina y sus solicitudes de revocación pierden el UUID). `aceptaciones_politica` no se modifica (se comprueba el conteo). La verificación de identidad real con Didit no se puede automatizar: el script hace, con la llave de servicio y sobre su propia cuenta de prueba, lo que haría `/didit/verify-status`. Pruebas de contrato del script: 33 pasan; sin terminal y sin `--confirmo` no hace nada.
 
 ### [ ] T29 · 👤 PUERTA · Pruebas manuales de la entrega 2
 - **Qué:** con la cuenta desechable: revocar → pantalla «desactivada» → reaceptar y verificar con Didit → vuelve la app; eliminar desde la pantalla de desactivada; interrupción a medias → «Terminar de eliminar».
