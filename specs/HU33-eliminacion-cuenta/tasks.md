@@ -121,23 +121,26 @@
 
 ## Bloque C — App, entrega 1
 
-### [ ] T13 · Dominio, API y hook de eliminación
+### [x] T13 · Dominio, API y hook de eliminación
 - **Archivos:** `frontend/src/features/cuenta/domain/cuenta.ts` (`PALABRA_CONFIRMACION = 'ELIMINAR'`, `confirmacionValida`, textos «qué se borra / qué se conserva» y los mensajes por `code`), `infrastructure/cuentaApi.ts`, `application/useEliminarCuenta.ts`, pruebas.
 - **Verifica:** `confirmacionValida` con mayúsculas, minúsculas y espacios; doble toque = una llamada (referencia); cada `code`; sin red; reintento; ningún texto con `NaN` o `undefined`.
 - **Cubre:** RF-03, RF-04, RF-16, RF-34.
 - **Commit:** `feat(app): dominio y hook para eliminar la cuenta`.
+- **Hecha (2026-10-06).** El repo no tiene librería para probar hooks, así que la lógica (una sola llamada a la vez, doble toque, reintento, clasificación por `code`) vive en `application/eliminarCuenta.ts` sin React y se prueba directamente; `useEliminarCuenta` es solo el envoltorio con el estado de la pantalla. 36 pruebas nuevas (dominio y ejecutor).
 
-### [ ] T14 · Estados, pantallas y enlaces
+### [x] T14 · Estados, pantallas y enlaces
 - **Archivos:** `features/auth/domain/tipos.ts` y `estado.ts` (`estadoCuenta`; estados `cuentaDesactivada` y `eliminacionPendiente` antes de `sinRol`), `features/auth/application/AuthContext.tsx` (`cuentaEliminada()` sin llamar a `/auth/logout`), `app/_layout.tsx` (protecciones), `app/cuenta/eliminar.tsx`, `app/cuenta/eliminacion-pendiente.tsx`, `features/cuenta/presentation/EnlaceCuenta.tsx`, **un componente insertado** en `perfil.tsx`, `completar-registro.tsx`, `aceptar-politicas.tsx` y `verifica-identidad.tsx` (no en `Home` ni `FondoLavado`).
 - **Verifica:** `estadoDe` respeta el orden; el botón sigue deshabilitado hasta escribir `ELIMINAR`; la pantalla avisa **que las PQRS abiertas no podrán responderse**; sin opción para el administrador; pruebas de contrato de fuente (`tipografia`, `FondoLavado`, safe area, sin mostrar el rol); al terminar, aviso «Tu cuenta fue eliminada» y, si `diditPendiente`, la frase de que ese paso puede tardar.
 - **Cubre:** RF-01, RF-02, RF-05, RF-06, RF-16, RF-53, RNF-05, RNF-06.
 - **Commit:** `feat(app): pantallas y enlaces para eliminar la cuenta`.
+- **Hecha (2026-10-06), con tres diferencias respecto al texto de la tarea:** (1) el estado `cuentaDesactivada` **no se agrega todavía**: sin su pantalla (T27) una cuenta desactivada quedaría atrapada; `estadoDe` solo resuelve `eliminando`, y `desactivada` sigue el flujo de siempre hasta la entrega 2; (2) `eliminacion-pendiente` es una pantalla **de la raíz** (`app/eliminacion-pendiente.tsx`, como `verifica-identidad`) y no de `app/cuenta/`, para que la primera pantalla permitida de ese estado sea la suya; (3) el enlace «Eliminar mi cuenta» va **debajo** de «Cerrar sesión» (enlace de una línea, 44 dp), no encima, para no dejarlo junto al botón principal. `EnlaceEliminarCuenta` se inserta en `perfil.tsx` (los dos modos), `completar-registro`, `aceptar-politicas` y `verifica-identidad`; no se tocó `Home` ni `FondoLavado`. Pruebas de contrato de fuente para las pantallas, los enlaces, el orden de la navegación y el cierre de sesión (`cuentaEliminada` no llama a `/auth/logout`).
 
-### [ ] T15 · Verificar la app contra la línea base
+### [x] T15 · Verificar la app contra la línea base
 - **Qué:** `npx tsc --noEmit`, `npx vitest run`, `npx expo lint`, `npx expo export --platform android`.
 - **Verifica:** lint de la app **no peor** que 3 errores y 7 advertencias; todo verde; sin llaves.
 - **Cubre:** RNF-06, RNF-09.
 - **Commit:** `chore(HU33): bloque C de la app verificado`. **Push.**
+- **Medido (2026-10-06):** `tsc` sin errores; **390 pruebas** pasan (30 archivos; antes 335 en 27); `expo lint` **3 errores y 7 advertencias** (los de siempre, sin nuevos); `expo export --platform android` genera el bundle sin errores.
 
 ---
 
