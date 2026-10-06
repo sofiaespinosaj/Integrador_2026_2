@@ -1,0 +1,44 @@
+// Códigos que acompañan a los errores de la HU33 para que la app los distinga de otros con el mismo estado HTTP
+// (el filtro de errores compartido ya deja pasar un `code` opcional, HU28). Los demás errores no cambian.
+
+// 409: la persona no puede eliminar (ni revocar) su cuenta ahora. Evaluados en este orden; el primero que aplique responde.
+export const CODIGOS_BLOQUEO = ['SERVICIO_EN_CURSO', 'SERVICIOS_SOLICITADOS', 'PAGO_PENDIENTE'] as const;
+export type CodigoBloqueo = (typeof CODIGOS_BLOQUEO)[number];
+
+export const CODIGO_ELIMINACION_EN_CURSO = 'ELIMINACION_EN_CURSO';
+export const CODIGO_ELIMINACION_FALLIDA = 'ELIMINACION_FALLIDA';
+export const CODIGO_ELIMINACION_NO_DISPONIBLE = 'ELIMINACION_NO_DISPONIBLE';
+export const CODIGO_CUENTA_DESACTIVADA = 'CUENTA_DESACTIVADA';
+export const CODIGO_REACEPTACION_PENDIENTE = 'REACEPTACION_BIOMETRICA_PENDIENTE';
+export const CODIGO_ESTADO_CUENTA_NO_DISPONIBLE = 'ESTADO_CUENTA_NO_DISPONIBLE';
+
+export type CodigoCuenta =
+  | CodigoBloqueo
+  | typeof CODIGO_ELIMINACION_EN_CURSO
+  | typeof CODIGO_ELIMINACION_FALLIDA
+  | typeof CODIGO_ELIMINACION_NO_DISPONIBLE
+  | typeof CODIGO_CUENTA_DESACTIVADA
+  | typeof CODIGO_REACEPTACION_PENDIENTE
+  | typeof CODIGO_ESTADO_CUENTA_NO_DISPONIBLE;
+
+// Mensajes en español. El de SERVICIO_EN_CURSO no promete cancelar: con conductor asignado la cancelación
+// depende de la HU29. El de SERVICIOS_SOLICITADOS avisa de la regla de 2 h de la HU06.
+export const MENSAJES: Record<CodigoCuenta, string> = {
+  SERVICIO_EN_CURSO: 'Tienes un servicio en curso. Podrás continuar cuando termine',
+  SERVICIOS_SOLICITADOS:
+    'Cancela tus servicios solicitados antes de continuar. Si alguno está a menos de 2 horas de la recogida, podrás cancelarlo cuando pase la hora de recogida',
+  PAGO_PENDIENTE: 'Tienes un pago pendiente. Págalo antes de continuar',
+  ELIMINACION_EN_CURSO: 'Tu eliminación quedó a medias. Termínala para continuar',
+  ELIMINACION_FALLIDA: 'No pudimos terminar de eliminar tu cuenta. Intenta de nuevo',
+  ELIMINACION_NO_DISPONIBLE: 'La eliminación de cuentas aún no está disponible',
+  CUENTA_DESACTIVADA: 'Tu cuenta está desactivada. Reactívala o elimínala',
+  REACEPTACION_BIOMETRICA_PENDIENTE: 'Acepta de nuevo la autorización biométrica para continuar',
+  ESTADO_CUENTA_NO_DISPONIBLE: 'Servicio no disponible. Intenta de nuevo en unos minutos',
+};
+
+export const MSG_ADMIN_NO_ELIMINA = 'Un administrador no puede eliminar su cuenta desde la app';
+export const MSG_SESION_EXPIRADA = 'Tu sesión expiró. Inicia sesión de nuevo';
+
+export function esCodigoBloqueo(valor: unknown): valor is CodigoBloqueo {
+  return typeof valor === 'string' && (CODIGOS_BLOQUEO as readonly string[]).includes(valor);
+}
