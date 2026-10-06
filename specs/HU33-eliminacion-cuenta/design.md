@@ -951,6 +951,8 @@ Si `diditPendiente` es `true`, el aviso agrega **«Pedimos a nuestro proveedor d
 
 ## 7. Enlace web (entrega 3; nota, no se implementa en esta rama)
 
+> **Google Play (verificado 2026-10-06):** el enlace web es **obligatorio** para publicar, y un **enlace dentro de la app que lleve a esa página** vale como alternativa a la ruta de eliminación dentro de la app. Por eso, cuando exista la URL, conviene un enlace discreto «Eliminar mi cuenta» en las pantallas previas al perfil que **abra la página web** (no el flujo de eliminación de la app). Fuente: https://support.google.com/googleplay/android-developer/answer/13327111
+
 Debe incluir **Google desde la primera versión** (inicio de sesión en el navegador con Supabase, sin SMTP) además de correo y contraseña, y **reutilizar `DELETE /cuenta`** con el token de esa sesión (el servidor no tiene un camino de borrado distinto: solo borra la cuenta del token). Respuesta uniforme exista o no el correo, límite por IP, URL estable para Google Play (requiere decidir dónde se despliega el backend), URL de redirección en Supabase y en Google. Por diseño, la entrega 1 ya deja el contrato listo (`canal = 'web'` existe en la tabla).
 
 ## 8. Plan de pruebas
