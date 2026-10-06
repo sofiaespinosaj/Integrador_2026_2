@@ -1,6 +1,6 @@
 # HU33 — Eliminación de cuenta · Requisitos (Fase 1)
 
-- **Estado:** **Aprobado con ajustes por Sofía (2026-10-06)**; ajustes a–j ya aplicados. Parte de [diagnostico.md](diagnostico.md) v2 (aprobado por Sofía).
+- **Estado:** **Aprobado con ajustes por Sofía (2026-10-06)**; ajustes a–j y las correcciones posteriores al diseño (PQRS no bloquea, pago solo como cliente, purga a 8 días, salida de `eliminando`) ya aplicados. Parte de [diagnostico.md](diagnostico.md) v2 (aprobado por Sofía).
 - **Historia:** Como usuario, quiero eliminar mi cuenta y revocar la autorización de mis datos desde la app o desde un enlace web, para ejercer mis derechos como titular. (Should Have; Must antes de publicar en Google Play.)
 - **Alcance de esta rama:** **entregas 1 y 2** (eliminación desde la app, solicitudes, estado de cuenta, revocación de biometría y desactivación). **Entrega 3 (enlace web): fuera de esta rama**, ver RF-60 a RF-62.
 - **Convención de estado:** **Ya** = existe y se reutiliza · **Parcial** = existe algo reutilizable · **Falta** = nuevo.
@@ -19,17 +19,17 @@
 | RF-05 | **Cuando** la eliminación termina bien, la app debe **cerrar la sesión local**, llevar a la pantalla de inicio de sesión y mostrar un aviso «Tu cuenta fue eliminada» (sin afirmar que Didit ya borró las fotos, ver RF-80). | Falta (cierre local: **Ya** en `AuthContext.logout`) |
 | RF-06 | **Si** la persona tiene `role = null` (cuenta sin rol o sin registro completo), el sistema debe permitirle eliminar su cuenta igualmente. | Falta |
 
-### B. Bloqueos (evaluados en este orden; el primero que aplique responde)
+### B. Bloqueos (evaluados en este orden; el primero que aplique responde; **hay tres**)
 
 | ID | Requisito | Estado |
 |---|---|---|
 | RF-10 | **Si** la persona tiene algún servicio en un estado que **no** es `solicitado`, `servicio_finalizado` ni `cancelado` (incluye `vehiculo_entregado`), **entonces** el sistema debe rechazar con **409** y `code = SERVICIO_EN_CURSO`. El mensaje **no debe prometer** que se pueda cancelar (la cancelación con conductor depende de la HU29). | Falta |
 | RF-11 | **Si** la persona (cliente) tiene algún servicio `solicitado`, vencido o no, **entonces** el sistema debe rechazar con **409** y `code = SERVICIOS_SOLICITADOS`, indicando que debe cancelarlos antes. **Si alguno aún no se puede cancelar por la regla de 2 h de la HU06**, el mensaje debe decir que podrá hacerlo **cuando pase la hora de recogida**. | Falta |
-| RF-12 | **Si** algún servicio de la persona tiene un pago con `estado = 'pendiente'`, **entonces** el sistema debe rechazar con **409** y `code = PAGO_PENDIENTE`. | Falta |
-| RF-13 | **Si** la persona tiene una PQRS en estado `abierto` o `en_proceso`, **entonces** el sistema debe rechazar con **409** y `code = PQRS_ABIERTA`, y **no debe modificar** esa PQRS. | Falta |
-| RF-14 | Para el **conductor**, RF-10 y RF-12 aplican a los servicios en los que figura como conductor; RF-11 no aplica (no es quien los solicita). | Falta |
-| RF-15 | **Cuando** el sistema decide eliminar, debe **volver a comprobar RF-10 a RF-13 dentro de la transacción de base de datos, con bloqueo de filas**, de modo que un servicio asignado o un pago creado entre la comprobación y el borrado aborte la operación sin cambios. | Falta |
-| RF-16 | La app debe mostrar cada bloqueo con un **mensaje en español** distinto según el `code` y **sin borrar nada**. | Falta |
+| RF-12 | **Si** algún servicio de la persona **como cliente** tiene un pago con `estado = 'pendiente'`, **entonces** el sistema debe rechazar con **409** y `code = PAGO_PENDIENTE`. | Falta |
+| RF-13 | **Si** la persona tiene una PQRS en estado `abierto` o `en_proceso`, el sistema **no debe bloquear** la eliminación ni la revocación: la PQRS **queda intacta** (con su `usuario_id` huérfano) y la pantalla de confirmación debe avisar que **no podrá responderse**. | Falta |
+| RF-14 | Para el **conductor**, RF-10 aplica a los servicios en los que figura como conductor; **RF-11 y RF-12 no aplican** (no es quien los solicita ni quien paga: el pago pendiente se evalúa solo como cliente). | Falta |
+| RF-15 | **Cuando** el sistema decide eliminar, debe **volver a comprobar RF-10 a RF-12 dentro de la transacción de base de datos, con bloqueo de filas**, de modo que un servicio asignado o un pago creado entre la comprobación y el borrado aborte la operación sin cambios. | Falta |
+| RF-16 | La app debe mostrar cada bloqueo con un **mensaje en español** distinto según el `code` y **sin borrar nada**; y la pantalla de confirmación debe avisar de que **las PQRS abiertas no podrán responderse**. | Falta |
 
 ### C. Qué se elimina y qué se conserva (inventario aprobado en [diagnostico.md](diagnostico.md) §4)
 
@@ -40,7 +40,7 @@
 | RF-22 | El sistema debe **eliminar** las filas de `verificaciones_rostro`, `licencias_conduccion` (y sus categorías), `verificaciones_conductor` y `ubicaciones_conductor` de la persona. | Falta |
 | RF-23 | El sistema debe **eliminar** los vehículos de la persona que **no** tienen servicios, y **anonimizar** los que sí (placa neutra única; borrar propietario, cédula del propietario, VIN, chasis, motor y licencia de tránsito; conservar marca, línea, modelo, color y clase). | Falta |
 | RF-24 | El sistema debe **anonimizar** en los servicios de la persona: dirección de recogida y de entrega, coordenadas (valor neutro) e indicaciones de acceso (`NULL`), y **conservar** precio, tipo de lavado, estado, fechas y `servicios.cliente_id`/`vehiculo_id`/`conductor_id`. Esto aplica **solo a los servicios donde la persona es el cliente**: si es el conductor, los servicios que atendió **conservan intactos** los datos del cliente. | Falta |
-| RF-25 | El sistema debe **conservar** `historial_estados`, `evidencias_lavado` (archivo), `inspeccion_fotos`, `inspecciones.reporte_ia` y `pagos`; **neutralizar** el texto libre que la persona escribió en `mensajes`, `evidencias_lavado.nota`, `inspecciones` (`observaciones_conductor` o `correcciones_cliente`, según su rol) y en las PQRS **cerradas**; y **no tocar** los mensajes de la otra parte. | Falta |
+| RF-25 | El sistema debe **conservar** `historial_estados`, `evidencias_lavado` (archivo), `inspeccion_fotos`, `inspecciones.reporte_ia` y `pagos`; **neutralizar** el texto libre que la persona escribió en `mensajes`, `evidencias_lavado.nota`, `inspecciones` (`observaciones_conductor` o `correcciones_cliente`, según su rol) y en las PQRS **cerradas** (`resuelto`, `cerrado`); dejar **intactas** las PQRS abiertas; y **no tocar** los mensajes de la otra parte. | Falta |
 | RF-26 | El sistema debe **quitar las claves foráneas hacia `auth.users`** de `clientes.user_id`, `conductores.user_id`, `aceptaciones_politica.user_id`, `servicios.cancelado_por`, `historial_estados.cambiado_por`, `mensajes.remitente_id`, `pqrs.usuario_id` y `evidencias_lavado.subido_por`, dejando el UUID como **valor huérfano**, y **no debe tocar** ninguna clave foránea entre tablas de `public` ni las de `revisado_por`. | Falta |
 | RF-27 | El sistema debe **conservar** la evidencia de aceptación de políticas sin vínculo con Auth (opción B), **salvo que legal decida lo contrario** (pendiente). | Falta (pendiente de legal) |
 | RF-28 | Tras eliminar, el sistema **no debe conservar** nombre, cédula, teléfono, correo, foto ni acceso de esa cuenta en ninguna tabla propia, salvo lo que el inventario marca como conservado sin datos personales. | Falta |
@@ -54,6 +54,7 @@
 | RF-32 | **Si** falla un paso, el sistema debe dejar la solicitud `fallida` con el **código del paso** (sin datos personales), la cuenta en `eliminando` y devolver **500** con un mensaje en español; **no** debe dejar a la persona con datos borrados y sesión útil, ni con datos intactos y sin acceso. | Falta |
 | RF-33 | **Cuando** la persona repite la eliminación (después de un fallo, de un corte de red o de un doble toque), el sistema debe **continuar** desde donde quedó y terminar con el mismo resultado final, sin duplicar solicitudes ni fallar por pasos ya hechos. | Falta |
 | RF-34 | **Si** no hay red o el servidor no responde, la app debe mostrar un mensaje, conservar la sesión y ofrecer **«Reintentar»**. | Falta |
+| RF-36 | **Si** la comprobación dentro de la transacción de anonimización encuentra un bloqueo (carrera con una petición en vuelo, p. ej. un `POST /servicios`), el sistema debe **devolver la cuenta a su estado anterior** (`activa` o `desactivada`), cerrar la solicitud como `rechazada` con el `code`, **no anonimizar nada**, dejar registradas en la solicitud las sesiones de Didit ya borradas y responder **409** con ese `code`. | Falta |
 | RF-35 | **Si** el usuario de Auth ya no existe pero la solicitud quedó `en_proceso`, el reintento debe tratarlo como éxito en ese paso (idempotencia). | Falta |
 
 ### E. Sesión y tokens
@@ -61,7 +62,7 @@
 | ID | Requisito | Estado |
 |---|---|---|
 | RF-40 | Un guard nuevo, **después** de `JwtAuthGuard`, debe consultar el estado de cuenta del usuario de cada petición no pública. | Falta |
-| RF-41 | **Si** la cuenta está `eliminada`, el sistema debe responder **401** «Tu sesión expiró. Inicia sesión de nuevo» a **cualquier token emitido antes**, en cualquier dispositivo, hasta que el token expire. El sistema debe conservar para eso una **marca mínima** (UUID y fecha, sin datos personales) y **purgarla a los 7 días** de la eliminación (Supabase permite JWT de hasta 7 días; verificar la duración configurada) y **también al arrancar el backend**. | Falta |
+| RF-41 | **Si** la cuenta está `eliminada`, el sistema debe responder **401** «Tu sesión expiró. Inicia sesión de nuevo» a **cualquier token emitido antes**, en cualquier dispositivo, hasta que el token expire. El sistema debe conservar para eso una **marca mínima** (UUID y fecha, sin datos personales) y **purgarla a los 8 días** de la eliminación (duración configurada del JWT + 1 día; 8 mientras no se confirme el valor, que Supabase permite hasta 7 días) y **también al arrancar el backend**. | Falta |
 | RF-42 | **Si** la cuenta es antigua y no tiene fila de estado, el sistema debe tratarla como `activa` (no debe bloquear a nadie por la migración). | Falta |
 | RF-44 | **Si** el sistema no puede leer `estado_cuenta` (error de base, red), el guard debe **fallar cerrado**: responder **503** con `code = ESTADO_CUENTA_NO_DISPONIBLE` y **no dejar pasar** la petición (tampoco a rutas de una cuenta eliminada o desactivada). | Falta |
 | RF-43 | **Cuando** el usuario de Auth ya no existe, el inicio de sesión y la renovación con el refresh token deben fallar con el mismo mensaje de credenciales o sesión de siempre. | Ya (Supabase) |
@@ -108,8 +109,8 @@
 | RF-72 | **Mientras** la cuenta esté `desactivada`, el sistema debe responder **403** `code = CUENTA_DESACTIVADA` a toda petición no pública salvo: `GET /me`; `/cuenta/*`; `GET /aceptaciones/estado`, `GET /aceptaciones/pendientes` y `POST /aceptaciones`; los endpoints de verificación de identidad `POST /didit/session` y `POST /didit/verify-status`; y `POST /auth/logout`. `POST /auth/refresh` y `POST /auth/login` son públicos y no pasan por el guard. Los endpoints `/didit/licencia/*` **no** se permiten. La persona **puede iniciar sesión** (no se usa `ban` de Auth). | Falta |
 | RF-73 | **Cuando** la cuenta está desactivada, la app debe mostrar una pantalla «Tu cuenta está desactivada» con dos opciones: **reactivar** y **eliminar la cuenta**. | Falta |
 | RF-74 | **Cuando** la persona reactiva, el sistema debe exigir una **nueva aceptación registrada** de la autorización biométrica vigente (con su fecha y versión) y **verificar su identidad** otra vez, y rechazar `POST /didit/*` con `REACEPTACION_BIOMETRICA_PENDIENTE` mientras falte la primera; solo entonces la cuenta vuelve a `activa`. `aceptaciones_politica` **no se modifica**; el mecanismo exacto está en [design.md](design.md) §5.6. | Falta |
-| RF-75 | La revocación **no es requisito previo** de la eliminación: son acciones distintas, y una cuenta desactivada **puede eliminarse** (RF-10 a RF-13 siguen aplicando). | Falta |
-| RF-76 | **Si** la persona tiene un servicio en curso (RF-10), servicios `solicitado` (RF-11) o un pago pendiente (RF-12), el sistema debe **rechazar la revocación** con los mismos `code`; **no** la bloquea una PQRS abierta. Razón: una cuenta desactivada no puede cancelar un servicio solicitado ni pagar. | Falta |
+| RF-75 | La revocación **no es requisito previo** de la eliminación: son acciones distintas, y una cuenta desactivada **puede eliminarse** (RF-10 a RF-12 siguen aplicando). | Falta |
+| RF-76 | **Si** la persona tiene un servicio en curso (RF-10), servicios `solicitado` (RF-11) o un pago pendiente (RF-12), el sistema debe **rechazar la revocación** con los mismos `code`; con el **mismo criterio** que la eliminación (la PQRS abierta tampoco bloquea). Razón: una cuenta desactivada no puede cancelar un servicio solicitado ni pagar. | Falta |
 
 ### K. Enlace web público (entrega 3, **no se implementa en esta rama**)
 
@@ -125,9 +126,9 @@
 
 **CA-02 · Eliminar la propia cuenta (RF-20 a RF-24, RF-28).** *Dado* un cliente sin bloqueos, con perfil, vehículos con y sin servicios y servicios cancelados, *cuando* confirma, *entonces* recibe **200**, no queda en ninguna tabla propia su nombre, cédula, correo, teléfono ni fotos, el usuario de Auth no existe, los servicios siguen con precio, tipo, estado y fechas **y con dirección y coordenadas neutras**, y los vehículos sin servicios desaparecen.
 
-**CA-03 · Bloqueos (RF-10 a RF-16).** *Dado* un cliente con un servicio en `en_lavadero`, *cuando* intenta eliminar, *entonces* recibe **409** `SERVICIO_EN_CURSO` y **nada cambió**. Igual con `solicitado` → `SERVICIOS_SOLICITADOS`; con un pago `pendiente` → `PAGO_PENDIENTE`; con una PQRS `abierto` o `en_proceso` → `PQRS_ABIERTA` (la PQRS queda intacta). *Dado* servicios solo `servicio_finalizado` o `cancelado`, y PQRS `resuelto` o `cerrado`, *entonces* puede eliminar y esas PQRS quedan con el texto neutralizado.
+**CA-03 · Bloqueos (RF-10 a RF-16).** *Dado* un cliente con un servicio en `en_lavadero`, *cuando* intenta eliminar, *entonces* recibe **409** `SERVICIO_EN_CURSO` y **nada cambió**. Igual con `solicitado` → `SERVICIOS_SOLICITADOS` y con un pago `pendiente` (como cliente) → `PAGO_PENDIENTE`. *Dado* servicios solo `servicio_finalizado` o `cancelado`, una PQRS `abierto` o `en_proceso` y otra `resuelto` o `cerrado`, *entonces* puede eliminar, la **abierta queda intacta** (con `usuario_id` huérfano) y la cerrada queda con el texto neutralizado; la pantalla de confirmación avisó que las PQRS abiertas no podrán responderse.
 
-**CA-04 · Carrera (RF-15).** *Dado* que entre la comprobación y el borrado se asigna un conductor a un servicio de la persona, *cuando* corre la transacción, *entonces* aborta con `SERVICIO_EN_CURSO` y no se anonimizó nada.
+**CA-04 · Carrera (RF-15).** *Dado* que entre la comprobación y el borrado se asigna un conductor a un servicio de la persona, *cuando* corre la transacción, *entonces* (RF-36) la función **no anonimiza nada**, la cuenta vuelve a su estado anterior, la solicitud queda `rechazada` con `SERVICIO_EN_CURSO` y la respuesta es **409**; la persona no queda atrapada en `eliminando`. Igual si lo que aparece en vuelo es un servicio `solicitado`.
 
 **CA-05 · Solo la propia (RF-51, RF-52).** *Dado* un cliente A con token válido, *cuando* llama `DELETE /cuenta` con el id de B en la URL, el cuerpo o un parámetro, *entonces* la ruta no acepta ningún id (404 o 400 por propiedad no permitida) y la cuenta de B queda intacta; con su propio token solo se elimina la de A.
 
@@ -189,7 +190,7 @@
 | Opción «Eliminar mi cuenta» con confirmación y aviso | RF-01 a RF-05 |
 | Enlace web público | RF-60 a RF-62 (entrega 3) |
 | Anonimiza en lugar de borrar cuando hay historial | RF-20 a RF-28 |
-| No se permite eliminar con un servicio en curso | RF-10 a RF-16 |
+| No se permite eliminar con un servicio en curso | RF-10 a RF-16, RF-36 |
 | Revocar la autorización biométrica desactiva la cuenta | RF-70 a RF-76 |
 | La solicitud y su resultado quedan registrados para el administrador | RF-55 a RF-57 |
 | Plazo de atención (Ley 1581) | RF-58 |
@@ -201,4 +202,7 @@
 2. **RF-83:** `didit_requiere_atencion` a los **7 días**, sin contar intentos.
 3. **RF-03:** la palabra de confirmación es **`ELIMINAR`**.
 4. **Migraciones:** tres, en orden, cada una con su reversa y como puerta de aprobación (RNF-07).
-5. **Guard:** falla cerrado (RF-44). Marca de cuenta eliminada: 7 días (RF-41).
+5. **Guard:** falla cerrado (RF-44). Marca de cuenta eliminada: **8 días** (JWT + 1; RF-41).
+6. **PQRS abierta:** **no bloquea** ni la eliminación ni la revocación; queda intacta (RF-13).
+7. **Pago pendiente:** solo como cliente (RF-12, RF-14).
+8. **Bloqueo tardío:** la cuenta no queda atrapada; vuelve a su estado anterior (RF-36).

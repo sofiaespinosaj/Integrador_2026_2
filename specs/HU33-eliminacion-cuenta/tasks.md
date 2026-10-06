@@ -1,0 +1,258 @@
+# HU33 — Eliminación de cuenta · Tareas (Fase 3)
+
+- **Estado:** Borrador para aprobación, 2026-10-06. Parte de [requirements.md](requirements.md) y [design.md](design.md) (aprobados con correcciones).
+- **Leyenda:** 👤 acción de Sofía · **PUERTA** = escribe en la base compartida, corre un script contra ella o necesita tu decisión: **me detengo y espero** · `[ ]` pendiente · `[x]` hecha.
+- **Reglas fijas:** un commit por tarea (Conventional Commits, en español, con `Co-Authored-By`); push al terminar cada bloque; aviso al terminar cada bloque (no tarea por tarea) salvo en las puertas. **Nunca** ejecuto `test:rls`, `test:hu33` ni SQL contra la base sin tu confirmación. Cada vez que cambie código del backend: `npm run build` en `backend/`, `docker restart lavacarti-backend` y te lo digo. No toco `legal/` y no abro PR.
+- **Tamaño:** 1 a 3 h por tarea. Total estimado: ~55 h.
+
+## Mapa de bloques y puertas
+
+| Bloque | Qué | Puertas 👤 |
+|---|---|---|
+| **0** | Datos reales de la base y línea base | **T01** (consulta de solo lectura) |
+| **A** | Migración 1 (archivos y ejecución) | **T04** |
+| **B** | Backend, entrega 1 | — |
+| **C** | App, entrega 1 | — |
+| **D** | Migración 2 y migración 3 (esta, aparte y en espera de legal) | **T17** (aviso al equipo + ejecución), **T19** (condicionada a legal) |
+| **E** | `test:hu33` y pruebas manuales, entrega 1 | **T22**, **T23**, **T24** (cierre de la entrega 1) |
+| **F** | Entrega 2: revocación, desactivación y reactivación | **T28**, **T29** |
+| **G** | README y revisión final | — |
+
+**Orden obligatorio de las migraciones:** 1 → (código desplegado) → 2 → 3. Sin la 2, `DELETE /cuenta` responde 503 `ELIMINACION_NO_DISPONIBLE` y no toca nada.
+
+---
+
+## Bloque 0 — Datos reales de la base
+
+### [ ] T01 · 👤 PUERTA · Consulta de columnas y restricciones (solo lectura)
+- **Qué:** Sofía ejecuta [sql/02-consulta-columnas-y-restricciones.sql](sql/02-consulta-columnas-y-restricciones.sql) en el SQL Editor y me pega la celda `diagnostico_hu33_c`. No hay datos personales ni valores de filas: solo catálogo.
+- **Verifica:** el JSON trae `tablas_ausentes` (idealmente vacío), columnas con `nulo` y `max_len`, CHECK, índices únicos, triggers, `fk_hacia_auth_users` con su `on_delete` y `columnas_con_ids_de_didit`.
+- **Cubre:** RNF-07 (parte del esquema real); desbloquea T02.
+- **Commit:** — (no hay cambios; solo la respuesta de Sofía).
+
+### [ ] T02 · Ajustar `design.md` y el SQL borrador con el resultado; medir la línea base
+- **Qué:** corrijo en [design.md](design.md) §3 los nombres de columnas, longitudes, `NOT NULL`, CHECK, FK extra (si `fk_hacia_auth_users` trae alguna no prevista, la agrego al diseño y a la migración 2) y las columnas con ids de Didit (`registrar_sesiones_didit` y `anonimizar_cuenta` las usan). Si hay algo que no cuadra (tabla ausente, CHECK sobre `placa`, columna inexistente), **me detengo y te lo cuento antes de seguir**. Mido la línea base: `npx vitest run`, `npm run test:e2e`, `npm run lint` (backend); `npx tsc --noEmit`, `npx vitest run`, `npx expo lint` (app).
+- **Archivos:** `specs/HU33-eliminacion-cuenta/design.md`, `diagnostico.md` (anexo con las cifras).
+- **Verifica:** el SQL de §3.1 vuelve a pasar mi revisión contra el JSON; las cifras de línea base quedan anotadas.
+- **Cubre:** RNF-07, RNF-09.
+- **Commit:** `docs(HU33): diseño ajustado al esquema real y línea base`.
+
+---
+
+## Bloque A — Base de datos (entrega 1)
+
+### [ ] T03 · Migración 1 y su reversa, como archivos (no se ejecutan)
+- **Qué:** `supabase/migrations/20261006000000_hu33_a_cuenta.sql` (verificación previa que aborta sin cambios, `estado_cuenta`, `solicitudes_eliminacion`, secuencia de placas, las 13 funciones y las concesiones) y `specs/HU33-eliminacion-cuenta/sql/reversas/1-reversa-cuenta.sql`. Además `sql/verificar-1-solo-lectura.sql` (un JSON): tablas con RLS activo, política `solicitudes_admin_lee`, y `has_function_privilege` para `anon`, `authenticated` y `service_role` en cada función.
+- **Verifica:** revisión línea a línea contra el JSON de T01; `grep` de que ninguna sentencia toca una tabla existente salvo lectura; el archivo es idempotente donde corresponde y no contiene llaves ni datos.
+- **Cubre:** RNF-01, RNF-07, RNF-11, RF-20 a RF-28, RF-30, RF-55 a RF-57.
+- **Commit:** `feat(db): migración 1 de la HU33, estado de cuenta, solicitudes y funciones`.
+
+### [ ] T04 · 👤 PUERTA · Ejecutar la migración 1
+- **Qué:** yo te aviso del bloque; Sofía **avisa al equipo** (es aditiva, pero crea tablas y funciones en la base compartida), ejecuta el archivo en el SQL Editor y pega el resultado de `verificar-1-solo-lectura.sql`.
+- **Verifica:** las 2 tablas existen con RLS activo; las 13 funciones solo son ejecutables por `service_role`; `select public.fk_que_bloquean_auth()` devuelve las FK pendientes (esperado hasta la migración 2).
+- **Cubre:** RNF-01, RNF-11.
+- **Commit:** `docs(HU33): migración 1 ejecutada y verificada` (anota el resultado en `tasks.md`).
+- 🔁 **Si la verificación previa aborta:** me pegas el mensaje, corrijo el archivo y repetimos; no se aplicó nada.
+
+---
+
+## Bloque B — Backend, entrega 1
+
+### [ ] T05 · Dominio y puertos del módulo `cuenta`
+- **Archivos:** `backend/src/cuenta/domain/codigos.ts` (`SERVICIO_EN_CURSO`, `SERVICIOS_SOLICITADOS`, `PAGO_PENDIENTE`, `ELIMINACION_EN_CURSO`, `ELIMINACION_FALLIDA`, `CUENTA_DESACTIVADA`, `ESTADO_CUENTA_NO_DISPONIBLE`, `ELIMINACION_NO_DISPONIBLE`, … con sus mensajes en español), `domain/estado-cuenta.ts`, `application/cuenta.repository.ts` (puerto), `application/didit-borrado.gateway.ts` (puerto) y sus pruebas.
+- **Verifica:** `npx vitest run src/cuenta/domain` y `npx tsc --noEmit`; los mensajes del bloqueo de solicitados dicen que podrá cancelar «cuando pase la hora de recogida»; el de servicio en curso **no** promete cancelar.
+- **Cubre:** RF-10 a RF-12, RF-16, RF-44, RNF-03.
+- **Commit:** `feat(cuenta): códigos, mensajes y puertos del módulo de cuenta`.
+
+### [ ] T06 · Repositorio Supabase y adaptador de Didit
+- **Archivos:** `infrastructure/supabase-cuenta.repository.ts` (llama a las funciones por `rpc`, repite `iniciar_eliminacion` una vez ante `23505`, traduce `{bloqueo}`, `{error: 'ESQUEMA_NO_LISTO'}` y errores de base), `infrastructure/didit-borrado.adapter.ts` (envuelve `DiditApiClient.deleteSession`), con pruebas unitarias con cliente simulado.
+- **Verifica:** una prueba por función SQL (argumentos y traducción de la respuesta); el `Logger` no recibe ids de sesión ni datos personales (espía).
+- **Cubre:** RF-30, RF-33, RF-35, RF-80 a RF-83, RNF-02.
+- **Commit:** `feat(cuenta): repositorio de cuenta sobre las funciones SQL y adaptador de Didit`.
+
+### [ ] T07 · `EstadoCuentaGuard` y decoradores
+- **Archivos:** `presentation/estado-cuenta.guard.ts`, `presentation/decorators/permite-cuenta.decorator.ts`; registro en `app.module.ts` (**segundo** guard global, tras `JwtAuthGuard`); `@PermiteCuenta('desactivada','eliminando')` en `me.controller.ts` y en `POST /auth/logout`.
+- **Verifica:** pruebas de matriz estado × decorador × ruta pública; **sin fila = activa**; `eliminada` → 401; **error de lectura → 503 `ESTADO_CUENTA_NO_DISPONIBLE`** (falla cerrado); `eliminando` → 409 `ELIMINACION_EN_CURSO` salvo rutas permitidas; el orden de guards queda fijado por una prueba.
+- **Cubre:** RF-31, RF-40 a RF-44.
+- **Commit:** `feat(cuenta): guard de estado de cuenta que falla cerrado`.
+
+### [ ] T08 · `estadoCuenta` en la sesión y `deleteUser` idempotente
+- **Archivos:** `auth/application/auth.service.ts` (`usuarioDeSesion` suma `estadoCuenta`), `auth/domain/auth-user.ts`, `auth/infrastructure/supabase-auth.gateway.ts` (`deleteUser` ignora `user_not_found`), sus pruebas.
+- **Verifica:** pruebas existentes de auth siguen verdes; el deshacer-registro sigue igual; `/me` y el login devuelven `estadoCuenta: 'activa'` sin fila.
+- **Cubre:** RF-35, RF-43; aviso al equipo (cambio compartido).
+- **Commit:** `feat(auth): estado de cuenta en la sesión y borrado de usuario idempotente`.
+
+### [ ] T09 · `EliminarCuentaUseCase`
+- **Archivos:** `application/eliminar-cuenta.use-case.ts` y pruebas.
+- **Qué:** orden de §4.4 del diseño: admin → 403; `iniciar_eliminacion`; Didit (mejor esfuerzo); `anonimizar_cuenta`; `deleteUser`; `cerrar_eliminacion`; manejo de `bloqueo` tardío (409, cuenta de vuelta a su estado anterior); marca `fallida` con el paso.
+- **Verifica:** orden exacto de llamadas; bloqueo → nada más se llama; Didit falla → sigue y `diditPendiente: true`; falla `anonimizar` → no se llama a Auth; `user_not_found` → éxito; reintento tras cada paso; `role = null` elimina; el `Logger` no recibe datos personales.
+- **Cubre:** RF-06, RF-10 a RF-15, RF-30 a RF-36, RF-45, RF-50 a RF-53, RNF-02.
+- **Commit:** `feat(cuenta): caso de uso de eliminación de cuenta con reintento idempotente`.
+
+### [ ] T10 · Controlador, límite de intentos y lectura para el administrador
+- **Archivos:** `presentation/cuenta.controller.ts` (`DELETE /cuenta`, sin parámetros ni cuerpo; `@AllowWithoutRole`, `@PermitePoliticasPendientes`, `@PermiteCuenta('desactivada','eliminando')`, `ThrottlerGuard` con el límite nuevo `eliminacion` 5/15 min), `presentation/admin-solicitudes.controller.ts` (`GET /admin/solicitudes-eliminacion`, `@Roles('admin')`, sin ids de Didit), `cuenta.module.ts`, `app.module.ts` (módulo y límite), e2e.
+- **Verifica (e2e con fakes):** borra la **propia**; **no la ajena** (id en URL → 404; en cuerpo → 400; token de otro rol no sirve); 409 con cada `code` sin cambios; 401 sin token y con cuenta `eliminada`; 403 admin; 503 fail-closed; token previo rechazado tras eliminar; límite `eliminacion`.
+- **Cubre:** RF-51 a RF-54, RF-57, RNF-08.
+- **Commit:** `feat(cuenta): endpoint DELETE /cuenta y lectura de solicitudes para el administrador`.
+
+### [ ] T11 · Scheduler: reintento de Didit y purga de marcas
+- **Archivos:** `application/reintentar-didit.service.ts`, `application/purgar-eliminadas.service.ts`, `cuenta.scheduler.ts` (al arrancar y a las 3:30 a. m. de Bogotá; `CUENTA_MARCA_DIAS`, por omisión 8, en `.env.example`), pruebas.
+- **Verifica:** 200 y 404 confirman; 500 deja pendiente y suma intentos; a los **7 días** enciende `didit_requiere_atencion`; la purga usa los días configurados; un fallo no tumba el arranque; solo se registran conteos.
+- **Cubre:** RF-41, RF-46 (RF-83), RNF-02.
+- **Commit:** `feat(cuenta): reintento de borrado en Didit y purga de marcas de cuentas eliminadas`.
+
+### [ ] T12 · Compilar, reiniciar y comparar con la línea base
+- **Qué:** `npm run build` en `backend/`, `docker restart lavacarti-backend` y **te lo aviso**; `npx vitest run`, `npm run test:e2e`, `npm run lint`, `npx tsc --noEmit`.
+- **Verifica:** nada peor que la línea base de T02 (lint con 3 advertencias; e2e con 1 fallo previo, el 429 del registro número 11); el contenedor arranca; `GET /legal` responde.
+- **Cubre:** RNF-09.
+- **Commit:** `chore(HU33): bloque B del backend verificado` (anota cifras en `tasks.md`). **Push.**
+
+---
+
+## Bloque C — App, entrega 1
+
+### [ ] T13 · Dominio, API y hook de eliminación
+- **Archivos:** `frontend/src/features/cuenta/domain/cuenta.ts` (`PALABRA_CONFIRMACION = 'ELIMINAR'`, `confirmacionValida`, textos «qué se borra / qué se conserva» y los mensajes por `code`), `infrastructure/cuentaApi.ts`, `application/useEliminarCuenta.ts`, pruebas.
+- **Verifica:** `confirmacionValida` con mayúsculas, minúsculas y espacios; doble toque = una llamada (referencia); cada `code`; sin red; reintento; ningún texto con `NaN` o `undefined`.
+- **Cubre:** RF-03, RF-04, RF-16, RF-34.
+- **Commit:** `feat(app): dominio y hook para eliminar la cuenta`.
+
+### [ ] T14 · Estados, pantallas y enlaces
+- **Archivos:** `features/auth/domain/tipos.ts` y `estado.ts` (`estadoCuenta`; estados `cuentaDesactivada` y `eliminacionPendiente` antes de `sinRol`), `features/auth/application/AuthContext.tsx` (`cuentaEliminada()` sin llamar a `/auth/logout`), `app/_layout.tsx` (protecciones), `app/cuenta/eliminar.tsx`, `app/cuenta/eliminacion-pendiente.tsx`, `features/cuenta/presentation/EnlaceCuenta.tsx`, **un componente insertado** en `perfil.tsx`, `completar-registro.tsx`, `aceptar-politicas.tsx` y `verifica-identidad.tsx` (no en `Home` ni `FondoLavado`).
+- **Verifica:** `estadoDe` respeta el orden; el botón sigue deshabilitado hasta escribir `ELIMINAR`; la pantalla avisa **que las PQRS abiertas no podrán responderse**; sin opción para el administrador; pruebas de contrato de fuente (`tipografia`, `FondoLavado`, safe area, sin mostrar el rol); al terminar, aviso «Tu cuenta fue eliminada» y, si `diditPendiente`, la frase de que ese paso puede tardar.
+- **Cubre:** RF-01, RF-02, RF-05, RF-06, RF-16, RF-53, RNF-05, RNF-06.
+- **Commit:** `feat(app): pantallas y enlaces para eliminar la cuenta`.
+
+### [ ] T15 · Verificar la app contra la línea base
+- **Qué:** `npx tsc --noEmit`, `npx vitest run`, `npx expo lint`, `npx expo export --platform android`.
+- **Verifica:** lint de la app **no peor** que 3 errores y 7 advertencias; todo verde; sin llaves.
+- **Cubre:** RNF-06, RNF-09.
+- **Commit:** `chore(HU33): bloque C de la app verificado`. **Push.**
+
+---
+
+## Bloque D — Migración 2 y migración 3
+
+### [ ] T16 · Migración 2 y su reversa, como archivos
+- **Archivos:** `supabase/migrations/20261006000100_hu33_b_quitar_fk_auth.sql` (7 columnas; imprime las FK extra si las hay) y `sql/reversas/2-reversa-fk-auth.sql` (`not valid`), más `sql/verificar-2-solo-lectura.sql` (`fk_que_bloquean_auth()` vacío; ninguna FK de `public` a `public` cambió).
+- **Verifica:** contra `fk_hacia_auth_users` de T01 (nombres y reglas); **no** se toca ninguna FK entre tablas de `public`; `aceptaciones_politica` no está.
+- **Cubre:** RF-26, RNF-07.
+- **Commit:** `feat(db): migración 2 de la HU33, quitar claves foráneas hacia auth.users`.
+
+### [ ] T17 · 👤 PUERTA · Aviso al equipo y ejecución de la migración 2
+- **Qué:** dejo el **texto del aviso** listo para el equipo (afecta a quien use la base: ya no se borra en cascada al borrar un usuario de Auth desde el panel; las filas de `clientes`/`conductores` quedan con UUID huérfano). Sofía avisa **antes**, ejecuta y pega `verificar-2`.
+- **Verifica:** `fk_que_bloquean_auth()` devuelve `{}`; `GET /cuenta` en el backend ya no responde 503 `ELIMINACION_NO_DISPONIBLE`.
+- **Cubre:** RF-26.
+- **Commit:** `docs(HU33): migración 2 ejecutada y verificada`.
+
+### [ ] T18 · Migración 3 y su reversa, como archivos (aparte)
+- **Archivos:** `supabase/migrations/20261006000200_hu33_c_quitar_fk_aceptaciones.sql` y `sql/reversas/3-reversa-fk-aceptaciones.sql`.
+- **Verifica:** solo toca la FK de `aceptaciones_politica.user_id`.
+- **Cubre:** RF-27.
+- **Commit:** `feat(db): migración 3 de la HU33, conservar la evidencia de aceptación (pendiente de legal)`.
+
+### [ ] T19 · 👤 PUERTA condicionada · Ejecutar la migración 3 (cuando legal decida)
+- **Qué:** **no bloquea la entrega 1.** Mientras legal no decida, la evidencia se borra en cascada con el usuario (opción A), y `README` lo deja dicho. Si legal elige la opción B, Sofía ejecuta la 3 y verifico con una consulta de solo lectura.
+- **Cubre:** RF-27.
+
+---
+
+## Bloque E — `test:hu33` y pruebas manuales (entrega 1)
+
+### [ ] T20 · Script `test:hu33`: infraestructura, regla RNF-04 y escenarios de la entrega 1
+- **Archivos:** `backend/scripts/probar-flujo-hu33.mjs`, `backend/scripts/hu33-seguridad.mjs` (la función `cuentaDePrueba` y el barrido), `package.json` (`"test:hu33"`), prueba unitaria de `cuentaDePrueba`.
+- **Regla RNF-04 (de §8.3 del diseño):** el script **solo** conoce las cuentas que él crea (correo `hu33-<corrida>-<n>@example.com`, `app_metadata.hu33_prueba = <corrida>`); no recibe correos, ids ni tokens de fuera; **todo** borrado y toda llamada a `DELETE /cuenta` pasan por `cuentaDePrueba(id)`, que exige id creado en la corrida + prefijo + marca y, si falla, **aborta la corrida entera**; barrido de restos solo por prefijo **y** marca; limpieza en `finally` y con SIGINT/SIGTERM; «limpieza en 0».
+- **Escenarios:** S1, S2 (tres bloqueos; la PQRS abierta no bloquea), S3, S4, S5, S6 (re-registro y Google crea cuenta nueva con otro UUID), S7, **S7b** (bloqueo tardío: `eliminando` + servicio `solicitado` creado en la base → 409, la cuenta vuelve a `activa`, solicitud `rechazada`, nada anonimizado), S8 (triggers reales), S11, S12, S13. Siembra filas temporales en **todas** las tablas (cliente, conductor, vehículos, servicios, historial, mensajes, evidencias, inspecciones, PQRS, pagos, GPS, verificaciones, licencia, aceptaciones) y rastrea sus ids para limpiarlas.
+- **Verifica (sin tocar la base):** `node --check`; la prueba unitaria de `cuentaDePrueba` rechaza un id no creado, un correo sin prefijo, una cuenta sin marca y una marca de otra corrida; el script **aborta sin escribir** si el backend no responde o si `fk_que_bloquean_auth()` no está vacío.
+- **Cubre:** RNF-04, CA-02 a CA-12, CA-15 a CA-17.
+- **Commit:** `test(cuenta): script de punta a punta de la eliminación de cuenta (test:hu33)`.
+- ⚠ **Riesgo:** si sembrar un estado intermedio falla por el trigger `servicios_historial`, lo **reporto**; no desactivo ningún trigger.
+
+### [ ] T21 · `test:hu33 -- --didit-simulado`
+- **Qué:** servidor Didit falso local (200, 404, 500 configurables) que el script levanta; exige `HU33_API_URL` explícito de un backend iniciado con `DIDIT_API_URL` apuntando a él (puerto 3100).
+- **Verifica:** 500 → eliminación **no bloqueada**, solicitud `completada` con `didit_pendiente = true`, la app recibe `diditPendiente: true`; al volver 200, el reintento deja `didit_pendiente = false`.
+- **Cubre:** RF-45, RF-46 (CA-13).
+- **Commit:** `test(cuenta): modo con Didit simulado para el borrado pendiente`.
+
+### [ ] T22 · 👤 PUERTA · Correr `test:hu33` (entrega 1)
+- **Qué:** requiere migraciones 1 y 2 ejecutadas y el backend de prueba en el puerto 3100. **Con tu confirmación explícita** corro `npm run test:hu33` y luego `-- --didit-simulado`. Escribe cuentas temporales y filas en la base compartida y las borra; **nunca** una cuenta real.
+- **Verifica:** todo PASS, limpieza en 0 y **sin rastro** de las cuentas temporales; si algo falla, lo muestro tal cual y corrijo (no marco como hecho).
+- **Cubre:** CA-02 a CA-13, CA-15 a CA-17.
+- **Commit:** `docs(HU33): resultado de test:hu33 de la entrega 1`.
+
+### [ ] T23 · 👤 PUERTA · Pruebas manuales en Expo Go (entrega 1)
+- **Qué:** con una **cuenta desechable** que crea y confirma Sofía (nunca una real): la lista de §8.4 del diseño, parte de la entrega 1 (aviso sin desbordes, `ELIMINAR` con espacios y minúsculas, bloqueos con cada mensaje, doble toque, modo avión y «Reintentar», eliminación y aviso, no se puede volver a iniciar sesión, re-registro, Google crea cuenta nueva, enlace en las tres pantallas previas al perfil, iPhone y Android, ~320 dp).
+- **Cubre:** RNF-05, RNF-06, CA-01, CA-09 a CA-11.
+- **Commit:** `docs(HU33): pruebas manuales de la entrega 1`.
+
+### [ ] T24 · 👤 PUERTA de cierre de la entrega 1
+- **Qué:** repaso del estado (código, base, pruebas, pendientes de legal) y **tu decisión de seguir con la entrega 2**. No empiezo el bloque F sin ella.
+- **Commit:** `docs(HU33): cierre de la entrega 1`. **Push.**
+
+---
+
+## Bloque F — Entrega 2: revocación, desactivación y reactivación
+
+### [ ] T25 · Backend: revocar, reaceptar y reactivar
+- **Archivos:** `application/revocar-biometria.use-case.ts`, `reaceptar-biometria.use-case.ts`, `reactivar-cuenta.use-case.ts`, rutas en `cuenta.controller.ts` (`POST /cuenta/biometria/revocar`, `/cuenta/biometria/reaceptar`, `POST /cuenta/reactivar`), decorador `@ExigeReaceptacionBiometrica()` y `@PermiteCuenta('desactivada')` en `aceptaciones.controller.ts`, `didit.controller.ts` (solo `session` y `verify-status`; **no** `/didit/licencia/*`), y el borrado en Didit de la revocación con la misma garantía de reintento; pruebas unitarias y e2e.
+- **Verifica:** revocar con el criterio de RF-10 a RF-12; desactivada → `CUENTA_DESACTIVADA` en `POST /servicios` y en el resto; matriz de rutas permitidas (la de §4.2 del diseño); `REACEPTACION_BIOMETRICA_PENDIENTE`; `reactivar` falla sin verificación posterior y con `409 VERSION_NO_VIGENTE` correcto; **`aceptaciones_politica` no se modifica**.
+- **Cubre:** RF-70 a RF-76, RF-72, RF-74.
+- **Commit:** `feat(cuenta): revocar la autorización biométrica, desactivar y reactivar la cuenta`.
+
+### [ ] T26 · Compilar, reiniciar y verificar el backend de la entrega 2
+- **Qué:** `npm run build`, `docker restart lavacarti-backend` (y aviso), `npx vitest run`, `npm run test:e2e`, `npm run lint`.
+- **Verifica:** nada peor que la línea base.
+- **Commit:** `chore(HU33): backend de la entrega 2 verificado`.
+
+### [ ] T27 · App: revocar, cuenta desactivada y reactivar
+- **Archivos:** `features/cuenta/application/useRevocarBiometria.ts`, `useReactivarCuenta.ts`, `app/cuenta/revocar.tsx`, `app/cuenta/desactivada.tsx` (casilla con el texto vigente → `reaceptar` → `BotonVerificacionDidit` → `reactivar` → `refrescarUsuario`; «Eliminar mi cuenta»), botón «Revocar autorización biométrica» en `EnlaceCuenta`; pruebas; `tsc`, `vitest`, `expo lint`, `expo export --platform android`.
+- **Verifica:** `estadoCuenta = desactivada` lleva a la pantalla nueva y no a «Verifica tu identidad»; sin desbordes ni `NaN`; lint de la app no peor que la línea base.
+- **Cubre:** RF-70 a RF-75, RNF-06.
+- **Commit:** `feat(app): revocar la autorización biométrica y reactivar la cuenta`. **Push.**
+
+### [ ] T28 · 👤 PUERTA · Ampliar y correr `test:hu33` (entrega 2)
+- **Qué:** agrego S9 (revocar → desactivada → reaceptar → verificar → reactivar; `reactivar` falla sin verificación posterior; evidencia en `estado_cuenta` y en las solicitudes) y S10 (una desactivada elimina) y corro **con tu confirmación**.
+- **Cubre:** CA-14.
+- **Commit:** `test(cuenta): escenarios de revocación y reactivación en test:hu33`.
+
+### [ ] T29 · 👤 PUERTA · Pruebas manuales de la entrega 2
+- **Qué:** con la cuenta desechable: revocar → pantalla «desactivada» → reaceptar y verificar con Didit → vuelve la app; eliminar desde la pantalla de desactivada; interrupción a medias → «Terminar de eliminar».
+- **Commit:** `docs(HU33): pruebas manuales de la entrega 2`.
+
+---
+
+## Bloque G — Cierre
+
+### [ ] T30 · README de la HU33
+- **Contenido:** estado y alcance (entregas 1 y 2; **el enlace web, pendiente**: con Google desde el inicio, requiere desplegar el backend); qué se borra y qué se conserva y por qué; la nota para legal sobre la evidencia de aceptación (opción A/B y migración 3); lo que queda fuera (borrado real en Didit con reintento y límite DD-6, pagos y facturas, plazo de conservación del texto legal); cómo probar; **volver a entrar con Google crea una cuenta nueva**; el desfase entre `supabase/migrations/` y la base y la sugerencia de versionar el esquema; **hallazgos ajenos**: `es_admin()` sin `search_path` fijo y ejecutable por `anon`, `perfil.tsx` muestra el rol al cliente.
+- **Lista de avisos al equipo (obligatoria):** (1) **el conductor anonimizado queda `bloqueado`**: la asignación futura debe excluir cuentas no `activa`; (2) `es_admin()` sin `search_path`; (3) **`deleteUser` ignora `user_not_found`**; (4) **`/me` y la sesión devuelven `estadoCuenta`**; (5) hay un guard nuevo (el segundo) que lee `estado_cuenta` en cada petición y falla cerrado; (6) migraciones 1 y 2 ejecutadas y qué hacen; (7) las FK hacia `auth.users` ya no existen en esas 7 columnas; (8) `CUENTA_MARCA_DIAS`; (9) `test:hu33` escribe en la base compartida; (10) hay que reconstruir y reiniciar el backend.
+- **Commit:** `docs(HU33): README de la eliminación de cuenta`.
+
+### [ ] T31 · Revisión final
+- **Qué:** contra la definición de terminado: criterios de [requirements.md](requirements.md) uno por uno; `grep` de llaves, de cambios en `legal/` y de scripts que acepten cuentas por correo; revisión de logs (solo identificadores); baseline final del backend y de la app; `git diff --stat` contra `develop`; qué queda pendiente y de quién (legal/Credilondon, entrega 3).
+- **Entrega:** lista de **lo que debes avisar al equipo** y la descripción sugerida del PR (no lo abro yo).
+- **Commit:** `docs(HU33): revisión final y cierre`. **Push.**
+
+---
+
+## Trazabilidad requisito → tarea
+
+| Requisitos | Tareas |
+|---|---|
+| RF-01 a RF-06 (app) | T13, T14, T23 |
+| RF-10 a RF-16, RF-36 (bloqueos) | T03, T05, T09, T10, T20 |
+| RF-20 a RF-28 (qué se borra) | T03, T20 |
+| RF-30 a RF-35 (orden, fallos, idempotencia) | T03, T06, T09, T20 |
+| RF-40 a RF-44 (sesión y guard) | T07, T08, T10, T20 |
+| RF-50 a RF-54 (registro, roles) | T09, T10, T20 |
+| RF-55 a RF-58 (solicitudes y plazo) | T03, T10, T30 |
+| RF-70 a RF-76 (revocación) | T25, T27, T28, T29 |
+| RF-80 a RF-83 (Didit) | T06, T09, T11, T21 |
+| RF-60 a RF-62 (web) | **fuera de esta rama** |
+| RNF-01 a RNF-11 | T03, T05 a T15, T20, T31 |
+
+## Qué necesito de ti ahora
+
+1. **Aprobar este `tasks.md`.**
+2. 👤 Cuando lo apruebes: ejecutar la consulta de **T01** y pegarme `diagnostico_hu33_c`. Sin eso no avanzo a T02.
+3. Confirmar si el bloque B puede empezar en paralelo con T01 (el código usa fakes, pero **no escribo las migraciones como archivo ni el script de prueba** hasta tener ese resultado).

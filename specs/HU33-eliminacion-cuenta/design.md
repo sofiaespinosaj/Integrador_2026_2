@@ -1,9 +1,9 @@
 # HU33 — Eliminación de cuenta · Diseño (Fase 2)
 
-- **Estado:** Borrador para aprobación, 2026-10-06. Parte de [requirements.md](requirements.md) (aprobado con ajustes) y [diagnostico.md](diagnostico.md) v2.
+- **Estado:** **Aprobado con correcciones por Sofía (2026-10-06)**; las correcciones a–h ya están aplicadas (PQRS no bloquea, verificación previa ampliada, `fk_que_bloquean_auth` general, salida de `eliminando`, pago solo como cliente, purga a 8 días). Parte de [requirements.md](requirements.md) (aprobado con ajustes) y [diagnostico.md](diagnostico.md) v2.
 - **Alcance:** entregas 1 y 2 (eliminación desde la app, solicitudes, estado de cuenta, revocación y desactivación). El enlace web es una nota (§7).
 - **Regla de esta fase:** las migraciones van **como archivos y no se ejecutan**. Las ejecuta Sofía, una por una, en el SQL Editor (puertas de aprobación).
-- ⚠ **Supuestos sobre columnas.** No tengo el listado de columnas de `mensajes`, `pqrs`, `pagos`, `inspecciones`, `evidencias_lavado`, `ubicaciones_conductor`, `verificaciones_conductor` ni los nombres de `servicios.*_entrega`. Usé los nombres que ya conocemos o que se deducen (`servicio_id`, `conductor_id`, `contenido`, `telefono`, `direccion_entrega`…). **La migración 1 empieza con una verificación que aborta sin cambiar nada y lista cada columna que no existe** (§3.1). Si Sofía me pega la sección `columnas_public` de esas tablas, las corrijo antes de la puerta.
+- ⚠ **Supuestos sobre columnas.** No tengo el listado de columnas de varias tablas (`mensajes`, `pqrs`, `pagos`, `inspecciones`, `evidencias_lavado`, `ubicaciones_conductor`, `verificaciones_conductor`, nombres `servicios.*_entrega`…). La **primera tarea** de `tasks.md` es [sql/02-consulta-columnas-y-restricciones.sql](sql/02-consulta-columnas-y-restricciones.sql) (solo lectura, la corre Sofía); **con su resultado se ajustan las migraciones y este documento antes de escribirlas como archivo**. La migración 1 conserva además una verificación que aborta sin cambiar nada (§3.1). **Mientras no llegue ese resultado, el SQL de §3 es un borrador.**
 
 ## 1. Resumen del diseño
 
@@ -20,7 +20,8 @@
 ## 2. Decisiones de diseño derivadas
 
 1. **Una sola llamada de reintento.** No hay `POST /cuenta/reintentar`: `DELETE /cuenta` es idempotente y, si la cuenta ya está `eliminando`, continúa. Menos superficie.
-2. **Los bloqueos se comprueban donde se bloquean las filas.** `iniciar_eliminacion` toma el bloqueo de los servicios de la persona, comprueba y marca `eliminando` **en la misma transacción**. Desde ese instante el guard impide crear servicios; los servicios `solicitado` y en curso ya estaban descartados. Así **el borrado en Didit (irreversible) nunca ocurre antes de que el bloqueo sea definitivo** (en el diseño del diagnóstico, una carrera podía borrar en Didit y luego abortar). `anonimizar_cuenta` comprueba **otra vez** como defensa.
+2. **Los bloqueos se comprueban donde se bloquean las filas.** `iniciar_eliminacion` toma el bloqueo de los servicios de la persona, comprueba y marca `eliminando` **en la misma transacción**. Desde ese instante el guard impide crear servicios nuevos; los servicios `solicitado` y en curso ya estaban descartados. Así **la ventana se reduce a peticiones que ya iban en vuelo** (p. ej. un `POST /servicios` que pasó el guard antes de marcar `eliminando`) y el borrado en Didit (irreversible) ocurre **después** del bloqueo. `anonimizar_cuenta` comprueba **otra vez**; si encuentra un bloqueo, **sale de `eliminando`** (vuelve al estado anterior), cierra la solicitud como `rechazada` con el `code` y devuelve `{bloqueo}`: la persona no queda atrapada. **Lo que no se puede deshacer** son las sesiones de Didit ya borradas; **quedan registradas** en `didit_sesiones_confirmadas` de esa solicitud.
+
 3. **Quitar FK, no `SET NULL`** (diagnóstico §3.2). Migración 2 y 3.
 4. **Valores neutros únicos** derivados del **id de la fila** (no del UUID de Auth): `E-` + 12 hex de `md5(id)`; correo `e-<hex>@eliminada.invalid`; placa `X` + 6 dígitos de una secuencia (no puede ser una placa colombiana real). Son estables: repetir la anonimización da el mismo resultado.
 5. **El conductor anonimizado queda `bloqueado`** en `estado_disponibilidad` (los valores conocidos son `disponible`, `no_disponible`, `bloqueado`). **Aviso para el equipo:** cuando exista la asignación de conductores, debe excluir cuentas no `activa`.
@@ -114,20 +115,58 @@ begin
      where k.table_schema = 'public' and k.character_maximum_length is not null
        and ((k.table_name = 'clientes'    and k.column_name = 'cedula'              and k.character_maximum_length < 14)
          or (k.table_name = 'conductores' and k.column_name in ('cedula','licencia_conduccion') and k.character_maximum_length < 14)
-         or (k.table_name = 'clientes'    and k.column_name = 'correo'              and k.character_maximum_length < 27)
+         or (k.table_name = 'clientes'    and k.column_name = 'correo'              and k.character_maximum_length < 32)
          or (k.table_name in ('clientes','conductores') and k.column_name in ('nombre','apellido') and k.character_maximum_length < 9)
          or (k.table_name = 'vehiculos'   and k.column_name = 'placa'               and k.character_maximum_length < 7))
   ) then
     raise exception 'HU33: alguna columna es demasiado corta para el valor neutro. No se aplicó nada.';
   end if;
 
-  -- Una restricción de formato de placa impediría la placa neutra 'X' + 6 dígitos.
+  -- (1) Toda columna que las funciones ponen en NULL debe admitirlo.
+  for r in
+    select v.t, v.c
+    from (values
+      ('clientes','telefono'),('clientes','fecha_nacimiento'),('clientes','fecha_expedicion'),
+      ('clientes','lugar_expedicion'),('clientes','tipo_sangre'),('clientes','sexo'),
+      ('clientes','foto_perfil_url'),('clientes','foto_cedula_url'),('clientes','reconocimiento_facial_url'),
+      ('clientes','rostro_verificado_at'),
+      ('conductores','vencimiento_licencia'),('conductores','foto_licencia_url'),
+      ('conductores','fecha_nacimiento'),('conductores','fecha_expedicion'),('conductores','lugar_expedicion'),
+      ('conductores','tipo_sangre'),('conductores','sexo'),('conductores','foto_perfil_url'),
+      ('conductores','foto_cedula_url'),('conductores','reconocimiento_facial_url'),
+      ('conductores','rostro_verificado_at'),
+      ('servicios','indicaciones_acceso'),
+      ('vehiculos','numero_motor'),('vehiculos','chasis'),('vehiculos','vin'),('vehiculos','licencia_transito'),
+      ('vehiculos','cedula_propietario'),('vehiculos','propietario_nombres'),
+      ('vehiculos','soat_info'),('vehiculos','rtm_info'),
+      ('evidencias_lavado','nota'),('inspecciones','correcciones_cliente'),
+      ('inspecciones','observaciones_conductor')
+    ) as v(t, c)
+    join information_schema.columns k
+      on k.table_schema = 'public' and k.table_name = v.t and k.column_name = v.c
+    where k.is_nullable <> 'YES'
+  loop
+    falta := falta || (r.t || '.' || r.c || ' (NOT NULL)');
+  end loop;
+  if cardinality(falta) > 0 then
+    raise exception 'HU33: columnas que deben admitir NULL: %. No se aplicó nada.', array_to_string(falta, ', ');
+  end if;
+
+  -- (2) Ningún CHECK de estas tablas puede afectar a las columnas que las funciones escriben.
   if exists (
-    select 1 from pg_constraint
-     where conrelid = 'public.vehiculos'::regclass and contype = 'c'
-       and pg_get_constraintdef(oid) ilike '%placa%'
+    select 1 from pg_constraint c
+     where c.contype = 'c'
+       and c.conrelid in ('public.clientes'::regclass, 'public.conductores'::regclass,
+                          'public.vehiculos'::regclass, 'public.servicios'::regclass)
+       and pg_get_constraintdef(c.oid) ~* '\y(cedula|correo|nombre|apellido|telefono|licencia_conduccion|placa|latitud_recogida|longitud_recogida|latitud_entrega|longitud_entrega|direccion_recogida|direccion_entrega)\y'
   ) then
-    raise exception 'HU33: vehiculos tiene un CHECK sobre placa; revisar antes. No se aplicó nada.';
+    raise exception 'HU33: hay CHECK sobre columnas que se anonimizan: %. No se aplicó nada.',
+      (select string_agg(c.conrelid::regclass::text || '.' || c.conname, ', ')
+         from pg_constraint c
+        where c.contype = 'c'
+          and c.conrelid in ('public.clientes'::regclass, 'public.conductores'::regclass,
+                             'public.vehiculos'::regclass, 'public.servicios'::regclass)
+          and pg_get_constraintdef(c.oid) ~* '\y(cedula|correo|nombre|apellido|telefono|licencia_conduccion|placa|latitud_recogida|longitud_recogida|latitud_entrega|longitud_entrega|direccion_recogida|direccion_entrega)\y');
   end if;
 
   -- 'bloqueado' debe ser un valor válido de estado_disponibilidad (si es un enum).
@@ -149,6 +188,7 @@ create table public.estado_cuenta (
   user_id                      uuid primary key,
   estado                       text        not null
     check (estado in ('activa','desactivada','eliminando','eliminada')),
+  estado_previo                text check (estado_previo in ('activa','desactivada')),   -- para salir de «eliminando»
   desde                        timestamptz not null default now(),
   biometria_revocada_at        timestamptz,
   biometria_reaceptada_at      timestamptz,
@@ -203,8 +243,8 @@ revoke all on sequence public.seq_placa_anonima from public, anon, authenticated
 
 -- 4. Funciones ------------------------------------------------------------------
 
--- 4.1 ¿Algún bloqueo? Devuelve el code o null. Sin efectos.
-create or replace function public.bloqueo_cuenta(p_user_id uuid, p_incluye_pqrs boolean)
+-- 4.1 ¿Algún bloqueo? Devuelve el code o null. Sin efectos. La PQRS abierta NO bloquea.
+create or replace function public.bloqueo_cuenta(p_user_id uuid)
 returns text language plpgsql stable security definer set search_path = public, pg_temp as $$
 declare v_cliente uuid; v_conductor uuid;
 begin
@@ -220,29 +260,29 @@ begin
        select 1 from servicios s where s.cliente_id = v_cliente and s.estado::text = 'solicitado') then
     return 'SERVICIOS_SOLICITADOS';
   end if;
-  if exists (select 1 from pagos p join servicios s on s.id = p.servicio_id
-              where (s.cliente_id = v_cliente or s.conductor_id = v_conductor)
-                and p.estado::text = 'pendiente') then
+  -- El pago pendiente solo se evalúa como CLIENTE (el conductor no paga).
+  if v_cliente is not null and exists (
+       select 1 from pagos p join servicios s on s.id = p.servicio_id
+        where s.cliente_id = v_cliente and p.estado::text = 'pendiente') then
     return 'PAGO_PENDIENTE';
-  end if;
-  if p_incluye_pqrs and exists (
-       select 1 from pqrs q where q.usuario_id = p_user_id and q.estado::text in ('abierto','en_proceso')) then
-    return 'PQRS_ABIERTA';
   end if;
   return null;
 end $$;
 
--- 4.2 ¿Quedan claves foráneas hacia auth.users que impedirían borrar el usuario?
+-- 4.2 ¿Queda alguna FK hacia auth.users que impida borrar el usuario? (general, no una lista fija)
+-- Cuenta toda FK con NO ACTION o RESTRICT, y las CASCADE de clientes/conductores (borrarían las filas que
+-- se conservan). Excluye las de administradores (revisado_por) y aceptaciones_politica (migración 3 / legal).
 create or replace function public.fk_que_bloquean_auth()
 returns text[] language sql stable security definer set search_path = public, pg_temp as $$
   select coalesce(array_agg(distinct c.conrelid::regclass::text || '.' || a.attname), '{}')
     from pg_constraint c
     join pg_attribute a on a.attrelid = c.conrelid and a.attnum = any (c.conkey)
-    join (values ('clientes','user_id'),('conductores','user_id'),('servicios','cancelado_por'),
-                 ('historial_estados','cambiado_por'),('mensajes','remitente_id'),
-                 ('pqrs','usuario_id'),('evidencias_lavado','subido_por')) v(t, col)
-      on c.conrelid = ('public.' || v.t)::regclass and a.attname = v.col
-   where c.contype = 'f' and c.confrelid = 'auth.users'::regclass;
+   where c.contype = 'f' and c.confrelid = 'auth.users'::regclass
+     and (c.confdeltype in ('a', 'r')
+          or c.conrelid in ('public.clientes'::regclass, 'public.conductores'::regclass))
+     and (c.conrelid::regclass::text, a.attname) not in
+         (('verificaciones_conductor', 'revisado_por'), ('verificaciones_rostro', 'revisado_por'),
+          ('aceptaciones_politica', 'user_id'));
 $$;
 
 -- 4.3 Ids de sesión de Didit de la persona (rostro y, si se pide, licencia).
@@ -320,7 +360,7 @@ begin
   perform 1 from servicios s where s.cliente_id = v_cliente or s.conductor_id = v_conductor for update;
 
   if v_estado is distinct from 'eliminando' then
-    v_bloqueo := bloqueo_cuenta(p_user_id, true);
+    v_bloqueo := bloqueo_cuenta(p_user_id);
     if v_bloqueo is not null then
       insert into solicitudes_eliminacion (tipo, canal, estado, rol, codigo_rechazo, atendida_at)
       values ('eliminacion', p_canal, 'rechazada', p_rol, v_bloqueo, now());
@@ -339,7 +379,9 @@ begin
 
   insert into estado_cuenta (user_id, estado, solicitud_id) values (p_user_id, 'eliminando', v_sol)
   on conflict (user_id) do update
-    set estado = 'eliminando', solicitud_id = v_sol,
+    set estado_previo = case when estado_cuenta.estado = 'eliminando' then estado_cuenta.estado_previo
+                             else estado_cuenta.estado end,
+        estado = 'eliminando', solicitud_id = v_sol,
         desde = case when estado_cuenta.estado = 'eliminando' then estado_cuenta.desde else now() end;
 
   perform registrar_sesiones_didit(v_sol, p_user_id, true);
@@ -360,8 +402,18 @@ begin
   select id into v_conductor from conductores where user_id = p_user_id;
   perform 1 from servicios s where s.cliente_id = v_cliente or s.conductor_id = v_conductor for update;
 
-  v_bloqueo := bloqueo_cuenta(p_user_id, true);          -- defensa: ya no debería haber
-  if v_bloqueo is not null then return jsonb_build_object('bloqueo', v_bloqueo); end if;
+  v_bloqueo := bloqueo_cuenta(p_user_id);          -- defensa: pudo colarse una petición en vuelo
+  if v_bloqueo is not null then
+    -- Sale de «eliminando» (si no, la cuenta quedaría atrapada). Las sesiones de Didit ya borradas
+    -- siguen registradas en didit_sesiones_confirmadas de la solicitud.
+    update estado_cuenta
+       set estado = coalesce(estado_previo, 'activa'), estado_previo = null, solicitud_id = null, desde = now()
+     where user_id = p_user_id;
+    update solicitudes_eliminacion
+       set estado = 'rechazada', codigo_rechazo = v_bloqueo, user_id = null, atendida_at = now()
+     where id = p_solicitud_id;
+    return jsonb_build_object('bloqueo', v_bloqueo);
+  end if;
 
   -- Ninguna sesión de Didit puede perderse al borrar sus filas.
   select coalesce(array_agg(x), '{}') into v_sin
@@ -432,19 +484,20 @@ begin
   insert into estado_cuenta (user_id, estado, eliminada_at) values (p_user_id, 'eliminada', now())
   on conflict (user_id) do update
     set estado = 'eliminada', eliminada_at = coalesce(estado_cuenta.eliminada_at, now()),
-        desde = now(), solicitud_id = null,
+        desde = now(), solicitud_id = null, estado_previo = null,
         biometria_revocada_at = null, biometria_reaceptada_at = null, biometria_reaceptada_version = null;
   update solicitudes_eliminacion
      set estado = 'completada', user_id = null, paso_fallido = null, atendida_at = coalesce(atendida_at, now())
    where id = p_solicitud_id;
 end $$;
 
--- 4.10 Purga de marcas de cuentas eliminadas (7 días: vida máxima del JWT).
-create or replace function public.purgar_cuentas_eliminadas()
+-- 4.10 Purga de marcas de cuentas eliminadas: duración del JWT + 1 día (8 mientras no se confirme el valor).
+create or replace function public.purgar_cuentas_eliminadas(p_dias integer default 8)
 returns integer language plpgsql security definer set search_path = public, pg_temp as $$
 declare n integer;
 begin
-  delete from estado_cuenta where estado = 'eliminada' and eliminada_at < now() - interval '7 days';
+  delete from estado_cuenta
+   where estado = 'eliminada' and eliminada_at < now() - make_interval(days => p_dias);
   get diagnostics n = row_count;
   return n;
 end $$;
@@ -462,7 +515,7 @@ begin
   select id into v_conductor from conductores where user_id = p_user_id;
   perform 1 from servicios s where s.cliente_id = v_cliente or s.conductor_id = v_conductor for update;
 
-  v_bloqueo := bloqueo_cuenta(p_user_id, false);          -- sin PQRS (RF-76)
+  v_bloqueo := bloqueo_cuenta(p_user_id);          -- mismo criterio que la eliminación (RF-76)
   if v_bloqueo is not null then
     insert into solicitudes_eliminacion (tipo, canal, estado, rol, user_id, codigo_rechazo, atendida_at)
     values ('revocacion', p_canal, 'rechazada', p_rol, p_user_id, v_bloqueo, now());
@@ -533,11 +586,11 @@ do $$
 declare f text;
 begin
   foreach f in array array[
-    'public.bloqueo_cuenta(uuid, boolean)', 'public.fk_que_bloquean_auth()',
+    'public.bloqueo_cuenta(uuid)', 'public.fk_que_bloquean_auth()',
     'public.sesiones_didit_de(uuid, boolean)', 'public.registrar_sesiones_didit(uuid, uuid, boolean)',
     'public.confirmar_sesion_didit(uuid, text)', 'public.fallo_didit(uuid, text)',
     'public.iniciar_eliminacion(uuid, text, text)', 'public.anonimizar_cuenta(uuid, uuid)',
-    'public.cerrar_eliminacion(uuid, uuid)', 'public.purgar_cuentas_eliminadas()',
+    'public.cerrar_eliminacion(uuid, uuid)', 'public.purgar_cuentas_eliminadas(integer)',
     'public.revocar_biometria(uuid, text, text)', 'public.registrar_reaceptacion(uuid, text)',
     'public.reactivar_cuenta(uuid)'
   ] loop
@@ -556,7 +609,7 @@ begin;
 drop function if exists public.reactivar_cuenta(uuid);
 drop function if exists public.registrar_reaceptacion(uuid, text);
 drop function if exists public.revocar_biometria(uuid, text, text);
-drop function if exists public.purgar_cuentas_eliminadas();
+drop function if exists public.purgar_cuentas_eliminadas(integer);
 drop function if exists public.cerrar_eliminacion(uuid, uuid);
 drop function if exists public.anonimizar_cuenta(uuid, uuid);
 drop function if exists public.iniciar_eliminacion(uuid, text, text);
@@ -565,7 +618,7 @@ drop function if exists public.confirmar_sesion_didit(uuid, text);
 drop function if exists public.registrar_sesiones_didit(uuid, uuid, boolean);
 drop function if exists public.sesiones_didit_de(uuid, boolean);
 drop function if exists public.fk_que_bloquean_auth();
-drop function if exists public.bloqueo_cuenta(uuid, boolean);
+drop function if exists public.bloqueo_cuenta(uuid);
 drop sequence if exists public.seq_placa_anonima;
 drop table if exists public.solicitudes_eliminacion;
 drop table if exists public.estado_cuenta;
@@ -583,7 +636,7 @@ No toca ninguna FK entre tablas de `public`. Nombres reales de las FK desconocid
 -- ============================================================
 begin;
 do $$
-declare r record;
+declare r record; extra text[];
 begin
   for r in
     select c.conrelid::regclass::text as tabla, c.conname, a.attname,
@@ -599,6 +652,12 @@ begin
     raise notice 'HU33: se quita % % (%)', r.tabla, r.conname, r.definicion;
     execute format('alter table %s drop constraint %I', r.tabla, r.conname);
   end loop;
+
+  -- Si queda otra FK no prevista, se informa: la eliminación responderá ESQUEMA_NO_LISTO.
+  extra := public.fk_que_bloquean_auth();
+  if cardinality(extra) > 0 then
+    raise notice 'HU33: quedan FK hacia auth.users NO previstas (hay que decidir qué hacer): %', array_to_string(extra, ', ');
+  end if;
 end $$;
 commit;
 ```
@@ -722,7 +781,6 @@ Cambios mínimos en código existente: `app.module.ts` (módulo y guard), `auth.
 | 409 | `SERVICIO_EN_CURSO` | RF-10 | «Tienes un servicio en curso. Podrás continuar cuando termine» (**no promete cancelar**) |
 | 409 | `SERVICIOS_SOLICITADOS` | RF-11 | «Cancela tus servicios solicitados antes de continuar. Si alguno está a menos de 2 horas de la recogida, podrás cancelarlo cuando pase la hora de recogida» |
 | 409 | `PAGO_PENDIENTE` | RF-12 | «Tienes un pago pendiente. Págalo antes de continuar» |
-| 409 | `PQRS_ABIERTA` | RF-13 (no en revocación) | «Tienes una PQRS abierta. Podrás eliminar tu cuenta cuando se cierre» |
 | 409 | `ELIMINACION_EN_CURSO` | cualquier ruta con la cuenta `eliminando` | «Tu eliminación quedó a medias. Termínala para continuar» |
 | 409 | `VERSION_NO_VIGENTE` | `reaceptar` con otra versión | el existente de la HU28 |
 | 409 | `REACTIVACION_INCOMPLETA` | `reactivar` sin verificación posterior | «Verifica tu identidad para reactivar tu cuenta» |
@@ -766,7 +824,8 @@ sequenceDiagram
 |---|---|---|---|
 | `iniciar_eliminacion` | Nada cambió | 500/503 con `code` | Mensaje y «Reintentar» |
 | **Didit** | Cuenta `eliminando`, sesiones pendientes guardadas | **No bloquea**: sigue; `fallo_didit` | Nada especial; al final `diditPendiente: true` |
-| `anonimizar_cuenta` | Transacción revertida: datos intactos, cuenta `eliminando` | Solicitud `fallida` (`paso_fallido = anonimizar`) y 500 `ELIMINACION_FALLIDA` | «No pudimos terminar… Intenta de nuevo» y «Reintentar» |
+| `anonimizar_cuenta` encuentra un **bloqueo** (petición en vuelo, p. ej. un `POST /servicios`) | Nada anonimizado; la cuenta **vuelve a su estado anterior**; solicitud `rechazada` con el `code`; sesiones de Didit ya borradas registradas en ella | **409** con el `code` | El mensaje del bloqueo; no queda atrapada |
+| `anonimizar_cuenta` falla por otra causa | Transacción revertida: datos intactos, cuenta `eliminando` | Solicitud `fallida` (`paso_fallido = anonimizar`) y 500 `ELIMINACION_FALLIDA` | «No pudimos terminar… Intenta de nuevo» y «Reintentar» |
 | `deleteUser` | Datos anonimizados, usuario de Auth vivo, cuenta `eliminando` (el guard lo bloquea todo salvo reintento) | `fallida` (`auth`) y 500 | Igual; **ni datos sin acceso ni acceso con datos útiles** |
 | `cerrar_eliminacion` | Auth borrado, cuenta `eliminando` | `fallida` (`cerrar`); el reintento lo termina | Igual |
 | Corte de red del teléfono | Cualquiera de los anteriores | Nada: el servidor siguió | «Reintentar»; continúa o responde 200 |
@@ -777,13 +836,13 @@ sequenceDiagram
 
 ### 4.5 Reintento de Didit y purga (scheduler propio)
 
-`CuentaScheduler` (`@nestjs/schedule`), **al arrancar y a las 3:30 a. m. de Bogotá** (después de la retención): (1) `ReintentarDiditService`: lee solicitudes con `didit_pendiente`, intenta cada sesión, confirma o `fallo_didit`; con más de 7 días enciende `didit_requiere_atencion` (RF-83); (2) `PurgarEliminadasService`: `purgar_cuentas_eliminadas()`. Ambas fallan sin tumbar el arranque (como la retención) y registran solo conteos. **Limitación (DD-6):** solo corren con el backend encendido.
+`CuentaScheduler` (`@nestjs/schedule`), **al arrancar y a las 3:30 a. m. de Bogotá** (después de la retención): (1) `ReintentarDiditService`: lee solicitudes con `didit_pendiente`, intenta cada sesión, confirma o `fallo_didit`; con más de 7 días enciende `didit_requiere_atencion` (RF-83); (2) `PurgarEliminadasService`: `purgar_cuentas_eliminadas(dias)`, con `CUENTA_MARCA_DIAS` (por omisión **8**; configurar como duración del JWT + 1). Ambas fallan sin tumbar el arranque (como la retención) y registran solo conteos. **Limitación (DD-6):** solo corren con el backend encendido.
 
 ## 5. Revocación, desactivación y reactivación
 
 **5.1 Estados:** `activa` → (revocar) → `desactivada` → (reaceptar + verificar) → `activa`; `activa`/`desactivada` → (eliminar) → `eliminando` → `eliminada`.
 
-**5.2 Revocar** (`revocar_biometria`, una transacción): comprueba RF-10, RF-11 y RF-12 (**no** PQRS), registra la solicitud `revocacion` (`completada`), guarda los ids de Didit de **rostro** (no los de licencia), borra `verificaciones_rostro`, deja `foto_cedula_url`, `reconocimiento_facial_url` y `rostro_verificado` en su estado vacío y marca `desactivada`. Después el caso de uso borra en Didit con la misma garantía (§4.4).
+**5.2 Revocar** (`revocar_biometria`, una transacción): comprueba RF-10, RF-11 y RF-12 (el mismo criterio que la eliminación), registra la solicitud `revocacion` (`completada`), guarda los ids de Didit de **rostro** (no los de licencia), borra `verificaciones_rostro`, deja `foto_cedula_url`, `reconocimiento_facial_url` y `rostro_verificado` en su estado vacío y marca `desactivada`. Después el caso de uso borra en Didit con la misma garantía (§4.4).
 
 **5.3 Qué puede hacer una cuenta desactivada:** ver el perfil, leer documentos, aceptar documentos, reaceptar y verificar con Didit, reactivar, **eliminarse**, cerrar sesión (tabla §4.2).
 
@@ -838,7 +897,7 @@ sequenceDiagram
 | `application/useRevocarBiometria.ts`, `useReactivarCuenta.ts` | Análogos. |
 | `infrastructure/cuentaApi.ts` | `eliminar`, `revocar`, `reaceptar`, `reactivar` con el cliente `api` existente. |
 | `presentation/EnlaceCuenta.tsx` | Botones «Revocar autorización biométrica» y «Eliminar mi cuenta» (variantes `secundario`/peligro) que se insertan en `perfil.tsx` **encima de «Cerrar sesión»**; solo si `role !== 'admin'`. Mismo enlace de una línea en `completar-registro`, `aceptar-politicas` y `verifica-identidad`. |
-| `app/cuenta/eliminar.tsx` | `FondoLavado` (safe area, flecha de volver), «Qué se borra / qué se conserva», aviso «no se puede deshacer», campo para escribir `ELIMINAR`, botón deshabilitado hasta acertar, estados de carga y error con `Aviso`, bloqueos con su mensaje y botón «Ver mis servicios» cuando el `code` es `SERVICIOS_SOLICITADOS` o `SERVICIO_EN_CURSO`. |
+| `app/cuenta/eliminar.tsx` | `FondoLavado` (safe area, flecha de volver), «Qué se borra / qué se conserva», aviso «no se puede deshacer», aviso de que **las PQRS abiertas no podrán responderse**, campo para escribir `ELIMINAR`, botón deshabilitado hasta acertar, estados de carga y error con `Aviso`, bloqueos con su mensaje y botón «Ver mis servicios» cuando el `code` es `SERVICIOS_SOLICITADOS` o `SERVICIO_EN_CURSO`. |
 | `app/cuenta/revocar.tsx` | Aviso de consecuencias («tu cuenta quedará desactivada y tendrás que verificar de nuevo tu identidad»), confirmación con un toque extra. |
 | `app/cuenta/desactivada.tsx` | Explica el estado; casilla con el texto vigente de la autorización biométrica; **«Reactivar mi cuenta»** (`reaceptar` → `BotonVerificacionDidit` → `reactivar`); enlace «Eliminar mi cuenta»; «Cerrar sesión». |
 | `app/cuenta/eliminacion-pendiente.tsx` | «Tu eliminación quedó a medias»; botón **«Terminar de eliminar»** (misma llamada) y «Cerrar sesión». |
@@ -908,12 +967,13 @@ Archivo `backend/scripts/probar-flujo-hu33.mjs`, mismo estilo que `probar-flujo-
 | # | Escenario | Verifica |
 |---|---|---|
 | S1 | Cliente completo (perfil, vehículo con y sin servicios, servicios cancelados y finalizados, mensajes, evidencias, inspección, PQRS cerrada, pago `pagado`, aceptaciones, verificación facial) elimina | 200; **sin nombre, cédula, correo, teléfono, foto ni acceso**; usuario de Auth inexistente; servicios con dirección/coordenadas neutras y precio, tipo y fechas intactos; vehículo sin servicios borrado y con servicios anonimizado; texto libre propio neutralizado y el de la otra parte intacto; historial, evidencias y pagos conservados; solicitud `completada` sin UUID |
-| S2 | Un caso por bloqueo | `SERVICIO_EN_CURSO` (con un estado intermedio y con `vehiculo_entregado`), `SERVICIOS_SOLICITADOS`, `PAGO_PENDIENTE`, `PQRS_ABIERTA`: 409, **nada cambió**; con todo cerrado, elimina |
+| S2 | Un caso por bloqueo | `SERVICIO_EN_CURSO` (con un estado intermedio y con `vehiculo_entregado`), `SERVICIOS_SOLICITADOS`, `PAGO_PENDIENTE` (solo como cliente; un conductor con un pago pendiente de un servicio **sí** puede eliminar): 409, **nada cambió**; **una PQRS abierta no bloquea**: elimina y la PQRS queda intacta (`usuario_id` huérfano) mientras la cerrada se neutraliza; con todo cerrado, elimina |
 | S3 | Cuenta **sin perfil** y cuenta **sin rol** | 200 y limpieza total (caso frecuente) |
 | S4 | Conductor con licencia, categorías, GPS y verificaciones | filas borradas; `conductores` anonimizado con cédula y licencia neutras y únicas; servicios atendidos conservan los datos del cliente; con servicio en curso, 409 |
 | S5 | Tokens previos | 401 en todos los endpoints; login con el correo falla; refresh falla |
 | S6 | **Volver a registrarse** | mismo correo y misma cédula, licencia y placa se registran sin 409; **volver a entrar con Google** con ese correo crea un UUID nuevo sin rastro de la cuenta anterior (se comprueba con la API de administración; el inicio de sesión de Google real queda a prueba manual) |
 | S7 | Dos eliminaciones **simultáneas** y un reintento | una sola solicitud; mismo resultado final |
+| S7b | **Bloqueo tardío** | con la cuenta temporal en `eliminando` (estado fijado por la propia cuenta de prueba), crear un servicio `solicitado` **directamente en la base**; reintentar `DELETE /cuenta` → **409** `SERVICIOS_SOLICITADOS`, la cuenta **vuelve a `activa`**, la solicitud queda `rechazada` y no se anonimizó nada (nombre y cédula intactos) |
 | S8 | **Triggers reales** (`clientes_proteger`, `conductores_proteger`, `servicios_proteger`, `servicios_historial`) | `anonimizar_cuenta` **no falla** y **no crea filas** en `historial_estados`. *Si sembrar un estado intermedio falla por el trigger de historial, el script lo informa; no desactiva ningún trigger.* |
 | S9 | Revocar → desactivada → reaceptar → verificar (con `rostro_verificado_at` simulado por la propia cuenta temporal) → reactivar | `CUENTA_DESACTIVADA` en `POST /servicios`; `REACEPTACION_BIOMETRICA_PENDIENTE`; `reactivar` falla sin verificación posterior; evidencia en `estado_cuenta` y solicitudes |
 | S10 | Desactivada elimina | funciona |
@@ -937,12 +997,10 @@ Opción visible solo para cliente/conductor y **no** para el administrador · av
 | El reintento de Didit solo corre con el backend encendido | Documentado; el administrador ve `didit_pendiente` y `didit_requiere_atencion`. |
 | Conductor anonimizado `bloqueado` | Aviso al equipo: la asignación debe excluir cuentas no `activa`. |
 | `deleteUser` pasa a ignorar `user_not_found` | Cambio mínimo; afecta también al deshacer-registro (inocuo). |
-| JWT hasta 7 días | La marca de cuenta eliminada dura 7 días y se purga también al arrancar; **verificar la duración configurada** en Supabase. |
+| JWT hasta 7 días | La marca de cuenta eliminada dura **8 días** (JWT + 1) y se purga también al arrancar; **verificar la duración configurada** en Supabase y ajustar `CUENTA_MARCA_DIAS`. |
 
-**Preguntas para aprobar el diseño**
+**Decisiones tomadas (Sofía, 2026-10-06)**
 
-1. **§5.6:** ¿la opción **A** (evidencia en `estado_cuenta` y en la solicitud `reactivacion`, sin tocar `aceptaciones_politica`)?
-2. **§3:** ¿aceptas el **diseño de las tres migraciones**, incluida la verificación previa que aborta sin cambios y los valores neutros (`E-<hex>`, `e-<hex>@eliminada.invalid`, placa `X000001`)?
-3. **§2.5:** ¿el conductor anonimizado queda `bloqueado` en `estado_disponibilidad`?
-4. **§6.1:** ¿«Eliminar mi cuenta» también en `sinRol`, `politicasPendientes` y `sinVerificar` (un enlace de una línea en tres pantallas compartidas)?
-5. **§8.3:** ¿el correo de prueba `…@example.com` y la marca `app_metadata.hu33_prueba` te sirven, y usamos el backend en el puerto 3100 para las corridas?
+1. Reactivación: **opción A** (§5.6). 2. Las tres migraciones, con las correcciones a–d. 3. Conductor anonimizado **`bloqueado`**. 4. «Eliminar mi cuenta» también en `sinRol`, `politicasPendientes` y `sinVerificar`. 5. Correo `hu33-<corrida>-<n>@example.com`, marca `app_metadata.hu33_prueba` y backend en el puerto **3100**.
+
+**Una desviación mía, a confirmar:** al salir de `eliminando` por un bloqueo tardío (e), la cuenta vuelve a su **estado anterior** (`activa` o `desactivada`), no siempre a `activa`, para no saltarse una revocación vigente. Por eso `estado_cuenta` lleva `estado_previo`.
