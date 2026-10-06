@@ -31,7 +31,7 @@
 
 ## 3. Base de datos (archivos propuestos; no se ejecutan)
 
-Archivos finales: `supabase/migrations/20261006000000_hu33_a_cuenta.sql`, `…000100_hu33_b_quitar_fk_auth.sql`, `…000200_hu33_c_quitar_fk_aceptaciones.sql`; reversas en `specs/HU33-eliminacion-cuenta/sql/reversas/` (**no** en `supabase/migrations/`, para que nada las ejecute por error).
+Archivos: la migración 1 está en `supabase/migrations/20261006000000_hu33_a_cuenta.sql`; **las migraciones 2 y 3 viven en `specs/HU33-eliminacion-cuenta/sql/pendientes/` (con sus reversas) y solo pasan a `supabase/migrations/` en sus puertas (T17 y T19)**, para que un `supabase db push` no pueda ejecutarlas antes. La reversa 1 está en `sql/reversas/`. Ninguna reversa va en `supabase/migrations/`.
 
 **Orden y dependencias**
 
@@ -647,7 +647,7 @@ No toca ninguna FK entre tablas de `public`. Nombres reales de las FK desconocid
 ```sql
 -- ============================================================
 -- HU33 · Migración 2 de 3 · Quitar FK hacia auth.users (7 columnas)
--- Requiere la migración 1. Reversa: sql/reversas/2-reversa-fk-auth.sql
+-- Requiere la migración 1. Reversa: sql/pendientes/2-reversa-fk-auth.sql
 -- ============================================================
 begin;
 do $$
@@ -697,7 +697,7 @@ commit;
 
 ```sql
 -- HU33 · Migración 3 de 3 · Conservar la evidencia de aceptación sin vínculo con Auth.
--- Solo si legal elige la opción B (diagnóstico, pregunta 7). Reversa: sql/reversas/3-reversa-fk-aceptaciones.sql
+-- Solo si legal elige la opción B (diagnóstico, pregunta 7). Reversa: sql/pendientes/3-reversa-fk-aceptaciones.sql
 begin;
 do $$
 declare r record;

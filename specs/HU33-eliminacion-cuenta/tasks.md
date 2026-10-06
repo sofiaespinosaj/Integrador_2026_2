@@ -43,11 +43,11 @@
 ## Bloque A — Base de datos (entrega 1)
 
 ### [x] T03 · Migración 1 y su reversa, como archivos (no se ejecutan)
-- **Qué:** `supabase/migrations/20261006000000_hu33_a_cuenta.sql` (verificación previa que aborta sin cambios, `estado_cuenta`, `solicitudes_eliminacion`, secuencia de placas, las 13 funciones y las concesiones) y `specs/HU33-eliminacion-cuenta/sql/reversas/1-reversa-cuenta.sql`. Además `sql/verificar-1-solo-lectura.sql` (un JSON): tablas con RLS activo, política `solicitudes_admin_lee`, y `has_function_privilege` para `anon`, `authenticated` y `service_role` en cada función.
+- **Qué:** `supabase/migrations/20261006000000_hu33_a_cuenta.sql` (verificación previa que aborta sin cambios, `estado_cuenta`, `solicitudes_eliminacion`, secuencia de placas, las 13 funciones y las concesiones) y `specs/HU33-eliminacion-cuenta/sql/reversas/1-reversa-cuenta.sql`. **Las 13 firmas de la reversa, de las concesiones del final y de las funciones creadas coinciden una por una** (comprobado con un script; un `drop … if exists` con una firma mala no avisa). Además `sql/verificar-1-solo-lectura.sql` (un JSON): tablas con RLS activo, política `solicitudes_admin_lee`, y `has_function_privilege` para `anon`, `authenticated` y `service_role` en cada función.
 - **Verifica:** revisión línea a línea contra el JSON de T01; `grep` de que ninguna sentencia toca una tabla existente salvo lectura; el archivo es idempotente donde corresponde y no contiene llaves ni datos.
 - **Cubre:** RNF-01, RNF-07, RNF-11, RF-20 a RF-28, RF-30, RF-55 a RF-57.
 - **Commit:** `feat(db): migración 1 de la HU33, estado de cuenta, solicitudes y funciones`.
-- **Hecha (2026-10-06).** Archivos: `supabase/migrations/20261006000000_hu33_a_cuenta.sql` (y, adelantadas, la 2 y la 3 como archivos **sin ejecutar**), reversas en `sql/reversas/`, `sql/verificar-1-solo-lectura.sql` y `sql/verificar-2-solo-lectura.sql`. **Validación hecha:** el SQL pasa el analizador real de Postgres (`libpg-query`: sintaxis de todas las sentencias y de los 12 cuerpos PL/pgSQL). **No validado** (solo se puede en la base): que las columnas y los triggers se comporten como se espera; eso lo cubren la verificación previa de la migración, la puerta T04 y `test:hu33`.
+- **Hecha (2026-10-06).** Archivos: `supabase/migrations/20261006000000_hu33_a_cuenta.sql` (la reversa 1 en `sql/reversas/`; **las migraciones 2 y 3 y sus reversas, adelantadas, están en `sql/pendientes/`, FUERA de `supabase/migrations/`**), `sql/verificar-1-solo-lectura.sql` y `sql/verificar-2-solo-lectura.sql`. **Validación hecha:** el SQL pasa el analizador real de Postgres (`libpg-query`: sintaxis de todas las sentencias y de los 12 cuerpos PL/pgSQL). **No validado** (solo se puede en la base): que las columnas y los triggers se comporten como se espera; eso lo cubren la verificación previa de la migración, la puerta T04 y `test:hu33`.
 
 ### [ ] T04 · 👤 PUERTA · Ejecutar la migración 1
 - **Qué:** además de la migración, Sofía corre [sql/03-etiquetas-enums.sql](sql/03-etiquetas-enums.sql) (solo lectura; trae las etiquetas de los enums y lo que quedó cortado en el JSON de T01: FK hacia `auth.users`, índices únicos restantes y columnas con ids de Didit) **antes** de ejecutar la migración y me pega `diagnostico_hu33_d`. Yo te aviso del bloque; Sofía **avisa al equipo** (es aditiva, pero crea tablas y funciones en la base compartida), ejecuta el archivo en el SQL Editor y pega el resultado de `verificar-1-solo-lectura.sql`.
@@ -101,7 +101,7 @@
 - **Verifica (e2e con fakes):** borra la **propia**; **no la ajena** (id en URL → 404; en cuerpo → 400; token de otro rol no sirve); 409 con cada `code` sin cambios; 401 sin token y con cuenta `eliminada`; 403 admin; 503 fail-closed; token previo rechazado tras eliminar; límite `eliminacion`.
 - **Cubre:** RF-51 a RF-54, RF-57, RNF-08.
 - **Commit:** `feat(cuenta): endpoint DELETE /cuenta y lectura de solicitudes para el administrador`.
-- **Hecha (2026-10-06).** **Dos desviaciones respecto al texto de la tarea:** (1) el límite de intentos **reutiliza el límite `login`** (5 cada 15 min por IP, con su propio contador por ruta) en vez de crear uno nuevo: un límite nuevo en `ThrottlerModule` se habría aplicado también a registro, login y licencia, porque esas rutas solo saltan los que nombran; (2) un id **en el cuerpo** de `DELETE /cuenta` **se ignora** (no hay `@Body`), no responde 400; lo que se prueba es que solo se borra la cuenta del token. En `test/helpers.ts` (compartido) `crearApp` ahora sustituye por fakes `EstadoCuentaRepository`, `CuentaRepository` y los dos servicios del scheduler; sin eso todo e2e fallaría por el guard que falla cerrado.
+- **Hecha (2026-10-06).** **Dos desviaciones respecto al texto de la tarea** (el contador es por ruta: **demostrado** con dos pruebas e2e, los borrados no consumen el cupo de login ni al revés): (1) el límite de intentos **reutiliza el límite `login`** (5 cada 15 min por IP, con su propio contador por ruta) en vez de crear uno nuevo: un límite nuevo en `ThrottlerModule` se habría aplicado también a registro, login y licencia, porque esas rutas solo saltan los que nombran; (2) un id **en el cuerpo** de `DELETE /cuenta` **se ignora** (no hay `@Body`), no responde 400; lo que se prueba es que solo se borra la cuenta del token. En `test/helpers.ts` (compartido) `crearApp` ahora sustituye por fakes `EstadoCuentaRepository`, `CuentaRepository` y los dos servicios del scheduler; sin eso todo e2e fallaría por el guard que falla cerrado.
 
 ### [x] T11 · Scheduler: reintento de Didit y purga de marcas
 - **Archivos:** `application/reintentar-didit.service.ts`, `application/purgar-eliminadas.service.ts`, `cuenta.scheduler.ts` (al arrancar y a las 3:30 a. m. de Bogotá; `CUENTA_MARCA_DIAS`, por omisión 8, en `.env.example`), pruebas.
@@ -144,25 +144,25 @@
 ## Bloque D — Migración 2 y migración 3
 
 ### [ ] T16 · Migración 2 y su reversa, como archivos
-- **Archivos:** `supabase/migrations/20261006000100_hu33_b_quitar_fk_auth.sql` (7 columnas; imprime las FK extra si las hay) y `sql/reversas/2-reversa-fk-auth.sql` (`not valid`), más `sql/verificar-2-solo-lectura.sql` (`fk_que_bloquean_auth()` vacío; ninguna FK de `public` a `public` cambió).
+- **Archivos:** `sql/pendientes/20261006000100_hu33_b_quitar_fk_auth.sql` (7 columnas; imprime las FK extra si las hay) y `sql/pendientes/2-reversa-fk-auth.sql` (`not valid`); **se copia a `supabase/migrations/` solo en T17**, más `sql/verificar-2-solo-lectura.sql` (`fk_que_bloquean_auth()` vacío; ninguna FK de `public` a `public` cambió).
 - **Verifica:** contra `fk_hacia_auth_users` de T01 (nombres y reglas); **no** se toca ninguna FK entre tablas de `public`; `aceptaciones_politica` no está.
 - **Cubre:** RF-26, RNF-07.
 - **Commit:** `feat(db): migración 2 de la HU33, quitar claves foráneas hacia auth.users`.
 
 ### [ ] T17 · 👤 PUERTA · Aviso al equipo y ejecución de la migración 2
-- **Qué:** dejo el **texto del aviso** listo para el equipo (afecta a quien use la base: ya no se borra en cascada al borrar un usuario de Auth desde el panel; las filas de `clientes`/`conductores` quedan con UUID huérfano). Sofía avisa **antes**, ejecuta y pega `verificar-2`.
+- **Qué:** dejo el **texto del aviso** listo para el equipo (afecta a quien use la base: ya no se borra en cascada al borrar un usuario de Auth desde el panel; las filas de `clientes`/`conductores` quedan con UUID huérfano). Sofía avisa **antes**; **yo copio la migración 2 de `sql/pendientes/` a `supabase/migrations/`** (commit aparte) y ella la ejecuta y pega `verificar-2`.
 - **Verifica:** `fk_que_bloquean_auth()` devuelve `{}`; `GET /cuenta` en el backend ya no responde 503 `ELIMINACION_NO_DISPONIBLE`.
 - **Cubre:** RF-26.
 - **Commit:** `docs(HU33): migración 2 ejecutada y verificada`.
 
 ### [ ] T18 · Migración 3 y su reversa, como archivos (aparte)
-- **Archivos:** `supabase/migrations/20261006000200_hu33_c_quitar_fk_aceptaciones.sql` y `sql/reversas/3-reversa-fk-aceptaciones.sql`.
+- **Archivos:** `sql/pendientes/20261006000200_hu33_c_quitar_fk_aceptaciones.sql` y `sql/pendientes/3-reversa-fk-aceptaciones.sql`; **se copia a `supabase/migrations/` solo en T19**.
 - **Verifica:** solo toca la FK de `aceptaciones_politica.user_id`.
 - **Cubre:** RF-27.
 - **Commit:** `feat(db): migración 3 de la HU33, conservar la evidencia de aceptación (pendiente de legal)`.
 
 ### [ ] T19 · 👤 PUERTA condicionada · Ejecutar la migración 3 (cuando legal decida)
-- **Qué:** **no bloquea la entrega 1.** Mientras legal no decida, la evidencia se borra en cascada con el usuario (opción A), y `README` lo deja dicho. Si legal elige la opción B, Sofía ejecuta la 3 y verifico con una consulta de solo lectura.
+- **Qué:** **no bloquea la entrega 1.** Mientras legal no decida, la evidencia se borra en cascada con el usuario (opción A), y `README` lo deja dicho. Si legal elige la opción B, **copio la 3 a `supabase/migrations/`** (commit aparte), Sofía la ejecuta y verifico con una consulta de solo lectura.
 - **Cubre:** RF-27.
 
 ---
@@ -236,7 +236,7 @@
 ### [ ] T30 · README de la HU33
 - **Contenido:** estado y alcance (entregas 1 y 2; **el enlace web, pendiente**: con Google desde el inicio, requiere desplegar el backend); qué se borra y qué se conserva y por qué; la nota para legal sobre la evidencia de aceptación (opción A/B y migración 3); lo que queda fuera (borrado real en Didit con reintento y límite DD-6, pagos y facturas, plazo de conservación del texto legal); cómo probar; **volver a entrar con Google crea una cuenta nueva**; el desfase entre `supabase/migrations/` y la base y la sugerencia de versionar el esquema; **hallazgos ajenos**: `es_admin()` sin `search_path` fijo y ejecutable por `anon`, `perfil.tsx` muestra el rol al cliente.
 - **Decisiones y preguntas a dejar escritas:** (a) **el rastro GPS** (`ubicaciones_conductor`) de los servicios de un cliente que se elimina **se borra**: termina en la dirección del cliente; (b) **pregunta para legal/Credilondon:** `inspeccion_fotos` y `evidencias_lavado` se conservan y **pueden mostrar la placa** del vehículo.
-- **Lista de avisos al equipo (obligatoria):** (1) **el conductor anonimizado queda `bloqueado`**: la asignación futura debe excluir cuentas no `activa`; (2) `es_admin()` sin `search_path`; (3) **`deleteUser` ignora `user_not_found`**; (4) **`/me` y la sesión devuelven `estadoCuenta`**; (5) hay un guard nuevo (el segundo) que lee `estado_cuenta` en cada petición y falla cerrado; (6) migraciones 1 y 2 ejecutadas y qué hacen; (7) las FK hacia `auth.users` ya no existen en esas 7 columnas; (8) `CUENTA_MARCA_DIAS`; (9) `test:hu33` escribe en la base compartida; (10) hay que reconstruir y reiniciar el backend.
+- **Lista de avisos al equipo (obligatoria):** (1) **el conductor anonimizado queda `bloqueado`**: la asignación futura debe excluir cuentas no `activa`; (2) `es_admin()` sin `search_path`; (3) **`deleteUser` ignora `user_not_found`**; (4) **`/me` y la sesión devuelven `estadoCuenta`**; (5) hay un guard nuevo (el segundo) que lee `estado_cuenta` en cada petición y falla cerrado; (6) migraciones 1 y 2 ejecutadas y qué hacen; (7) las FK hacia `auth.users` ya no existen en esas 7 columnas; (8) `CUENTA_MARCA_DIAS`; (9) `test:hu33` escribe en la base compartida; (10) hay que reconstruir y reiniciar el backend; **(11) `test/helpers.ts` (compartido) cambió: `crearApp` ahora sustituye por fakes el estado de cuenta (`EstadoCuentaRepository`), el repositorio de cuenta y los dos servicios del scheduler (reintento de Didit y purga); cualquier e2e nuevo que use `crearApp` los hereda, y sin ellos el guard que falla cerrado respondería 503**.
 - **Commit:** `docs(HU33): README de la eliminación de cuenta`.
 
 ### [ ] T31 · Revisión final

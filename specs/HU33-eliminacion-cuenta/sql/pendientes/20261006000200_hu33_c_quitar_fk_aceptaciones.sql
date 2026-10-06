@@ -1,5 +1,7 @@
 -- HU33 · Migración 3 de 3 · Conservar la evidencia de aceptación sin vínculo con Auth.
--- Solo si legal elige la opción B (diagnóstico, pregunta 7). Reversa: sql/reversas/3-reversa-fk-aceptaciones.sql
+-- Solo si legal elige la opción B (diagnóstico, pregunta 7). Reversa: sql/pendientes/3-reversa-fk-aceptaciones.sql.
+-- ESTE ARCHIVO ESTÁ EN sql/pendientes/ A PROPÓSITO: se copia a supabase/migrations/ solo en la puerta T19
+-- (cuando legal decida la opción B), para que un supabase db push no pueda ejecutarlo antes.
 begin;
 do $$
 declare r record;

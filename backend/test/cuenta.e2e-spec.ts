@@ -94,6 +94,31 @@ describe('HU33 eliminación de cuenta (e2e)', () => {
       expect(cuenta.iniciarEliminacion).not.toHaveBeenCalledWith('user-2', expect.anything(), expect.anything());
     });
 
+    it('con el id de OTRA cuenta en la URL, en el cuerpo y en la consulta a la vez: la ajena no se toca y solo se elimina la del token', async () => {
+      await levantar();
+      const ajena = 'user-ajeno';
+      // En la URL no hay ruta (404), así que lo único que llega al caso de uso es la llamada sin id.
+      expect((await eliminar(await token('cliente', 'user-1'), `/cuenta/${ajena}`)).status).toBe(404);
+      const res = await request(app.getHttpServer())
+        .delete(`/cuenta?userId=${ajena}&id=${ajena}`)
+        .set('Authorization', `Bearer ${await token('cliente', 'user-1')}`)
+        .send({ userId: ajena, id: ajena, user_id: ajena, cuentaId: ajena });
+      expect(res.status).toBe(200);
+
+      // Nada de lo escrito en repositorios o gateway se hizo con la cuenta ajena.
+      const usados = JSON.stringify([
+        ...cuenta.iniciarEliminacion.mock.calls,
+        ...cuenta.anonimizar.mock.calls,
+        ...cuenta.cerrarEliminacion.mock.calls,
+        ...gateway.deleteUser.mock.calls,
+        ...gateway.getUserRole.mock.calls,
+      ]);
+      expect(usados).not.toContain(ajena);
+      expect(gateway.deleteUser).toHaveBeenCalledTimes(1);
+      expect(gateway.deleteUser).toHaveBeenCalledWith('user-1');
+      expect(cuenta.anonimizar).toHaveBeenCalledWith('user-1', 'sol-1');
+    });
+
     it('el token de otro usuario solo afecta a esa otra cuenta, nunca a la primera', async () => {
       await levantar();
       await eliminar(await token('conductor', 'user-9'));
@@ -180,6 +205,32 @@ describe('HU33 eliminación de cuenta (e2e)', () => {
       const sexta = await eliminar(t);
       expect(sexta.status).toBe(429);
       expect(sexta.body.message).toBe('Demasiados intentos. Intenta de nuevo en unos minutos');
+    });
+  });
+
+  describe('límite de intentos por ruta', () => {
+    const login = () => request(app.getHttpServer()).post('/auth/login').send({ email: 'a@b.co', password: 'Lavado2026' });
+
+    it('los intentos de borrado NO consumen el cupo de login', async () => {
+      await levantar();
+      cuenta.iniciarEliminacion.mockResolvedValue({ tipo: 'bloqueo', codigo: 'PAGO_PENDIENTE' });
+      const t = await token('cliente');
+      for (let i = 0; i < 5; i++) expect((await eliminar(t)).status).toBe(409);
+      expect((await eliminar(t)).status).toBe(429);
+
+      // El login, desde la misma IP, conserva sus 5 intentos completos.
+      for (let i = 0; i < 5; i++) expect((await login()).status).toBe(200);
+      expect((await login()).status).toBe(429);
+    });
+
+    it('y los intentos de login NO consumen el cupo de borrado', async () => {
+      await levantar();
+      for (let i = 0; i < 5; i++) expect((await login()).status).toBe(200);
+      expect((await login()).status).toBe(429);
+
+      const t = await token('cliente');
+      for (let i = 0; i < 5; i++) expect((await eliminar(t)).status).toBe(200);
+      expect((await eliminar(t)).status).toBe(429);
     });
   });
 
