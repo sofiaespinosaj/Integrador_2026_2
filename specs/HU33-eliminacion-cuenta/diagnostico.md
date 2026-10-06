@@ -105,7 +105,7 @@ Las FK que se quitan se reemplazan por **ninguna** (no `SET NULL`): `SET NULL` f
 | Usuario, correo, identidades (Google/correo), `user_metadata` | Auth | Persona | **Eliminar** (`deleteUser`) | Backlog; libera correo. |
 | Correo | `clientes.correo` (único) | Persona | **Anonimizar** (neutro único) | Backlog; libera el índice. |
 | Nombre, apellido, cédula | `clientes`, `conductores` (cédula única) | Persona | **Anonimizar** (neutro único si `NOT NULL`) | Backlog; libera la cédula. |
-| Teléfono | **(?)** si existe columna | Persona | **Anonimizar** | Backlog lo nombra; no lo vi en el código. |
+| Teléfono | `clientes.telefono` (`conductores` no tiene) | Persona | **Anonimizar** (`NULL`) | Backlog; confirmado por Sofía. |
 | Nacimiento, expedición, tipo de sangre, sexo | `clientes`, `conductores` | Persona | **Anonimizar** (`NULL`) | Sensibles. |
 | `foto_perfil_url` | `clientes`, `conductores` | Persona | **Eliminar** (`NULL`) | Imagen de la persona. |
 | `foto_cedula_url`, `reconocimiento_facial_url`, `rostro_verificado`, `rostro_verificado_at` | `clientes`, `conductores` | Persona | **Eliminar** URLs; `rostro_verificado=false`, `…_at=NULL` | Biométricos; el trigger `*_proteger` debe permitirlo (§3.4). |

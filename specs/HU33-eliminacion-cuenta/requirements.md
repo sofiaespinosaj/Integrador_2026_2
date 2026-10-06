@@ -1,6 +1,6 @@
 # HU33 — Eliminación de cuenta · Requisitos (Fase 1)
 
-- **Estado:** Borrador para aprobación, 2026-10-06. Parte de [diagnostico.md](diagnostico.md) v2 (aprobado por Sofía).
+- **Estado:** **Aprobado con ajustes por Sofía (2026-10-06)**; ajustes a–j ya aplicados. Parte de [diagnostico.md](diagnostico.md) v2 (aprobado por Sofía).
 - **Historia:** Como usuario, quiero eliminar mi cuenta y revocar la autorización de mis datos desde la app o desde un enlace web, para ejercer mis derechos como titular. (Should Have; Must antes de publicar en Google Play.)
 - **Alcance de esta rama:** **entregas 1 y 2** (eliminación desde la app, solicitudes, estado de cuenta, revocación de biometría y desactivación). **Entrega 3 (enlace web): fuera de esta rama**, ver RF-60 a RF-62.
 - **Convención de estado:** **Ya** = existe y se reutiliza · **Parcial** = existe algo reutilizable · **Falta** = nuevo.
@@ -24,7 +24,7 @@
 | ID | Requisito | Estado |
 |---|---|---|
 | RF-10 | **Si** la persona tiene algún servicio en un estado que **no** es `solicitado`, `servicio_finalizado` ni `cancelado` (incluye `vehiculo_entregado`), **entonces** el sistema debe rechazar con **409** y `code = SERVICIO_EN_CURSO`. El mensaje **no debe prometer** que se pueda cancelar (la cancelación con conductor depende de la HU29). | Falta |
-| RF-11 | **Si** la persona (cliente) tiene algún servicio `solicitado`, vencido o no, **entonces** el sistema debe rechazar con **409** y `code = SERVICIOS_SOLICITADOS`, indicando que debe cancelarlos antes. | Falta |
+| RF-11 | **Si** la persona (cliente) tiene algún servicio `solicitado`, vencido o no, **entonces** el sistema debe rechazar con **409** y `code = SERVICIOS_SOLICITADOS`, indicando que debe cancelarlos antes. **Si alguno aún no se puede cancelar por la regla de 2 h de la HU06**, el mensaje debe decir que podrá hacerlo **cuando pase la hora de recogida**. | Falta |
 | RF-12 | **Si** algún servicio de la persona tiene un pago con `estado = 'pendiente'`, **entonces** el sistema debe rechazar con **409** y `code = PAGO_PENDIENTE`. | Falta |
 | RF-13 | **Si** la persona tiene una PQRS en estado `abierto` o `en_proceso`, **entonces** el sistema debe rechazar con **409** y `code = PQRS_ABIERTA`, y **no debe modificar** esa PQRS. | Falta |
 | RF-14 | Para el **conductor**, RF-10 y RF-12 aplican a los servicios en los que figura como conductor; RF-11 no aplica (no es quien los solicita). | Falta |
@@ -36,10 +36,10 @@
 | ID | Requisito | Estado |
 |---|---|---|
 | RF-20 | **Cuando** se elimina una cuenta, el sistema debe **eliminar el usuario de Auth** (correo, identidades de Google y `user_metadata`). | Parcial (`AuthGateway.deleteUser` existe) |
-| RF-21 | El sistema debe **anonimizar** en `clientes`/`conductores`: nombre, apellido, cédula, correo (clientes), teléfono (si existe), nacimiento, expedición, lugar, tipo de sangre, sexo, número y fotos de licencia (columnas del conductor), y poner `foto_perfil_url`, `foto_cedula_url` y `reconocimiento_facial_url` en `NULL`, `rostro_verificado = false` y `rostro_verificado_at = NULL`. Las columnas `NOT NULL` o únicas reciben un **valor neutro único**; nunca una constante compartida. | Falta |
+| RF-21 | El sistema debe **anonimizar** en `clientes`/`conductores`: nombre, apellido, cédula, correo (clientes), teléfono (columna de `clientes`; `conductores` no la tiene), nacimiento, expedición, lugar, tipo de sangre, sexo, número y fotos de licencia (columnas del conductor), y poner `foto_perfil_url`, `foto_cedula_url` y `reconocimiento_facial_url` en `NULL`, `rostro_verificado = false` y `rostro_verificado_at = NULL`. Las columnas `NOT NULL` o únicas reciben un **valor neutro único**; nunca una constante compartida. | Falta |
 | RF-22 | El sistema debe **eliminar** las filas de `verificaciones_rostro`, `licencias_conduccion` (y sus categorías), `verificaciones_conductor` y `ubicaciones_conductor` de la persona. | Falta |
 | RF-23 | El sistema debe **eliminar** los vehículos de la persona que **no** tienen servicios, y **anonimizar** los que sí (placa neutra única; borrar propietario, cédula del propietario, VIN, chasis, motor y licencia de tránsito; conservar marca, línea, modelo, color y clase). | Falta |
-| RF-24 | El sistema debe **anonimizar** en los servicios de la persona: dirección de recogida y de entrega, coordenadas (valor neutro) e indicaciones de acceso (`NULL`), y **conservar** precio, tipo de lavado, estado, fechas y `servicios.cliente_id`/`vehiculo_id`/`conductor_id`. | Falta |
+| RF-24 | El sistema debe **anonimizar** en los servicios de la persona: dirección de recogida y de entrega, coordenadas (valor neutro) e indicaciones de acceso (`NULL`), y **conservar** precio, tipo de lavado, estado, fechas y `servicios.cliente_id`/`vehiculo_id`/`conductor_id`. Esto aplica **solo a los servicios donde la persona es el cliente**: si es el conductor, los servicios que atendió **conservan intactos** los datos del cliente. | Falta |
 | RF-25 | El sistema debe **conservar** `historial_estados`, `evidencias_lavado` (archivo), `inspeccion_fotos`, `inspecciones.reporte_ia` y `pagos`; **neutralizar** el texto libre que la persona escribió en `mensajes`, `evidencias_lavado.nota`, `inspecciones` (`observaciones_conductor` o `correcciones_cliente`, según su rol) y en las PQRS **cerradas**; y **no tocar** los mensajes de la otra parte. | Falta |
 | RF-26 | El sistema debe **quitar las claves foráneas hacia `auth.users`** de `clientes.user_id`, `conductores.user_id`, `aceptaciones_politica.user_id`, `servicios.cancelado_por`, `historial_estados.cambiado_por`, `mensajes.remitente_id`, `pqrs.usuario_id` y `evidencias_lavado.subido_por`, dejando el UUID como **valor huérfano**, y **no debe tocar** ninguna clave foránea entre tablas de `public` ni las de `revisado_por`. | Falta |
 | RF-27 | El sistema debe **conservar** la evidencia de aceptación de políticas sin vínculo con Auth (opción B), **salvo que legal decida lo contrario** (pendiente). | Falta (pendiente de legal) |
@@ -61,8 +61,9 @@
 | ID | Requisito | Estado |
 |---|---|---|
 | RF-40 | Un guard nuevo, **después** de `JwtAuthGuard`, debe consultar el estado de cuenta del usuario de cada petición no pública. | Falta |
-| RF-41 | **Si** la cuenta está `eliminada`, el sistema debe responder **401** «Tu sesión expiró. Inicia sesión de nuevo» a **cualquier token emitido antes**, en cualquier dispositivo, hasta que el token expire. El sistema debe conservar para eso una **marca mínima** (UUID y fecha, sin datos personales) y **purgarla** pasadas 24 h. | Falta |
+| RF-41 | **Si** la cuenta está `eliminada`, el sistema debe responder **401** «Tu sesión expiró. Inicia sesión de nuevo» a **cualquier token emitido antes**, en cualquier dispositivo, hasta que el token expire. El sistema debe conservar para eso una **marca mínima** (UUID y fecha, sin datos personales) y **purgarla a los 7 días** de la eliminación (Supabase permite JWT de hasta 7 días; verificar la duración configurada) y **también al arrancar el backend**. | Falta |
 | RF-42 | **Si** la cuenta es antigua y no tiene fila de estado, el sistema debe tratarla como `activa` (no debe bloquear a nadie por la migración). | Falta |
+| RF-44 | **Si** el sistema no puede leer `estado_cuenta` (error de base, red), el guard debe **fallar cerrado**: responder **503** con `code = ESTADO_CUENTA_NO_DISPONIBLE` y **no dejar pasar** la petición (tampoco a rutas de una cuenta eliminada o desactivada). | Falta |
 | RF-43 | **Cuando** el usuario de Auth ya no existe, el inicio de sesión y la renovación con el refresh token deben fallar con el mismo mensaje de credenciales o sesión de siempre. | Ya (Supabase) |
 
 ### F. Volver a registrarse
@@ -85,7 +86,7 @@
 | ID | Requisito | Estado |
 |---|---|---|
 | RF-55 | El sistema debe registrar **cada solicitud** (`tipo` eliminación o revocación; `canal` `app` o `web`; `estado` `en_proceso`, `completada`, `fallida` o `rechazada`; `code` del bloqueo si se rechazó; `paso_fallido`; fechas de solicitud y de atención) en la tabla `solicitudes_eliminacion`. | Falta |
-| RF-56 | **Cuando** la solicitud queda `completada` o `rechazada`, el registro **no debe contener datos personales** (ni correo, ni nombre, ni cédula, ni el UUID de la persona). Mientras está `en_proceso` o `fallida`, solo el UUID, para poder reintentar. | Falta |
+| RF-56 | **Cuando** una solicitud de **eliminación** queda `completada` o `rechazada`, el registro **no debe contener datos personales** (ni correo, ni nombre, ni cédula, ni el UUID de la persona). Mientras está `en_proceso` o `fallida`, solo el UUID, para poder reintentar. Las solicitudes de **revocación y reactivación** conservan el UUID **mientras la cuenta exista** (son la evidencia, RF-74) y **se anula al eliminar la cuenta**. | Falta |
 | RF-57 | El **administrador** debe poder **leer** las solicitudes (política RLS de `select` solo para `es_admin()`); **nadie más**, y **nadie** escribe con un token (solo el backend con la llave de servicio). Si es barato: `GET /admin/solicitudes-eliminacion` solo `admin`. La pantalla es de la HU26. | Falta |
 | RF-58 | **Plazo de atención:** la eliminación desde la app debe ser **inmediata**; una solicitud `fallida` debe quedar visible al administrador y atenderse en **máximo 15 días hábiles** (Ley 1581, art. 15). **Pendiente de confirmar con Credilondon y legal.** | Falta (pendiente de legal) |
 
@@ -104,11 +105,11 @@
 |---|---|---|
 | RF-70 | La app debe ofrecer **«Revocar autorización biométrica»** en `Mi perfil`, con aviso de sus consecuencias y confirmación. | Falta |
 | RF-71 | **Cuando** la persona revoca, el sistema debe registrar la solicitud `tipo = revocacion`, **borrar los biométricos** (URLs de fotos, `rostro_verificado = false`, sesiones de Didit con la misma garantía de RF-81 a RF-83) y marcar la cuenta **`desactivada`**. | Falta |
-| RF-72 | **Mientras** la cuenta esté `desactivada`, el sistema debe responder **403** `code = CUENTA_DESACTIVADA` a toda petición salvo `GET /me`, `/cuenta/*`, `/legal`, `/aceptaciones` y el cierre de sesión. La persona **puede iniciar sesión** (no se usa `ban` de Auth). | Falta |
+| RF-72 | **Mientras** la cuenta esté `desactivada`, el sistema debe responder **403** `code = CUENTA_DESACTIVADA` a toda petición no pública salvo: `GET /me`; `/cuenta/*`; `GET /aceptaciones/estado`, `GET /aceptaciones/pendientes` y `POST /aceptaciones`; los endpoints de verificación de identidad `POST /didit/session` y `POST /didit/verify-status`; y `POST /auth/logout`. `POST /auth/refresh` y `POST /auth/login` son públicos y no pasan por el guard. Los endpoints `/didit/licencia/*` **no** se permiten. La persona **puede iniciar sesión** (no se usa `ban` de Auth). | Falta |
 | RF-73 | **Cuando** la cuenta está desactivada, la app debe mostrar una pantalla «Tu cuenta está desactivada» con dos opciones: **reactivar** y **eliminar la cuenta**. | Falta |
-| RF-74 | **Cuando** la persona reactiva, el sistema debe exigir **aceptar de nuevo** la autorización biométrica vigente y **verificar su identidad** otra vez; solo entonces la cuenta vuelve a `activa`. | Falta |
+| RF-74 | **Cuando** la persona reactiva, el sistema debe exigir una **nueva aceptación registrada** de la autorización biométrica vigente (con su fecha y versión) y **verificar su identidad** otra vez, y rechazar `POST /didit/*` con `REACEPTACION_BIOMETRICA_PENDIENTE` mientras falte la primera; solo entonces la cuenta vuelve a `activa`. `aceptaciones_politica` **no se modifica**; el mecanismo exacto está en [design.md](design.md) §5.6. | Falta |
 | RF-75 | La revocación **no es requisito previo** de la eliminación: son acciones distintas, y una cuenta desactivada **puede eliminarse** (RF-10 a RF-13 siguen aplicando). | Falta |
-| RF-76 | La revocación no debe bloquearse por RF-10 a RF-13, salvo que haya un **servicio en curso** (`SERVICIO_EN_CURSO`): un servicio con conductor necesita la identidad verificada. | Falta (por confirmar con Sofía) |
+| RF-76 | **Si** la persona tiene un servicio en curso (RF-10), servicios `solicitado` (RF-11) o un pago pendiente (RF-12), el sistema debe **rechazar la revocación** con los mismos `code`; **no** la bloquea una PQRS abierta. Razón: una cuenta desactivada no puede cancelar un servicio solicitado ni pagar. | Falta |
 
 ### K. Enlace web público (entrega 3, **no se implementa en esta rama**)
 
@@ -136,7 +137,7 @@
 
 **CA-08 · Tokens previos (RF-40 a RF-43).** *Dado* un access token emitido antes de eliminar, *cuando* se usa en cualquier endpoint después, *entonces* **401** «Tu sesión expiró. Inicia sesión de nuevo» mientras la marca exista; *y* el login con el mismo correo y contraseña falla con «Correo o contraseña incorrectos»; *y* el refresh token falla con sesión expirada.
 
-**CA-09 · Registrarse de nuevo (RF-50).** *Dado* una cuenta eliminada, *cuando* se registra de nuevo el mismo correo y la misma cédula, *entonces* el registro termina bien y no hay 409 por duplicado.
+**CA-09 · Registrarse de nuevo (RF-50).** *Dado* una cuenta eliminada, *cuando* se registra de nuevo el mismo correo y la misma cédula, *entonces* el registro termina bien y no hay 409 por duplicado. *Dado* que la persona eliminada vuelve a entrar **con Google** y el mismo correo, *entonces* se crea una **cuenta nueva con otro UUID** (no recupera la anterior, ni su perfil, ni sus servicios), el correo ya estaba libre y debe completar el registro desde cero.
 
 **CA-10 · Fallo a medias y reintento (RF-30 a RF-35).** *Dado* que falla el paso de Auth (o cualquier otro) después de anonimizar, *entonces* la solicitud queda `fallida` con el código del paso, la persona ve un mensaje con «Reintentar», y *cuando* reintenta, *entonces* termina con el mismo resultado final sin duplicar la solicitud ni fallar por lo ya hecho; mientras tanto toda otra petición recibe `ELIMINACION_EN_CURSO`.
 
@@ -164,10 +165,11 @@
 | RNF-04 | **Ningún script de prueba puede borrar una cuenta real.** `test:hu33` crea sus propias cuentas temporales, las identifica por una marca que **él mismo** escribe al crearlas, rechaza cualquier id o correo que no haya creado, no acepta un correo digitado a mano, y limpia en `finally` y con SIGINT/SIGTERM. Ningún SQL de apoyo acepta una cuenta por correo sin esa verificación. | Falta |
 | RNF-05 | **Compatibilidad con Expo Go** sin llaves de pago ni módulos nativos nuevos. | Falta |
 | RNF-06 | **Interfaz:** tipografía de `tema.ts`, encabezado `FondoLavado` con safe area y flecha de volver, sin texto desbordado, sin `NaN` ni `undefined`, sin mostrar el rol al cliente, todo en español; cambios mínimos en `Home`, `FondoLavado` y `perfil.tsx`. | Falta |
-| RNF-07 | **Migración idempotente** (`if exists`), en un solo archivo, que parte del esquema **real** (no del repo), sin cambiar políticas existentes ni claves foráneas entre tablas de `public`. La **ejecuta Sofía**; no se ejecuta desde código. | Falta |
+| RNF-07 | **Tres migraciones, en orden, cada una con su reversa**, idempotentes (`if exists`), que parten del esquema **real** (no del repo), sin cambiar políticas existentes ni claves foráneas entre tablas de `public`: (1) tablas nuevas + funciones (incluida `anonimizar_cuenta`) + concesiones, **aditiva**; (2) quitar las FK hacia `auth.users` de RF-26 **salvo** `aceptaciones_politica`; (3) quitar la FK de `aceptaciones_politica`, **sola** (depende de legal). **Cada una es puerta de aprobación; las ejecuta Sofía**; no se ejecutan desde código. | Falta |
 | RNF-08 | **Límite de intentos** por IP para `DELETE /cuenta` (límite nombrado nuevo en `ThrottlerModule`). | Falta |
 | RNF-09 | **Sin regresión:** no empeorar la línea base (backend lint 3 advertencias; e2e 1 fallo previo, el 429 del registro número 11; lint de la app 3 errores y 7 advertencias). | Falta |
 | RNF-10 | **Sin cambios en `legal/`** y sin llaves en el repositorio. | Falta |
+| RNF-11 | **RLS activo en las tablas nuevas.** `estado_cuenta`: **sin políticas** para usuarios (solo el backend con la llave de servicio). `solicitudes_eliminacion`: `select` **solo** para `es_admin()`; ningún `insert`, `update` ni `delete` con token. | Falta |
 
 ## 4. Pendientes que no son de esta HU (para el README)
 
@@ -177,6 +179,7 @@
 - **Hallazgo ajeno:** `perfil.tsx` muestra «Rol de cuenta» al cliente.
 - **Desfase** entre `supabase/migrations/` y la base (HU03 `vehiculos.user_id`; tablas no versionadas): conviene versionar un volcado del esquema real.
 - **`cancelar_servicio(uuid)`** permite cancelar desde `solicitado`, `conductor_asignado` y `en_camino_recogida`, más amplio que el bloqueo de 2 h de la HU06; el mensaje de `SERVICIO_EN_CURSO` no promete cancelar hasta la HU29.
+- **Volver a entrar con Google tras eliminar** crea una cuenta nueva (nuevo UUID); no recupera nada de la anterior. Va en el README y se prueba en `test:hu33`.
 - **Borrado en Didit:** la retención y los reintentos solo corren con el backend encendido (DD-6).
 
 ## 5. Trazabilidad con el backlog
@@ -192,8 +195,10 @@
 | Plazo de atención (Ley 1581) | RF-58 |
 | Verificación humana: el administrador audita las solicitudes | RF-57, RF-82 |
 
-## 6. Preguntas para esta fase
+## 6. Decisiones tomadas en esta fase (Sofía, 2026-10-06)
 
-1. **RF-76:** ¿se bloquea la **revocación** biométrica con un servicio en curso? Lo propuse porque un servicio con conductor se apoya en la identidad verificada; si prefieres que revocar siempre se permita, lo cambio.
-2. **RF-83:** ¿7 días o N intentos para `didit_requiere_atencion`? Propongo **7 días**.
-3. **RF-03:** ¿la palabra de confirmación es `ELIMINAR`? Es la que propuse en el diagnóstico.
+1. **RF-76:** la revocación se bloquea con el criterio de RF-10, RF-11 y RF-12; **no** por PQRS.
+2. **RF-83:** `didit_requiere_atencion` a los **7 días**, sin contar intentos.
+3. **RF-03:** la palabra de confirmación es **`ELIMINAR`**.
+4. **Migraciones:** tres, en orden, cada una con su reversa y como puerta de aprobación (RNF-07).
+5. **Guard:** falla cerrado (RF-44). Marca de cuenta eliminada: 7 días (RF-41).
