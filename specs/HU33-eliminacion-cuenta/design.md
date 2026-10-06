@@ -896,6 +896,8 @@ sequenceDiagram
 
 ## 6. App (Expo Go)
 
+> **Cambio posterior (2026-10-06):** El enlace «Eliminar mi cuenta» **solo aparece con el perfil creado** (en «Mi perfil»). Decisión de Sofía (2026-10-06) después de probarlo en el celular: en las pantallas previas (elegir conductor o cliente, políticas, verificar identidad) distraía y se repetía en cada paso. **Consecuencia:** una cuenta sin perfil no tiene ruta para eliminarse dentro de la app (el endpoint sí la admite, RF-06); se cubrirá con el enlace web (entrega 3). **Riesgo sin verificar:** Google Play suele exigir que quien crea la cuenta en la app pueda borrarla desde la app. Lo que dicen §6.1 y §6.2 sobre ofrecer el enlace en `sinRol`, `politicasPendientes` y `sinVerificar` **ya no aplica**: el enlace va solo en el modo «perfil completado» de `perfil.tsx` y la pantalla `cuenta` solo se abre con `estado === 'conSesion'`.
+
 ### 6.1 Estado y navegación
 
 - `AuthUser` suma `estadoCuenta?: 'activa' | 'desactivada' | 'eliminando'` (lo entrega `/me`, el login y la renovación).

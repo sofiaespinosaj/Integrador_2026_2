@@ -12,7 +12,7 @@
 
 | ID | Requisito | Estado |
 |---|---|---|
-| RF-01 | La app debe ofrecer la opción **«Eliminar mi cuenta»** desde `Mi perfil`, tanto con el perfil completo como con el incompleto. | Falta |
+| RF-01 | La app debe ofrecer la opción **«Eliminar mi cuenta»** desde `Mi perfil`, **solo cuando el perfil ya está creado** (decisión de Sofía, 2026-10-06, tras probarlo en el celular: en las pantallas previas distraía y se repetía). Una cuenta sin perfil no tiene ruta en la app para eliminarse (el endpoint sí la admite, RF-06); la cubrirá el enlace web de la entrega 3. | Parcial (decisión cambiada tras la prueba) |
 | RF-02 | **Cuando** la persona abre esa opción, el sistema debe mostrar en una pantalla propia **qué se borra** y **qué se conserva sin datos personales**, y que **no se puede deshacer**. | Falta |
 | RF-03 | **Mientras** la persona no escriba la palabra `ELIMINAR` (sin distinguir mayúsculas ni espacios al borde), el botón de confirmar debe estar deshabilitado. | Falta |
 | RF-04 | **Cuando** la persona confirma, el sistema debe pedir la eliminación con una sola llamada, mostrar el estado de carga y **evitar el doble envío** (el botón se deshabilita y una referencia impide una segunda llamada). | Falta |
