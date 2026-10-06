@@ -49,11 +49,12 @@
 - **Commit:** `feat(db): migración 1 de la HU33, estado de cuenta, solicitudes y funciones`.
 - **Hecha (2026-10-06).** Archivos: `supabase/migrations/20261006000000_hu33_a_cuenta.sql` (la reversa 1 en `sql/reversas/`; **las migraciones 2 y 3 y sus reversas, adelantadas, están en `sql/pendientes/`, FUERA de `supabase/migrations/`**), `sql/verificar-1-solo-lectura.sql` y `sql/verificar-2-solo-lectura.sql`. **Validación hecha:** el SQL pasa el analizador real de Postgres (`libpg-query`: sintaxis de todas las sentencias y de los 12 cuerpos PL/pgSQL). **No validado** (solo se puede en la base): que las columnas y los triggers se comporten como se espera; eso lo cubren la verificación previa de la migración, la puerta T04 y `test:hu33`.
 
-### [ ] T04 · 👤 PUERTA · Ejecutar la migración 1
+### [x] T04 · 👤 PUERTA · Ejecutar la migración 1
 - **Qué:** además de la migración, Sofía corre [sql/03-etiquetas-enums.sql](sql/03-etiquetas-enums.sql) (solo lectura; trae las etiquetas de los enums y lo que quedó cortado en el JSON de T01: FK hacia `auth.users`, índices únicos restantes y columnas con ids de Didit) **antes** de ejecutar la migración y me pega `diagnostico_hu33_d`. Yo te aviso del bloque; Sofía **avisa al equipo** (es aditiva, pero crea tablas y funciones en la base compartida), ejecuta el archivo en el SQL Editor y pega el resultado de `verificar-1-solo-lectura.sql`.
 - **Verifica:** las 2 tablas existen con RLS activo; las 13 funciones solo son ejecutables por `service_role`; `select public.fk_que_bloquean_auth()` devuelve las FK pendientes (esperado hasta la migración 2).
 - **Cubre:** RNF-01, RNF-11.
 - **Commit:** `docs(HU33): migración 1 ejecutada y verificada` (anota el resultado en `tasks.md`).
+- **Hecha (2026-10-06, por Sofía) y verificada con `verificar-1-solo-lectura.sql`:** (1) **2 tablas con RLS activo** (`estado_cuenta` y `solicitudes_eliminacion`); (2) **las 13 funciones solo ejecutables por `service_role`**; (3) la política **`solicitudes_admin_lee`**; (4) la secuencia de placas creada; (5) **`fk_que_bloquean_auth_hoy` = las 7 columnas esperadas** (las que quita la migración 2). Se ejecutó con `inactivo` en la verificación de enums (corrección `4f70b9a`). Con esto el guard ya puede leer `estado_cuenta` y T12 puede reiniciar el backend.
 - 🔁 **Si la verificación previa aborta:** me pegas el mensaje, corrijo el archivo y repetimos; no se aplicó nada.
 
 ---
