@@ -12,6 +12,9 @@
 -- final), desactiva la 1.0 y activa la copia. La 1.0 NO se modifica (conserva su fecha de vigencia). No cambia
 -- legal/. Se revierte con 03-revertir-1.1-prueba.sql. No hay caché que esperar: el cambio se nota al instante.
 -- Si algo falla, la transacción se deshace y la base queda igual.
+--
+-- ✅ DESPUÉS de correr este archivo, corre 01-verificar-antes.sql y pega ESE resultado (no dependas del select
+--    interno de la transacción para verlo: el SQL Editor puede mostrar solo la última sentencia).
 -- Ver specs/HU28-politica-servicio/design.md §7.2.
 
 begin;

@@ -6,7 +6,11 @@
 -- Qué hace: desactiva la 1.1-prueba y reactiva la 1.0 (su fecha de vigencia original no se toca). Quien aceptó
 -- SOLO la 1.1-prueba verá de nuevo la casilla (debe aceptar la 1.0); quien ya había aceptado la 1.0 sigue
 -- aceptado. La fila inactiva 1.1-prueba es inofensiva (como las versiones anteriores que dejó la HU32).
--- Si algo falla, la transacción se deshace. Después, corre 01-verificar-antes.sql: debe haber UNA sola activa (1.0).
+-- Si algo falla, la transacción se deshace.
+--
+-- ✅ DESPUÉS de correr este archivo, corre 01-verificar-antes.sql y pega ESE resultado (no dependas del select
+--    interno de la transacción para verlo: el SQL Editor puede mostrar solo la última sentencia).
+-- Debe haber UNA sola activa: la 1.0.
 -- Ver specs/HU28-politica-servicio/design.md §7.2.
 
 begin;
