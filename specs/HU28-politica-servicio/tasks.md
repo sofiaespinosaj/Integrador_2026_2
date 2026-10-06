@@ -100,7 +100,8 @@
 
 ## Bloque D — Pruebas con la base compartida y pruebas manuales
 
-- [ ] **T17 · 🚪 👤 Ejecutar `npm run test:rls` ampliado (con tu confirmación explícita)** (1 h) — **puerta de aprobación (a)** — *requiere T01*
+- [x] **T17 · 🚪 👤 Ejecutar `npm run test:rls` ampliado (con tu confirmación explícita)** (1 h) — **puerta de aprobación (a)** — *requiere T01*
+  - **Resultado real (2026-10-05, Sofía confirmó; sin otra corrida en curso):** `npm run test:rls` salió con código 0: HU32 15/15, HU05 22/22, HU06 39/39 y **HU28 15/15**, con la limpieza en 0 en cada script (en la HU28: aceptaciones, versiones temporales y cuentas de Auth). Para el tipo `servicio`: no se puede aceptar una versión inactiva ni inexistente, ni a nombre de otro, ni sin sesión; la aceptación propia de la versión vigente funciona (también como la hace el backend, sin duplicar); no se puede modificar ni borrar (ni la propia ni la de otro); cada quien ve solo las suyas, con versión, fecha y hora; y el documento activo real no cambió (1.0).
   - Antes de ejecutar: me confirmas de forma explícita y verifico que **no haya otra corrida en curso** (procesos `probar-rls`) y qué ve `docker ps`; el backend local **no** necesita estar apagado. Ejecuto `npm run test:rls` (HU32, HU05, HU06 y HU28) y te pego la **salida completa**. Si algo falla o la limpieza no queda en 0, **no corrijo nada**: te lo reporto.
   - Verifica: salida pegada; las comprobaciones de la HU28 en verde; limpieza en 0 (cuentas, aceptaciones y versión temporal).
   - Sin commit; el resultado se registra en T23.
