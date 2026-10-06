@@ -209,6 +209,8 @@
 - **Cubre:** RNF-05, RNF-06, CA-01, CA-09 a CA-11.
 - **Commit:** `docs(HU33): pruebas manuales de la entrega 1`.
 
+- **Avance parcial (2026-10-06, Sofía, iPhone, antes de la migración 2):** probado el humo con el guard nuevo (login, inicio, perfil, servicios), el enlace «Eliminar mi cuenta» (perfil y pantallas de cuenta nueva; sin enlace para el administrador), la pantalla de eliminación (textos, botón apagado hasta escribir ELIMINAR), el aviso «La eliminación de cuentas aún no está disponible» (503 sin borrar nada) y el modo avión con «Reintentar». **Resultado: todo funciona como se esperaba.** **Queda para después de T17 y T22:** bloqueos con cada mensaje, eliminación exitosa con aviso, volver a registrarse con el mismo correo y cédula, entrar con Google tras eliminar, «Tu eliminación quedó a medias», Android y ~320 dp.
+
 ### [ ] T24 · 👤 PUERTA de cierre de la entrega 1
 - **Qué:** repaso del estado (código, base, pruebas, pendientes de legal) y **tu decisión de seguir con la entrega 2**. No empiezo el bloque F sin ella.
 - **Commit:** `docs(HU33): cierre de la entrega 1`. **Push.**
