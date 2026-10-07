@@ -19,6 +19,7 @@ export default function AppLayout() {
   const { user } = useAuth();
   const insets = useSafeAreaInsets();
   const perfilCompletado = Boolean(user?.profileCompleted);
+  const esConductor = user?.role === 'conductor';
 
   return (
     <Tabs
@@ -54,6 +55,7 @@ export default function AppLayout() {
           name={pestana.nombre}
           options={{
             title: pestana.titulo,
+            href: pestana.nombre === 'servicios' && esConductor ? null : undefined,
             tabBarIcon: ({ color, focused }) => (
               <MaterialCommunityIcons name={focused ? pestana.iconoActivo : pestana.icono} size={24} color={color} />
             ),

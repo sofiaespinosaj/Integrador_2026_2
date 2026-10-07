@@ -92,66 +92,68 @@ export function PanelConductor() {
         contentContainerStyle={[styles.contenido, { paddingBottom: insets.bottom + 32 }]}
         showsVerticalScrollIndicator={false}
       >
-        {/* Barra de estado y disponibilidad (Bloqueada si licencia no aprobada) */}
-        <BarraDisponibilidad
-          enLinea={enLinea}
-          bloqueado={infoLicencia.estado !== 'aprobado'}
-          onCambiarDisponibilidad={manejarCambioDisponibilidad}
-          onPressGps={() =>
-            abrirModal(
-              'Transmisión GPS',
-              'Próximamente se implementará: La transmisión de ubicación GPS en tiempo real se activará automáticamente al aceptar un servicio.',
-            )
-          }
-        />
+        <View style={styles.columna}>
+          {/* Barra de estado y disponibilidad (Bloqueada si licencia no aprobada) */}
+          <BarraDisponibilidad
+            enLinea={enLinea}
+            bloqueado={infoLicencia.estado !== 'aprobado'}
+            onCambiarDisponibilidad={manejarCambioDisponibilidad}
+            onPressGps={() =>
+              abrirModal(
+                'Transmisión GPS',
+                'Próximamente se implementará: La transmisión de ubicación GPS en tiempo real se activará automáticamente al aceptar un servicio.',
+              )
+            }
+          />
 
-        {/* Métricas rápidas del día (Hoy $0 COP, 0 Servicios completados - Rating eliminado) */}
-        <TarjetasMetricas
-          gananciasHoy="$0 COP"
-          serviciosCompletados={0}
-        />
+          {/* Métricas rápidas del día (Hoy $0 COP, 0 Servicios completados - Rating eliminado) */}
+          <TarjetasMetricas
+            gananciasHoy="$0 COP"
+            serviciosCompletados={0}
+          />
 
-        {/* Mapa interactivo y visualizador de demanda */}
-        <MapaDemandaConductor
-          onAccionTrafico={() =>
-            abrirModal(
-              'Capa de Tráfico',
-              'Próximamente se implementará: Visualización de congestión vial en tiempo real.',
-            )
-          }
-          onAccionUbicacion={() =>
-            abrirModal(
-              'Centrar Ubicación',
-              'Próximamente se implementará: Geolocalización satelital de alta precisión.',
-            )
-          }
-        />
+          {/* Mapa interactivo y visualizador de demanda */}
+          <MapaDemandaConductor
+            onAccionTrafico={() =>
+              abrirModal(
+                'Capa de Tráfico',
+                'Próximamente se implementará: Visualización de congestión vial en tiempo real.',
+              )
+            }
+            onAccionUbicacion={() =>
+              abrirModal(
+                'Centrar Ubicación',
+                'Próximamente se implementará: Geolocalización satelital de alta precisión.',
+              )
+            }
+          />
 
-        {/* Sección de Servicios Asignados (Estado vacío idéntico al mockup) */}
-        <ModuloServiciosAsignados
-          onPressFiltros={() =>
-            abrirModal(
-              'Filtros de Servicios',
-              'Próximamente se implementará: Filtros automáticos por zona y tipo de vehículo.',
-            )
-          }
-        />
+          {/* Sección de Servicios Asignados (Estado vacío idéntico al mockup) */}
+          <ModuloServiciosAsignados
+            onPressFiltros={() =>
+              abrirModal(
+                'Filtros de Servicios',
+                'Próximamente se implementará: Filtros automáticos por zona y tipo de vehículo.',
+              )
+            }
+          />
 
-        {/* Módulo de Inspección & Reportes de IA */}
-        <ModuloInspeccionIA
-          onPressInspeccion={() =>
-            abrirModal(
-              'Inspección de Vehículo',
-              'Próximamente se implementará: Captura fotográfica guiada de 6 ángulos con verificación de IA (HU18).',
-            )
-          }
-          onPressReportes={() =>
-            abrirModal(
-              'Reportes de IA',
-              'Próximamente se implementará: Consulta de reportes comparativos y detección de daños por IA (HU19).',
-            )
-          }
-        />
+          {/* Módulo de Inspección & Reportes de IA */}
+          <ModuloInspeccionIA
+            onPressInspeccion={() =>
+              abrirModal(
+                'Inspección de Vehículo',
+                'Próximamente se implementará: Captura fotográfica guiada de 6 ángulos con verificación de IA (HU18).',
+              )
+            }
+            onPressReportes={() =>
+              abrirModal(
+                'Reportes de IA',
+                'Próximamente se implementará: Consulta de reportes comparativos y detección de daños por IA (HU19).',
+              )
+            }
+          />
+        </View>
       </ScrollView>
 
       {/* Modal informativo reutilizable */}
@@ -174,7 +176,14 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   contenido: {
-    padding: 16,
-    gap: 16,
+    flexGrow: 1,
+  },
+  columna: {
+    width: '100%',
+    maxWidth: 560,
+    alignSelf: 'center',
+    paddingHorizontal: 16,
+    paddingTop: 16,
+    gap: 20,
   },
 });

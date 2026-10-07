@@ -136,11 +136,6 @@ export class ConfirmarVehiculoDto {
   autoridadTransito?: string | null;
 
   @IsOptional()
-  @IsString()
-  @MaxLength(40)
-  declaracionImportacion?: string | null;
-
-  @IsOptional()
   @IsNumber()
   puertas?: number | null;
 

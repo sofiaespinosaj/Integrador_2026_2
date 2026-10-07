@@ -27,7 +27,6 @@ export interface DatosTarjetaPropiedad {
   fechaExpedicion: string | null;
   fechaMatricula: string | null;
   autoridadTransito: string | null;
-  declaracionImportacion: string | null;
   puertas: number | null;
 
   soatInfo?: any | null;
@@ -68,7 +67,6 @@ export interface VehiculoRegistrado {
   autoridadTransito: string | null;
   fechaMatricula: string | null;
   fechaExpedicion: string | null;
-  declaracionImportacion: string | null;
   puertas: number | null;
   soatInfo?: any | null;
   rtmInfo?: any | null;

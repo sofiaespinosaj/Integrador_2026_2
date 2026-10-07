@@ -18,7 +18,9 @@ export function TarjetasMetricas({
       <View style={styles.tarjeta}>
         <View style={styles.filaCabecera}>
           <Text style={styles.etiqueta}>Hoy</Text>
-          <MaterialCommunityIcons name="trending-up" size={18} color="#007550" />
+          <View style={styles.iconoBadge}>
+            <MaterialCommunityIcons name="trending-up" size={17} color={colores.azul} />
+          </View>
         </View>
         <View style={styles.cuerpoMetrica}>
           <Text style={styles.valorPrincipal} numberOfLines={1}>
@@ -32,7 +34,9 @@ export function TarjetasMetricas({
       <View style={styles.tarjeta}>
         <View style={styles.filaCabecera}>
           <Text style={styles.etiqueta}>Servicios</Text>
-          <MaterialCommunityIcons name="car-wash" size={18} color={colores.azul} />
+          <View style={styles.iconoBadge}>
+            <MaterialCommunityIcons name="car-wash" size={17} color={colores.azul} />
+          </View>
         </View>
         <View style={styles.cuerpoMetrica}>
           <Text style={styles.valorPrincipal}>{serviciosCompletados}</Text>
@@ -57,11 +61,11 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colores.borde,
     shadowColor: colores.azulProfundo,
-    shadowOpacity: 0.05,
+    shadowOpacity: 0.04,
     shadowRadius: 8,
     shadowOffset: { width: 0, height: 2 },
     elevation: 2,
-    minHeight: 96,
+    minHeight: 104,
   },
   filaCabecera: {
     flexDirection: 'row',
@@ -69,17 +73,24 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
   },
   etiqueta: {
-    ...tipografia.ayuda,
+    ...tipografia.etiqueta,
     color: colores.textoSuave,
-    fontWeight: '600',
+  },
+  iconoBadge: {
+    width: 32,
+    height: 32,
+    borderRadius: radio.campo,
+    backgroundColor: colores.espuma,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   cuerpoMetrica: {
-    marginTop: 6,
+    marginTop: 8,
     gap: 2,
   },
   valorPrincipal: {
     ...tipografia.seccion,
-    color: colores.texto,
+    color: colores.azulProfundo,
     fontWeight: '800',
   },
   subtituloMetrica: {
