@@ -172,3 +172,18 @@ describe('Home solo cambia para el cliente', () => {
     expect(codigo).toContain("router.replace('/completar-registro')");
   });
 });
+
+describe('tarjeta del carrusel: botón accesible y sin recortes', () => {
+  const codigo = codigoDe('presentation/TarjetaTipoLavado.tsx');
+
+  it('cada botón nombra su servicio, tiene al menos 54 de alto y deja bajar el texto de línea', () => {
+    expect(codigo).toContain('accessibilityLabel={`Solicitar servicio ${tipo.nombre}`}');
+    expect(codigo).toContain('minHeight: 54');
+    expect(codigo).not.toMatch(/botonTexto[^\n]*numberOfLines|<Text[^>]*numberOfLines=\{1\}[^>]*>Solicitar/);
+  });
+
+  it('el botón apagado (sin precio válido o sin vehículos cargados) no se puede pulsar', () => {
+    expect(codigo).toContain('disabled={inactivo}');
+    expect(codigo).toContain('!tipoSeleccionable(tipo) || deshabilitado === true');
+  });
+});

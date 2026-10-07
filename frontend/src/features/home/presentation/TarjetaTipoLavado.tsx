@@ -1,5 +1,4 @@
-import { StyleSheet, Text, View } from 'react-native';
-import { Boton } from '@/core/ui/Boton';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { colores, radio, tipografia } from '@/core/ui/tema';
 import { formatearCop } from '@/features/servicios/domain/precio';
 import { tipoSeleccionable } from '@/features/servicios/domain/seleccion';
@@ -17,7 +16,7 @@ interface Props {
 
 // Tarjeta del carrusel: solo nombre, descripción y precio reales del catálogo y el botón de solicitud.
 export function TarjetaTipoLavado({ tipo, ancho, destacado, deshabilitado, onSolicitar }: Props) {
-  const sinPrecio = !tipoSeleccionable(tipo);
+  const inactivo = !tipoSeleccionable(tipo) || deshabilitado === true;
 
   return (
     <View style={[styles.tarjeta, { width: ancho }, destacado && styles.destacada]}>
@@ -38,15 +37,25 @@ export function TarjetaTipoLavado({ tipo, ancho, destacado, deshabilitado, onSol
       </View>
 
       <View style={styles.pie}>
-        <Text style={[styles.precio, destacado && styles.textoClaro]} numberOfLines={1} adjustsFontSizeToFit>
+        <Text style={[styles.precio, destacado && styles.textoClaro]} numberOfLines={2}>
           {formatearCop(tipo.precioBase)}
         </Text>
-        <Boton
-          texto="Solicitar servicio"
-          variante={destacado ? 'secundario' : 'primario'}
-          deshabilitado={sinPrecio || deshabilitado}
+        {/* Botón propio (no `Boton`, de alto fijo): con letra grande el texto baja de línea en vez de recortarse. */}
+        <Pressable
           onPress={() => onSolicitar(tipo)}
-        />
+          disabled={inactivo}
+          accessibilityRole="button"
+          accessibilityLabel={`Solicitar servicio ${tipo.nombre}`}
+          accessibilityState={{ disabled: inactivo }}
+          style={({ pressed }) => [
+            styles.boton,
+            destacado ? styles.botonClaro : styles.botonAzul,
+            inactivo && styles.inactivo,
+            pressed && styles.presionado,
+          ]}
+        >
+          <Text style={[styles.botonTexto, destacado ? styles.botonTextoClaro : styles.botonTextoAzul]}>Solicitar servicio</Text>
+        </Pressable>
       </View>
     </View>
   );
@@ -78,4 +87,19 @@ const styles = StyleSheet.create({
   textoClaro: { color: colores.blanco },
   pie: { gap: 12 },
   precio: { ...tipografia.seccion, color: colores.azul },
+  boton: {
+    minHeight: 54,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    borderRadius: radio.boton,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  botonAzul: { backgroundColor: colores.azul },
+  botonClaro: { backgroundColor: colores.blanco },
+  inactivo: { opacity: 0.5 },
+  presionado: { opacity: 0.85 },
+  botonTexto: { ...tipografia.cuerpoFuerte, textAlign: 'center' },
+  botonTextoAzul: { color: colores.blanco },
+  botonTextoClaro: { color: colores.azulProfundo },
 });

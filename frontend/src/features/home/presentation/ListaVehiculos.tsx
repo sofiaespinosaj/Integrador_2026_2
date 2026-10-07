@@ -19,7 +19,7 @@ export function ListaVehiculos({ visible, vehiculos, seleccionadoId, onElegir, o
   const insets = useSafeAreaInsets();
 
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onCerrar}>
+    <Modal visible={visible} transparent statusBarTranslucent animationType="slide" onRequestClose={onCerrar}>
       <View style={styles.raiz}>
         <Pressable style={styles.fondo} onPress={onCerrar} accessibilityLabel="Cerrar lista de vehículos" accessibilityRole="button" />
         <View style={[styles.hoja, { paddingBottom: insets.bottom + 16 }]}>
