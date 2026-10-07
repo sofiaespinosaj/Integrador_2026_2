@@ -36,6 +36,8 @@
 
 Las pruebas de `scripts/` (74) se cuentan dentro de las del backend. La medición de cada entrega está en `tasks.md`, «Registro de mediciones».
 
+**Tras integrar `develop` (HU25 y HU03, merge `ec2f00d`):** backend 1832 pruebas, app 812, tsc 0 errores, e2e con el mismo único fallo (429). `expo lint` pasa a **4 errores**: el nuevo es de `perfil.tsx` (setState en un efecto, código de la HU25), que esta rama no toca; `develop` ya lo trae.
+
 ## 3. Objetos compartidos tocados
 
 | Objeto | Cambio | Compatibilidad |
@@ -61,6 +63,8 @@ Las pruebas de `scripts/` (74) se cuentan dentro de las del backend. La medició
 | **M4b** acceso anónimo (opcional) | sigue en `sql/pendientes/` | **No se ejecutó.** Es decisión de Sofía (T40); si se quiere, solo con su precondición |
 
 Las verificaciones y reversas se quedan en `sql/pendientes/`.
+
+**Ojo con los números de versión:** `develop` trae `20261007130000_eliminar_declaracion_importacion.sql` (HU03) y la M1 de esta HU es `20261007130000_hu09_a_historial.sql`: **mismo prefijo de fecha**. Los archivos no chocan en git y las migraciones se ejecutaron a mano en el SQL Editor, pero si alguien usa `supabase db push`, el prefijo repetido daría error de versión duplicada.
 
 ## 5. Comprobaciones del repositorio
 
