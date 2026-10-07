@@ -73,3 +73,12 @@ Manual en Expo Go (con `--tunnel` si se entra con Google): lista completa en `de
 - Automático: tsc sin errores; 648 pruebas pasan (412 de partida + 236 nuevas); `expo lint` 3 errores y 7 advertencias (igual que `develop`); export Android sin errores.
 - iPhone: E1 probada por Sofía. **Pendientes de Sofía:** T15 (solicitar con ese tipo y vehículo, campana y los puntos con servicios reales) y T19 (barra inferior, teclado, enlaces a `/servicios`, pasada completa). **Android no se pudo probar en dispositivo**: solo export y revisión de código.
 - El PR se abre al final, después de E3 y de esas pruebas.
+
+## 8. Cambio adicional: se quitó la «declaración de importación» de la tarjeta de propiedad
+
+Pedido por Sofía dentro de esta HU. Se eliminó el campo en todas las capas: servicio OCR (`ocr_service`: esquema, extractor y fusión de caras), backend (`vehiculos`: entidad, DTO, controlador, repositorio, pasarela del OCR y la lista de campos de confirmación), app (tipos, escáner, confirmación y Perfil) y la base de datos.
+
+- La **migración** `supabase/migrations/20261007000000_hu36_quitar_declaracion_importacion.sql` borra la columna `vehiculos.declaracion_importacion`. **No está ejecutada**: la ejecuta Sofía. Es irreversible (se pierden los valores guardados).
+- **Orden de despliegue:** primero backend y OCR nuevos, después la migración (el backend viejo todavía lee y escribe esa columna).
+- **Versiones viejas de la app:** el backend usa `forbidNonWhitelisted`, así que una app que aún envíe `declaracionImportacion` al confirmar un vehículo recibiría 400. La app nueva ya no lo envía.
+- Se dejaron las palabras «IMPORTACION»/«DECLARACION» en las listas de etiquetas del OCR que sirven para saber dónde termina el valor de otro campo (la tarjeta impresa conserva ese texto). `fecha_importacion` es otro campo y no se tocó.

@@ -219,7 +219,6 @@ function TarjetaVehiculo({
           <ItemPerfil icono="bank" etiqueta="Autoridad de tránsito" valor={vehiculo.autoridadTransito ?? undefined} />
           <ItemPerfil icono="calendar-range" etiqueta="Fecha de matrícula" valor={vehiculo.fechaMatricula ?? undefined} />
           <ItemPerfil icono="calendar-check" etiqueta="Fecha de expedición" valor={vehiculo.fechaExpedicion ?? undefined} />
-          <ItemPerfil icono="file-document-outline" etiqueta="Declaración de importación" valor={vehiculo.declaracionImportacion ?? undefined} />
 
           {/* Botones de acción del vehículo */}
           <View style={styles.accionesVehiculoFila}>
