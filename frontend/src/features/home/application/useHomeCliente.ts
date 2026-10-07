@@ -6,8 +6,10 @@ import { useSeleccionLavado } from '@/features/servicios/application/SeleccionLa
 import type { ServicioDetalle } from '@/features/servicios/domain/detalle';
 import type { TipoLavado } from '@/features/servicios/domain/tipos';
 import { getCatalogo, getVehiculosSeleccionables, listarServicios } from '@/features/servicios/infrastructure/servicios.api';
+import { useServicioEnVivo } from '@/features/trazabilidad/application/useServicioEnVivo';
 import { servicioDestacado } from '../domain/destacado';
 import { iniciales, saludo } from '../domain/saludo';
+import { elegirServicioActivo } from '../domain/servicioActivo';
 import { decidirSolicitud } from '../domain/solicitar';
 import { resolverVehiculoSeleccionado } from '../domain/vehiculo';
 import { useSeccion } from './useSeccion';
@@ -43,6 +45,11 @@ export function useHomeCliente() {
       void recargarTodo();
     }, [recargarTodo]),
   );
+
+  // Tiempo real (HU09): se sigue el servicio que muestra la tarjeta. Un cambio suyo relee la sección de servicios, así
+  // el estado de la tarjeta se actualiza solo. Sin servicio activo no se abre ningún canal.
+  const servicioDeLaTarjeta = elegirServicioActivo(servicios.estado.datos ?? [])?.id ?? null;
+  useServicioEnVivo(servicioDeLaTarjeta, cargarServicios);
 
   const refrescar = useCallback(async () => {
     setRefrescando(true);

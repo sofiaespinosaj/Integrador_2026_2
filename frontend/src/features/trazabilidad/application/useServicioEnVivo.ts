@@ -12,7 +12,8 @@ const INTERVALO_RESPALDO_MS = 15_000;
 // por la API cada 15 s si el canal se cae. Al desenfocar o desmontar no queda canal, temporizador ni oyente.
 // Devuelve el estado real de la conexión (para el indicador). `fabrica` y el intervalo existen para las pruebas.
 export function useServicioEnVivo(
-  servicioId: string,
+  // null = no hay nada que seguir (por ejemplo, Inicio sin servicio activo): no se abre ningún canal.
+  servicioId: string | null,
   recargar: () => void | Promise<void>,
   fabrica: FabricaCanal = abrirCanalServicio,
   intervaloRespaldoMs: number = INTERVALO_RESPALDO_MS,
@@ -26,6 +27,7 @@ export function useServicioEnVivo(
 
   useFocusEffect(
     useCallback(() => {
+      if (!servicioId) return undefined;
       const control = crearControlEnVivo({
         servicioId,
         recargar: () => ultimaRecarga.current(),
