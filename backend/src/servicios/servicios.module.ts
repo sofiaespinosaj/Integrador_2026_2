@@ -10,18 +10,28 @@ import { CancelarServicioUseCase } from './application/cancelar-servicio.use-cas
 import { CrearServicioUseCase } from './application/crear-servicio.use-case.js';
 import { ListarServiciosUseCase } from './application/listar-servicios.use-case.js';
 import { ObtenerServicioUseCase } from './application/obtener-servicio.use-case.js';
+import { ObtenerTrazabilidadClienteUseCase } from './application/obtener-trazabilidad-cliente.use-case.js';
+import { ObtenerTrazabilidadAdminUseCase } from './application/obtener-trazabilidad-admin.use-case.js';
+import { AdminTrazabilidadController } from './presentation/admin-trazabilidad.controller.js';
+import { TrazabilidadRepositorio } from './application/trazabilidad.repositorio.js';
+import { SupabaseTrazabilidadRepositorio } from './infrastructure/supabase-trazabilidad.repositorio.js';
 import { Reloj } from './domain/reloj.js';
 import { ServiciosRepositorio } from './domain/servicios.repositorio.js';
 import { SupabaseServiciosRepositorio } from './infrastructure/supabase-servicios.repositorio.js';
 import { RelojSistema } from './infrastructure/reloj-sistema.js';
 import { ServiciosController } from './presentation/servicios.controller.js';
+import { CambiarEstadoServicioUseCase } from './application/cambiar-estado-servicio.use-case.js';
+import { MotorEstadosGateway } from './application/motor-estados.gateway.js';
+import { PRECONDICIONES_TRANSICION } from './application/precondiciones-transicion.js';
+import { SupabaseMotorEstadosGateway } from './infrastructure/supabase-motor-estados.gateway.js';
+import { TransicionServicioController } from './presentation/transicion-servicio.controller.js';
 import { ListarVehiculosUseCase } from '../vehiculos/application/listar-vehiculos.use-case.js';
 import { VehiculosRepositorio } from '../vehiculos/domain/vehiculos.gateway.js';
 import { SupabaseVehiculosRepositorio } from '../vehiculos/infrastructure/supabase-vehiculos.repositorio.js';
 
 @Module({
   imports: [ConfigModule],
-  controllers: [ServiciosController],
+  controllers: [ServiciosController, TransicionServicioController, AdminTrazabilidadController],
   providers: [
     {
       provide: ServiciosGateway,
@@ -35,6 +45,14 @@ import { SupabaseVehiculosRepositorio } from '../vehiculos/infrastructure/supaba
     ObtenerServicioUseCase,
     ActualizarServicioUseCase,
     CancelarServicioUseCase,
+    // HU09: el motor de transición. Las precondiciones de HU15 y HU22 se enchufan en esta lista (hoy vacía).
+    CambiarEstadoServicioUseCase,
+    { provide: MotorEstadosGateway, useClass: SupabaseMotorEstadosGateway },
+    { provide: PRECONDICIONES_TRANSICION, useValue: [] },
+    // HU09: trazabilidad del cliente.
+    ObtenerTrazabilidadClienteUseCase,
+    ObtenerTrazabilidadAdminUseCase,
+    { provide: TrazabilidadRepositorio, useClass: SupabaseTrazabilidadRepositorio },
     { provide: Reloj, useClass: RelojSistema },
     { provide: ServiciosRepositorio, useClass: SupabaseServiciosRepositorio },
     // Reutilizados de HU03 sin modificar su módulo (design.md DD-3).

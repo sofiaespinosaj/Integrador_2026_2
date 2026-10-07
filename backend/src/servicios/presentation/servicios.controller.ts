@@ -19,6 +19,7 @@ import { CancelarServicioUseCase } from '../application/cancelar-servicio.use-ca
 import { CrearServicioUseCase } from '../application/crear-servicio.use-case.js';
 import { ListarServiciosUseCase } from '../application/listar-servicios.use-case.js';
 import { ObtenerServicioUseCase } from '../application/obtener-servicio.use-case.js';
+import { ObtenerTrazabilidadClienteUseCase } from '../application/obtener-trazabilidad-cliente.use-case.js';
 import type { FiltroServicios } from '../domain/servicio.js';
 import { ActualizarServicioDto } from './dto/actualizar-servicio.dto.js';
 import { CrearServicioDto } from './dto/crear-servicio.dto.js';
@@ -47,6 +48,7 @@ export class ServiciosController {
     private readonly obtenerServicioUseCase: ObtenerServicioUseCase,
     private readonly actualizarServicioUseCase: ActualizarServicioUseCase,
     private readonly cancelarServicioUseCase: CancelarServicioUseCase,
+    private readonly obtenerTrazabilidadUseCase: ObtenerTrazabilidadClienteUseCase,
   ) {}
 
   @Get('catalogo')
@@ -94,6 +96,12 @@ export class ServiciosController {
   @Get(':id')
   obtener(@CurrentUser() user: AuthUser, @Param('id', idValido) id: string) {
     return this.obtenerServicioUseCase.execute(user.id, id);
+  }
+
+  // HU09: hitos alcanzados con la hora del servidor. Sin actor, rol ni motivo. Ajeno o inexistente → 404.
+  @Get(':id/trazabilidad')
+  trazabilidad(@CurrentUser() user: AuthUser, @Param('id', idValido) id: string) {
+    return this.obtenerTrazabilidadUseCase.execute(user.id, id);
   }
 
   // Edita dirección (con sus coordenadas), fecha y hora o indicaciones; solo en «solicitado» y con 2 h o más.
