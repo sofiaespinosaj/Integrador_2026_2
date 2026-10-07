@@ -15,6 +15,9 @@ Base: `requirements.md` y las decisiones de Sofía del 2026-10-07 (P1–P9 y el 
 | 7 | Aviso 6 de §8 aclarado: a `sistema` solo se le permite 10→F. | HU08 debe añadir su fila. |
 | 8 | `M2-verificar` dice en su encabezado qué hacer si `ok` sale `false`, aunque sea solo por el hash. | Procedimiento. |
 | 9 | S1–S5 y S7 de `requirements.md` quedan **confirmados** (no por omisión). | Respuesta de Sofía. |
+| 10 | **md5 sobre el cuerpo sin `\r`.** Todas las guardas y verificaciones calculan `md5(replace(prosrc, E'\r', ''))`. Los valores esperados **no cambian** (se calcularon sobre cuerpos con solo `\n`, y las definiciones originales de la consulta 1 tampoco tienen `\r`): `registrar_cambio_estado` original `0c1e4d77…` / nueva `ed8f3653…`; `proteger_campos_servicio` original `d9bb23c5…` / nueva `2caa074a…`; `proteger_alta_servicio` `e9ab6ec6…`. La guarda sigue reconociendo la original aunque la base la tuviera con CRLF. M2 no compara cuerpos (su hash es el de la matriz). | La base ya tiene funciones con `\r\n` (p. ej. `anonimizar_cuenta`) y lo que se pega desde Windows entra con CRLF. |
+| 11 | `.gitattributes` con `*.sql text eol=lf` (commit aparte, sin cambios masivos: el índice ya guarda los `.sql` en LF). | Evitar CRLF al editar. |
+| 12 | Los controladores nuevos **pasan por los guards globales** (`JwtAuthGuard` → `EstadoCuentaGuard` → `RolesGuard` → …) con el mismo comportamiento fail-closed de la HU33; se prueba con e2e y un contrato de fuente que prohíbe decoradores que se los salten (§4.6). | Petición de Sofía. |
 
 **Prueba local de las migraciones.** Para no entregarte SQL sin haber corrido, las cargué en un contenedor Postgres 16 **desechable y local** (sin volumen, ya detenido y eliminado; **no es la base compartida**) con un esquema mínimo copiado de las definiciones de la consulta 1. Resultado: M1, M2, M3, M4a y las reversas corren; los md5 coinciden; `M3-verificar` da el contraste esperado (A–D y H1–H2 `PERMITIDO` antes de M3, bloqueados después; E, G1–G10 y H5 como se diseñó). Encontré y corregí un error de tipos en `M1-verificar`. **Límite:** el esquema es una réplica parcial (sin Realtime, sin las demás tablas y funciones del proyecto); no sustituye tus verificaciones en la base real.
 
@@ -118,6 +121,8 @@ Políticas reales de `servicios` (consulta 1): `admin_todo` (ALL, `using es_admi
 
 Escribí el bloque viejo de `proteger_campos_servicio` copiando la definición de la consulta 1 (no reconstruí lógica). Lo comprobé con un script que toma el campo `definicion` literal del JSON, extrae el cuerpo entre `$function$` y compara con `M3-reversa.sql` (idéntico, md5 `d9bb23c507dbe5e5783f2630c928eec1`) y confirma que `M3-candado.sql` contiene el bloque viejo literal. Mismo procedimiento para `registrar_cambio_estado` (md5 `0c1e4d77789977d19174e60fb2f1dabc`). Lo único que escribí distinto es la **cabecera** (`CREATE OR REPLACE FUNCTION…`), que no forma parte del cuerpo guardado; en las reversas ya está en mayúsculas como la devuelve `pg_get_functiondef`. M1 y M3 **se detienen** si el cuerpo actual no es el original (o el nuevo, para poder repetirse).
 
+**CRLF.** Como la base guarda lo que se pega tal cual, las guardas y verificaciones comparan el md5 del cuerpo **con los `\r` eliminados** (`md5(replace(prosrc, E'\r', ''))`). Los valores esperados son los mismos que sobre el cuerpo en LF (las definiciones originales de la consulta 1 no tienen `\r`). Una función pegada con CRLF y la misma pegada con LF dan el mismo md5.
+
 ### 2.6 Qué otros datos personales entran al historial
 
 `actor` es el `id` real del usuario (uuid, sin FK, como dejó la HU33). `anonimizar_cuenta` **no toca** `historial_estados` (ni `servicios.estado` ni `conductor_id`): tras eliminar la cuenta, el `actor` queda como un id huérfano; sus datos personales ya están anonimizados en `clientes`/`conductores`. Se conserva (S7). `motivo` es texto libre del admin: **no se registra en logs** y solo lo ve el admin.
@@ -202,6 +207,13 @@ backend/src/admin/ (o auth/presentation)    # GET /admin/servicios/:id/trazabili
 | otro error | 500 | «No se pudo cambiar el estado» (solo el código en el log, sin la fila: puede traer la dirección) |
 
 El caso de uso **ya rechaza antes de llamar a la base** lo que la matriz del backend ve imposible (mismos mensajes), para no gastar una ida y vuelta. **La base sigue siendo la autoridad.**
+
+### 4.3b Los endpoints nuevos pasan por los guards globales (§4.6)
+
+`app.module.ts` registra, en este orden, `JwtAuthGuard`, `EstadoCuentaGuard`, `RolesGuard`, `PoliticasGuard` y `RequiereAceptacionGuard`. Los tres controladores nuevos (`POST /servicios/:id/transicion`, `GET /servicios/:id/trazabilidad` y `GET /admin/servicios/:id/trazabilidad`) **no usan** `@Public()`, `@AllowWithoutRole()`, `@PermiteCuenta(...)`, `@ExigeReaceptacionBiometrica()` ni `@PermitePoliticasPendientes()`.
+
+- **Cuenta `desactivada`:** 403 con el código de siempre; **`eliminando`:** 409; **`eliminada`:** 401; **estado ilegible:** 503 (`CODIGO_ESTADO_CUENTA_NO_DISPONIBLE`, falla cerrado). En todos los casos **no se llama** al caso de uso (no hay transición ni consulta).
+- **Pruebas:** e2e en memoria (patrón de `cuenta-desactivada.e2e-spec.ts` y `guard-context.ts`) para los tres endpoints, y un **contrato de fuente** que lee los archivos de los controladores nuevos y falla si aparece alguno de esos decoradores.
 
 ### 4.4 Ganchos y observabilidad
 
