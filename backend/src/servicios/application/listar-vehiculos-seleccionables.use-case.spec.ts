@@ -25,6 +25,7 @@ const completo: VehiculoRegistrado = {
   autoridadTransito: 'TRANSITO',
   fechaMatricula: '2020-01-01',
   fechaExpedicion: '2020-01-02',
+  declaracionImportacion: null,
   puertas: 4,
   soatInfo: { poliza: 'x' },
   rtmInfo: { certificado: 'y' },

@@ -77,6 +77,7 @@ const GRUPOS_CAMPOS: GrupoCamposTarjetaDef[] = [
       { clave: 'autoridadTransito',     etiqueta: 'Organismo de Tránsito' },
       { clave: 'fechaMatricula',        etiqueta: 'Fecha de Matrícula' },
       { clave: 'fechaExpedicion',       etiqueta: 'Fecha Exp. Lic. Tránsito' },
+      { clave: 'declaracionImportacion',etiqueta: 'Declaración de Importación' },
       { clave: 'puertas',               etiqueta: 'Puertas' },
     ],
   },

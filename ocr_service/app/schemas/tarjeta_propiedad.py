@@ -38,6 +38,7 @@ class TarjetaPropiedadData(BaseModel):
     fecha_expedicion:        Optional[str] = Field(None, description="Fecha de expedición del documento")
     fecha_matricula:         Optional[str] = Field(None, description="Fecha de primera matrícula")
     autoridad_transito:      Optional[str] = Field(None, description="Organismo de tránsito expedidor")
+    declaracion_importacion: Optional[str] = Field(None, description="Número de declaración de importación (si aplica)")
     puertas:                 Optional[int] = Field(None, description="Número de puertas del vehículo")
 
     # Métricas del OCR

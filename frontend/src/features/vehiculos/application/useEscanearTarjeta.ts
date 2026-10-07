@@ -403,6 +403,11 @@ export function useEscanearTarjeta(): UseEscanearTarjetaResult {
           datosFrente.fechaExpedicion ||
           null,
 
+        declaracionImportacion:
+          datosReverso.declaracionImportacion ||
+          datosFrente.declaracionImportacion ||
+          null,
+
         // Información completa de póliza SOAT y revisión técnico-mecánica extraídas del RUNT
         soatInfo: datosRunt?.soat ?? null,
         rtmInfo:  datosRunt?.rtm ?? null,

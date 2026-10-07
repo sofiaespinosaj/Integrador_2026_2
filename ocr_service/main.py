@@ -171,7 +171,7 @@ async def extract_tarjeta_propiedad(
                         "placa", "numero_motor", "chasis", "vin", "licencia_transito", "marca", "linea",
                         "modelo", "cilindraje", "color", "clase_vehiculo", "tipo_carroceria", "combustible",
                         "servicio", "propietario_nombres", "cedula_propietario",
-                        "autoridad_transito", "fecha_matricula", "fecha_expedicion",
+                        "autoridad_transito", "fecha_matricula", "fecha_expedicion", "declaracion_importacion",
                         "puertas"
                     ]:
                         if getattr(datos, f, None) is None and getattr(clahe_datos, f, None) is not None:
@@ -198,6 +198,7 @@ async def extract_tarjeta_propiedad(
                 datos.autoridad_transito,
                 datos.fecha_matricula,
                 datos.fecha_expedicion,
+                datos.declaracion_importacion,
                 datos.puertas,
             ]
             tiene_texto_reverso = any(

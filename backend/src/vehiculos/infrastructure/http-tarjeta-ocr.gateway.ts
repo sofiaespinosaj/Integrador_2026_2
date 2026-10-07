@@ -32,6 +32,7 @@ interface PythonTarjetaResponse {
     fecha_expedicion?: string | null;
     fecha_matricula?: string | null;
     autoridad_transito?: string | null;
+    declaracion_importacion?: string | null;
     puertas?: number | null;
     confianza_general?: number | null;
   } | null;
@@ -104,6 +105,7 @@ export class HttpTarjetaOCRGateway implements TarjetaOCRGateway {
           fechaExpedicion:         d.fecha_expedicion ?? null,
           fechaMatricula:          d.fecha_matricula ?? null,
           autoridadTransito:       d.autoridad_transito ?? null,
+          declaracionImportacion:  d.declaracion_importacion ?? null,
           puertas:                 d.puertas ?? null,
           confianzaGeneral:        d.confianza_general ?? null,
         };
