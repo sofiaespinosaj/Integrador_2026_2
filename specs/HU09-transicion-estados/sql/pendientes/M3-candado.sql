@@ -34,7 +34,8 @@ begin
   if (select p.prosecdef from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname = 'proteger_campos_servicio') then
     raise exception 'proteger_campos_servicio es SECURITY DEFINER: el candado no funcionaría';
   end if;
-  select md5(p.prosrc) into v_md5
+  -- md5 del cuerpo SIN los \r: lo que se pega desde Windows entra con CRLF y no debe cambiar el resultado.
+  select md5(replace(p.prosrc, E'\r', '')) into v_md5
     from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname = 'proteger_campos_servicio';
   -- original (2026-10-07) o ya aplicada esta migración (se puede repetir)
   if v_md5 is null or v_md5 not in ('d9bb23c507dbe5e5783f2630c928eec1', '2caa074a6ec7817238cc5c8691b6939e') then

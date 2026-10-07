@@ -22,7 +22,8 @@ begin
   if to_regclass('public.historial_estados') is null then
     raise exception 'No existe public.historial_estados: no se continúa';
   end if;
-  select md5(p.prosrc) into v_md5
+  -- md5 del cuerpo SIN los \r: lo que se pega desde Windows entra con CRLF y no debe cambiar el resultado.
+  select md5(replace(p.prosrc, E'\r', '')) into v_md5
     from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname = 'registrar_cambio_estado';
   -- original (2026-10-07) o ya aplicada esta migración (se puede repetir)
   if v_md5 is null or v_md5 not in ('0c1e4d77789977d19174e60fb2f1dabc', 'ed8f36533213c11908874af4a9f42170') then

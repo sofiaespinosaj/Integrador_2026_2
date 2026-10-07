@@ -18,7 +18,7 @@ select jsonb_build_object(
        from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname = 'registrar_cambio_estado'),
   -- md5 del cuerpo: antes 0c1e4d77789977d19174e60fb2f1dabc · después ed8f36533213c11908874af4a9f42170
   'md5_registrar_cambio_estado',
-    (select md5(p.prosrc) from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname = 'registrar_cambio_estado'),
+    (select md5(replace(p.prosrc, E'\r', '')) from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname = 'registrar_cambio_estado'),
   'search_path_trigger',
     (select p.proconfig from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname = 'registrar_cambio_estado'),
   'trigger_sigue_security_definer',
@@ -36,7 +36,7 @@ select jsonb_build_object(
   'ok',
     (select count(*) = 3 from information_schema.columns
       where table_schema = 'public' and table_name = 'historial_estados' and column_name in ('actor', 'rol', 'motivo'))
-    and (select md5(p.prosrc) = 'ed8f36533213c11908874af4a9f42170' and p.prosecdef
+    and (select md5(replace(p.prosrc, E'\r', '')) = 'ed8f36533213c11908874af4a9f42170' and p.prosecdef
                 and coalesce(p.proconfig::text like '%pg_temp%', false)
            from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname = 'registrar_cambio_estado')
     and not exists (select 1 from (values ('anon'), ('authenticated')) r(rol)

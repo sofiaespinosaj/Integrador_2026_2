@@ -210,9 +210,9 @@ select jsonb_build_object(
   --   antes  d9bb23c507dbe5e5783f2630c928eec1 (la definición de la consulta 1 del 2026-10-07)
   --   después 2caa074a6ec7817238cc5c8691b6939e
   'md5_proteger_campos_servicio',
-    (select md5(p.prosrc) from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname = 'proteger_campos_servicio'),
+    (select md5(replace(p.prosrc, E'\r', '')) from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname = 'proteger_campos_servicio'),
   'md5_proteger_alta_servicio',
-    (select md5(p.prosrc) from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname = 'proteger_alta_servicio'),
+    (select md5(replace(p.prosrc, E'\r', '')) from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname = 'proteger_alta_servicio'),
   'md5_esperado_despues_de_M3', jsonb_build_object('proteger_campos_servicio', '2caa074a6ec7817238cc5c8691b6939e',
                                                     'proteger_alta_servicio', 'e9ab6ec6435807b1fcfdee0f3ce969de'),
   'trigger_de_alta_activo',
