@@ -36,8 +36,8 @@ Base: `requirements.md` y `design.md` aprobados. Una tarea = un commit (Conventi
 | ID | Tarea | Archivos | Verificación | Cubre |
 |---|---|---|---|---|
 | **T07** | 👤 **Aviso al equipo n.º 1** (tú lo envías): vienen M1, M2 y M4a, **compatibles hacia atrás**: `registrar_cambio_estado` con `clock_timestamp()` y actor/rol/motivo opcionales, `historial_estados` con 3 columnas nulables y sin escritura desde la app, tabla `transiciones_estado` y función `cambiar_estado_servicio` (solo `service_role`), `servicios` sin DELETE/TRUNCATE para la app. Texto en T42. | — | tu confirmación de que lo enviaste | RNF-06 |
-| **T08** | 🚧👤 **Ejecutar M1** (`M1-historial.sql`) y pasarme el JSON de `M1-verificar.sql`. | `sql/pendientes/M1-*.sql` | `ok: true`; `md5_registrar_cambio_estado` = `ed8f36533213c11908874af4a9f42170` (md5 del cuerpo **sin `\r`**: no cambia si lo pegaste con CRLF); sin privilegios de escritura de la app; políticas `admin_ve_historial` y `participantes_ven_historial`. **Me detengo hasta ver tu JSON.** Si la guardia aborta, me pasas el mensaje. | RF-09, 10, 12 |
-| **T09** | **Mover M1** a `supabase/migrations/AAAAMMDDHHMMSS_hu09_a_historial.sql` (`git mv`) **solo tras tu «M1 ejecutada y verificada»**. | `supabase/migrations/…` | commit | RNF-06 |
+| **T08 ✅ (2026-10-07)** | 🚧👤 **Ejecutar M1** (`M1-historial.sql`) y pasarme el JSON de `M1-verificar.sql`. | `sql/pendientes/M1-*.sql` | `ok: true`; `md5_registrar_cambio_estado` = `ed8f36533213c11908874af4a9f42170` (md5 del cuerpo **sin `\r`**: no cambia si lo pegaste con CRLF); sin privilegios de escritura de la app; políticas `admin_ve_historial` y `participantes_ven_historial`. **Me detengo hasta ver tu JSON.** Si la guardia aborta, me pasas el mensaje. | RF-09, 10, 12 |
+| **T09 ✅** | **Mover M1** a `supabase/migrations/AAAAMMDDHHMMSS_hu09_a_historial.sql` (`git mv`) **solo tras tu «M1 ejecutada y verificada»**. | `supabase/migrations/…` | commit | RNF-06 |
 | **T10** | 🚧👤 **Ejecutar M2** (`M2-transicion.sql`) y pasarme el JSON de `M2-verificar.sql`. | `sql/pendientes/M2-*.sql` | `ok: true`, 86 filas (admin 77, conductor 8, sistema 1), hash `b4ec1fd26c3f510886b1175a90ef7af2`, función `SECURITY DEFINER` con `search_path` que incluye `pg_temp`, EXECUTE solo `service_role`. **Si `ok` sale `false`, aunque sea solo por el hash: no sigo y me pasas el JSON.** (M2 no compara cuerpos de funciones: no le afecta el CRLF.) | RF-01, 02, 04, 08 |
 | **T11** | **Mover M2** a `supabase/migrations/…_hu09_b_transicion.sql` **solo tras tu confirmación**. | `supabase/migrations/…` | commit | RNF-06 |
 | **T12** | 🚧👤 **Contraste con `M3-verificar.sql` ANTES de M3** (BEGIN…ROLLBACK; no deja cambios). Esperado: **A, B, C, D, H1 y H2 = `PERMITIDO`** (es el hueco que el candado corrige), F ya bloqueado (`42501`), E `PERMITIDO`, H3 y H4 bloqueados por RLS (`42501`), G1–G10 como en el diseño, `md5_proteger_campos_servicio` = `d9bb23c507dbe5e5783f2630c928eec1` (cuerpo sin `\r`). Si no hay servicio `solicitado` sin conductor, admin o conductor apto saldrá «omitida». **Me pasas el JSON y me detengo.** | `sql/pendientes/M3-verificar.sql` | contraste coherente | RF-11, RF-12 |
@@ -168,7 +168,7 @@ Cierre: T41 → T42 → T43
 
 | Paso | Fecha | Resultado (`ok`) | Archivo movido a `supabase/migrations/` |
 |---|---|---|---|
-| M1 + `M1-verificar` | | | |
+| M1 + `M1-verificar` | 2026-10-07 | `ok: true` (md5 `ed8f3653…`, escritura de la app revocada, 2 políticas) | `20261007130000_hu09_a_historial.sql` |
 | M2 + `M2-verificar` | | | |
 | `M3-verificar` (contraste) | | | — |
 | M4a + `M4-verificar` | | | |
