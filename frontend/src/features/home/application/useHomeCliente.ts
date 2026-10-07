@@ -1,10 +1,14 @@
-import { useFocusEffect } from 'expo-router';
+import { useFocusEffect, useRouter, type Href } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
+import { Alert } from 'react-native';
 import { useAuth } from '@/features/auth/application/AuthContext';
+import { useSeleccionLavado } from '@/features/servicios/application/SeleccionLavadoContext';
 import type { ServicioDetalle } from '@/features/servicios/domain/detalle';
+import type { TipoLavado } from '@/features/servicios/domain/tipos';
 import { getCatalogo, getVehiculosSeleccionables, listarServicios } from '@/features/servicios/infrastructure/servicios.api';
 import { servicioDestacado } from '../domain/destacado';
 import { iniciales, saludo } from '../domain/saludo';
+import { decidirSolicitud } from '../domain/solicitar';
 import { resolverVehiculoSeleccionado } from '../domain/vehiculo';
 import { useSeccion } from './useSeccion';
 
@@ -17,6 +21,8 @@ const cargarServiciosActivos = () => listarServicios('activos');
 // teléfono y se descarta al cerrar sesión (la pantalla se desmonta).
 export function useHomeCliente() {
   const { user } = useAuth();
+  const router = useRouter();
+  const { guardar } = useSeleccionLavado();
   const servicios = useSeccion<ServicioDetalle[]>(cargarServiciosActivos);
   const vehiculos = useSeccion(getVehiculosSeleccionables);
   const catalogo = useSeccion(getCatalogo);
@@ -49,6 +55,25 @@ export function useHomeCliente() {
 
   const listaVehiculos = useMemo(() => vehiculos.estado.datos ?? [], [vehiculos.estado.datos]);
   const listaTipos = useMemo(() => catalogo.estado.datos ?? [], [catalogo.estado.datos]);
+  const seleccionado = resolverVehiculoSeleccionado(listaVehiculos, vehiculoElegidoId);
+
+  // «Solicitar servicio»: hace lo mismo que «Reservar lavado» (decidirSolicitud usa sus mismas reglas). Se guarda
+  // la selección con los IDs y se sigue a la dirección de recogida; sin vehículo se avisa y se lleva a registrar uno.
+  // No hay otra pre-comprobación: el máximo de servicios activos lo valida el servidor al crear el servicio.
+  const solicitar = useCallback(
+    (tipo: TipoLavado) => {
+      const decision = decidirSolicitud(tipo, seleccionado);
+      if (decision.tipo === 'continuar') {
+        guardar(decision.seleccion);
+        router.push('/solicitar/direccion' as Href);
+      } else if (decision.tipo === 'sinVehiculo') {
+        Alert.alert('Agrega tu vehículo', 'Primero agrega tu vehículo para solicitar un lavado.', [
+          { text: 'Continuar', onPress: () => router.push('/escanear-tarjeta' as never) },
+        ]);
+      }
+    },
+    [seleccionado, guardar, router],
+  );
 
   return {
     saludo: saludo(user?.names),
@@ -61,7 +86,7 @@ export function useHomeCliente() {
       estado: vehiculos.estado,
       reintentar: cargarVehiculos,
       lista: listaVehiculos,
-      seleccionado: resolverVehiculoSeleccionado(listaVehiculos, vehiculoElegidoId),
+      seleccionado,
       elegir: setVehiculoElegidoId,
     },
     catalogo: {
@@ -70,6 +95,9 @@ export function useHomeCliente() {
       tipos: listaTipos,
       destacado: servicioDestacado(listaTipos),
     },
+    // Sin saber qué vehículos hay (cargando o con error) no se puede iniciar la solicitud.
+    solicitarDeshabilitado: vehiculos.estado.datos === null,
+    solicitar,
     refrescando,
     refrescar,
   };

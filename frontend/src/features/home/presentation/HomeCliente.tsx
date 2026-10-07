@@ -55,9 +55,8 @@ export function HomeCliente() {
               estado={home.catalogo.estado}
               onReintentar={() => void home.catalogo.reintentar()}
               destacadoId={home.catalogo.destacado?.id ?? null}
-              // Se enciende en la entrega 2 (T12), cuando «Solicitar servicio» inicia la solicitud.
-              solicitarDeshabilitado
-              onSolicitar={() => undefined}
+              solicitarDeshabilitado={home.solicitarDeshabilitado}
+              onSolicitar={home.solicitar}
               onVerTodos={() => router.push('/reservar-lavado' as Href)}
             />
           </View>
