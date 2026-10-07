@@ -46,6 +46,7 @@ function Navegacion() {
         <Stack.Screen name="conductor/registrar-licencia" />
         <Stack.Screen name="solicitar" />
         <Stack.Screen name="servicios" />
+        <Stack.Screen name="notificaciones" />
       </Stack.Protected>
       {/* «Eliminar mi cuenta» (HU33): solo con el perfil creado (conSesion, que es donde está el enlace en Mi perfil) y desde la pantalla de cuenta desactivada,
           que también ofrece eliminarla.
