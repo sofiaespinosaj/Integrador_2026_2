@@ -1,0 +1,50 @@
+import { ESTADOS_SERVICIO, type EstadoServicio } from './matriz-transiciones.js';
+
+// HU09 · Trazabilidad de un servicio. Un evento es una fila de `historial_estados`: el `id` solo sirve para desempatar
+// el orden y NUNCA sale en el DTO del cliente.
+export interface EventoTraza {
+  id: string;
+  estado: EstadoServicio;
+  createdAt: string;
+}
+
+// Lo que lee el repositorio: el estado vigente del servicio y su historial sin ordenar.
+export interface TrazaGuardada {
+  estado: EstadoServicio;
+  eventos: EventoTraza[];
+}
+
+// DTO del cliente. Claves exactas (una prueba de contrato las fija): sin actor, rol, motivo, id de fila ni datos del
+// conductor. La línea de tiempo de los 10 hitos la arma la app a partir de esto.
+export interface TrazabilidadCliente {
+  servicioId: string;
+  estado: EstadoServicio;
+  generadoAt: string;
+  eventos: { estado: EstadoServicio; fechaHora: string }[];
+}
+
+const posicion = (estado: EstadoServicio) => ESTADOS_SERVICIO.indexOf(estado);
+
+// Orden estable y total: por hora, luego por posición del estado en el enum y por último por id. Dos cambios en el
+// mismo instante (p. ej. un salto del admin) quedan siempre en el mismo orden. No muta la lista recibida.
+export function ordenarEventos(eventos: readonly EventoTraza[]): EventoTraza[] {
+  return [...eventos].sort((a, b) => {
+    const porHora = Date.parse(a.createdAt) - Date.parse(b.createdAt);
+    if (porHora !== 0) return porHora;
+    const porEstado = posicion(a.estado) - posicion(b.estado);
+    if (porEstado !== 0) return porEstado;
+    return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+  });
+}
+
+export function aTrazabilidadCliente(servicioId: string, traza: TrazaGuardada, generadoAt: Date): TrazabilidadCliente {
+  return {
+    servicioId,
+    estado: traza.estado,
+    generadoAt: generadoAt.toISOString(),
+    eventos: ordenarEventos(traza.eventos).map((e) => ({
+      estado: e.estado,
+      fechaHora: new Date(e.createdAt).toISOString(),
+    })),
+  };
+}

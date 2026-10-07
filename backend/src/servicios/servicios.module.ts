@@ -10,6 +10,9 @@ import { CancelarServicioUseCase } from './application/cancelar-servicio.use-cas
 import { CrearServicioUseCase } from './application/crear-servicio.use-case.js';
 import { ListarServiciosUseCase } from './application/listar-servicios.use-case.js';
 import { ObtenerServicioUseCase } from './application/obtener-servicio.use-case.js';
+import { ObtenerTrazabilidadClienteUseCase } from './application/obtener-trazabilidad-cliente.use-case.js';
+import { TrazabilidadRepositorio } from './application/trazabilidad.repositorio.js';
+import { SupabaseTrazabilidadRepositorio } from './infrastructure/supabase-trazabilidad.repositorio.js';
 import { Reloj } from './domain/reloj.js';
 import { ServiciosRepositorio } from './domain/servicios.repositorio.js';
 import { SupabaseServiciosRepositorio } from './infrastructure/supabase-servicios.repositorio.js';
@@ -44,6 +47,9 @@ import { SupabaseVehiculosRepositorio } from '../vehiculos/infrastructure/supaba
     CambiarEstadoServicioUseCase,
     { provide: MotorEstadosGateway, useClass: SupabaseMotorEstadosGateway },
     { provide: PRECONDICIONES_TRANSICION, useValue: [] },
+    // HU09: trazabilidad del cliente.
+    ObtenerTrazabilidadClienteUseCase,
+    { provide: TrazabilidadRepositorio, useClass: SupabaseTrazabilidadRepositorio },
     { provide: Reloj, useClass: RelojSistema },
     { provide: ServiciosRepositorio, useClass: SupabaseServiciosRepositorio },
     // Reutilizados de HU03 sin modificar su módulo (design.md DD-3).
