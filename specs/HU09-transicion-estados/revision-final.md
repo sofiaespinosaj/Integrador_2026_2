@@ -1,7 +1,104 @@
-# HU09 — Revisión final (borrador: por ahora solo los avisos al equipo)
+# HU09 — Revisión final
 
-> Se completa en T42 con la lista de verificación, las mediciones, el estado de cada migración y la descripción del PR.
-> Los dos avisos los envía Sofía; aquí quedan redactados para que los copie.
+> Estado al **2026-10-07**. Lo que depende de una corrida contra la base compartida (T36, T37, T39 de E3) o de una decisión de Sofía (M4b, avisos, PR) figura como **pendiente** y no se da por hecho. Los dos avisos al equipo los envía Sofía; están redactados al final para que los copie.
+
+## 1. Lista de verificación
+
+| Requisito | Estado | Evidencia |
+|---|---|---|
+| RF-01 a RF-08, RF-21, RF-22: una sola puerta, matriz, rol y vínculo, asignación, avance, admin, finalización, atomicidad, endpoint, log | ✅ | Pruebas del backend; `test:hu09` 62/62 antes del candado (T14) |
+| RF-09, RF-10, RF-12: hora del servidor, actor/rol/motivo, historial inmutable | ✅ | M1 + `test:hu09` (T14, T21) |
+| RF-11: cierre de rutas (candado) | ✅ | M3 + `M3-verificar` + `test:hu09 -- --candado` 17/17 (T19, T21) |
+| RF-13: `servicios` sin DELETE ni TRUNCATE para la app | ✅ | M4a + `M4-verificar` (T15) |
+| RF-14: cuentas eliminadas conservan el historial | ✅ | `test:hu09` (T14) |
+| RF-15 a RF-17: trazabilidad del cliente, línea de tiempo, coherencia con Inicio | ✅ | Pruebas + e2e (T23–T27) + prueba manual de Sofía en Expo Go (T30) |
+| RF-18, RF-19: transición fluida y tiempo real con respaldo | ✅ en el celular · ⏳ falta `test:hu09 -- --realtime` | Sofía vio el cambio en vivo en el detalle y en la tarjeta de Inicio. La sección `--realtime` está escrita (T35) y **no se ha corrido** (T37) |
+| RF-20: trazabilidad del administrador | ✅ en pruebas · ⏳ falta desplegar y correr | Endpoint, pruebas y e2e (T34). Falta T36 (despliegue) y T37 (`test:hu09`, sección E7) |
+| RF-23: ganchos para HU15 y HU22 | ✅ | `PRECONDICIONES_TRANSICION` (vacía a propósito); ver README |
+| RNF-01 a RNF-03: nada inventado, el cliente no ve datos internos, accesibilidad | ✅ | Pruebas de dominio y contratos de fuente; revisión manual (T30). **Texto grande, ~320 dp y modo avión no quedaron registrados** (T39) |
+| RNF-04, RNF-05: sin dependencias nuevas; sin canales ni temporizadores al salir | ✅ | `package.json` sin cambios en la app; pruebas de `controlEnVivo` |
+| RNF-06, RNF-07: migraciones compatibles y cambios mínimos en objetos compartidos | ✅ | Ver «Objetos compartidos» y «Migraciones» |
+| RNF-08: línea base no empeora | ✅ | Ver «Mediciones» |
+| RNF-09: rendimiento razonable | ✅ | Una consulta por servicio; el respaldo solo corre con el canal caído |
+| RNF-10: sin llaves, `legal/` intacto, ninguna escritura de Claude en la base | ✅ | Ver «Comprobaciones del repositorio» |
+
+## 2. Mediciones finales
+
+| | Línea base (`c8fc428`) | Final (T38) |
+|---|---|---|
+| tsc de la app | 0 errores | **0 errores** |
+| Pruebas de la app | 648 | **800** (52 archivos) |
+| Pruebas del backend | 691 | **1826** (55 archivos) |
+| `expo lint` | 3 errores, 7 advertencias | 3 errores, 7 advertencias (**sin cambios**) |
+| Lint del backend | 3 advertencias | 3 advertencias, 0 errores (**sin cambios**) |
+| e2e del backend | 1 fallo previo (429 en el registro n.º 11) | el mismo fallo; 360 de 361 |
+| `expo export --platform android` | — | sin errores |
+
+Las pruebas de `scripts/` (74) se cuentan dentro de las del backend. La medición de cada entrega está en `tasks.md`, «Registro de mediciones».
+
+## 3. Objetos compartidos tocados
+
+| Objeto | Cambio | Compatibilidad |
+|---|---|---|
+| `historial_estados` | 3 columnas **nuevas y nulables** (`actor`, `rol`, `motivo`); la app ya no puede escribir; el admin pasa a solo lectura (`admin_ve_historial`) | Compatible hacia atrás; scripts que escriban con un token de usuario fallarán con `42501` (aviso 1) |
+| `registrar_cambio_estado()` | Usa `clock_timestamp()` y guarda actor/rol/motivo solo si el motor lo indica | Sin motor se comporta como antes |
+| `proteger_campos_servicio()` y trigger nuevo `servicios_proteger_alta` | El candado de M3 | **Cambia el comportamiento** (aviso 2) |
+| `servicios` | Sin DELETE ni TRUNCATE para `authenticated` y `anon` | El backend (llave de servicio) no se afecta |
+| Funciones y tabla nuevas | `cambiar_estado_servicio`, `transiciones_estado` | Nadie más las usaba; solo `service_role` |
+| Permisos | Los de arriba; nada más | — |
+| **Publicación de Realtime** | **Ninguna migración**: `servicios` ya estaba en `supabase_realtime` | — |
+| Backend | Controlador `ServiciosController` (una ruta nueva), controladores nuevos para la transición y el admin, módulo `servicios` | Rutas nuevas, ninguna existente cambió |
+| App | `core/api/client.ts` (`alRenovarSesion`, ≈ 20 líneas), detalle del servicio, `useHomeCliente` | Cambios mínimos |
+
+## 4. Migraciones
+
+| Migración | Archivo en `supabase/migrations/` | Ejecutada y verificada |
+|---|---|---|
+| M1 historial | `20261007130000_hu09_a_historial.sql` | ✅ T08 |
+| M2 matriz y función | `20261007130100_hu09_b_transicion.sql` | ✅ T10 |
+| M4a servicios sin DELETE/TRUNCATE | `20261007130200_hu09_d_servicios_sin_delete.sql` | ✅ T15 |
+| M3 candado | `20261007130300_hu09_c_candado.sql` | ✅ T18–T19 |
+| **M4b** acceso anónimo (opcional) | sigue en `sql/pendientes/` | **No se ejecutó.** Es decisión de Sofía (T40); si se quiere, solo con su precondición |
+
+Las verificaciones y reversas se quedan en `sql/pendientes/`.
+
+## 5. Comprobaciones del repositorio
+
+- **Llaves:** revisadas las líneas añadidas desde `c8fc428`: solo aparecen los **nombres** de las variables (`SUPABASE_SERVICE_ROLE_KEY`, etc.), nunca sus valores.
+- **`legal/`:** `git diff c8fc428..HEAD -- legal` está vacío.
+- **`git status`:** limpio en la rama. En la máquina de Sofía hay archivos sueltos que **no deben entrar al PR**: `.gitignore` modificado, `.agents/` y `skills-lock.json`.
+- **Escrituras en la base:** Claude no ejecutó SQL ni ningún `test:*` contra la base compartida; todas las corridas las hizo Sofía.
+- **Dependencias:** ninguna nueva en la app. En el backend, `package.json` solo suma el script `test:hu09`.
+- **Lockfile:** `backend/package-lock.json` no incluye `typescript@5.9.3`, por lo que `npm ci` falla; ya estaba así antes de esta HU y no se tocó.
+
+## 6. Pendiente antes de abrir el PR
+
+1. **T36** — Sofía despliega el backend con el endpoint de admin: `git pull`, `docker compose up -d --build` (o build + `docker restart lavacarti-backend`).
+2. **T37** — Sofía corre `npm run test:hu09 -- --confirmo` (incluye la sección E7 de trazabilidad) y `npm run test:hu09 -- --realtime --confirmo`. Esperado: todo PASS y «limpieza en 0».
+3. **T39** — Sofía prueba en Expo Go: **modo avión** con el detalle abierto, **segundo plano** y vuelta, y un **cancelado** en vivo; y registra el resultado en `tasks.md`.
+4. **T40** — Decidir si se ejecuta M4b.
+5. **T43** — Confirmar que no quedan cuentas ni servicios desechables, enviar los avisos, empujar y abrir el PR a `develop`.
+
+## 7. Descripción sugerida del PR
+
+**Título:** HU09 — Transición de estados en tiempo real (motor, historial, candado y línea de tiempo)
+
+**Resumen**
+- Una sola puerta para cambiar el estado de un servicio: `POST /servicios/:id/transicion` sobre la función `cambiar_estado_servicio`, con una matriz de 86 transiciones (conductor, admin y sistema), atómica e idempotente.
+- El historial guarda hora del servidor, actor, rol y motivo; la app ya no puede escribir ahí.
+- **Candado (M3):** nadie, ni el admin, cambia `estado`, `conductor_id`, `cancelado_at` ni `cancelado_por` por la API de Supabase.
+- El cliente ve la línea de tiempo de los 10 hitos en el detalle del servicio y en la tarjeta de Inicio, en tiempo real con respaldo cada 15 s.
+- Endpoint de trazabilidad para el administrador (sin pantalla).
+
+**Migraciones** (ya ejecutadas y verificadas): M1, M2, M4a y M3. Reversas en `specs/HU09-transicion-estados/sql/pendientes/`.
+
+**Cambia el comportamiento:** M3. HU08, HU15 y HU22 deben cambiar el estado por el backend (aviso 2).
+
+**Pruebas:** app 800 · backend 1826 · tsc 0 errores · lint igual que la base · `test:hu09` 62/62 y 17/17 (sin y con candado).
+
+**Cómo probar:** ver `specs/HU09-transicion-estados/README.md`.
+
+**Pendiente:** `test:hu09 -- --realtime`, pruebas manuales de modo avión y segundo plano, y decisión sobre M4b.
 
 ---
 
