@@ -20,7 +20,7 @@ vi.mock('@/features/auth/infrastructure/tokenStorage', () => ({
   tokenStorage: { getAccess: async () => supabase.token.valor },
 }));
 
-import { abrirCanalServicio } from './canalServicio';
+const { abrirCanalServicio } = await import('./canalServicio');
 
 const SERVICIO = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 

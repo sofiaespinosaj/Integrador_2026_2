@@ -41,8 +41,34 @@ describe.each(ARCHIVOS)('%s', (ruta) => {
     expect(codigo).not.toMatch(/Date\.parse\s*\(/);
   });
 
+  it('sin console.* (un evento en vivo trae la dirección: nunca se registra)', () => {
+    expect(codigo).not.toMatch(/console\./);
+  });
+
   it('sin actor, rol ni motivo (el cliente no los recibe)', () => {
     expect(codigo).not.toMatch(/\b(actor|rol|motivo)\b/i);
+  });
+});
+
+describe('tiempo real', () => {
+  it('el canal es el único archivo que toca supabase-js, y el evento no se lee', () => {
+    const usanSupabase = ARCHIVOS.filter((r) => /core\/lib\/supabase|@supabase\/supabase-js/.test(codigoDe(r)));
+    expect(usanSupabase).toEqual(['infrastructure/canalServicio.ts']);
+    expect(codigoDe('infrastructure/canalServicio.ts')).toMatch(/\(\)\s*=>\s*onCambio\(\)/);
+  });
+
+  it('el detalle usa useServicioEnVivo con la misma recarga y le pasa la conexión al indicador', () => {
+    const detalle = sinComentarios(
+      readFileSync(new URL('../../../app/(app)/servicios/[id]/index.tsx', import.meta.url), 'utf8'),
+    );
+    expect(detalle).toMatch(/useServicioEnVivo\(String\(id\),\s*recargarTodo\)/);
+    expect(detalle).toMatch(/<IndicadorConexion[^>]*conexion=\{conexion\}/);
+  });
+
+  it('el aviso de respaldo solo sale cuando la conexión es «respaldo»', () => {
+    const codigo = codigoDe('presentation/IndicadorConexion.tsx');
+    expect(codigo).toMatch(/conexion\s*===\s*'respaldo'/);
+    expect(codigo).toContain('Sin conexión en vivo; actualizando cada 15 s');
   });
 });
 

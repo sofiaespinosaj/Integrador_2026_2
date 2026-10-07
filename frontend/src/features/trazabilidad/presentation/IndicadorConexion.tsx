@@ -6,7 +6,7 @@ import type { Conexion } from '../domain/tipos';
 interface Props {
   // Hora del servidor de la última lectura aplicada.
   generadoAt: string | null;
-  // En E3 llega el estado real del canal; hasta entonces no se pasa y solo se muestra la hora.
+  // Estado real del canal en vivo. Sin él, solo se muestra la hora.
   conexion?: Conexion;
 }
 

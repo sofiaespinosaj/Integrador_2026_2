@@ -13,6 +13,7 @@ import { estadoHttp } from '@/features/servicios/infrastructure/errores-http';
 import { cancelarServicio, getServicio } from '@/features/servicios/infrastructure/servicios.api';
 import { ResumenSolicitud } from '@/features/servicios/presentation/ResumenSolicitud';
 import { progresoServicio } from '@/features/home/domain/progreso';
+import { useServicioEnVivo } from '@/features/trazabilidad/application/useServicioEnVivo';
 import { useTrazabilidad } from '@/features/trazabilidad/application/useTrazabilidad';
 import { construirLineaDeTiempo } from '@/features/trazabilidad/domain/lineaDeTiempo';
 import { IndicadorConexion } from '@/features/trazabilidad/presentation/IndicadorConexion';
@@ -78,6 +79,9 @@ export default function DetalleServicioScreen() {
     () => Promise.all([cargar(), recargarTrazabilidad()]).then(() => undefined),
     [cargar, recargarTrazabilidad],
   );
+
+  // Tiempo real: un cambio del servicio relee todo; si el canal se cae, el respaldo relee cada 15 s.
+  const conexion = useServicioEnVivo(String(id), recargarTodo);
 
   // Al abrir y al volver (después de editar): detalle y seguimiento al día.
   useFocusEffect(
@@ -169,7 +173,7 @@ export default function DetalleServicioScreen() {
             {trazabilidad.datos ? (
               <>
                 <LineaDeTiempo linea={construirLineaDeTiempo(trazabilidad.datos.estado, trazabilidad.datos.eventos)} />
-                <IndicadorConexion generadoAt={trazabilidad.datos.generadoAt} />
+                <IndicadorConexion generadoAt={trazabilidad.datos.generadoAt} conexion={conexion} />
               </>
             ) : trazabilidad.cargando ? (
               <ActivityIndicator color={colores.azulMedio} />
