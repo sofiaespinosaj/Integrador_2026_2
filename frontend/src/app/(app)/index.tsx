@@ -14,12 +14,14 @@ import { Boton } from '@/core/ui/Boton';
 import { colores, degradado, radio } from '@/core/ui/tema';
 import { HomeCliente } from '@/features/home/presentation/HomeCliente';
 
+import { PanelConductor } from '@/features/conductor/presentation/PanelConductor';
+
 // Contenido mínimo del Home de cada rol (RF-23). Los módulos reales llegan en otras HU.
 // El cliente ya no está aquí: su pantalla de inicio es `HomeCliente` (HU36).
 const POR_ROL: Record<Exclude<Rol, 'cliente'>, { titulo: string; mensaje: string }> = {
   conductor: {
     titulo: 'Bienvenido a LavaCarTi',
-    mensaje: 'Muy pronto verás aquí los servicios de lavado asignados.',
+    mensaje: 'Panel Operativo del Conductor.',
   },
   admin: {
     titulo: 'Bienvenido a LavaCarTi',
@@ -51,8 +53,11 @@ export default function Home() {
       </View>
     );
   }
-  // El cliente tiene su propia pantalla de inicio (HU36); conductor y administrador conservan la de abajo.
+  // El cliente tiene su propia pantalla de inicio (HU36).
   if (user.role === 'cliente') return <HomeCliente />;
+
+  // El conductor tiene su propio panel operativo (HU25).
+  if (user.role === 'conductor') return <PanelConductor />;
 
   const rol = POR_ROL[user.role];
 

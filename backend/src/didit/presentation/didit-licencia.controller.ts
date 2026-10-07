@@ -5,6 +5,7 @@ import {
   Headers,
   HttpCode,
   HttpStatus,
+  Patch,
   Post,
   UseGuards,
 } from '@nestjs/common';
@@ -17,6 +18,7 @@ import { DiditLicenciaService } from '../application/didit-licencia.service.js';
 import type { DiditCreateSessionResponse } from '../domain/didit.types.js';
 import type { VerifyLicenciaStatusResponse } from '../domain/didit-licencia.types.js';
 import { VerifyLicenciaStatusDto } from './dto/verify-licencia.dto.js';
+import { CambiarDisponibilidadDto } from './dto/cambiar-disponibilidad.dto.js';
 
 @Controller('didit/licencia')
 @RequiereAceptacion('biometria')
@@ -56,6 +58,19 @@ export class DiditLicenciaController {
   @HttpCode(HttpStatus.OK)
   async getDetalle(@CurrentUser() user: AuthUser) {
     return this.diditLicenciaService.consultarDetalleLicencia(user);
+  }
+
+  /**
+   * Actualiza el estado de disponibilidad del conductor autenticado.
+   * Valida estrictamente en el servidor que la licencia esté aprobada antes de permitir ponerse en línea.
+   */
+  @Patch('disponibilidad')
+  @HttpCode(HttpStatus.OK)
+  async cambiarDisponibilidad(
+    @CurrentUser() user: AuthUser,
+    @Body() body: CambiarDisponibilidadDto,
+  ): Promise<{ success: boolean; estado_disponibilidad: string }> {
+    return this.diditLicenciaService.actualizarDisponibilidad(user, body.en_linea);
   }
 
   /**

@@ -419,7 +419,15 @@ export class DiditLicenciaService {
     rawPayload?: unknown,
   ): boolean {
     const configuredSecret = this.config.get<string>('DIDIT_WEBHOOK_SECRET');
+    const esProduccion = this.config.get<string>('NODE_ENV') === 'production';
+
     if (!configuredSecret) {
+      if (esProduccion) {
+        this.logger.error(
+          '[SEGURIDAD CRÍTICA] DIDIT_WEBHOOK_SECRET no configurado en entorno de producción. Rechazando webhook.',
+        );
+        return false;
+      }
       this.logger.warn(
         'DIDIT_WEBHOOK_SECRET no configurado; webhook procesado sin verificación criptográfica en desarrollo.',
       );
@@ -557,7 +565,9 @@ export class DiditLicenciaService {
     return {
       conductor_id: conductor.id,
       cedula: conductor.cedula,
-      estado_verificacion: conductor.estado_verificacion || 'pendiente',
+      estado_verificacion: licencia
+        ? conductor.estado_verificacion || 'pendiente'
+        : 'sin_registrar',
       estado_disponibilidad: conductor.estado_disponibilidad || 'inactivo',
       licencia: licencia
         ? {
@@ -743,5 +753,49 @@ export class DiditLicenciaService {
       pais_emisor: paisEmisor || undefined,
       pais_emisor_nombre: paisEmisorNombre || undefined,
     };
+  }
+
+  /**
+   * Actualiza el estado de disponibilidad del conductor ('disponible' | 'inactivo').
+   * Bloquea estrictamente si el conductor no tiene su licencia en estado 'aprobado'.
+   */
+  async actualizarDisponibilidad(
+    user: AuthUser,
+    enLinea: boolean,
+  ): Promise<{ success: boolean; estado_disponibilidad: string }> {
+    if (user.role !== 'conductor') {
+      throw new ForbiddenException('Solo los conductores pueden gestionar su estado de disponibilidad.');
+    }
+
+    const { data: conductor, error } = await this.admin
+      .from('conductores')
+      .select('id, user_id, estado_verificacion, estado_disponibilidad')
+      .eq('user_id', user.id)
+      .maybeSingle();
+
+    if (error || !conductor) {
+      throw new ForbiddenException('Perfil de conductor no encontrado.');
+    }
+
+    if (enLinea && conductor.estado_verificacion !== 'aprobado') {
+      throw new ForbiddenException(
+        `No puedes ponerte en línea: tu licencia de conducción no está aprobada (estado actual: ${conductor.estado_verificacion}).`,
+      );
+    }
+
+    const nuevoEstado = enLinea ? 'disponible' : 'inactivo';
+
+    const { error: updateError } = await this.admin
+      .from('conductores')
+      .update({ estado_disponibilidad: nuevoEstado })
+      .eq('user_id', user.id);
+
+    if (updateError) {
+      this.logger.error(`Error actualizando disponibilidad para user ${user.id}: ${updateError.message}`);
+      throw new InternalServerErrorException('No se pudo actualizar el estado de disponibilidad.');
+    }
+
+    this.logger.log(`Conductor ${conductor.id} (user ${user.id}) actualizó disponibilidad a ${nuevoEstado}`);
+    return { success: true, estado_disponibilidad: nuevoEstado };
   }
 }

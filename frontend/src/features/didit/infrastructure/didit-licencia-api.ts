@@ -26,7 +26,7 @@ export interface DiditLicenciaVerifyResult {
 export interface ConductorLicenciaDetalleResponse {
   conductor_id: string;
   cedula: string;
-  estado_verificacion: 'pendiente' | 'aprobado' | 'rechazado';
+  estado_verificacion: 'sin_registrar' | 'pendiente' | 'aprobado' | 'rechazado';
   estado_disponibilidad: 'disponible' | 'no_disponible' | 'bloqueado';
   licencia: {
     id: string;
@@ -71,3 +71,18 @@ export async function consultarDetalleLicencia(): Promise<ConductorLicenciaDetal
   const { data } = await api.get<ConductorLicenciaDetalleResponse>('/didit/licencia/detalle');
   return data;
 }
+
+/**
+ * Actualiza el estado de disponibilidad del conductor en el servidor ('disponible' | 'inactivo').
+ * Requiere que la licencia de conducción esté aprobada en la base de datos.
+ */
+export async function actualizarDisponibilidadConductor(
+  enLinea: boolean,
+): Promise<{ success: boolean; estado_disponibilidad: string }> {
+  const { data } = await api.patch<{ success: boolean; estado_disponibilidad: string }>(
+    '/didit/licencia/disponibilidad',
+    { en_linea: enLinea },
+  );
+  return data;
+}
+
