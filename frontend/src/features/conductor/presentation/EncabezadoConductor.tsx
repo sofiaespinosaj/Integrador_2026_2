@@ -1,9 +1,9 @@
 import React from 'react';
-import { StyleSheet, Text, View, TouchableOpacity } from 'react-native';
+import { StyleSheet, Text, View, Pressable, TouchableOpacity } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { colores, tipografia } from '@/core/ui/tema';
+import { colores, radio, tipografia } from '@/core/ui/tema';
 import type { InfoEstadoLicencia } from '../domain/conductor';
 
 interface EncabezadoConductorProps {
@@ -22,7 +22,7 @@ export function EncabezadoConductor({
   const insets = useSafeAreaInsets();
 
   const partesNombre = nombreConductor?.trim().split(/\s+/) || [];
-  const primerNombre = partesNombre[0] ? partesNombre[0].toUpperCase() : 'CONDUCTOR';
+  const primerNombre = partesNombre[0] ? partesNombre[0] : 'Conductor';
   const iniciales =
     partesNombre.length >= 2
       ? (partesNombre[0][0] + partesNombre[1][0]).toUpperCase()
@@ -31,44 +31,48 @@ export function EncabezadoConductor({
   const saludo = `¡Hola, ${primerNombre}!`;
 
   return (
-    <View style={[styles.contenedor, { paddingTop: Math.max(insets.top, 16) + 12 }]}>
-      {/* Fila superior: Logo a la izquierda, Campana + Avatar a la derecha */}
-      <View style={styles.filaSuperior}>
-        <View style={styles.marcaContenedor}>
-          <View style={styles.iconoLogo}>
-            <MaterialCommunityIcons name="car-wash" size={20} color={colores.blanco} />
+    <View style={styles.contenedor}>
+      {/* Barra superior blanca idéntica a EncabezadoHome del cliente */}
+      <View style={[styles.barra, { paddingTop: insets.top + 8 }]}>
+        <View style={styles.marca}>
+          <View style={styles.logo}>
+            <MaterialCommunityIcons name="car-wash" size={22} color={colores.blanco} />
           </View>
-          <Text style={styles.textoMarca}>LavaCarTi</Text>
+          <Text style={styles.nombreMarca} numberOfLines={1}>
+            LavaCarTi
+          </Text>
         </View>
 
-        <View style={styles.accionesDerecha}>
-          {/* Campana al lado izquierdo del avatar */}
-          <TouchableOpacity
-            style={styles.botonCampana}
-            activeOpacity={0.7}
+        <View style={styles.acciones}>
+          {/* Campana de notificaciones */}
+          <Pressable
             onPress={onPressNotificaciones}
             accessibilityRole="button"
             accessibilityLabel="Notificaciones"
+            style={styles.boton}
           >
-            <MaterialCommunityIcons name="bell-outline" size={22} color={colores.texto} />
-          </TouchableOpacity>
+            <MaterialCommunityIcons name="bell-outline" size={24} color={colores.texto} />
+          </Pressable>
 
-          {/* Círculo de perfil con iniciales */}
-          <TouchableOpacity
-            style={styles.avatarBoton}
-            activeOpacity={0.8}
-            onPress={() => router.push('/(app)/perfil')}
+          {/* Avatar con iniciales */}
+          <Pressable
+            onPress={() => router.navigate('/(app)/perfil')}
             accessibilityRole="button"
-            accessibilityLabel="Mi perfil"
+            accessibilityLabel="Ir a mi perfil"
+            style={styles.boton}
           >
-            <Text style={styles.textoAvatar}>{iniciales}</Text>
-          </TouchableOpacity>
+            <View style={styles.avatar}>
+              <Text style={styles.iniciales}>{iniciales}</Text>
+            </View>
+          </Pressable>
         </View>
       </View>
 
-      {/* Fila inferior: Saludo prominente y badges de rol y estado de licencia */}
-      <View style={styles.filaInferior}>
-        <Text style={styles.saludoTexto}>{saludo}</Text>
+      {/* Saludo prominente con tipografía de título de HomeCliente y badges de rol y licencia */}
+      <View style={styles.seccionSaludo}>
+        <Text style={styles.saludo} numberOfLines={2} ellipsizeMode="tail" accessibilityRole="header">
+          {saludo}
+        </Text>
 
         <View style={styles.filaBadges}>
           <View style={styles.pillRol}>
@@ -102,100 +106,79 @@ export function EncabezadoConductor({
 
 const styles = StyleSheet.create({
   contenedor: {
-    backgroundColor: colores.blanco,
-    paddingHorizontal: 20,
-    paddingBottom: 18,
-    borderBottomWidth: 1,
-    borderBottomColor: colores.borde,
-    gap: 14,
-    shadowColor: colores.azulProfundo,
-    shadowOpacity: 0.04,
-    shadowRadius: 8,
-    shadowOffset: { width: 0, height: 2 },
-    elevation: 2,
+    backgroundColor: colores.fondo,
   },
-  filaSuperior: {
+  barra: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    gap: 12,
+    paddingHorizontal: 16,
+    paddingBottom: 8,
+    backgroundColor: colores.blanco,
+    borderBottomWidth: 1,
+    borderBottomColor: colores.borde,
   },
-  marcaContenedor: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  iconoLogo: {
-    width: 34,
-    height: 34,
-    borderRadius: 10,
-    backgroundColor: '#0B5ED7',
-    alignItems: 'center',
-    justifyContent: 'center',
-    shadowColor: '#0B5ED7',
-    shadowOpacity: 0.2,
-    shadowRadius: 4,
-    shadowOffset: { width: 0, height: 2 },
-    elevation: 2,
-  },
-  textoMarca: {
-    ...tipografia.seccion,
-    color: '#0B3D91',
-    fontSize: 21,
-    fontWeight: '800',
-    letterSpacing: -0.4,
-  },
-  accionesDerecha: {
+  marca: {
+    flexShrink: 1,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
   },
-  botonCampana: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
-    backgroundColor: colores.fondo,
+  logo: {
+    width: 36,
+    height: 36,
+    borderRadius: radio.campo,
+    backgroundColor: colores.azul,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  avatarBoton: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
-    backgroundColor: '#E3F2FD',
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1.5,
-    borderColor: '#BBDEFB',
-  },
-  textoAvatar: {
-    ...tipografia.etiqueta,
+  nombreMarca: {
+    ...tipografia.seccion,
+    flexShrink: 1,
     color: colores.azulProfundo,
-    fontWeight: '800',
-    fontSize: 13,
   },
-  filaInferior: {
+  acciones: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    flexWrap: 'wrap',
+  },
+  boton: {
+    width: 44,
+    height: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  avatar: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: colores.espuma,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  iniciales: {
+    ...tipografia.etiqueta,
+    color: colores.azulProfundo,
+  },
+  seccionSaludo: {
+    paddingHorizontal: 16,
+    paddingTop: 16,
+    paddingBottom: 4,
     gap: 8,
   },
-  saludoTexto: {
+  saludo: {
     ...tipografia.titulo,
     color: colores.texto,
-    fontSize: 24,
-    fontWeight: '800',
-    letterSpacing: -0.5,
   },
   filaBadges: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
+    gap: 8,
   },
   pillRol: {
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 12,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: radio.campo,
     backgroundColor: colores.espuma,
   },
   textoRol: {
@@ -206,10 +189,10 @@ const styles = StyleSheet.create({
   pillEstado: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 12,
+    gap: 5,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: radio.campo,
     borderWidth: 1,
   },
   textoEstado: {
