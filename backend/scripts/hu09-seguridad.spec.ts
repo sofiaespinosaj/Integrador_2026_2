@@ -8,6 +8,7 @@ import {
   adminsDesechablesRestantes,
   contrasenaAleatoria,
   correoDe,
+  cuentasDesechablesRestantes,
   crearGuardia,
   crearRegistro,
   esMarcadaPropia,
@@ -201,6 +202,31 @@ describe('adminsDesechablesRestantes: cuenta los administradores con la marca', 
   });
 });
 
+describe('cuentasDesechablesRestantes: busca en Auth por prefijo + marca, no por el registro', () => {
+  const marcada = (n: number) => ({ id: `id-${n}`, email: correoDe('zz99', n), app_metadata: { [MARCA]: 'zz99' } });
+  const real = { id: 'real', email: 'jefe@empresa.co', app_metadata: { role: 'admin' } };
+  const soloMarca = { id: 'solo-marca', email: 'otra@example.com', app_metadata: { [MARCA]: 'zz99' } };
+  const soloPrefijo = { id: 'solo-prefijo', email: correoDe('zz99', 8), app_metadata: {} };
+  const adminCon = (paginas: unknown[][], error: unknown = null) =>
+    ({ auth: { admin: { listUsers: vi.fn(async ({ page }: { page: number }) => ({ data: { users: paginas[page - 1] ?? [] }, error })) } } }) as never;
+
+  it('cuenta solo las que tienen prefijo, dominio y marca a la vez', async () => {
+    const vivas = await cuentasDesechablesRestantes({ admin: adminCon([[marcada(1), real, soloMarca, soloPrefijo, marcada(2)]]) });
+    expect(vivas.map((v: { id: string }) => v.id)).toEqual(['id-1', 'id-2']);
+  });
+
+  it('recorre todas las páginas', async () => {
+    const llena = Array.from({ length: 200 }, (_, i) => (i === 0 ? marcada(1) : real));
+    const vivas = await cuentasDesechablesRestantes({ admin: adminCon([llena, [marcada(2)]]) });
+    expect(vivas).toHaveLength(2);
+  });
+
+  it('sin cuentas devuelve vacío; si no puede listar, falla en vez de decir «cero»', async () => {
+    expect(await cuentasDesechablesRestantes({ admin: adminCon([[]]) })).toEqual([]);
+    await expect(cuentasDesechablesRestantes({ admin: adminCon([[]], { code: 'x' }) })).rejects.toThrow(ErrorSeguridad);
+  });
+});
+
 describe('el script principal respeta las reglas de seguridad (contrato de fuente)', () => {
   const codigo = readFileSync(join(import.meta.dirname, 'probar-flujo-hu09.mjs'), 'utf8');
   const sinComentarios = codigo.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
@@ -243,6 +269,25 @@ describe('el script principal respeta las reglas de seguridad (contrato de fuent
     const fueraDeManual = sinComentarios.replace(manual![0], '');
     expect(fueraDeManual.split('\n').filter(imprimeClave)).toEqual([]);
     for (const linea of manual![0].split('\n').filter(imprimeClave)) expect(linea).toContain('C.password');
+  });
+
+  it('el conteo final busca directamente en Auth y falla si queda alguna cuenta', () => {
+    expect(sinComentarios).toContain('cuentasDesechablesRestantes(');
+    expect(sinComentarios).toContain('cuentas desechables restantes: ');
+    expect(sinComentarios).toMatch(/cuentasVivas\.length === 0/);
+  });
+
+  it('--prueba-en-seco no escribe nada: ni inserta, ni actualiza, ni borra, ni crea cuentas ni toca el registro', () => {
+    const seco = /async function pruebaEnSeco[\s\S]*?\n}\n/.exec(sinComentarios);
+    expect(seco).not.toBeNull();
+    for (const prohibido of ['.insert(', '.update(', '.delete(', '.upsert(', 'createUser', 'deleteUser', 'anotar(', 'appendFileSync', 'crearCuenta(', 'barrerHuerfanos(']) {
+      expect(seco![0]).not.toContain(prohibido);
+    }
+    // Lee con select(..., limit(0)) y valida variables y la función con un rol inválido.
+    expect(seco![0]).toContain('.limit(0)');
+    expect(seco![0]).toContain("p_rol: 'prueba-en-seco'");
+    // Y se ejecuta ANTES de la confirmación y de cualquier escritura.
+    expect(sinComentarios.indexOf('if (SECO)')).toBeLessThan(sinComentarios.indexOf('await confirmar()'));
   });
 
   it('el hash de la matriz que usa el script es el de la matriz del dominio', () => {

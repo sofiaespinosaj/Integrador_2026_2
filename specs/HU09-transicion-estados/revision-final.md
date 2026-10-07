@@ -18,7 +18,10 @@ Hola equipo. Para la HU09 voy a ejecutar en Supabase tres migraciones **compatib
 2. **Tabla `transiciones_estado` y función `cambiar_estado_servicio(...)`**: son nuevas. La tabla tiene RLS sin políticas y la función solo la puede ejecutar `service_role` (el backend). **Nadie las usa todavía.**
 3. **`servicios`**: sin `DELETE` ni `TRUNCATE` para `authenticated` ni `anon` (el backend, que usa la llave de servicio, no se afecta; el `ON DELETE CASCADE` borraría el historial).
 
-**Qué tienen que hacer:** nada. Si alguna de sus pruebas o scripts escribe en `historial_estados` con un token de usuario, ahora fallará con `42501` (permiso denegado), que es lo esperado.
+**Qué tienen que hacer:** en principio nada. Pero revisen sus pruebas y scripts:
+- Si alguno **escribe en `historial_estados`** con un token de usuario, ahora fallará con `42501` (permiso denegado), que es lo esperado.
+- Si alguno **borra servicios con el token de un usuario o de un admin** (por ejemplo scripts de limpieza que hacen `delete` sobre `servicios` con una sesión en vez de la llave de servicio), **ahora fallará con `42501`**. Los que usan la llave de servicio no se afectan; cámbienlos a esa llave o limpien con ella.
+- **Si tienen cambios en curso que toquen `servicios`, `historial_estados`, el trigger `registrar_cambio_estado` o la política `admin_todo` del historial, avísenme antes de la fecha de abajo** para coordinar.
 
 **Qué viene después (aviso aparte):** más adelante cerraré la puerta para que **nadie, ni siquiera el admin, cambie el estado de un servicio ni su conductor directamente por la API de Supabase**. Les escribo antes de hacerlo.
 

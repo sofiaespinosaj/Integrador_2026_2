@@ -32,6 +32,7 @@ export function lineaLimpia(email: string): string;
 export function evaluarHuerfano(args: { usuario: UsuarioPrueba | null | undefined; registro: Registro }): true;
 export function subDelToken(token: unknown): string | null;
 export function adminsDesechablesRestantes(args: { admin: unknown }): Promise<string[]>;
+export function cuentasDesechablesRestantes(args: { admin: unknown }): Promise<Array<{ id: string; email: string }>>;
 export function crearGuardia(args: { admin: unknown; corrida: string }): {
   corrida: string;
   creadas: Set<string>;

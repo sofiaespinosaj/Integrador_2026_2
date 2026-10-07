@@ -5,6 +5,8 @@
 //   HU09_API_URL=http://localhost:3100 npm run test:hu09 -- --confirmo                      → sección por defecto (--antes-del-candado)
 //   HU09_API_URL=http://localhost:3100 npm run test:hu09 -- --candado --confirmo            → después de ejecutar M3
 //   HU09_API_URL=http://localhost:3100 npm run test:hu09 -- --manual                        → prueba en el celular (terminal interactiva)
+//   npm run test:hu09 -- --prueba-en-seco   → NO crea ni borra nada: valida las variables de entorno y que las tablas y columnas
+//                                              que usa el sembrado respondan (select de 0 filas). Córrelo antes de la primera corrida real.
 //
 // Requisitos: migraciones M1 y M2 ejecutadas y verificadas, y el backend con la HU09 desplegado. `--candado` exige además M3.
 //
@@ -29,6 +31,7 @@ import {
   MARCA,
   adminsDesechablesRestantes,
   contrasenaAleatoria,
+  cuentasDesechablesRestantes,
   correoDe,
   crearGuardia,
   crearRegistro,
@@ -40,7 +43,7 @@ import {
 process.loadEnvFile('.env');
 const { createClient } = await import('@supabase/supabase-js');
 
-const MODOS = ['--antes-del-candado', '--candado', '--manual'];
+const MODOS = ['--antes-del-candado', '--candado', '--manual', '--prueba-en-seco'];
 const argumentos = process.argv.slice(2);
 const CONFIRMADO = argumentos.includes('--confirmo');
 const modos = argumentos.filter((a) => MODOS.includes(a));
@@ -51,6 +54,7 @@ if (desconocidos.length > 0 || modos.length > 1) {
 }
 const MODO = modos[0] ?? '--antes-del-candado';
 const MANUAL = MODO === '--manual';
+const SECO = MODO === '--prueba-en-seco';
 const API = (process.env.HU09_API_URL ?? 'http://localhost:3000').replace(/\/$/, '');
 
 // Hash de la forma canónica de la matriz (el mismo de M2-verificar.sql; hu09-seguridad.spec.ts comprueba que coincide con el dominio).
@@ -814,6 +818,70 @@ async function comprobacionesPrevias() {
   prueba('Comprobaciones previas: backend con la HU09, migraciones 1 y 2 ejecutadas, datos base disponibles', true);
 }
 
+// ---------------------------------------------------------------------------------------- --prueba-en-seco
+// SOLO LEE: selects de 0 filas, una consulta de lectura a Auth y una llamada a la función con un rol inválido (rechaza antes
+// de tocar nada). No crea, actualiza ni borra, no escribe el registro ni barre huérfanos, y no pide confirmación.
+const COLUMNAS_BASE_PERFIL = 'nombre, apellido, cedula, fecha_nacimiento, fecha_expedicion, lugar_expedicion, tipo_sangre, sexo, foto_perfil_url, foto_cedula_url, reconocimiento_facial_url, rostro_verificado, rostro_verificado_at';
+const TABLAS_DEL_SEMBRADO = [
+  ['clientes', `user_id, correo, telefono, ${COLUMNAS_BASE_PERFIL}`],
+  ['conductores', `user_id, licencia_conduccion, vencimiento_licencia, foto_licencia_url, estado_verificacion, estado_disponibilidad, ${COLUMNAS_BASE_PERFIL}`],
+  ['vehiculos', 'cliente_id, placa, marca, linea, color, numero_motor, chasis, licencia_transito, propietario_nombres, cedula_propietario'],
+  ['servicios', 'id, cliente_id, vehiculo_id, conductor_id, tipo_lavado_id, estado, fecha_hora_recogida, direccion_recogida, latitud_recogida, longitud_recogida, direccion_entrega, latitud_entrega, longitud_entrega, cancelado_at, cancelado_por'],
+  ['historial_estados', 'id, servicio_id, estado, created_at, actor, rol, motivo'],
+  ['administradores', 'user_id, rol'],
+  ['transiciones_estado', 'origen, destino, rol, requiere_motivo'],
+  ['tipos_lavado', 'id, activo'],
+  ['documentos_legales', 'tipo, version, activo'],
+  ['aceptaciones_politica', 'user_id, tipo, version'],
+  ['estado_cuenta', 'user_id, estado'],
+  ['verificaciones_rostro', 'user_id'],
+  ['solicitudes_eliminacion', 'user_id'],
+];
+async function pruebaEnSeco() {
+  titulo(`Prueba en seco (no escribe nada). Backend: ${API}`);
+  const faltan = ['SUPABASE_URL', 'SUPABASE_SERVICE_ROLE_KEY', 'SUPABASE_PUBLISHABLE_KEY'].filter((v) => !process.env[v]);
+  prueba('variables de entorno de Supabase presentes en backend/.env', faltan.length === 0, faltan.length ? `faltan: ${faltan.join(', ')}` : '');
+  if (faltan.length > 0) return;
+  nota(`Base: ${new URL(process.env.SUPABASE_URL).host} · HU09_API_URL ${process.env.HU09_API_URL ? 'definida' : 'sin definir (se usaría http://localhost:3000)'}`);
+  prueba('la URL del backend es válida', Boolean(new URL(API).host));
+
+  for (const [tabla, columnas] of TABLAS_DEL_SEMBRADO) {
+    const { error } = await admin.from(tabla).select(columnas).limit(0);
+    prueba(`la tabla ${tabla} responde con todas las columnas que usa el script`, !error, error ? `${error.code}: ${error.message}` : '');
+  }
+  const { error: eAuth } = await admin.auth.admin.listUsers({ page: 1, perPage: 1 });
+  prueba('la llave de servicio puede consultar Auth (listUsers)', !eAuth, eAuth?.message ?? '');
+
+  // Un rol inválido se rechaza al principio de la función, antes de leer o escribir nada.
+  const { error: eFuncion } = await admin.rpc('cambiar_estado_servicio', {
+    p_servicio_id: randomUUID(),
+    p_estado_esperado: 'solicitado',
+    p_estado_destino: 'conductor_asignado',
+    p_actor: null,
+    p_rol: 'prueba-en-seco',
+    p_motivo: null,
+    p_conductor_id: null,
+  });
+  prueba('la función cambiar_estado_servicio existe y rechaza un rol inválido sin tocar nada (ES400)', eFuncion?.code === 'ES400', eFuncion ? `${eFuncion.code}` : 'respondió sin error');
+
+  const legal = await http_('GET', '/legal').catch(() => null);
+  prueba('el backend responde (GET /legal)', legal?.status === 200, legal ? `HTTP ${legal.status}` : 'sin respuesta');
+  const sinToken = await http_('POST', `/servicios/${randomUUID()}/transicion`, { cuerpo: {} }).catch(() => null);
+  prueba('el backend tiene la HU09 desplegada (la transición sin sesión responde 401)', sinToken?.status === 401, sinToken ? `HTTP ${sinToken.status}` : 'sin respuesta');
+
+  const cuentas = await cuentasDesechablesRestantes({ admin }).catch((e) => ({ error: e }));
+  const admins = await adminsDesechablesRestantes({ admin }).catch((e) => ({ error: e }));
+  prueba('no hay cuentas desechables (prefijo hu09- y marca) de corridas anteriores', Array.isArray(cuentas) && cuentas.length === 0, Array.isArray(cuentas) ? `${cuentas.length}` : cuentas.error.message);
+  prueba('no hay administradores desechables con poder real', Array.isArray(admins) && admins.length === 0, Array.isArray(admins) ? `${admins.length}` : admins.error.message);
+  nota('Sin crear, actualizar ni borrar nada. Si todo salió PASS, se puede correr la prueba real con --confirmo.');
+}
+if (SECO) {
+  await pruebaEnSeco().catch((e) => prueba('la prueba en seco terminó sin errores inesperados', false, e.message));
+  const falla = resultados.filter((x) => !x).length;
+  console.log(`\n${falla === 0 ? 'PASS' : 'FAIL'}: ${resultados.length - falla}/${resultados.length} comprobaciones correctas (prueba en seco)`);
+  process.exit(falla ? 1 : 0);
+}
+
 let abortado = false;
 try {
   if (!(await confirmar())) process.exit(0);
@@ -821,6 +889,9 @@ try {
 
   const huerfanos = await barrerHuerfanos();
   if (huerfanos > 0) nota(`Se borraron ${huerfanos} cuenta(s) de prueba de una corrida anterior que murió sin limpiar (todas figuraban en el registro y tenían la marca).`);
+  // Búsqueda DIRECTA en Auth (prefijo + marca), no solo por el registro: lo que no figure en el registro NO se borra solo.
+  const previas = await cuentasDesechablesRestantes({ admin });
+  if (previas.length > 0) nota(`⚠ Hay ${previas.length} cuenta(s) con prefijo hu09- y marca que NO se pudieron barrer (no figuran en el registro de este equipo). No se tocan; se reportarán al final como restantes y la corrida fallará hasta que las revises a mano.`);
 
   if (MANUAL) {
     await escenarioManual();
@@ -853,6 +924,14 @@ try {
     prueba('limpieza completa: no queda ninguna fila ni cuenta temporal (todo en 0)', Object.values(restos).every((n) => n === 0) && sinBorrar.length === 0);
   }
   if (sinBorrar.length > 0) console.log(`⚠ Cuentas que la guardia NO dejó borrar (revisar a mano): ${sinBorrar.join('; ')}`);
+  // Conteo final DIRECTO en la base (prefijo hu09- + marca en app_metadata, de cualquier corrida), no por el registro.
+  const cuentasVivas = await cuentasDesechablesRestantes({ admin }).catch((e) => [{ id: `no se pudo contar: ${e.message}`, email: '' }]);
+  console.log(`cuentas desechables restantes: ${cuentasVivas.length}`);
+  prueba(
+    'no queda ninguna cuenta desechable (prefijo hu09- y marca) en Auth',
+    cuentasVivas.length === 0,
+    cuentasVivas.length > 0 ? `ATENCIÓN: revisa y borra a mano → ${cuentasVivas.map((c) => c.id).join(', ')}` : '',
+  );
   const vivos = await adminsDesechablesRestantes({ admin }).catch((e) => [`no se pudo contar: ${e.message}`]);
   console.log(`admins desechables restantes: ${vivos.length}`);
   prueba(

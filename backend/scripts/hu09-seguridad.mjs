@@ -118,6 +118,19 @@ export async function adminsDesechablesRestantes({ admin }) {
   return vivos;
 }
 
+// Cuentas desechables vivas, buscadas DIRECTAMENTE en Auth (no en el registro del directorio temporal): toda cuenta con el
+// prefijo `hu09-`, el dominio de prueba Y la marca en app_metadata, de cualquier corrida. El script exige que no quede ninguna.
+export async function cuentasDesechablesRestantes({ admin }) {
+  const vivas = [];
+  for (let pagina = 1; pagina <= 50; pagina++) {
+    const { data, error } = await admin.auth.admin.listUsers({ page: pagina, perPage: 200 });
+    if (error) throw new ErrorSeguridad(`no se pudo listar los usuarios (${error.code ?? 'sin código'})`);
+    for (const u of data.users) if (esMarcadaPropia(u)) vivas.push({ id: u.id, email: u.email });
+    if (data.users.length < 200) return vivas;
+  }
+  throw new ErrorSeguridad('hay más de 10 000 usuarios: no se pudo terminar de contar');
+}
+
 // Guardia de la corrida. `admin` es el cliente de Supabase con la llave de servicio.
 export function crearGuardia({ admin, corrida }) {
   const creadas = new Set();
