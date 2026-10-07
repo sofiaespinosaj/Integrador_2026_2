@@ -794,5 +794,96 @@ describe('DiditLicenciaService', () => {
       expect(res.received).toBe(true);
       expect(spyProcesar).toHaveBeenCalled();
     });
+
+    it('debe rechazar webhook con UnauthorizedException si no hay secret configurado en producción', async () => {
+      (mockConfigService.get as any).mockImplementation((key: string) => {
+        if (key === 'DIDIT_WEBHOOK_SECRET') return undefined;
+        if (key === 'NODE_ENV') return 'production';
+        return undefined;
+      });
+
+      await expect(
+        service.procesarWebhookDidit({ session_id: 'sess-lic-99', vendor_data: 'user-uuid-1' }),
+      ).rejects.toThrow('Firma o secreto de webhook de Didit inválido.');
+    });
+  });
+
+  describe('actualizarDisponibilidad', () => {
+    it('debe rechazar si el usuario no es conductor', async () => {
+      const clienteUser: AuthUser = { id: 'u-1', email: 'cli@test.com', role: 'cliente' };
+      await expect(service.actualizarDisponibilidad(clienteUser, true)).rejects.toThrow(
+        'Solo los conductores pueden gestionar su estado de disponibilidad.',
+      );
+    });
+
+    it('debe bloquear con ForbiddenException si el conductor intenta ponerse en línea con licencia no aprobada', async () => {
+      vi.spyOn((service as any).admin, 'from').mockReturnValue({
+        select: vi.fn().mockReturnThis(),
+        eq: vi.fn().mockReturnThis(),
+        maybeSingle: vi.fn().mockResolvedValue({
+          data: {
+            id: 'cond-1',
+            user_id: mockConductorUser.id,
+            estado_verificacion: 'sin_registrar',
+            estado_disponibilidad: 'bloqueado',
+          },
+          error: null,
+        }),
+      } as any);
+
+      await expect(service.actualizarDisponibilidad(mockConductorUser, true)).rejects.toThrow(
+        'No puedes ponerte en línea: tu licencia de conducción no está aprobada (estado actual: sin_registrar).',
+      );
+    });
+
+    it('debe actualizar a disponible si el conductor tiene licencia aprobada', async () => {
+      const mockQuery = {
+        select: vi.fn().mockReturnThis(),
+        eq: vi.fn().mockReturnThis(),
+        maybeSingle: vi.fn().mockResolvedValue({
+          data: {
+            id: 'cond-1',
+            user_id: mockConductorUser.id,
+            estado_verificacion: 'aprobado',
+            estado_disponibilidad: 'inactivo',
+          },
+          error: null,
+        }),
+        update: vi.fn().mockReturnValue({
+          eq: vi.fn().mockResolvedValue({ error: null }),
+        }),
+      };
+
+      vi.spyOn((service as any).admin, 'from').mockReturnValue(mockQuery as any);
+
+      const res = await service.actualizarDisponibilidad(mockConductorUser, true);
+      expect(res.success).toBe(true);
+      expect(res.estado_disponibilidad).toBe('disponible');
+    });
+
+    it('debe permitir pausar disponibilidad a inactivo libremente', async () => {
+      const mockQuery = {
+        select: vi.fn().mockReturnThis(),
+        eq: vi.fn().mockReturnThis(),
+        maybeSingle: vi.fn().mockResolvedValue({
+          data: {
+            id: 'cond-1',
+            user_id: mockConductorUser.id,
+            estado_verificacion: 'aprobado',
+            estado_disponibilidad: 'disponible',
+          },
+          error: null,
+        }),
+        update: vi.fn().mockReturnValue({
+          eq: vi.fn().mockResolvedValue({ error: null }),
+        }),
+      };
+
+      vi.spyOn((service as any).admin, 'from').mockReturnValue(mockQuery as any);
+
+      const res = await service.actualizarDisponibilidad(mockConductorUser, false);
+      expect(res.success).toBe(true);
+      expect(res.estado_disponibilidad).toBe('inactivo');
+    });
   });
 });

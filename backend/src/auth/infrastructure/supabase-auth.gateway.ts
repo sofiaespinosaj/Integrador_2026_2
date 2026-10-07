@@ -129,14 +129,20 @@ export class SupabaseAuthGateway extends AuthGateway {
 
     // 3. Almacenar en la tabla respectiva según el rol
     if (rol === 'conductor') {
+      const { data: conductorExistente } = await this.admin
+        .from('conductores')
+        .select('id, licencia_conduccion, estado_verificacion, estado_disponibilidad')
+        .eq('user_id', user.id)
+        .maybeSingle();
+
       const payloadCompleto = {
         user_id: user.id,
         nombre: perfil.names.trim(),
         apellido: perfil.lastNames.trim(),
         cedula: docNormalizado,
-        licencia_conduccion: docNormalizado,
-        estado_verificacion: 'pendiente',
-        estado_disponibilidad: 'disponible',
+        licencia_conduccion: conductorExistente?.licencia_conduccion ?? null,
+        estado_verificacion: conductorExistente?.estado_verificacion ?? 'sin_registrar',
+        estado_disponibilidad: conductorExistente?.estado_disponibilidad ?? 'bloqueado',
         fecha_nacimiento: perfil.birthDate?.trim() || null,
         fecha_expedicion: perfil.expeditionDate?.trim() || null,
         lugar_expedicion: perfil.expeditionPlace?.trim() || null,
@@ -156,9 +162,9 @@ export class SupabaseAuthGateway extends AuthGateway {
             nombre: perfil.names.trim(),
             apellido: perfil.lastNames.trim(),
             cedula: docNormalizado,
-            licencia_conduccion: docNormalizado,
-            estado_verificacion: 'pendiente',
-            estado_disponibilidad: 'disponible',
+            licencia_conduccion: conductorExistente?.licencia_conduccion ?? null,
+            estado_verificacion: conductorExistente?.estado_verificacion ?? 'sin_registrar',
+            estado_disponibilidad: conductorExistente?.estado_disponibilidad ?? 'bloqueado',
           },
           { onConflict: 'user_id' },
         );

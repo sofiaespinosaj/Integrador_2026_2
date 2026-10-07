@@ -1,5 +1,5 @@
-import { router, useFocusEffect } from 'expo-router';
-import { useCallback, useState, type ComponentProps } from 'react';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { useCallback, useEffect, useState, type ComponentProps } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -266,15 +266,23 @@ function TarjetaVehiculo({
 
 export default function PerfilScreen() {
   const { user, updateProfile, logout, refrescarUsuario } = useAuth();
+  const esConductor = user?.role === 'conductor';
+  const { seccion } = useLocalSearchParams<{ seccion?: string }>();
 
   const [error, setError] = useState<string | null>(null);
   const [enviando, setEnviando] = useState(false);
   const [saliendo, setSaliendo] = useState(false);
 
-  // Estados de los desplegables del perfil
-  const [seccionPersonalAbierta, setSeccionPersonalAbierta] = useState(true);
+  // Estados de los desplegables del perfil (cerrados por defecto para conductor, excepto si se especifica por parámetro)
+  const [seccionPersonalAbierta, setSeccionPersonalAbierta] = useState(!esConductor);
   const [seccionVehiculosAbierta, setSeccionVehiculosAbierta] = useState(true);
-  const [seccionLicenciaAbierta, setSeccionLicenciaAbierta] = useState(true);
+  const [seccionLicenciaAbierta, setSeccionLicenciaAbierta] = useState(seccion === 'licencia');
+
+  useEffect(() => {
+    if (seccion === 'licencia') {
+      setSeccionLicenciaAbierta(true);
+    }
+  }, [seccion]);
   const [vehiculos, setVehiculos] = useState<VehiculoRegistrado[]>([]);
   const [cargandoVehiculos, setCargandoVehiculos] = useState(false);
   const [errorVehiculos, setErrorVehiculos] = useState<string | null>(null);
@@ -285,8 +293,6 @@ export default function PerfilScreen() {
   const [detalleLicencia, setDetalleLicencia] = useState<ConductorLicenciaDetalleResponse | null>(null);
   const [cargandoLicencia, setCargandoLicencia] = useState(false);
   const [errorLicencia, setErrorLicencia] = useState<string | null>(null);
-
-  const esConductor = user?.role === 'conductor';
 
   // Campos para el modo de completar perfil (onboarding inicial)
   const [numeroCedula, setNumeroCedula] = useState('');
@@ -504,27 +510,33 @@ export default function PerfilScreen() {
                 <MaterialCommunityIcons name="card-account-details-outline" size={24} color="#5E35B1" />
               </View>
               <View style={styles.desplegableTexto}>
-                <View style={styles.desplegableFilaTitulo}>
-                  <Text style={styles.desplegableTitulo}>Licencia de Conducción</Text>
-                  {/* Badge dinámico de estado */}
+                <Text style={styles.desplegableTitulo}>Licencia de Conducción</Text>
+                <Text style={styles.desplegableSubtitulo}>
+                  {detalleLicencia?.licencia?.numero_licencia
+                    ? `No. ${detalleLicencia.licencia.numero_licencia}`
+                    : 'Requisito para operar'}
+                </Text>
+                {/* Badge dinámico de estado en la parte inferior de la tarjeta */}
+                <View style={styles.contenedorBadgeInferior}>
                   {(() => {
+                    const lic = detalleLicencia?.licencia;
+                    const tieneLic = Boolean(lic);
                     const estVerif = detalleLicencia?.estado_verificacion || user.estadoVerificacion;
-                    const tieneLic = Boolean(detalleLicencia?.licencia || user.numeroLicencia);
-                    if (!tieneLic) {
+                    if (!tieneLic || estVerif === 'sin_registrar') {
                       return (
                         <View style={[styles.badgeContador, { backgroundColor: '#7E57C2' }]}>
                           <Text style={styles.badgeContadorTexto}>Sin registrar</Text>
                         </View>
                       );
                     }
-                    if (estVerif === 'aprobado' || detalleLicencia?.licencia?.estado === 'aprobada') {
+                    if (estVerif === 'aprobado' || lic?.estado === 'aprobada') {
                       return (
                         <View style={[styles.badgeContador, { backgroundColor: '#2E7D32' }]}>
                           <Text style={styles.badgeContadorTexto}>Aprobada</Text>
                         </View>
                       );
                     }
-                    if (estVerif === 'rechazado' || detalleLicencia?.licencia?.estado === 'rechazada') {
+                    if (estVerif === 'rechazado' || lic?.estado === 'rechazada') {
                       return (
                         <View style={[styles.badgeContador, { backgroundColor: '#C62828' }]}>
                           <Text style={styles.badgeContadorTexto}>Rechazada</Text>
@@ -538,11 +550,6 @@ export default function PerfilScreen() {
                     );
                   })()}
                 </View>
-                <Text style={styles.desplegableSubtitulo}>
-                  {detalleLicencia?.licencia?.numero_licencia || user.numeroLicencia
-                    ? `No. ${detalleLicencia?.licencia?.numero_licencia || user.numeroLicencia}`
-                    : 'Requisito para operar'}
-                </Text>
               </View>
               <MaterialCommunityIcons
                 name={seccionLicenciaAbierta ? 'chevron-up' : 'chevron-down'}
@@ -640,10 +647,10 @@ export default function PerfilScreen() {
                     {(() => {
                       const lic = detalleLicencia?.licencia;
                       const estVerif = detalleLicencia?.estado_verificacion || user.estadoVerificacion;
-                      const tieneLic = Boolean(lic || user.numeroLicencia);
+                      const tieneLic = Boolean(lic);
 
                       // CASO 1: Sin licencia registrada
-                      if (!tieneLic) {
+                      if (!tieneLic || estVerif === 'sin_registrar') {
                         return (
                           <View style={styles.cajaLicenciaVacia}>
                             <View style={styles.iconoLicenciaVacia}>
@@ -664,7 +671,7 @@ export default function PerfilScreen() {
                               style={styles.botonEscanearLicencia}
                               onPress={() => router.push('/conductor/registrar-licencia' as never)}
                               accessibilityRole="button"
-                              accessibilityLabel="Escanear licencia con Didit"
+                              accessibilityLabel="Escanea tu licencia"
                             >
                               <MaterialCommunityIcons
                                 name="camera-account"
@@ -672,7 +679,7 @@ export default function PerfilScreen() {
                                 color={colores.blanco}
                               />
                               <Text style={styles.botonEscanearLicenciaTexto}>
-                                Escanear licencia con Didit
+                                Escanea tu licencia
                               </Text>
                             </Pressable>
                           </View>
@@ -1170,6 +1177,10 @@ const styles = StyleSheet.create({
     color: colores.blanco,
     fontSize: 11,
     fontWeight: '800',
+  },
+  contenedorBadgeInferior: {
+    alignSelf: 'flex-start',
+    marginTop: 6,
   },
   desplegableCuerpo: {
     padding: 14,

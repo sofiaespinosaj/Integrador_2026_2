@@ -13,6 +13,8 @@ import { Aviso } from '@/core/ui/Aviso';
 import { Boton } from '@/core/ui/Boton';
 import { colores, degradado, radio } from '@/core/ui/tema';
 
+import { PanelConductor } from '@/features/conductor/presentation/PanelConductor';
+
 // Contenido mínimo del Home de cada rol (RF-23). Los módulos reales llegan en otras HU.
 const POR_ROL: Record<Rol, { titulo: string; mensaje: string }> = {
   cliente: {
@@ -21,7 +23,7 @@ const POR_ROL: Record<Rol, { titulo: string; mensaje: string }> = {
   },
   conductor: {
     titulo: 'Bienvenido a LavaCarTi',
-    mensaje: 'Muy pronto verás aquí los servicios de lavado asignados.',
+    mensaje: 'Panel Operativo del Conductor.',
   },
   admin: {
     titulo: 'Bienvenido a LavaCarTi',
@@ -53,6 +55,11 @@ export default function Home() {
       </View>
     );
   }
+
+  if (user.role === 'conductor') {
+    return <PanelConductor />;
+  }
+
   const rol = POR_ROL[user.role];
 
   const cerrarSesion = async () => {

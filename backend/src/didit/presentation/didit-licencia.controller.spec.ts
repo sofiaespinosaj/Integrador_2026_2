@@ -50,4 +50,14 @@ describe('DiditLicenciaController', () => {
     expect(res.received).toBe(true);
     expect(mockService.procesarWebhookDidit).toHaveBeenCalledWith(payload, 'sig-123', 'secret-abc');
   });
+
+  it('debe delegar cambiarDisponibilidad al servicio con el estado en_linea', async () => {
+    (mockService as any).actualizarDisponibilidad = vi.fn().mockResolvedValue({
+      success: true,
+      estado_disponibilidad: 'disponible',
+    });
+    const res = await controller.cambiarDisponibilidad(mockUser, { en_linea: true });
+    expect(res.success).toBe(true);
+    expect((mockService as any).actualizarDisponibilidad).toHaveBeenCalledWith(mockUser, true);
+  });
 });
