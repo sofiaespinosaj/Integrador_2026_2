@@ -55,7 +55,7 @@ Base: `requirements.md` y `design.md` aprobados. Una tarea = un commit (Conventi
 
 | ID | Tarea | Archivos | Verificación | Cubre |
 |---|---|---|---|---|
-| **T22** | **Medición E1 y anotar** en el registro; push de la rama. | `tasks.md` | tsc 0 errores; pruebas ≥ línea base; lint no peor | RNF-08 |
+| **T22 ✅** | **Medición E1 y anotar** en el registro; push de la rama. | `tasks.md` | tsc 0 errores; pruebas ≥ línea base; lint no peor | RNF-08 |
 
 **Fin de E1:** push y aviso «E1 lista».
 
@@ -160,7 +160,7 @@ Cierre: T41 → T42 → T43
 |---|---|---|---|---|---|---|---|
 | Línea base (`c8fc428`) | 0 | 648 | 691 | 3 err / 7 adv | 3 adv | 1 fallo (429) | — |
 | T05 · bloque A (backend; la app no cambió) | — | — | **1791** (51 archivos; el aumento viene de las tablas de casos de la matriz) | — | 3 adv, 0 err | 1 fallo (429), 336 de 337 | — |
-| T22 (E1) | | | | | | | |
+| T22 (E1) | 0 (la app no cambió desde `c8fc428`) | 648 (sin cambios) | **1796** (51 archivos) | 3 err / 7 adv (sin cambios) | 3 adv, 0 err | 1 fallo (429), 336 de 337 | — |
 | T29 (E2) | | | | | | | |
 | T38 (E3) | | | | | | | |
 
