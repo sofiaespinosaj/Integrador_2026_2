@@ -323,9 +323,17 @@ async function crearCuenta(etiqueta, { rol = 'cliente', perfil = 'completo' } = 
   return cuenta;
 }
 
-// Deja al día términos, privacidad y (si hay) biometría con el propio token de la cuenta (RLS), como hace la app.
+// Documentos que cada rol debe tener aceptados para pasar el guard de re-aceptación (DOCUMENTOS_REGISTRO de legal/domain/documento.ts)
+// más la biometría, que se acepta si existe un documento activo. El conductor NO acepta `terminos` sino `terminos_conductor`.
+const POLITICAS_POR_ROL = {
+  cliente: ['terminos', 'privacidad', 'biometria'],
+  conductor: ['terminos_conductor', 'privacidad', 'antecedentes', 'biometria'],
+};
+const POLITICAS_OBLIGATORIAS = ['terminos', 'terminos_conductor', 'privacidad', 'antecedentes'];
+
+// Deja al día las políticas del rol con el propio token de la cuenta (RLS), como hace la app.
 async function aceptarPoliticas(cuenta) {
-  for (const tipo of ['terminos', 'privacidad', 'biometria']) {
+  for (const tipo of POLITICAS_POR_ROL[cuenta.rol] ?? []) {
     const { data: doc } = await admin.from('documentos_legales').select('version').eq('tipo', tipo).eq('activo', true).maybeSingle();
     if (!doc) continue;
     const { error } = await cuenta.cliente.from('aceptaciones_politica').insert({ user_id: cuenta.id, tipo, version: doc.version });
@@ -849,6 +857,12 @@ async function pruebaEnSeco() {
     const { error } = await admin.from(tabla).select(columnas).limit(0);
     prueba(`la tabla ${tabla} responde con todas las columnas que usa el script`, !error, error ? `${error.code}: ${error.message}` : '');
   }
+  // Los documentos que el sembrado hace aceptar a cliente y conductor deben tener una versión activa; si falta uno, el guard de
+  // políticas respondería 403 a las cuentas de prueba (es lo que pasó en la primera corrida con `terminos_conductor`).
+  const { data: documentos, error: eDocumentos } = await admin.from('documentos_legales').select('tipo').eq('activo', true);
+  const activos = new Set((documentos ?? []).map((d) => d.tipo));
+  const sinDocumento = POLITICAS_OBLIGATORIAS.filter((t) => !activos.has(t));
+  prueba('hay un documento legal activo para cada política que acepta el sembrado (cliente y conductor)', !eDocumentos && sinDocumento.length === 0, eDocumentos ? eDocumentos.code : sinDocumento.length ? `faltan: ${sinDocumento.join(', ')}` : '');
   const { error: eAuth } = await admin.auth.admin.listUsers({ page: 1, perPage: 1 });
   prueba('la llave de servicio puede consultar Auth (listUsers)', !eAuth, eAuth?.message ?? '');
 
