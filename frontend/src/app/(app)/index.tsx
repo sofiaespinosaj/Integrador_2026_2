@@ -2,7 +2,7 @@ import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
-import { router, type Href } from 'expo-router';
+import { router } from 'expo-router';
 import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { authApi } from '@/features/auth/infrastructure/auth';
@@ -12,15 +12,13 @@ import { useAuth } from '@/features/auth/application/AuthContext';
 import { Aviso } from '@/core/ui/Aviso';
 import { Boton } from '@/core/ui/Boton';
 import { colores, degradado, radio } from '@/core/ui/tema';
+import { HomeCliente } from '@/features/home/presentation/HomeCliente';
 
 import { PanelConductor } from '@/features/conductor/presentation/PanelConductor';
 
 // Contenido mínimo del Home de cada rol (RF-23). Los módulos reales llegan en otras HU.
-const POR_ROL: Record<Rol, { titulo: string; mensaje: string }> = {
-  cliente: {
-    titulo: '¿Listo para tu lavado?',
-    mensaje: 'Elige tu vehículo y el tipo de lavado, y te lo lavamos a domicilio.',
-  },
+// El cliente ya no está aquí: su pantalla de inicio es `HomeCliente` (HU36).
+const POR_ROL: Record<Exclude<Rol, 'cliente'>, { titulo: string; mensaje: string }> = {
   conductor: {
     titulo: 'Bienvenido a LavaCarTi',
     mensaje: 'Panel Operativo del Conductor.',
@@ -55,10 +53,11 @@ export default function Home() {
       </View>
     );
   }
+  // El cliente tiene su propia pantalla de inicio (HU36).
+  if (user.role === 'cliente') return <HomeCliente />;
 
-  if (user.role === 'conductor') {
-    return <PanelConductor />;
-  }
+  // El conductor tiene su propio panel operativo (HU25).
+  if (user.role === 'conductor') return <PanelConductor />;
 
   const rol = POR_ROL[user.role];
 
@@ -100,14 +99,6 @@ export default function Home() {
           </View>
           <Text style={styles.tituloTarjeta}>{rol.titulo}</Text>
           <Text style={styles.textoTarjeta}>{rol.mensaje}</Text>
-          {user.role === 'cliente' && (
-            <View style={styles.accionTarjeta}>
-              <Boton texto="Reservar lavado" onPress={() => router.push('/reservar-lavado' as Href)} />
-              <View style={styles.segundaAccion}>
-                <Boton texto="Mis servicios" variante="secundario" icono="clipboard-list-outline" onPress={() => router.push('/servicios' as Href)} />
-              </View>
-            </View>
-          )}
         </View>
 
         {user.role === 'admin' && (
@@ -118,9 +109,7 @@ export default function Home() {
         )}
 
         {/* El cliente cierra sesión desde Perfil; conductor y administrador no tienen esa opción allí. */}
-        {user.role !== 'cliente' && (
-          <Boton texto="Cerrar sesión" variante="secundario" onPress={cerrarSesion} cargando={saliendo} />
-        )}
+        <Boton texto="Cerrar sesión" variante="secundario" onPress={cerrarSesion} cargando={saliendo} />
       </ScrollView>
     </View>
   );
@@ -144,8 +133,6 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 8 },
     elevation: 4,
   },
-  accionTarjeta: { alignSelf: 'stretch', marginTop: 20 },
-  segundaAccion: { marginTop: 12 },
   iconoTarjeta: {
     width: 72,
     height: 72,
