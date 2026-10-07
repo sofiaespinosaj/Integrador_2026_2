@@ -6,10 +6,11 @@ import { readFileSync } from 'node:fs';
 // exigencia, no la quita.
 const DECORADORES_QUE_SALTAN = ['Public', 'AllowWithoutRole', 'PermiteCuenta', 'ExigeReaceptacionBiometrica', 'PermitePoliticasPendientes'];
 
-// Los controladores con los endpoints de la HU09. Se amplía con el del administrador (T34).
+// Los controladores con los endpoints de la HU09.
 const CONTROLADORES = [
   './transicion-servicio.controller.ts', // POST /servicios/:id/transicion
   './servicios.controller.ts', // GET /servicios/:id/trazabilidad (T23)
+  './admin-trazabilidad.controller.ts', // GET /admin/servicios/:id/trazabilidad (T34)
 ];
 
 const leer = (relativa: string) => readFileSync(new URL(relativa, import.meta.url), 'utf8');

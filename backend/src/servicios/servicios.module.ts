@@ -11,6 +11,8 @@ import { CrearServicioUseCase } from './application/crear-servicio.use-case.js';
 import { ListarServiciosUseCase } from './application/listar-servicios.use-case.js';
 import { ObtenerServicioUseCase } from './application/obtener-servicio.use-case.js';
 import { ObtenerTrazabilidadClienteUseCase } from './application/obtener-trazabilidad-cliente.use-case.js';
+import { ObtenerTrazabilidadAdminUseCase } from './application/obtener-trazabilidad-admin.use-case.js';
+import { AdminTrazabilidadController } from './presentation/admin-trazabilidad.controller.js';
 import { TrazabilidadRepositorio } from './application/trazabilidad.repositorio.js';
 import { SupabaseTrazabilidadRepositorio } from './infrastructure/supabase-trazabilidad.repositorio.js';
 import { Reloj } from './domain/reloj.js';
@@ -29,7 +31,7 @@ import { SupabaseVehiculosRepositorio } from '../vehiculos/infrastructure/supaba
 
 @Module({
   imports: [ConfigModule],
-  controllers: [ServiciosController, TransicionServicioController],
+  controllers: [ServiciosController, TransicionServicioController, AdminTrazabilidadController],
   providers: [
     {
       provide: ServiciosGateway,
@@ -49,6 +51,7 @@ import { SupabaseVehiculosRepositorio } from '../vehiculos/infrastructure/supaba
     { provide: PRECONDICIONES_TRANSICION, useValue: [] },
     // HU09: trazabilidad del cliente.
     ObtenerTrazabilidadClienteUseCase,
+    ObtenerTrazabilidadAdminUseCase,
     { provide: TrazabilidadRepositorio, useClass: SupabaseTrazabilidadRepositorio },
     { provide: Reloj, useClass: RelojSistema },
     { provide: ServiciosRepositorio, useClass: SupabaseServiciosRepositorio },
