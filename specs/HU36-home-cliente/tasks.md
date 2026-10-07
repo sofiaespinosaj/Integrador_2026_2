@@ -93,8 +93,8 @@ T01 → T02 → T03 → T04 → T05 → T06 → T07 → T08 → T09 → T10 → 
 
 | Momento | tsc | vitest | expo lint | export android |
 |---|---|---|---|---|
-| Línea base (`develop`, 36df3b7) | 0 errores | 412 pasan | 3 errores, 7 advertencias | — (T10) |
-| T10 (fin E1) | | | | |
+| Línea base (`develop`, 36df3b7) | 0 errores | 412 pasan | 3 errores, 7 advertencias | no medido |
+| T10 (fin E1) | 0 errores | 631 pasan (412 + 219 nuevas) | 3 errores, 7 advertencias | sin errores |
 | T14 (fin E2) | | | | |
 | T16 antes | | | | |
 | T16 después | | | | |
