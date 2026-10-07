@@ -15,10 +15,14 @@ interface Props {
 export function IndicadorConexion({ generadoAt, conexion }: Props) {
   const actualizado = textoActualizado(generadoAt);
   const respaldo = conexion === 'respaldo';
-  if (!actualizado && !respaldo) return null;
+  // Solo en desarrollo: deja ver el estado real del canal para diagnosticar (no sale en la app publicada).
+  const diagnostico = __DEV__ && conexion ? `[dev] canal: ${conexion}` : null;
+  if (!actualizado && !respaldo && !diagnostico) return null;
   return (
     <Text style={styles.texto} accessibilityLiveRegion="polite">
-      {[actualizado, respaldo ? 'Sin conexión en vivo; actualizando cada 15 s' : null].filter(Boolean).join(' · ')}
+      {[actualizado, respaldo ? 'Sin conexión en vivo; actualizando cada 15 s' : null, diagnostico]
+        .filter(Boolean)
+        .join(' · ')}
     </Text>
   );
 }
