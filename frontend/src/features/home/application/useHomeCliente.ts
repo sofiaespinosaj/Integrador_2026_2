@@ -5,7 +5,6 @@ import type { ServicioDetalle } from '@/features/servicios/domain/detalle';
 import { getCatalogo, getVehiculosSeleccionables, listarServicios } from '@/features/servicios/infrastructure/servicios.api';
 import { servicioDestacado } from '../domain/destacado';
 import { iniciales, saludo } from '../domain/saludo';
-import { activos, elegirServicioActivo } from '../domain/servicioActivo';
 import { resolverVehiculoSeleccionado } from '../domain/vehiculo';
 import { useSeccion } from './useSeccion';
 
@@ -50,7 +49,6 @@ export function useHomeCliente() {
 
   const listaVehiculos = useMemo(() => vehiculos.estado.datos ?? [], [vehiculos.estado.datos]);
   const listaTipos = useMemo(() => catalogo.estado.datos ?? [], [catalogo.estado.datos]);
-  const serviciosActivos = useMemo(() => activos(servicios.estado.datos ?? []), [servicios.estado.datos]);
 
   return {
     saludo: saludo(user?.names),
@@ -58,8 +56,6 @@ export function useHomeCliente() {
     servicios: {
       estado: servicios.estado,
       reintentar: cargarServicios,
-      activos: serviciosActivos,
-      elegido: elegirServicioActivo(serviciosActivos),
     },
     vehiculos: {
       estado: vehiculos.estado,
