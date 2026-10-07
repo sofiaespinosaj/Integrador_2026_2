@@ -5,27 +5,21 @@ import { describe, expect, it } from 'vitest';
 // puede editar o cancelar lo dice `acciones`, que calcula el backend; las franjas salen de `ahoraUtc`.
 // (Dar formato a una hora guardada, con `formatearFechaHora`, no usa el reloj.)
 const ARCHIVOS = [
-  '../../../app/servicios/index.tsx',
-  '../../../app/servicios/[id]/index.tsx',
-  '../../../app/servicios/[id]/editar.tsx',
+  '../../../app/(app)/servicios/index.tsx',
+  '../../../app/(app)/servicios/[id]/index.tsx',
+  '../../../app/(app)/servicios/[id]/editar.tsx',
   './TarjetaServicio.tsx',
   '../domain/acciones-ui.ts',
   '../domain/tarjeta.ts',
   '../domain/edicion.ts',
 ];
 
-const leer = (relativa: string) => {
-  try {
-    return readFileSync(new URL(relativa, import.meta.url), 'utf8');
-  } catch {
-    return null;
-  }
-};
+// Si un archivo falta (por ejemplo, porque se movió de carpeta), la prueba FALLA: antes se saltaba en silencio.
+const leer = (relativa: string) => readFileSync(new URL(relativa, import.meta.url), 'utf8');
 
 describe('pantallas de Mis servicios sin el reloj del teléfono', () => {
   it.each(ARCHIVOS)('%s no usa Date.now ni new Date', (archivo) => {
     const codigo = leer(archivo);
-    if (codigo === null) return; // el archivo aún no existe (se agrega en una tarea posterior)
     const sinComentarios = codigo.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
     expect(sinComentarios).not.toMatch(/Date\.now\s*\(/);
     expect(sinComentarios).not.toMatch(/new\s+Date\s*\(/);
@@ -33,7 +27,7 @@ describe('pantallas de Mis servicios sin el reloj del teléfono', () => {
   });
 
   it('el detalle y la lista se leen de verdad (la prueba no pasa en vacío)', () => {
-    expect(leer('../../../app/servicios/[id]/index.tsx')).toContain('botonesDetalle');
-    expect(leer('../../../app/servicios/index.tsx')).toContain('listarServicios');
+    expect(leer('../../../app/(app)/servicios/[id]/index.tsx')).toContain('botonesDetalle');
+    expect(leer('../../../app/(app)/servicios/index.tsx')).toContain('listarServicios');
   });
 });
