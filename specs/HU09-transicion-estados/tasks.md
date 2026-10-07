@@ -72,7 +72,7 @@ Base: `requirements.md` y `design.md` aprobados. Una tarea = un commit (Conventi
 | **T27 ✅ (2026-10-07)** | **Integración en el detalle y contrato con Home.** En `servicios/[id]/index.tsx`: sección «Seguimiento»; una sola `recargarTodo()` (detalle + trazabilidad en paralelo) usada por el foco; «Paso N de 10» con `progresoServicio(trazabilidad.estado ?? servicio.estado)`. Prueba de contrato: Home y detalle importan `progresoServicio`; no hay una segunda secuencia. | `frontend/src/app/(app)/servicios/[id]/index.tsx`, tests | `npm test`, tsc, lint no peor | RF-16, RF-17 |
 | **T28 ✅ (2026-10-07)** | 🚧 **Desplegar el backend con el endpoint de trazabilidad** (con tu «adelante»): `npm run build` + `docker restart lavacarti-backend`; aviso. | — | contenedor arriba | RF-15 |
 | **T29 ✅ (2026-10-07; antes de T28)** | **Medición E2:** tsc, vitest app y backend, lint de ambos, `npx expo export --platform android`. Anotar. | `tasks.md` | no peor que la línea base; export sin errores | RNF-08 |
-| **T30** | 👤 **Pruebas manuales de E2 en Expo Go** con `npm run test:hu09 -- --manual` (cuentas y servicio desechables que crea el script con tu confirmación; yo no las creo): línea de tiempo en un servicio en cada punto del ciclo, **cancelado**, **finalizado**, **un salto del admin** (hito sin hora), hora de Bogotá, texto grande, ~320 dp, objetivos ≥ 44 dp, un cliente **no** ve el servicio de otro (404), «Paso N de 10» igual en Home y en el detalle. Registra el resultado en «Registro de pruebas manuales». | — | tu reporte | RF-15–17, RNF-01–03 |
+| **T30 ✅ (2026-10-07)** | 👤 **Pruebas manuales de E2 en Expo Go** con `npm run test:hu09 -- --manual` (cuentas y servicio desechables que crea el script con tu confirmación; yo no las creo): línea de tiempo en un servicio en cada punto del ciclo, **cancelado**, **finalizado**, **un salto del admin** (hito sin hora), hora de Bogotá, texto grande, ~320 dp, objetivos ≥ 44 dp, un cliente **no** ve el servicio de otro (404), «Paso N de 10» igual en Home y en el detalle. Registra el resultado en «Registro de pruebas manuales». | — | tu reporte | RF-15–17, RNF-01–03 |
 
 **Fin de E2:** push y aviso «E2 lista».
 
@@ -179,7 +179,7 @@ Cierre: T41 → T42 → T43
 
 | Prueba | Dispositivo | Resultado |
 |---|---|---|
-| E2 (T30) | | |
+| E2 (T30) | Celular con Expo Go | Todo bien: la línea de tiempo, las horas de Bogotá y los cambios se ven al volver a enfocar la pantalla. Sin tiempo real en E2, como se esperaba (llega en E3). |
 | E3 (T39) | | |
 
 ## Estado del backend (dist y contenedor)
