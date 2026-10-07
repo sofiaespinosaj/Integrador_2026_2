@@ -5,6 +5,7 @@
 //   HU09_API_URL=http://localhost:3100 npm run test:hu09 -- --confirmo                      → sección por defecto (--antes-del-candado)
 //   HU09_API_URL=http://localhost:3100 npm run test:hu09 -- --candado --confirmo            → después de ejecutar M3
 //   HU09_API_URL=http://localhost:3100 npm run test:hu09 -- --manual                        → prueba en el celular (terminal interactiva)
+//   HU09_API_URL=http://localhost:3100 npm run test:hu09 -- --realtime --confirmo           → Realtime de `servicios` con tokens reales (tras desplegar T36)
 //   npm run test:hu09 -- --prueba-en-seco   → NO crea ni borra nada: valida las variables de entorno y que las tablas y columnas
 //                                              que usa el sembrado respondan (select de 0 filas). Córrelo antes de la primera corrida real.
 //
@@ -43,7 +44,7 @@ import {
 process.loadEnvFile('.env');
 const { createClient } = await import('@supabase/supabase-js');
 
-const MODOS = ['--antes-del-candado', '--candado', '--manual', '--prueba-en-seco'];
+const MODOS = ['--antes-del-candado', '--candado', '--manual', '--realtime', '--prueba-en-seco'];
 const argumentos = process.argv.slice(2);
 const CONFIRMADO = argumentos.includes('--confirmo');
 const modos = argumentos.filter((a) => MODOS.includes(a));
@@ -740,6 +741,118 @@ async function escenarioCandado({ C, D, vehiculoId }) {
   prueba('CANDADO · la llave de servicio SIGUE pudiendo crear servicios', creacion);
 }
 
+// E7 · Trazabilidad por HTTP: la del cliente (sin actor ni motivo, ajeno = 404) y la del administrador (con actor, rol y motivo).
+async function escenarioTrazabilidad({ C, D, vehiculoId }) {
+  titulo('E7 · Trazabilidad: cliente (GET /servicios/:id/trazabilidad) y administrador (GET /admin/servicios/:id/trazabilidad)');
+  const S = await sembrarServicio(C, vehiculoId);
+  const OTRO = await crearCuenta('cliente-ajeno', { rol: 'cliente' });
+  await aceptarPoliticas(OTRO);
+
+  const inicial = await http_('GET', `/servicios/${S}/trazabilidad`, { token: C.token });
+  prueba('E7 · el cliente ve la trazabilidad de su servicio recién creado: 200, estado «solicitado» y un evento', inicial.status === 200 && inicial.body?.estado === 'solicitado' && inicial.body?.eventos?.length === 1, `HTTP ${inicial.status}`);
+
+  await conAdmin('trazabilidad', async (A) => {
+    const asignar = await transicion(A.token, S, { estadoEsperado: 'solicitado', estadoDestino: 'conductor_asignado', conductorId: D.conductorId });
+    const avanzar = await transicion(D.token, S, { estadoEsperado: 'conductor_asignado', estadoDestino: 'en_camino_recogida' });
+    const corregir = await transicion(A.token, S, { estadoEsperado: 'en_camino_recogida', estadoDestino: 'conductor_asignado', motivo: MOTIVO });
+    prueba('E7 · el servicio queda con historial real: asignado, en camino y corregido hacia atrás con motivo', asignar.status === 200 && avanzar.status === 200 && corregir.status === 200, `${asignar.status}/${avanzar.status}/${corregir.status}`);
+
+    const c = await http_('GET', `/servicios/${S}/trazabilidad`, { token: C.token });
+    const estadosC = c.body?.eventos?.map((e) => e.estado);
+    prueba('E7 · el cliente ve los hitos en orden, con la hora del servidor', c.status === 200 && JSON.stringify(estadosC) === JSON.stringify(['solicitado', 'conductor_asignado', 'en_camino_recogida', 'conductor_asignado']), `${JSON.stringify(estadosC)}`);
+    prueba('E7 · el DTO del cliente tiene las claves exactas (sin actor, rol, motivo ni datos del conductor)', JSON.stringify(Object.keys(c.body ?? {}).sort()) === JSON.stringify(['estado', 'eventos', 'generadoAt', 'servicioId']) && (c.body?.eventos ?? []).every((e) => JSON.stringify(Object.keys(e).sort()) === JSON.stringify(['estado', 'fechaHora'])) && !/actor|"rol"|motivo|cedula|telefono|licencia/i.test(JSON.stringify(c.body)));
+    prueba('E7 · generadoAt es de ahora (hora del servidor) y los eventos tienen hora válida', Math.abs(Date.now() - Date.parse(c.body?.generadoAt)) < 10 * 60_000 && (c.body?.eventos ?? []).every((e) => Number.isFinite(Date.parse(e.fechaHora))));
+
+    const ajeno = await http_('GET', `/servicios/${S}/trazabilidad`, { token: OTRO.token });
+    const inexistente = await http_('GET', `/servicios/${randomUUID()}/trazabilidad`, { token: C.token });
+    prueba('E7 · un cliente ajeno y un servicio inexistente dan el mismo 404 (nunca 403)', ajeno.status === 404 && inexistente.status === 404 && ajeno.body?.message === inexistente.body?.message, `${ajeno.status}/${inexistente.status}`);
+    const delConductor = await http_('GET', `/servicios/${S}/trazabilidad`, { token: D.token });
+    prueba('E7 · el conductor no usa la ruta del cliente: 403', delConductor.status === 403, `HTTP ${delConductor.status}`);
+
+    const a = await http_('GET', `/admin/servicios/${S}/trazabilidad`, { token: A.token });
+    const evA = a.body?.eventos ?? [];
+    prueba('E7 · el admin ve los mismos hitos con actor y rol', a.status === 200 && evA.length === 4 && evA[1]?.actor?.id === A.id && evA[1]?.actor?.rol === 'admin' && evA[2]?.actor?.id === D.id && evA[2]?.actor?.rol === 'conductor', `HTTP ${a.status}`);
+    prueba('E7 · el admin ve el motivo de la corrección y los demás motivos en null', evA[3]?.motivo === MOTIVO && evA.slice(0, 3).every((e) => e.motivo === null));
+    prueba('E7 · el DTO del admin tiene las claves exactas y no filtra cédula, teléfono ni licencia', JSON.stringify(Object.keys(a.body ?? {}).sort()) === JSON.stringify(['estado', 'eventos', 'generadoAt', 'servicioId']) && evA.every((e) => JSON.stringify(Object.keys(e).sort()) === JSON.stringify(['actor', 'estado', 'fechaHora', 'motivo'])) && !/cedula|telefono|licencia/i.test(JSON.stringify(a.body)));
+    const noExiste = await http_('GET', `/admin/servicios/${randomUUID()}/trazabilidad`, { token: A.token });
+    prueba('E7 · un servicio que no existe da 404 al admin', noExiste.status === 404, `HTTP ${noExiste.status}`);
+  });
+
+  const deCliente = await http_('GET', `/admin/servicios/${S}/trazabilidad`, { token: C.token });
+  const deConductor = await http_('GET', `/admin/servicios/${S}/trazabilidad`, { token: D.token });
+  const sinSesion = await http_('GET', `/admin/servicios/${S}/trazabilidad`);
+  prueba('E7 · el endpoint de admin rechaza al cliente (403), al conductor (403) y a quien no tiene sesión (401)', deCliente.status === 403 && deConductor.status === 403 && sinSesion.status === 401, `${deCliente.status}/${deConductor.status}/${sinSesion.status}`);
+}
+
+// ------------------------------------------------------------------------------------------ sección --realtime
+// Espera hasta que `condicion()` sea verdadera o se agote el plazo; devuelve cuánto tardó (ms) o null.
+async function esperarHasta(condicion, plazoMs) {
+  const inicio = Date.now();
+  while (Date.now() - inicio < plazoMs) {
+    if (condicion()) return Date.now() - inicio;
+    await pausa(100);
+  }
+  return condicion() ? Date.now() - inicio : null;
+}
+// Suscribe un cliente de supabase-js (autenticado con el token de la cuenta) a los UPDATE de `servicios` y anota SOLO los ids
+// que llegan (esto es una prueba: la app nunca lee el contenido de un evento).
+async function suscribir(cuenta, nombre, filtro) {
+  const vistos = [];
+  const estados = [];
+  await cuenta.cliente.realtime.setAuth(cuenta.token);
+  const cambios = { event: 'UPDATE', schema: 'public', table: 'servicios', ...(filtro ? { filter: filtro } : {}) };
+  const canal = cuenta.cliente
+    .channel(`hu09-${CORRIDA}-${nombre}`)
+    .on('postgres_changes', cambios, (carga) => vistos.push(carga?.new?.id))
+    .subscribe((estado) => estados.push(estado));
+  const espera = await esperarHasta(() => estados.includes('SUBSCRIBED') || estados.includes('CHANNEL_ERROR') || estados.includes('TIMED_OUT'), 15_000);
+  return { canal, vistos, estados, suscrito: espera !== null && estados.includes('SUBSCRIBED') };
+}
+async function escenarioRealtime({ C, D, vehiculoId }) {
+  titulo('REALTIME · Cada cliente recibe los UPDATE de SU servicio (token real) y no los de otro');
+  const OTRO = await crearCuenta('cliente-ajeno', { rol: 'cliente' });
+  await aceptarPoliticas(OTRO);
+  const vehiculoOtro = await sembrarVehiculo(OTRO);
+  const S = await sembrarServicio(C, vehiculoId);
+  const S2 = await sembrarServicio(OTRO, vehiculoOtro);
+
+  const propio = await suscribir(C, 'propio', `id=eq.${S}`);
+  const amplio = await suscribir(C, 'amplio', null);
+  const delAjeno = await suscribir(OTRO, 'ajeno', null);
+  const canales = [propio, amplio, delAjeno];
+  try {
+    prueba('REALTIME · los tres canales quedan SUBSCRIBED con el token de cada cuenta', canales.every((c) => c.suscrito), canales.map((c) => c.estados.join('>')).join(' | '));
+    if (!canales.every((c) => c.suscrito)) {
+      nota('Sin canal no hay nada que probar. Revisa que `servicios` esté en la publicación supabase_realtime (con UPDATE) y que la clave publicable sea válida.');
+      return;
+    }
+
+    await conAdmin('realtime', async (A) => {
+      const t0 = Date.now();
+      const asignar = await transicion(A.token, S, { estadoEsperado: 'solicitado', estadoDestino: 'conductor_asignado', conductorId: D.conductorId });
+      prueba('REALTIME · el admin asigna el servicio del cliente por el motor', asignar.status === 200, `HTTP ${asignar.status}`);
+      const llegoPropio = await esperarHasta(() => propio.vistos.includes(S), 8_000);
+      prueba('REALTIME · el cliente recibe el UPDATE de su servicio tras un cambio por el motor (filtro por id)', llegoPropio !== null, llegoPropio !== null ? `llegó ${llegoPropio} ms después de la respuesta de la API (${Date.now() - t0} ms desde la petición)` : 'no llegó en 8 s');
+      prueba('REALTIME · el canal sin filtro del mismo cliente también lo recibe', (await esperarHasta(() => amplio.vistos.includes(S), 3_000)) !== null);
+
+      const avanzar = await transicion(D.token, S, { estadoEsperado: 'conductor_asignado', estadoDestino: 'en_camino_recogida' });
+      const antes = propio.vistos.filter((x) => x === S).length;
+      const llegoAvance = await esperarHasta(() => propio.vistos.filter((x) => x === S).length > antes, 8_000);
+      prueba('REALTIME · el avance del conductor también llega al cliente', avanzar.status === 200 && llegoAvance !== null, `HTTP ${avanzar.status}`);
+
+      const asignar2 = await transicion(A.token, S2, { estadoEsperado: 'solicitado', estadoDestino: 'conductor_asignado', conductorId: D.conductorId });
+      const llegoAjeno = await esperarHasta(() => delAjeno.vistos.includes(S2), 8_000);
+      prueba('REALTIME · el otro cliente recibe el UPDATE de SU servicio', asignar2.status === 200 && llegoAjeno !== null, `HTTP ${asignar2.status}`);
+      await pausa(3_000); // margen para que un evento ajeno, si se filtrara, llegue
+      prueba('REALTIME · el cliente NO recibe el UPDATE del servicio de otro (la RLS aplica en Realtime)', !propio.vistos.includes(S2) && !amplio.vistos.includes(S2));
+      prueba('REALTIME · el otro cliente tampoco recibe el del primero', !delAjeno.vistos.includes(S));
+    });
+  } finally {
+    for (const c of canales) await c.canal.unsubscribe().catch(() => null);
+    for (const cuenta of [C, OTRO]) await cuenta.cliente.removeAllChannels().catch(() => null);
+  }
+}
+
 // ---------------------------------------------------------------------------------------------- sección --manual
 async function escenarioManual() {
   if (!process.stdin.isTTY) throw new Abortar('--manual necesita una terminal interactiva.');
@@ -816,6 +929,10 @@ async function comprobacionesPrevias() {
   if (!legal || legal.status !== 200) throw new Abortar(`El backend no responde en ${API} (GET /legal). Arráncalo y repite.`);
   const sinToken = await http_('POST', `/servicios/${randomUUID()}/transicion`, { cuerpo: {} });
   if (sinToken.status !== 401) throw new Abortar(`POST /servicios/:id/transicion sin sesión respondió ${sinToken.status} en vez de 401: el backend no tiene la HU09 desplegada.`);
+  if (MODO !== '--candado') {
+    const sinSesionAdmin = await http_('GET', `/admin/servicios/${randomUUID()}/trazabilidad`);
+    if (sinSesionAdmin.status !== 401) throw new Abortar(`GET /admin/servicios/:id/trazabilidad sin sesión respondió ${sinSesionAdmin.status} en vez de 401: el backend no tiene desplegados T23 y T34 (T36).`);
+  }
   const { count: filasMatriz, error: eMatriz } = await admin.from('transiciones_estado').select('*', { count: 'exact', head: true });
   if (eMatriz || filasMatriz !== TOTAL_MATRIZ) throw new Abortar(`transiciones_estado no tiene ${TOTAL_MATRIZ} filas (${eMatriz?.code ?? filasMatriz}): ¿se ejecutó la migración 2?`);
   const { error: eHistorial } = await admin.from('historial_estados').select('actor, rol, motivo', { head: true, count: 'exact' });
@@ -911,6 +1028,8 @@ try {
     await escenarioManual();
   } else if (MODO === '--candado') {
     await escenarioCandado(await equipoBase());
+  } else if (MODO === '--realtime') {
+    await escenarioRealtime(await equipoBase());
   } else {
     const equipo = await equipoBase();
     await escenarioCiclo(equipo);
@@ -921,6 +1040,7 @@ try {
     await escenarioMatriz();
     await escenarioInmutabilidad(equipo);
     await escenarioCuentaEliminada();
+    await escenarioTrazabilidad(equipo);
   }
 } catch (e) {
   abortado = true;
