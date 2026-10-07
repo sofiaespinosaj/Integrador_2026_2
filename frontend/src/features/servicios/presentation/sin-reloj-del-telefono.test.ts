@@ -12,6 +12,13 @@ const ARCHIVOS = [
   '../domain/acciones-ui.ts',
   '../domain/tarjeta.ts',
   '../domain/edicion.ts',
+  // HU09: la línea de tiempo y su indicador usan la hora del servidor.
+  '../../trazabilidad/domain/lineaDeTiempo.ts',
+  '../../trazabilidad/domain/aplicadorOrdenado.ts',
+  '../../trazabilidad/presentation/LineaDeTiempo.tsx',
+  '../../trazabilidad/presentation/IndicadorConexion.tsx',
+  '../../trazabilidad/application/useTrazabilidad.ts',
+  '../../trazabilidad/application/cargadorTrazabilidad.ts',
 ];
 
 // Si un archivo falta (por ejemplo, porque se movió de carpeta), la prueba FALLA: antes se saltaba en silencio.
