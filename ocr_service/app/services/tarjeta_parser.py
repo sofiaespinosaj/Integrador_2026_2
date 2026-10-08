@@ -108,10 +108,6 @@ FIELD_LABELS = {
         "FECHA EXP. LIC TTO.", "FECHA EXP LIC TTO", "FECHA EXPEDICION",
         "FECHA DE EXPEDICION", "F. EXPEDICION", "EXPEDICION",
     ],
-    "declaracion_importacion": [
-        "DECLARACIÓN DE IMPORTACIÓN", "DECLARACION DE IMPORTACION",
-        "DECLARACION IMPORTACION", "IMPORTACION", "DI",
-    ],
     "fecha_importacion": [
         "FECHA IMPORT.", "FECHA IMPORT", "FECHA DE IMPORTACION",
     ],
@@ -1500,20 +1496,6 @@ class TarjetaPropiedadParser:
 
         return f_mat, f_exp
 
-    @classmethod
-    def extract_declaracion_importacion(cls, lines: List[str], full_text: str) -> Optional[str]:
-        """Extrae el número de declaración de importación."""
-        raw = cls._find_value_by_labels(lines, FIELD_LABELS["declaracion_importacion"], search_next=4)
-        if raw and not is_asterisks(raw):
-            m = re.search(r'\b(\d{10,18})\b', raw)
-            if m:
-                return m.group(1)
-
-        m2 = re.search(r'\b(\d{14,16})\b', full_text)
-        if m2:
-            return m2.group(1)
-        return None
-
 
     @classmethod
     def extract_puertas(cls, lines: List[str], full_text: str, clase_vehiculo: Optional[str]) -> Optional[int]:
@@ -1645,17 +1627,15 @@ class TarjetaPropiedadParser:
 
         autoridad_transito = cls.extract_organismo_transito(lines, full_text)
         fecha_matricula, fecha_expedicion = cls.extract_fechas_reverso(lines, full_text)
-        declaracion_importacion = cls.extract_declaracion_importacion(lines, full_text)
         puertas = cls.extract_puertas(lines, full_text, None)
 
-        if not autoridad_transito and not fecha_matricula and not fecha_expedicion and not declaracion_importacion:
+        if not autoridad_transito and not fecha_matricula and not fecha_expedicion:
             alertas.append("Reverso: No se detectaron con claridad los datos del reverso.")
 
         datos = TarjetaPropiedadData(
             autoridad_transito=autoridad_transito,
             fecha_matricula=fecha_matricula,
             fecha_expedicion=fecha_expedicion,
-            declaracion_importacion=declaracion_importacion,
             puertas=puertas,
             confianza_general=round(avg_conf, 4),
         )
@@ -1712,7 +1692,6 @@ class TarjetaPropiedadParser:
         datos_f.autoridad_transito = datos_r.autoridad_transito
         datos_f.fecha_matricula = datos_r.fecha_matricula
         datos_f.fecha_expedicion = datos_r.fecha_expedicion
-        datos_f.declaracion_importacion = datos_r.declaracion_importacion
         if datos_r.puertas is not None:
             datos_f.puertas = datos_r.puertas
 

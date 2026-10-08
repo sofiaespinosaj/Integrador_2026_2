@@ -27,7 +27,6 @@ export const CAMPOS_OBLIGATORIOS_TARJETA: { clave: keyof DatosTarjetaPropiedad; 
   { clave: 'autoridadTransito',      etiqueta: 'Organismo de Tránsito' },
   { clave: 'fechaMatricula',         etiqueta: 'Fecha de Matrícula' },
   { clave: 'fechaExpedicion',        etiqueta: 'Fecha de Expedición' },
-  { clave: 'declaracionImportacion', etiqueta: 'Declaración de Importación' },
   { clave: 'puertas',                etiqueta: 'Puertas' },
 ];
 

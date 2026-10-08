@@ -26,12 +26,12 @@ export function ModuloServiciosAsignados({
           activeOpacity={0.7}
           onPress={onPressFiltros}
         >
-          <MaterialCommunityIcons name="tune-variant" size={16} color={colores.azul} />
+          <MaterialCommunityIcons name="tune-variant" size={11.5} color={colores.azul} />
           <Text style={styles.textoFiltros}>Filtros auto</Text>
         </TouchableOpacity>
       </View>
 
-      {/* Tarjeta de estado vacío (Sin servicios en cola) */}
+      {/* Tarjeta de estado vacío alineada con el estilo de HomeCliente */}
       <View style={styles.tarjetaVacia}>
         <View style={styles.circuloIcono}>
           <MaterialCommunityIcons name="key-variant" size={24} color={colores.azul} />
@@ -56,71 +56,83 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    gap: 8,
   },
   filaTitulo: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    gap: 6,
+    flexShrink: 1,
   },
   tituloSeccion: {
     ...tipografia.cuerpoFuerte,
+    fontSize: 16.5,
+    fontWeight: '700',
     color: colores.texto,
-    fontSize: 18,
+    letterSpacing: -0.3,
   },
   pillPendientes: {
-    backgroundColor: '#EAECEF',
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 12,
+    backgroundColor: colores.espuma,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 8,
   },
   textoPendientes: {
     ...tipografia.ayuda,
-    color: colores.textoSuave,
+    fontSize: 10.5,
+    color: colores.azulProfundo,
     fontWeight: '600',
   },
   botonFiltros: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: 8,
-    paddingVertical: 4,
+    gap: 3,
+    backgroundColor: colores.espuma,
+    paddingHorizontal: 6,
+    paddingVertical: 2.5,
+    borderRadius: 8,
+    flexShrink: 0,
   },
   textoFiltros: {
     ...tipografia.ayuda,
+    fontSize: 10.5,
     color: colores.azul,
-    fontWeight: '700',
+    fontWeight: '600',
   },
   tarjetaVacia: {
     flexDirection: 'row',
     alignItems: 'flex-start',
-    backgroundColor: '#F0F4FA',
+    backgroundColor: colores.blanco,
     borderRadius: radio.tarjeta,
     padding: 18,
-    gap: 16,
+    gap: 14,
     borderWidth: 1,
-    borderColor: '#E2EAF4',
+    borderColor: colores.borde,
+    shadowColor: colores.azulProfundo,
+    shadowOpacity: 0.04,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 2,
   },
   circuloIcono: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
-    backgroundColor: '#D9E6F6',
+    width: 44,
+    height: 44,
+    borderRadius: radio.campo,
+    backgroundColor: colores.espuma,
     alignItems: 'center',
     justifyContent: 'center',
   },
   bloqueTextos: {
     flex: 1,
-    gap: 6,
+    gap: 4,
   },
   tituloVacio: {
     ...tipografia.cuerpoFuerte,
     color: colores.texto,
-    fontSize: 16,
   },
   descripcionVacia: {
     ...tipografia.cuerpo,
     color: colores.textoSuave,
-    lineHeight: 20,
-    fontSize: 14,
+    lineHeight: 21,
   },
 });

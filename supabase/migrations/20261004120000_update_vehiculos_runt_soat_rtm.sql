@@ -12,7 +12,8 @@ alter table public.vehiculos
   drop column if exists potencia_hp,
   drop column if exists limitacion_propiedad,
   drop column if exists restricciones,
-  drop column if exists capacidad_pasajeros;
+  drop column if exists capacidad_pasajeros,
+  drop column if exists declaracion_importacion;
 
 -- 2. Agregar columnas para almacenar SOAT y RTM completos del RUNT
 alter table public.vehiculos 

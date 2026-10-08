@@ -2,7 +2,7 @@ import React from 'react';
 import { StyleSheet, Text, View, TouchableOpacity } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import { colores } from '@/core/ui/tema';
+import { colores, degradado, radio, tipografia } from '@/core/ui/tema';
 
 interface BarraDisponibilidadProps {
   enLinea: boolean;
@@ -19,7 +19,7 @@ export function BarraDisponibilidad({
 }: BarraDisponibilidadProps) {
   return (
     <LinearGradient
-      colors={['#0B4EB5', '#006FD6', '#0285E2']}
+      colors={degradado}
       start={{ x: 0, y: 0 }}
       end={{ x: 1, y: 1 }}
       style={styles.contenedor}
@@ -41,7 +41,7 @@ export function BarraDisponibilidad({
         </View>
       </View>
 
-      {/* Botón principal blanco (estilo hero de la segunda imagen) */}
+      {/* Botón principal blanco (estilo Botón variante secundario de HomeCliente) */}
       <TouchableOpacity
         style={[
           styles.botonHeroBlanco,
@@ -67,18 +67,18 @@ export function BarraDisponibilidad({
           </View>
         ) : bloqueado ? (
           <View style={styles.filaContenidoBoton}>
-            <MaterialCommunityIcons name="lock-outline" size={18} color="#7A8B9E" />
+            <MaterialCommunityIcons name="lock-outline" size={18} color={colores.textoSuave} />
             <Text style={styles.textoBotonHeroBloqueado}>Ponerme en línea</Text>
           </View>
         ) : (
           <View style={styles.filaContenidoBoton}>
-            <MaterialCommunityIcons name="power" size={18} color="#0B4EB5" />
+            <MaterialCommunityIcons name="power" size={18} color={colores.azul} />
             <Text style={styles.textoBotonHeroDisponible}>Ponerme en línea</Text>
           </View>
         )}
       </TouchableOpacity>
 
-      {/* Fila inferior de GPS con texto translúcido armonioso */}
+      {/* Fila inferior de GPS con texto en tono espuma armónico */}
       <TouchableOpacity
         style={styles.filaGps}
         activeOpacity={0.75}
@@ -86,7 +86,7 @@ export function BarraDisponibilidad({
         accessibilityRole="button"
         accessibilityLabel="Consultar transmisión GPS"
       >
-        <MaterialCommunityIcons name="crosshairs-gps" size={15} color="rgba(255, 255, 255, 0.85)" />
+        <MaterialCommunityIcons name="crosshairs-gps" size={15} color={colores.espuma} />
         <Text style={styles.textoGps}>
           GPS: <Text style={styles.textoGpsEstado}>Inactivo</Text> (Próximamente se implementa)
         </Text>
@@ -97,14 +97,14 @@ export function BarraDisponibilidad({
 
 const styles = StyleSheet.create({
   contenedor: {
-    borderRadius: 24,
+    borderRadius: radio.tarjeta,
     padding: 20,
     gap: 16,
-    shadowColor: '#0B3D91',
-    shadowOpacity: 0.22,
-    shadowRadius: 14,
-    shadowOffset: { width: 0, height: 6 },
-    elevation: 4,
+    shadowColor: colores.azulProfundo,
+    shadowOpacity: 0.15,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 3,
   },
   cabecera: {
     flexDirection: 'row',
@@ -114,26 +114,23 @@ const styles = StyleSheet.create({
   },
   textosCabecera: {
     flex: 1,
-    gap: 4,
+    gap: 6,
   },
   tituloEstado: {
-    fontSize: 20,
-    fontWeight: '800',
+    ...tipografia.seccion,
     color: colores.blanco,
-    letterSpacing: -0.3,
   },
   captionEstado: {
-    fontSize: 13.5,
-    color: 'rgba(255, 255, 255, 0.88)',
-    lineHeight: 18,
+    ...tipografia.cuerpo,
+    color: colores.espuma,
   },
   pillEstado: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
     paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 14,
+    paddingVertical: 4,
+    borderRadius: radio.campo,
   },
   pillActivo: {
     backgroundColor: 'rgba(0, 230, 118, 0.22)',
@@ -141,9 +138,9 @@ const styles = StyleSheet.create({
     borderColor: 'rgba(0, 230, 118, 0.45)',
   },
   pillInactivo: {
-    backgroundColor: 'rgba(255, 255, 255, 0.16)',
+    backgroundColor: 'rgba(255, 255, 255, 0.18)',
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.25)',
+    borderColor: 'rgba(255, 255, 255, 0.3)',
   },
   puntoLuz: {
     width: 7,
@@ -154,36 +151,35 @@ const styles = StyleSheet.create({
     backgroundColor: '#00E676',
   },
   puntoInactivo: {
-    backgroundColor: 'rgba(255, 255, 255, 0.7)',
+    backgroundColor: colores.espuma,
   },
   textoPill: {
-    fontSize: 11.5,
-    fontWeight: '800',
-    letterSpacing: 0.3,
+    ...tipografia.ayuda,
+    fontWeight: '700',
   },
   textoPillActivo: {
     color: '#E8F5E9',
   },
   textoPillInactivo: {
-    color: 'rgba(255, 255, 255, 0.88)',
+    color: colores.espuma,
   },
   botonHeroBlanco: {
     backgroundColor: colores.blanco,
-    borderRadius: 18,
+    borderRadius: radio.boton,
     paddingVertical: 14,
     paddingHorizontal: 16,
     alignItems: 'center',
     justifyContent: 'center',
-    shadowColor: '#000000',
-    shadowOpacity: 0.12,
+    shadowColor: colores.azulProfundo,
+    shadowOpacity: 0.08,
     shadowRadius: 6,
-    shadowOffset: { width: 0, height: 3 },
-    elevation: 3,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 2,
   },
   botonHeroBloqueado: {
     backgroundColor: '#F5F7FA',
     borderWidth: 1,
-    borderColor: '#E2E8F0',
+    borderColor: colores.borde,
   },
   filaContenidoBoton: {
     flexDirection: 'row',
@@ -206,21 +202,19 @@ const styles = StyleSheet.create({
     backgroundColor: '#2E7D32',
   },
   textoBotonHeroActivo: {
-    fontSize: 15,
-    fontWeight: '800',
-    color: '#0B4EB5',
+    ...tipografia.cuerpoFuerte,
+    color: colores.azulProfundo,
+    fontWeight: '700',
   },
   textoBotonHeroDisponible: {
-    fontSize: 15.5,
-    fontWeight: '800',
-    color: '#0B4EB5',
-    letterSpacing: -0.2,
+    ...tipografia.cuerpoFuerte,
+    color: colores.azulProfundo,
+    fontWeight: '700',
   },
   textoBotonHeroBloqueado: {
-    fontSize: 15.5,
-    fontWeight: '700',
-    color: '#7A8B9E',
-    letterSpacing: -0.2,
+    ...tipografia.cuerpoFuerte,
+    color: colores.textoSuave,
+    fontWeight: '600',
   },
   filaGps: {
     flexDirection: 'row',
@@ -228,14 +222,14 @@ const styles = StyleSheet.create({
     gap: 6,
     paddingTop: 10,
     borderTopWidth: 1,
-    borderTopColor: 'rgba(255, 255, 255, 0.22)',
+    borderTopColor: 'rgba(255, 255, 255, 0.25)',
   },
   textoGps: {
-    fontSize: 12,
-    color: 'rgba(255, 255, 255, 0.85)',
+    ...tipografia.ayuda,
+    color: colores.espuma,
   },
   textoGpsEstado: {
     fontWeight: '700',
-    color: '#FFE082',
+    color: colores.blanco,
   },
 });

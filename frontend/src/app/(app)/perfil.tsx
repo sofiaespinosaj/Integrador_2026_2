@@ -219,7 +219,6 @@ function TarjetaVehiculo({
           <ItemPerfil icono="bank" etiqueta="Autoridad de tránsito" valor={vehiculo.autoridadTransito ?? undefined} />
           <ItemPerfil icono="calendar-range" etiqueta="Fecha de matrícula" valor={vehiculo.fechaMatricula ?? undefined} />
           <ItemPerfil icono="calendar-check" etiqueta="Fecha de expedición" valor={vehiculo.fechaExpedicion ?? undefined} />
-          <ItemPerfil icono="file-document-outline" etiqueta="Declaración de importación" valor={vehiculo.declaracionImportacion ?? undefined} />
 
           {/* Botones de acción del vehículo */}
           <View style={styles.accionesVehiculoFila}>
@@ -273,9 +272,9 @@ export default function PerfilScreen() {
   const [enviando, setEnviando] = useState(false);
   const [saliendo, setSaliendo] = useState(false);
 
-  // Estados de los desplegables del perfil (cerrados por defecto para conductor, excepto si se especifica por parámetro)
-  const [seccionPersonalAbierta, setSeccionPersonalAbierta] = useState(!esConductor);
-  const [seccionVehiculosAbierta, setSeccionVehiculosAbierta] = useState(true);
+  // Estados de los desplegables del perfil (cerrados por defecto tanto para cliente como para conductor)
+  const [seccionPersonalAbierta, setSeccionPersonalAbierta] = useState(false);
+  const [seccionVehiculosAbierta, setSeccionVehiculosAbierta] = useState(false);
   const [seccionLicenciaAbierta, setSeccionLicenciaAbierta] = useState(seccion === 'licencia');
 
   useEffect(() => {
