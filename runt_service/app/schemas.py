@@ -100,3 +100,54 @@ class RuntJobStatusResponse(BaseModel):
     error: Optional[str] = None
     created_at: str
     updated_at: str
+
+
+# ==========================================
+# Modelos para el Microservicio / Bot SIMIT
+# ==========================================
+
+class EstadoSimitJob(str, Enum):
+    Pendiente = "Pendiente"
+    Procesando = "Procesando"
+    Procesado = "Procesado"
+    Cancelado = "Cancelado"
+    Error = "Error"
+
+
+class ConsultaSimitRequest(BaseModel):
+    conductor_id: str = Field(
+        ...,
+        description="ID del conductor en la base de datos (UUID)",
+        examples=["550e8400-e29b-41d4-a716-446655440000"],
+    )
+    cedula: str = Field(
+        ...,
+        description="Cédula del conductor (solo dígitos numéricos)",
+        examples=["1053860546"],
+    )
+
+    @field_validator("cedula")
+    @classmethod
+    def validar_y_normalizar_cedula(cls, v: str) -> str:
+        return validar_cedula(v)
+
+
+class ConsultaSimitResponse(BaseModel):
+    job_id: str
+    estado: EstadoSimitJob
+    mensaje: str
+    conductor_id: str
+    cedula: str
+    created_at: str
+
+
+class SimitJobStatusResponse(BaseModel):
+    job_id: str
+    estado: EstadoSimitJob
+    conductor_id: str
+    cedula: str
+    resultado: Optional[Dict[str, Any]] = None
+    error: Optional[str] = None
+    created_at: str
+    updated_at: str
+
