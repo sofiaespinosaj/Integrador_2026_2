@@ -28,6 +28,8 @@ services:
       - NUM_WORKERS=10          # Configurable entre 5 y 10 trabajadores
       - JOB_TIMEOUT_SEC=120
       - DISPLAY=:99             # Servidor gráfico virtual Xvfb
+    env_file:
+      - ./backend/.env
     shm_size: '2gb'             # Memoria compartida para Chromium visual en Docker
     depends_on:
       redis:

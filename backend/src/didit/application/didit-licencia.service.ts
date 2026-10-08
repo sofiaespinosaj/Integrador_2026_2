@@ -45,6 +45,7 @@ export class DiditLicenciaService {
 
   // Límite de intentos de creación de sesiones por conductor (RNF-05)
   private readonly intentosSesionPorUsuario = new Map<string, number[]>();
+  private readonly intentosSimitPorUsuario = new Map<string, number[]>();
   private readonly MAX_INTENTOS_SESION = 5;
   private readonly VENTANA_INTENTOS_MS = 15 * 60 * 1000; // 15 minutos
 
@@ -390,16 +391,19 @@ export class DiditLicenciaService {
       throw new InternalServerErrorException('Error al actualizar el perfil del conductor.');
     }
 
-    // 8. Desencadenador para antecedentes (HU27)
+    // 8. Desencadenador automático para consulta SIMIT (HU35)
     this.logger.log(
-      `[HU27 TRIGGER] Licencia validada con éxito. Encolando consulta automática de antecedentes para Conductor ID=${conductor.id}, Cédula=${conductor.cedula}, Licencia=${datosExtraidos.numero_licencia}.`,
+      `[HU35 TRIGGER] Licencia validada con éxito. Encolando consulta automática SIMIT para Conductor ID=${conductor.id}, Cédula=${conductor.cedula}.`,
     );
+    this.dispararConsultaSimit(conductor.id, conductor.cedula).catch((err) => {
+      this.logger.error(`Error al disparar consulta SIMIT automática: ${err.message}`);
+    });
 
     return {
       session_id: sessionId,
       resultado: 'aprobado',
       mensaje:
-        'Licencia de conducción cargada y validada exitosamente. Tu perfil está en estado "Pendiente de verificación" a la espera de la consulta automática de antecedentes.',
+        'Licencia de conducción cargada y validada exitosamente. Tu perfil está en estado "Pendiente de verificación" a la espera de la consulta automática de antecedentes y SIMIT.',
       datos_licencia: {
         numero_licencia: datosExtraidos.numero_licencia,
         fecha_vencimiento: fechaVencIso,
@@ -798,4 +802,105 @@ export class DiditLicenciaService {
     this.logger.log(`Conductor ${conductor.id} (user ${user.id}) actualizó disponibilidad a ${nuevoEstado}`);
     return { success: true, estado_disponibilidad: nuevoEstado };
   }
+
+  /**
+   * Dispara la consulta automática en el microservicio SIMIT (HU35).
+   * Envía POST a {RUNT_SERVICE_URL}/simit/consultar con { conductor_id, cedula }.
+   */
+  async dispararConsultaSimit(conductorId: string, cedula: string): Promise<any> {
+    const runtServiceUrl = this.config
+      .get<string>('RUNT_SERVICE_URL', 'http://localhost:8001')
+      .replace(/\/+$/, '');
+    const targetUrl = `${runtServiceUrl}/simit/consultar`;
+
+    this.logger.log(
+      `[SIMIT TRIGGER] Disparando consulta automática SIMIT para Conductor ID=${conductorId}, Cédula=${cedula} en ${targetUrl}`,
+    );
+
+    try {
+      const response = await fetch(targetUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          conductor_id: conductorId,
+          cedula: cedula,
+        }),
+      });
+
+      if (!response.ok) {
+        const errText = await response.text();
+        this.logger.error(
+          `[SIMIT TRIGGER] Microservicio SIMIT respondió con error ${response.status}: ${errText}`,
+        );
+        return null;
+      }
+
+      const data = await response.json();
+      this.logger.log(
+        `[SIMIT TRIGGER] Consulta SIMIT encolada exitosamente: JobId=${data.job_id}, Estado=${data.estado}`,
+      );
+      return data;
+    } catch (error) {
+      this.logger.error(
+        `[SIMIT TRIGGER] Excepción al contactar microservicio SIMIT (${targetUrl}): ${(error as Error).message}`,
+      );
+      return null;
+    }
+  }
+
+  /**
+   * Dispara manualmente la consulta SIMIT utilizando el token de sesión del usuario autenticado.
+   * Rate limited por conductor: Máximo 3 consultas cada 15 minutos (RNF-05).
+   */
+  async dispararSimitConductorAutenticado(user: AuthUser): Promise<any> {
+    if (user.role !== 'conductor') {
+      throw new ForbiddenException('Solo los usuarios con rol conductor pueden solicitar la consulta SIMIT.');
+    }
+
+    // Rate Limiting por conductor (Máximo 3 intentos de consulta SIMIT cada 15 minutos)
+    const ahora = Date.now();
+    const timestamps = (this.intentosSimitPorUsuario.get(user.id) || []).filter(
+      (t) => ahora - t < this.VENTANA_INTENTOS_MS,
+    );
+
+    if (timestamps.length >= 3) {
+      this.logger.warn(`Límite de solicitudes SIMIT superado para usuario ${user.id}`);
+      throw new HttpException(
+        'Has superado el límite de solicitudes de consulta SIMIT (máximo 3 cada 15 minutos). Por favor intenta más tarde.',
+        HttpStatus.TOO_MANY_REQUESTS,
+      );
+    }
+
+    const { data: conductor, error } = await this.admin
+      .from('conductores')
+      .select('id, user_id, cedula, estado_verificacion')
+      .eq('user_id', user.id)
+      .maybeSingle();
+
+    if (error || !conductor) {
+      throw new ForbiddenException('Perfil de conductor no encontrado.');
+    }
+
+    if (!conductor.cedula) {
+      throw new BadRequestException('El conductor no tiene cédula registrada.');
+    }
+
+    const resultadoTrigger = await this.dispararConsultaSimit(conductor.id, conductor.cedula);
+    if (!resultadoTrigger) {
+      throw new InternalServerErrorException('No se pudo establecer conexión con el servicio SIMIT.');
+    }
+
+    // Registrar intento exitoso
+    timestamps.push(ahora);
+    this.intentosSimitPorUsuario.set(user.id, timestamps);
+
+    return {
+      success: true,
+      mensaje: 'Consulta SIMIT disparada exitosamente.',
+      conductor_id: conductor.id,
+      cedula: conductor.cedula,
+      simit_job: resultadoTrigger,
+    };
+  }
 }
+

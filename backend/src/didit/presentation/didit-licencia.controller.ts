@@ -61,6 +61,18 @@ export class DiditLicenciaController {
   }
 
   /**
+   * Dispara la consulta automática SIMIT utilizando el token de sesión del usuario autenticado.
+   * Rate limited: Máximo 5 peticiones cada 15 min por IP y por conductor (RNF-05).
+   */
+  @Post('disparar-simit')
+  @HttpCode(HttpStatus.OK)
+  @UseGuards(ThrottlerGuard)
+  @SkipThrottle({ login: true, registro: true, didit_session: true })
+  async dispararSimit(@CurrentUser() user: AuthUser) {
+    return this.diditLicenciaService.dispararSimitConductorAutenticado(user);
+  }
+
+  /**
    * Actualiza el estado de disponibilidad del conductor autenticado.
    * Valida estrictamente en el servidor que la licencia esté aprobada antes de permitir ponerse en línea.
    */
