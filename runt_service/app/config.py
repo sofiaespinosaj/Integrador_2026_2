@@ -17,3 +17,13 @@ JOB_TIMEOUT_SEC: int = int(os.getenv("JOB_TIMEOUT_SEC", "120"))
 JOB_TTL_SEC: int = int(os.getenv("JOB_TTL_SEC", "86400"))  # 24 horas de expiración en Redis
 QUEUE_KEY: str = "runt:queue:jobs"
 JOB_KEY_PREFIX: str = "runt:job:"
+
+# Configuración de cola SIMIT
+SIMIT_QUEUE_KEY: str = "simit:queue:jobs"
+SIMIT_JOB_KEY_PREFIX: str = "simit:job:"
+
+# Configuración de Supabase para guardar en verificaciones_conductor
+SUPABASE_URL: str = os.getenv("SUPABASE_URL", "https://qtzpdrhbfhlpjihljgop.supabase.co")
+SUPABASE_SERVICE_ROLE_KEY: str = os.getenv("SUPABASE_SERVICE_ROLE_KEY", "") or os.getenv("SUPABASE_ANON_KEY", "sb_secret_OZPwEbBl8jgvbWJJmnHcyg_SGrojzIG")
+
+

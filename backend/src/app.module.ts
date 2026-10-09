@@ -36,6 +36,7 @@ import { validateEnv } from './config/env.validation.js';
         { name: 'login', ttl: 15 * 60_000, limit: 5 },
         { name: 'registro', ttl: 60 * 60_000, limit: 10 },
         { name: 'didit_session', ttl: 15 * 60_000, limit: 5 },
+        { name: 'simit_consultar', ttl: 15 * 60_000, limit: 5 },
       ],
       errorMessage: 'Demasiados intentos. Intenta de nuevo en unos minutos',
     }),
