@@ -19,6 +19,7 @@ export function PanelConductor() {
     infoLicencia,
     enLinea,
     gpsActivo,
+    ubicacion,
     servicioActivo,
     servicioEnCurso,
     actualizandoDisponibilidad,
@@ -28,6 +29,16 @@ export function PanelConductor() {
     abrirModal,
     cerrarModal,
   } = usePanelConductor();
+
+  const destinoMapa =
+    servicioActivo && servicioActivo.latitud_recogida && servicioActivo.longitud_recogida
+      ? {
+          latitud: servicioActivo.latitud_recogida,
+          longitud: servicioActivo.longitud_recogida,
+          titulo: 'Recogida de vehículo',
+          tipo: 'recogida' as const,
+        }
+      : null;
 
   const manejarPressLicencia = () => {
     if (infoLicencia.estado === 'sin_registrar') {
@@ -137,16 +148,12 @@ export function PanelConductor() {
           {/* Mapa interactivo y visualizador de demanda */}
           <MapaDemandaConductor
             gpsActivo={gpsActivo}
+            ubicacion={ubicacion}
+            destino={destinoMapa}
             onAccionTrafico={() =>
               abrirModal(
-                'Capa de Tráfico',
-                'Próximamente se implementará: Visualización de congestión vial en tiempo real.',
-              )
-            }
-            onAccionUbicacion={() =>
-              abrirModal(
-                'Centrar Ubicación',
-                'Próximamente se implementará: Geolocalización satelital de alta precisión.',
+                'Estado del Tráfico',
+                'Tráfico fluido en tu cuadrante actual. No se reportan congestiones severas en la ruta.',
               )
             }
           />

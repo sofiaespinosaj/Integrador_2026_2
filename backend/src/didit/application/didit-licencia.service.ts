@@ -49,6 +49,10 @@ export class DiditLicenciaService {
   private readonly MAX_INTENTOS_SESION = 5;
   private readonly VENTANA_INTENTOS_MS = 15 * 60 * 1000; // 15 minutos
 
+  // Control de frecuencia para telemetría GPS (RNF: máx 1 reporte cada 2 segundos por conductor)
+  private readonly ultimaTelemetriaPorConductor = new Map<string, number>();
+  private readonly INTERVALO_MIN_TELEMETRIA_MS = 2000;
+
   constructor(
     private readonly apiClient: DiditApiClient,
     private readonly config: ConfigService,
@@ -922,13 +926,56 @@ export class DiditLicenciaService {
       throw new ForbiddenException('Perfil de conductor no encontrado.');
     }
 
-    // Determinar servicio_id si no vino en el payload
-    let servicioId = dto.servicio_id;
-    if (!servicioId) {
-      const activo = await this.obtenerServicioActivo(user);
-      if (activo.servicio?.id) {
-        servicioId = activo.servicio.id;
+    // 1. Verificación de Seguridad: Cuenta de conductor verificada o aprobada
+    const estaVerificado =
+      conductor.estado_verificacion === 'verificado' ||
+      conductor.estado_verificacion === 'aprobado';
+    if (!estaVerificado) {
+      throw new ForbiddenException(
+        `Tu cuenta de conductor no está verificada (estado actual: ${conductor.estado_verificacion}).`,
+      );
+    }
+
+    // 2. Verificación de Seguridad: Disponibilidad activa o servicio en curso
+    const activo = await this.obtenerServicioActivo(user);
+    const tieneServicioEnCurso = Boolean(activo.servicio?.id);
+
+    if (conductor.estado_disponibilidad !== 'disponible' && !tieneServicioEnCurso) {
+      throw new ForbiddenException(
+        'No puedes registrar ubicación GPS mientras estés fuera de línea o inactivo.',
+      );
+    }
+
+    // 3. Rate limiting / Throttling en memoria (evita ataques DoS / inundación de telemetría)
+    const ahora = Date.now();
+    const ultima = this.ultimaTelemetriaPorConductor.get(conductor.id) || 0;
+    if (ahora - ultima < this.INTERVALO_MIN_TELEMETRIA_MS) {
+      return { success: true, data: { throttled: true } };
+    }
+    this.ultimaTelemetriaPorConductor.set(conductor.id, ahora);
+
+    // 4. Mitigación IDOR: Validar que el servicio_id pertenezca al conductor autenticado
+    let servicioId: string | undefined = undefined;
+    if (dto.servicio_id) {
+      if (activo.servicio?.id === dto.servicio_id) {
+        servicioId = dto.servicio_id;
+      } else {
+        const { data: servVerif } = await this.admin
+          .from('servicios')
+          .select('id')
+          .eq('id', dto.servicio_id)
+          .eq('conductor_id', conductor.id)
+          .maybeSingle();
+
+        if (!servVerif) {
+          throw new ForbiddenException(
+            'El servicio especificado no corresponde al conductor autenticado.',
+          );
+        }
+        servicioId = servVerif.id;
       }
+    } else if (activo.servicio?.id) {
+      servicioId = activo.servicio.id;
     }
 
     const payload: Record<string, any> = {
