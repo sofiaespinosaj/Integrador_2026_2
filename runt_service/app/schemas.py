@@ -59,6 +59,21 @@ def validar_cedula(v: str) -> str:
     return limpia
 
 
+def validar_uuid(v: str) -> str:
+    """
+    Valida y normaliza un UUID versión 4 estándar.
+    Previene inyecciones de parámetros en URLs de Supabase PostgREST.
+    """
+    import uuid
+    if not v:
+        raise ValueError("El conductor_id no puede estar vacío.")
+    try:
+        val = uuid.UUID(str(v).strip())
+        return str(val)
+    except Exception:
+        raise ValueError(f"El identificador '{v}' no tiene un formato UUID válido.")
+
+
 class ConsultaRuntRequest(BaseModel):
     placa: str = Field(
         ...,
@@ -126,6 +141,11 @@ class ConsultaSimitRequest(BaseModel):
         examples=["1053860546"],
     )
 
+    @field_validator("conductor_id")
+    @classmethod
+    def validar_y_normalizar_conductor_id(cls, v: str) -> str:
+        return validar_uuid(v)
+
     @field_validator("cedula")
     @classmethod
     def validar_y_normalizar_cedula(cls, v: str) -> str:
@@ -150,4 +170,106 @@ class SimitJobStatusResponse(BaseModel):
     error: Optional[str] = None
     created_at: str
     updated_at: str
+
+
+# ==========================================
+# Modelos para RUNT Licencias de Conducción (HU27)
+# ==========================================
+
+CATEGORIAS_AUTOMOVIL_VALIDAS = {"B1", "B2", "B3", "C1", "C2", "C3"}
+CATEGORIAS_MOTO_SOLO = {"A1", "A2"}
+
+
+def validar_primer_apellido(v: str) -> str:
+    """
+    Valida y normaliza el primer apellido del conductor.
+    Toma la primera palabra, convierte a mayúsculas y remueve tildes.
+    Rechaza números o símbolos no alfabéticos.
+    """
+    if not v or not str(v).strip():
+        raise ValueError("El primer apellido no puede estar vacío.")
+
+    import unicodedata
+    palabra = str(v).strip().split()[0]
+    sin_tildes = (
+        unicodedata.normalize("NFKD", palabra)
+        .encode("ASCII", "ignore")
+        .decode("utf-8")
+        .upper()
+    )
+    limpio = re.sub(r"[^A-ZÑ]", "", sin_tildes)
+    if not limpio or len(limpio) < 2:
+        raise ValueError(
+            f"El primer apellido '{v}' es inválido. Debe contener al menos 2 letras."
+        )
+    return limpio
+
+
+class EstadoRuntLicenciaJob(str, Enum):
+    Pendiente = "Pendiente"
+    Procesando = "Procesando"
+    Procesado = "Procesado"
+    Cancelado = "Cancelado"
+    Error = "Error"
+
+
+class ConsultaRuntLicenciaRequest(BaseModel):
+    conductor_id: str = Field(
+        ...,
+        description="ID del conductor en la base de datos (UUID)",
+        examples=["550e8400-e29b-41d4-a716-446655440000"],
+    )
+    cedula: str = Field(
+        ...,
+        description="Número de documento / cédula del conductor",
+        examples=["1053860546"],
+    )
+    primer_apellido: str = Field(
+        ...,
+        description="Primer apellido del conductor (solo primera palabra)",
+        examples=["GARCIA"],
+    )
+    tipo_documento: Optional[str] = Field(
+        "C",
+        description="Tipo de documento (C: Cédula de Ciudadanía, E: Cédula de Extranjería, P: Pasaporte)",
+        examples=["C"],
+    )
+
+    @field_validator("conductor_id")
+    @classmethod
+    def validar_y_normalizar_conductor_id(cls, v: str) -> str:
+        return validar_uuid(v)
+
+    @field_validator("cedula")
+    @classmethod
+    def validar_y_normalizar_cedula(cls, v: str) -> str:
+        return validar_cedula(v)
+
+    @field_validator("primer_apellido")
+    @classmethod
+    def validar_y_normalizar_primer_apellido(cls, v: str) -> str:
+        return validar_primer_apellido(v)
+
+
+class ConsultaRuntLicenciaResponse(BaseModel):
+    job_id: str
+    estado: EstadoRuntLicenciaJob
+    mensaje: str
+    conductor_id: str
+    cedula: str
+    primer_apellido: str
+    created_at: str
+
+
+class RuntLicenciaJobStatusResponse(BaseModel):
+    job_id: str
+    estado: EstadoRuntLicenciaJob
+    conductor_id: str
+    cedula: str
+    primer_apellido: str
+    resultado: Optional[Dict[str, Any]] = None
+    error: Optional[str] = None
+    created_at: str
+    updated_at: str
+
 

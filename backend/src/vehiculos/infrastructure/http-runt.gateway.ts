@@ -10,11 +10,16 @@ import {
 export class HttpRuntGateway implements RuntGateway {
   private readonly logger = new Logger(HttpRuntGateway.name);
   private readonly runtServiceUrl: string;
+  private readonly runtApiKey: string;
 
   constructor(configService: ConfigService) {
     this.runtServiceUrl = configService
       .get<string>('RUNT_SERVICE_URL', 'http://localhost:8001')
       .replace(/\/+$/, '');
+    this.runtApiKey = configService.get<string>(
+      'RUNT_SERVICE_API_KEY',
+      'lavacarti-internal-secret-key-2026',
+    );
   }
 
   async consultarVehiculo(placa: string, cedula: string): Promise<EncolarRuntResult> {
@@ -24,7 +29,10 @@ export class HttpRuntGateway implements RuntGateway {
     try {
       const response = await fetch(targetUrl, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          'X-API-Key': this.runtApiKey,
+        },
         body: JSON.stringify({ placa, cedula }),
       });
 
@@ -52,7 +60,11 @@ export class HttpRuntGateway implements RuntGateway {
     const targetUrl = `${this.runtServiceUrl}/runt/status/${jobId}`;
 
     try {
-      const response = await fetch(targetUrl);
+      const response = await fetch(targetUrl, {
+        headers: {
+          'X-API-Key': this.runtApiKey,
+        },
+      });
       if (!response.ok) {
         throw new BadGatewayException(`El microservicio RUNT respondió con error ${response.status}`);
       }

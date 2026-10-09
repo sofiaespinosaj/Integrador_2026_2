@@ -68,9 +68,21 @@ export class DiditLicenciaController {
   @Post('disparar-simit')
   @HttpCode(HttpStatus.OK)
   @UseGuards(ThrottlerGuard)
-  @SkipThrottle({ login: true, registro: true, didit_session: true })
+  @SkipThrottle({ login: true, registro: true, didit_session: true, runt_consultar: true })
   async dispararSimit(@CurrentUser() user: AuthUser) {
     return this.diditLicenciaService.dispararSimitConductorAutenticado(user);
+  }
+
+  /**
+   * Dispara la consulta automática RUNT de Licencia utilizando el token de sesión del usuario autenticado (HU27).
+   * Rate limited: Máximo 5 peticiones cada 15 min por IP y por conductor (RNF-05).
+   */
+  @Post('disparar-runt')
+  @HttpCode(HttpStatus.OK)
+  @UseGuards(ThrottlerGuard)
+  @SkipThrottle({ login: true, registro: true, didit_session: true, simit_consultar: true })
+  async dispararRunt(@CurrentUser() user: AuthUser) {
+    return this.diditLicenciaService.dispararRuntConductorAutenticado(user);
   }
 
   /**

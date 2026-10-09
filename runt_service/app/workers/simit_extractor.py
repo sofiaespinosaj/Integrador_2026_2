@@ -237,20 +237,7 @@ async def _ejecutar_sesion_simit(
                     "El conductor registra infracciones o acuerdos pendientes en el SIMIT."
                 )
 
-            # Generar captura de pantalla de evidencia
-            recordings_dir = Path("/app/recordings") if os.path.exists("/app/recordings") else Path("./recordings")
-            recordings_dir.mkdir(parents=True, exist_ok=True)
-            timestamp_str = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
-            evidencia_filename = f"simit_{cedula}_{timestamp_str}.png"
-            evidencia_filepath = recordings_dir / evidencia_filename
-
-            try:
-                await page.screenshot(path=str(evidencia_filepath), full_page=True)
-                evidencia_url = str(evidencia_filepath)
-            except Exception as e:
-                logger.warning(f"No se pudo guardar la captura de pantalla: {e}")
-                evidencia_url = f"evidencia_simit_{cedula}_{timestamp_str}.png"
-
+            evidencia_url = None
             now_iso = datetime.now(timezone.utc).isoformat()
 
             # Reglas de negocio para revisado_por y revisado_at

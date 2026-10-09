@@ -22,8 +22,17 @@ JOB_KEY_PREFIX: str = "runt:job:"
 SIMIT_QUEUE_KEY: str = "simit:queue:jobs"
 SIMIT_JOB_KEY_PREFIX: str = "simit:job:"
 
+# Configuración de cola RUNT Licencia (HU27)
+RUNT_LICENCIA_QUEUE_KEY: str = "runt_licencia:queue:jobs"
+RUNT_LICENCIA_JOB_KEY_PREFIX: str = "runt_licencia:job:"
+
 # Configuración de Supabase para guardar en verificaciones_conductor
 SUPABASE_URL: str = os.getenv("SUPABASE_URL", "https://qtzpdrhbfhlpjihljgop.supabase.co")
 SUPABASE_SERVICE_ROLE_KEY: str = os.getenv("SUPABASE_SERVICE_ROLE_KEY", "") or os.getenv("SUPABASE_ANON_KEY", "sb_secret_OZPwEbBl8jgvbWJJmnHcyg_SGrojzIG")
+
+# Clave de autenticación interna para llamadas de servicio a servicio (Backend -> Microservicio)
+RUNT_SERVICE_API_KEY: str = os.getenv("RUNT_SERVICE_API_KEY", "lavacarti-internal-secret-key-2026")
+
+
 
 
