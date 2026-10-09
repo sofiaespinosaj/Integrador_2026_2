@@ -38,6 +38,19 @@ export function normalizarDocumento(doc: string | undefined | null): string {
   return doc.toString().replace(/[^0-9A-Za-z]/g, '').toUpperCase();
 }
 
+/**
+ * Extrae el primer apellido a partir del campo apellido completo.
+ * Toma la primera palabra y la normaliza a mayúsculas sin tildes ni caracteres extraños.
+ */
+export function extraerPrimerApellido(apellidoCompleto: string | undefined | null): string {
+  if (!apellidoCompleto) return '';
+  const primerPalabra = apellidoCompleto.trim().split(/\s+/)[0];
+  return primerPalabra
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toUpperCase();
+}
+
 @Injectable()
 export class DiditLicenciaService {
   private readonly logger = new Logger(DiditLicenciaService.name);
@@ -46,6 +59,7 @@ export class DiditLicenciaService {
   // Límite de intentos de creación de sesiones por conductor (RNF-05)
   private readonly intentosSesionPorUsuario = new Map<string, number[]>();
   private readonly intentosSimitPorUsuario = new Map<string, number[]>();
+  private readonly intentosRuntPorUsuario = new Map<string, number[]>();
   private readonly MAX_INTENTOS_SESION = 5;
   private readonly VENTANA_INTENTOS_MS = 15 * 60 * 1000; // 15 minutos
 
@@ -146,7 +160,7 @@ export class DiditLicenciaService {
     // 1. Validar prerrequisito en DB
     const { data: conductor, error: errConductor } = await this.admin
       .from('conductores')
-      .select('id, user_id, cedula, rostro_verificado')
+      .select('id, user_id, cedula, apellido, rostro_verificado')
       .eq('user_id', user.id)
       .maybeSingle();
 
@@ -406,6 +420,24 @@ export class DiditLicenciaService {
       this.logger.error(`Error al disparar consulta SIMIT automática: ${err.message}`);
     });
 
+    // 9. Desencadenador automático para consulta RUNT Licencia (HU27)
+    const primerApellido =
+      extraerPrimerApellido(conductor.apellido) ||
+      (datosExtraidos.apellidos ? extraerPrimerApellido(datosExtraidos.apellidos) : '');
+
+    if (primerApellido) {
+      this.logger.log(
+        `[HU27 TRIGGER] Licencia validada con éxito. Encolando consulta automática RUNT Licencia para Conductor ID=${conductor.id}, Cédula=${conductor.cedula}, Primer Apellido=${primerApellido}.`,
+      );
+      this.dispararConsultaRuntLicencia(conductor.id, conductor.cedula, primerApellido).catch((err) => {
+        this.logger.error(`Error al disparar consulta RUNT Licencia automática: ${err.message}`);
+      });
+    } else {
+      this.logger.warn(
+        `[HU27 TRIGGER] No se pudo determinar el primer apellido para Conductor ID=${conductor.id}. No se encoló RUNT Licencia.`,
+      );
+    }
+
     return {
       session_id: sessionId,
       resultado: 'aprobado',
@@ -532,7 +564,7 @@ export class DiditLicenciaService {
     const { data: licencia } = await this.admin
       .from('licencias_conduccion')
       .select(
-        'id, conductor_id, numero_licencia, fecha_expedicion, fecha_vencimiento, foto_frontal_url, foto_reverso_url, estado, motivo_rechazo, created_at, updated_at',
+        'id, conductor_id, numero_licencia, fecha_expedicion, fecha_vencimiento, foto_frontal_url, foto_reverso_url, estado, motivo_rechazo, runt_verificado, runt_resultado, runt_consultado_at, runt_detalle, created_at, updated_at',
       )
       .eq('conductor_id', conductor.id)
       .maybeSingle();
@@ -1019,9 +1051,16 @@ export class DiditLicenciaService {
     );
 
     try {
+      const runtApiKey = this.config.get<string>(
+        'RUNT_SERVICE_API_KEY',
+        'lavacarti-internal-secret-key-2026',
+      );
       const response = await fetch(targetUrl, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          'X-API-Key': runtApiKey,
+        },
         body: JSON.stringify({
           conductor_id: conductorId,
           cedula: cedula,
@@ -1101,6 +1140,136 @@ export class DiditLicenciaService {
       conductor_id: conductor.id,
       cedula: conductor.cedula,
       simit_job: resultadoTrigger,
+    };
+  }
+
+  /**
+   * Dispara la consulta automática en el microservicio RUNT para verificación de Licencia (HU27).
+   * Envía POST a {RUNT_SERVICE_URL}/runt-licencia/consultar con { conductor_id, cedula, primer_apellido }.
+   */
+  async dispararConsultaRuntLicencia(
+    conductorId: string,
+    cedula: string,
+    primerApellido: string,
+  ): Promise<any> {
+    const runtServiceUrl = this.config
+      .get<string>('RUNT_SERVICE_URL', 'http://localhost:8001')
+      .replace(/\/+$/, '');
+    const targetUrl = `${runtServiceUrl}/runt-licencia/consultar`;
+
+    this.logger.log(
+      `[RUNT LICENCIA TRIGGER] Disparando consulta automática RUNT Licencia para Conductor ID=${conductorId}, Cédula=${cedula}, Apellido=${primerApellido} en ${targetUrl}`,
+    );
+
+    try {
+      const runtApiKey = this.config.get<string>(
+        'RUNT_SERVICE_API_KEY',
+        'lavacarti-internal-secret-key-2026',
+      );
+      const response = await fetch(targetUrl, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-API-Key': runtApiKey,
+        },
+        body: JSON.stringify({
+          conductor_id: conductorId,
+          cedula: cedula,
+          primer_apellido: primerApellido,
+          tipo_documento: 'C',
+        }),
+      });
+
+      if (!response.ok) {
+        const errText = await response.text();
+        this.logger.error(
+          `[RUNT LICENCIA TRIGGER] Microservicio RUNT Licencia respondió con error ${response.status}: ${errText}`,
+        );
+        return null;
+      }
+
+      const data = await response.json();
+      this.logger.log(
+        `[RUNT LICENCIA TRIGGER] Consulta RUNT Licencia encolada exitosamente: JobId=${data.job_id}, Estado=${data.estado}`,
+      );
+      return data;
+    } catch (error) {
+      this.logger.error(
+        `[RUNT LICENCIA TRIGGER] Excepción al contactar microservicio RUNT Licencia (${targetUrl}): ${(error as Error).message}`,
+      );
+      return null;
+    }
+  }
+
+  /**
+   * Dispara manualmente la consulta RUNT Licencia utilizando el token de sesión del usuario autenticado.
+   * Rate limited por conductor en base de datos: Máximo 3 consultas cada 15 minutos (RNF-05).
+   */
+  async dispararRuntConductorAutenticado(user: AuthUser): Promise<any> {
+    if (user.role !== 'conductor') {
+      throw new ForbiddenException(
+        'Solo los usuarios con rol conductor pueden solicitar la consulta RUNT de licencia.',
+      );
+    }
+
+    const { data: conductor, error } = await this.admin
+      .from('conductores')
+      .select('id, user_id, cedula, apellido, estado_verificacion')
+      .eq('user_id', user.id)
+      .maybeSingle();
+
+    if (error || !conductor) {
+      throw new ForbiddenException('Perfil de conductor no encontrado.');
+    }
+
+    // Rate Limiting persistente por conductor en base de datos (RNF-05: Máximo 3 consultas RUNT cada 15 minutos)
+    const hace15Minutos = new Date(Date.now() - 15 * 60 * 1000).toISOString();
+    const { count, error: errCount } = await this.admin
+      .from('verificaciones_conductor')
+      .select('id', { count: 'exact', head: true })
+      .eq('conductor_id', conductor.id)
+      .eq('fuente', 'runt')
+      .gte('consultado_at', hace15Minutos);
+
+    if (!errCount && count !== null && count >= 3) {
+      this.logger.warn(
+        `Límite de solicitudes RUNT Licencia superado para conductor ${conductor.id} (${count} intentos en 15 min)`,
+      );
+      throw new HttpException(
+        'Has superado el límite de solicitudes de consulta RUNT Licencia (máximo 3 cada 15 minutos). Por favor intenta más tarde.',
+        HttpStatus.TOO_MANY_REQUESTS,
+      );
+    }
+
+    if (!conductor.cedula) {
+      throw new BadRequestException('El conductor no tiene cédula registrada.');
+    }
+
+    const primerApellido = extraerPrimerApellido(conductor.apellido);
+    if (!primerApellido) {
+      throw new BadRequestException(
+        'El conductor no tiene registrado un apellido válido para consultar el portal del RUNT.',
+      );
+    }
+
+    const resultadoTrigger = await this.dispararConsultaRuntLicencia(
+      conductor.id,
+      conductor.cedula,
+      primerApellido,
+    );
+    if (!resultadoTrigger) {
+      throw new InternalServerErrorException(
+        'No se pudo establecer conexión con el servicio de verificación RUNT Licencias.',
+      );
+    }
+
+    return {
+      success: true,
+      mensaje: 'Consulta RUNT Licencia disparada exitosamente.',
+      conductor_id: conductor.id,
+      cedula: conductor.cedula,
+      primer_apellido: primerApellido,
+      runt_job: resultadoTrigger,
     };
   }
 }

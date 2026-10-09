@@ -13,8 +13,8 @@ async def guardar_verificacion_conductor(
     fuente: str,
     resultado: str,
     detalle: str,
-    evidencia_url: str,
     consultado_at: str,
+    evidencia_url: Optional[str] = None,
     revisado_por: Optional[str] = None,
     revisado_at: Optional[str] = None,
 ) -> Optional[Dict[str, Any]]:
@@ -80,9 +80,9 @@ async def guardar_verificacion_conductor(
                 
                 # Acción final sobre el estado del conductor tras verificación SIMIT
                 if fuente_enum == "simit":
-                    nuevo_estado = "aprobado" if resultado_enum == "aprobado" else "bloqueado"
+                    nuevo_estado = "aprobado" if resultado_enum == "aprobado" else "rechazado"
                     cond_payload = {"estado_verificacion": nuevo_estado}
-                    if nuevo_estado == "bloqueado":
+                    if nuevo_estado == "rechazado":
                         cond_payload["estado_disponibilidad"] = "inactivo"
                     
                     cond_url = f"{SUPABASE_URL.rstrip('/')}/rest/v1/conductores?id=eq.{conductor_id}"
@@ -91,6 +91,35 @@ async def guardar_verificacion_conductor(
                         logger.info(f"✅ Estado del conductor {conductor_id} actualizado a '{nuevo_estado}' en 'conductores'.")
                     else:
                         logger.error(f"⚠️ Error actualizando estado de conductor {conductor_id}: HTTP {upd_res.status_code} {upd_res.text}")
+
+                # Acción final sobre licencia y conductor tras verificación RUNT (HU27)
+                elif fuente_enum == "runt":
+                    # 1. Actualizar licencias_conduccion
+                    lic_payload = {
+                        "runt_verificado": True,
+                        "runt_resultado": resultado_enum,
+                        "runt_consultado_at": consultado_at,
+                        "runt_detalle": detalle,
+                    }
+                    lic_url = f"{SUPABASE_URL.rstrip('/')}/rest/v1/licencias_conduccion?conductor_id=eq.{conductor_id}"
+                    upd_lic = await client.patch(lic_url, json=lic_payload, headers=headers)
+                    if upd_lic.status_code in (200, 204):
+                        logger.info(f"✅ Trazabilidad RUNT actualizada en 'licencias_conduccion' para conductor {conductor_id}.")
+                    else:
+                        logger.warning(f"⚠️ Nota: No se actualizó 'licencias_conduccion' ({upd_lic.status_code}): {upd_lic.text}")
+
+                    # 2. Si hay hallazgos o error, pasar conductor a rechazado / inactivo
+                    if resultado_enum != "aprobado":
+                        cond_payload = {
+                            "estado_verificacion": "rechazado",
+                            "estado_disponibilidad": "inactivo",
+                        }
+                        cond_url = f"{SUPABASE_URL.rstrip('/')}/rest/v1/conductores?id=eq.{conductor_id}"
+                        upd_cond = await client.patch(cond_url, json=cond_payload, headers=headers)
+                        if upd_cond.status_code in (200, 204):
+                            logger.info(f"⚠️ Conductor {conductor_id} actualizado a 'rechazado'/'inactivo' debido a hallazgos en RUNT.")
+                        else:
+                            logger.warning(f"⚠️ Error actualizando conductor: HTTP {upd_cond.status_code} {upd_cond.text}")
 
                 data = response.json()
                 return data[0] if isinstance(data, list) and data else payload

@@ -36,7 +36,6 @@ services:
         condition: service_healthy
     volumes:
       - ./runt_service:/app
-      - ./runt_service/recordings:/app/recordings
     restart: unless-stopped
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:8001/health"]
