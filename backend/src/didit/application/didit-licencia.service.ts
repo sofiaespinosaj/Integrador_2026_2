@@ -104,8 +104,11 @@ export class DiditLicenciaService {
       );
     }
 
-    // 3. Si ya tiene licencia aprobada y vigente, no se permite crear nueva sesión redundante
-    if (conductor.estado_verificacion === 'aprobado' && conductor.vencimiento_licencia) {
+    // 3. Si ya tiene licencia verificada/aprobada y vigente, no se permite crear nueva sesión redundante
+    const yaVerificado =
+      conductor.estado_verificacion === 'verificado' ||
+      conductor.estado_verificacion === 'aprobado';
+    if (yaVerificado && conductor.vencimiento_licencia) {
       const fechaVenc = new Date(conductor.vencimiento_licencia);
       if (!isNaN(fechaVenc.getTime()) && fechaVenc.getTime() > Date.now()) {
         throw new ConflictException(
@@ -781,10 +784,38 @@ export class DiditLicenciaService {
       throw new ForbiddenException('Perfil de conductor no encontrado.');
     }
 
-    if (enLinea && conductor.estado_verificacion !== 'aprobado') {
+    const estaVerificado =
+      conductor.estado_verificacion === 'verificado' ||
+      conductor.estado_verificacion === 'aprobado';
+
+    if (enLinea && !estaVerificado) {
       throw new ForbiddenException(
-        `No puedes ponerte en línea: tu licencia de conducción no está aprobada (estado actual: ${conductor.estado_verificacion}).`,
+        `No puedes ponerte en línea: tu perfil de conductor no está verificado (estado actual: ${conductor.estado_verificacion}).`,
       );
+    }
+
+    if (!enLinea) {
+      const { data: serviciosActivos, error: errorServicios } = await this.admin
+        .from('servicios')
+        .select('id, estado')
+        .eq('conductor_id', conductor.id)
+        .in('estado', [
+          'conductor_asignado',
+          'en_camino_recogida',
+          'inspeccion_inicial',
+          'en_camino_lavadero',
+          'en_lavadero',
+          'lavado_en_proceso',
+          'lavado_terminado',
+          'en_camino_regreso',
+        ])
+        .limit(1);
+
+      if (!errorServicios && serviciosActivos && serviciosActivos.length > 0) {
+        throw new ConflictException(
+          'No puedes pausar tu disponibilidad ni desactivar el GPS mientras tengas un servicio en curso.',
+        );
+      }
     }
 
     const nuevoEstado = enLinea ? 'disponible' : 'inactivo';
@@ -801,6 +832,129 @@ export class DiditLicenciaService {
 
     this.logger.log(`Conductor ${conductor.id} (user ${user.id}) actualizó disponibilidad a ${nuevoEstado}`);
     return { success: true, estado_disponibilidad: nuevoEstado };
+  }
+
+  /**
+   * Consulta el servicio activo asignado al conductor autenticado (HU11).
+   */
+  async obtenerServicioActivo(user: AuthUser): Promise<{
+    conductor_id: string;
+    estado_disponibilidad: string;
+    servicio: {
+      id: string;
+      cliente_id: string;
+      vehiculo_id: string;
+      tipo_lavado_id: string;
+      estado: string;
+      direccion_recogida: string;
+      latitud_recogida: number;
+      longitud_recogida: number;
+      direccion_entrega: string;
+      latitud_entrega: number;
+      longitud_entrega: number;
+      fecha_hora_recogida: string;
+      created_at: string;
+    } | null;
+  }> {
+    if (user.role !== 'conductor') {
+      throw new ForbiddenException('Solo los conductores pueden consultar su servicio activo.');
+    }
+
+    const { data: conductor, error } = await this.admin
+      .from('conductores')
+      .select('id, user_id, estado_verificacion, estado_disponibilidad')
+      .eq('user_id', user.id)
+      .maybeSingle();
+
+    if (error || !conductor) {
+      throw new ForbiddenException('Perfil de conductor no encontrado.');
+    }
+
+    const { data: servicio, error: errorServicio } = await this.admin
+      .from('servicios')
+      .select(
+        'id, cliente_id, vehiculo_id, tipo_lavado_id, estado, direccion_recogida, latitud_recogida, longitud_recogida, direccion_entrega, latitud_entrega, longitud_entrega, fecha_hora_recogida, created_at',
+      )
+      .eq('conductor_id', conductor.id)
+      .in('estado', [
+        'conductor_asignado',
+        'en_camino_recogida',
+        'inspeccion_inicial',
+        'en_camino_lavadero',
+        'en_lavadero',
+        'lavado_en_proceso',
+        'lavado_terminado',
+        'en_camino_regreso',
+      ])
+      .order('created_at', { ascending: false })
+      .limit(1)
+      .maybeSingle();
+
+    if (errorServicio) {
+      this.logger.error(`Error consultando servicio activo para conductor ${conductor.id}: ${errorServicio.message}`);
+    }
+
+    return {
+      conductor_id: conductor.id,
+      estado_disponibilidad: conductor.estado_disponibilidad,
+      servicio: servicio ?? null,
+    };
+  }
+
+  /**
+   * Registra una traza de geolocalización en la tabla `ubicaciones_conductor` (HU11).
+   */
+  async registrarUbicacion(
+    user: AuthUser,
+    dto: { latitud: number; longitud: number; servicio_id?: string },
+  ): Promise<{ success: boolean; data: any }> {
+    if (user.role !== 'conductor') {
+      throw new ForbiddenException('Solo los conductores pueden registrar coordenadas GPS.');
+    }
+
+    const { data: conductor, error: errCond } = await this.admin
+      .from('conductores')
+      .select('id, user_id, estado_verificacion, estado_disponibilidad')
+      .eq('user_id', user.id)
+      .maybeSingle();
+
+    if (errCond || !conductor) {
+      throw new ForbiddenException('Perfil de conductor no encontrado.');
+    }
+
+    // Determinar servicio_id si no vino en el payload
+    let servicioId = dto.servicio_id;
+    if (!servicioId) {
+      const activo = await this.obtenerServicioActivo(user);
+      if (activo.servicio?.id) {
+        servicioId = activo.servicio.id;
+      }
+    }
+
+    const payload: Record<string, any> = {
+      conductor_id: conductor.id,
+      latitud: dto.latitud,
+      longitud: dto.longitud,
+    };
+    if (servicioId) {
+      payload.servicio_id = servicioId;
+    }
+
+    const { data, error } = await this.admin
+      .from('ubicaciones_conductor')
+      .insert(payload)
+      .select()
+      .maybeSingle();
+
+    if (error) {
+      this.logger.warn(`No se pudo persistir en ubicaciones_conductor: ${error.message}`);
+      return { success: false, data: null };
+    }
+
+    return {
+      success: true,
+      data,
+    };
   }
 
   /**

@@ -29,7 +29,7 @@ export interface AuthUser {
   numeroLicencia?: string;
   vencimientoLicencia?: string;
   fotoLicenciaUrl?: string;
-  estadoVerificacion?: 'sin_registrar' | 'pendiente' | 'aprobado' | 'rechazado';
+  estadoVerificacion?: 'sin_registrar' | 'pendiente' | 'aprobado' | 'verificado' | 'rechazado';
   estadoDisponibilidad?: 'disponible' | 'no_disponible' | 'bloqueado';
 }
 
@@ -37,7 +37,7 @@ export interface ConductorLicenciaInfo {
   numeroLicencia?: string;
   vencimientoLicencia?: string;
   fotoLicenciaUrl?: string;
-  estadoVerificacion?: 'sin_registrar' | 'pendiente' | 'aprobado' | 'rechazado';
+  estadoVerificacion?: 'sin_registrar' | 'pendiente' | 'aprobado' | 'verificado' | 'rechazado';
   estadoDisponibilidad?: 'disponible' | 'no_disponible' | 'bloqueado';
   categoriasAutorizadas?: string[];
 }

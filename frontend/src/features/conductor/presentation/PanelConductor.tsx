@@ -18,6 +18,10 @@ export function PanelConductor() {
     user,
     infoLicencia,
     enLinea,
+    gpsActivo,
+    servicioActivo,
+    servicioEnCurso,
+    actualizandoDisponibilidad,
     cambiarDisponibilidad,
     modalVisible,
     modalContenido,
@@ -41,7 +45,13 @@ export function PanelConductor() {
 
   const manejarCambioDisponibilidad = () => {
     if (enLinea) {
-      // Si ya está en línea, puede pausar libremente
+      if (servicioEnCurso) {
+        abrirModal(
+          'Servicio en curso',
+          'Tienes un servicio activo asignado. Por seguridad y trazabilidad del cliente, no puedes pausar tu disponibilidad ni desactivar el GPS hasta entregar el vehículo.',
+        );
+        return;
+      }
       cambiarDisponibilidad();
       return;
     }
@@ -97,13 +107,25 @@ export function PanelConductor() {
           <BarraDisponibilidad
             enLinea={enLinea}
             bloqueado={infoLicencia.estado !== 'aprobado'}
+            gpsActivo={gpsActivo}
+            servicioEnCurso={servicioEnCurso}
+            actualizando={actualizandoDisponibilidad}
             onCambiarDisponibilidad={manejarCambioDisponibilidad}
-            onPressGps={() =>
-              abrirModal(
-                'Transmisión GPS',
-                'Próximamente se implementará: La transmisión de ubicación GPS en tiempo real se activará automáticamente al aceptar un servicio.',
-              )
-            }
+            onPressGps={() => {
+              if (gpsActivo) {
+                abrirModal(
+                  'Transmisión GPS Activa',
+                  servicioEnCurso
+                    ? 'Tu posición se transmite en tiempo real durante todo el traslado del vehículo hacia el lavadero y de regreso al cliente.'
+                    : 'GPS activo y transmitiendo posición. Estás en línea listo para recibir asignaciones cercanas.',
+                );
+              } else {
+                abrirModal(
+                  'Transmisión GPS Inactiva',
+                  'El GPS se activará automáticamente al pulsar «Ponerme en línea» una vez tu licencia de conducción sea aprobada.',
+                );
+              }
+            }}
           />
 
           {/* Métricas rápidas del día (Hoy $0 COP, 0 Servicios completados - Rating eliminado) */}
@@ -114,6 +136,7 @@ export function PanelConductor() {
 
           {/* Mapa interactivo y visualizador de demanda */}
           <MapaDemandaConductor
+            gpsActivo={gpsActivo}
             onAccionTrafico={() =>
               abrirModal(
                 'Capa de Tráfico',
@@ -128,8 +151,17 @@ export function PanelConductor() {
             }
           />
 
-          {/* Sección de Servicios Asignados (Estado vacío idéntico al mockup) */}
+          {/* Sección de Servicios Asignados (Muestra servicio activo si existe o estado vacío) */}
           <ModuloServiciosAsignados
+            servicioActivo={servicioActivo}
+            onPressServicio={() => {
+              if (servicioActivo) {
+                abrirModal(
+                  `Servicio #${servicioActivo.id.slice(0, 8).toUpperCase()}`,
+                  `Estado actual: ${servicioActivo.estado.replace(/_/g, ' ')}\nDirección de recogida: ${servicioActivo.direccion_recogida}\nDirección de entrega: ${servicioActivo.direccion_entrega}`,
+                );
+              }
+            }}
             onPressFiltros={() =>
               abrirModal(
                 'Filtros de Servicios',

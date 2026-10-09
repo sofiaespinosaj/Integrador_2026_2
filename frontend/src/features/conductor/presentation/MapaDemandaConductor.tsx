@@ -4,11 +4,13 @@ import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { colores, radio, tipografia } from '@/core/ui/tema';
 
 interface MapaDemandaConductorProps {
+  gpsActivo?: boolean;
   onAccionTrafico?: () => void;
   onAccionUbicacion?: () => void;
 }
 
 export function MapaDemandaConductor({
+  gpsActivo = false,
   onAccionTrafico,
   onAccionUbicacion,
 }: MapaDemandaConductorProps) {
@@ -45,8 +47,14 @@ export function MapaDemandaConductor({
 
       {/* Chip inferior: estado de GPS */}
       <View style={styles.pillGpsInferior}>
-        <MaterialCommunityIcons name="satellite-variant" size={13} color={colores.textoSuave} />
-        <Text style={styles.textoGpsInferior}>GPS en espera de activación</Text>
+        <MaterialCommunityIcons
+          name="satellite-variant"
+          size={13}
+          color={gpsActivo ? '#008537' : colores.textoSuave}
+        />
+        <Text style={[styles.textoGpsInferior, gpsActivo && { color: colores.texto, fontWeight: '700' }]}>
+          {gpsActivo ? 'GPS transmitiendo en tiempo real' : 'GPS en espera de activación'}
+        </Text>
       </View>
 
       {/* Botones flotantes de acción rápida */}
