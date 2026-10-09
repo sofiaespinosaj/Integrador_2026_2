@@ -1,56 +1,98 @@
-import React from 'react';
+import React, { useRef } from 'react';
 import { StyleSheet, Text, View, TouchableOpacity } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { colores, radio, tipografia } from '@/core/ui/tema';
+import { MapaRealLeaflet, type MapaRealLeafletRef, type DestinoMapa } from './MapaRealLeaflet';
+
+interface UbicacionSimple {
+  latitud: number;
+  longitud: number;
+  precision?: number;
+}
 
 interface MapaDemandaConductorProps {
+  gpsActivo?: boolean;
+  ubicacion?: UbicacionSimple | null;
+  destino?: DestinoMapa | null;
   onAccionTrafico?: () => void;
   onAccionUbicacion?: () => void;
 }
 
 export function MapaDemandaConductor({
+  gpsActivo = false,
+  ubicacion = null,
+  destino = null,
   onAccionTrafico,
   onAccionUbicacion,
 }: MapaDemandaConductorProps) {
+  const mapaRef = useRef<MapaRealLeafletRef>(null);
+
+  const manejarRecentrar = () => {
+    if (gpsActivo && ubicacion) {
+      mapaRef.current?.centrarUbicacion();
+    }
+    if (onAccionUbicacion) {
+      onAccionUbicacion();
+    }
+  };
+
+  const hayMapaReal = Boolean(gpsActivo && ubicacion && ubicacion.latitud && ubicacion.longitud);
+
   return (
     <View style={styles.contenedor}>
-      {/* Fondo estilizado que simula el plano cartográfico */}
-      <View style={styles.fondoMapa}>
-        <View style={styles.rejillaMapaHorizontal} />
-        <View style={styles.rejillaMapaVertical} />
-        <View style={styles.rutaSimulada} />
-      </View>
+      {hayMapaReal && ubicacion ? (
+        /* Mapa real interactivo con OpenStreetMap y Leaflet */
+        <MapaRealLeaflet
+          ref={mapaRef}
+          latitud={ubicacion.latitud}
+          longitud={ubicacion.longitud}
+          precision={ubicacion.precision}
+          destino={destino}
+          activo={gpsActivo}
+        />
+      ) : (
+        /* Fondo cartográfico en espera de activación GPS */
+        <View style={styles.fondoMapa}>
+          <View style={styles.rejillaMapaHorizontal} />
+          <View style={styles.rejillaMapaVertical} />
+          <View style={styles.rutaSimulada} />
+          <View style={styles.contenedorMarcadorCentral}>
+            <View style={styles.anilloRadarExterior} />
+            <View style={styles.anilloRadarMedio} />
+            <View style={styles.marcadorConductor}>
+              <MaterialCommunityIcons name="navigation" size={18} color={colores.blanco} />
+            </View>
+          </View>
+        </View>
+      )}
 
       {/* Chips superiores de demanda y lavaderos aliados */}
-      <View style={styles.filaPillsSuperiores}>
+      <View style={styles.filaPillsSuperiores} pointerEvents="box-none">
         <View style={styles.pillDemanda}>
           <View style={styles.puntoDemanda} />
-          <Text style={styles.textoPillDemanda}>El Poblado: Demanda normal</Text>
+          <Text style={styles.textoPillDemanda}>Zona de alta demanda</Text>
         </View>
 
         <View style={styles.pillLavaderos}>
           <MaterialCommunityIcons name="storefront-outline" size={14} color={colores.azul} />
-          <Text style={styles.textoPillLavaderos}>2 Lavaderos activos</Text>
-        </View>
-      </View>
-
-      {/* Indicador de posición central del conductor */}
-      <View style={styles.contenedorMarcadorCentral}>
-        <View style={styles.anilloRadarExterior} />
-        <View style={styles.anilloRadarMedio} />
-        <View style={styles.marcadorConductor}>
-          <MaterialCommunityIcons name="navigation" size={18} color={colores.blanco} />
+          <Text style={styles.textoPillLavaderos}>1 Lavadero aliado</Text>
         </View>
       </View>
 
       {/* Chip inferior: estado de GPS */}
-      <View style={styles.pillGpsInferior}>
-        <MaterialCommunityIcons name="satellite-variant" size={13} color={colores.textoSuave} />
-        <Text style={styles.textoGpsInferior}>GPS en espera de activación</Text>
+      <View style={styles.pillGpsInferior} pointerEvents="none">
+        <MaterialCommunityIcons
+          name="satellite-variant"
+          size={13}
+          color={gpsActivo ? '#008537' : colores.textoSuave}
+        />
+        <Text style={[styles.textoGpsInferior, gpsActivo && { color: colores.texto, fontWeight: '700' }]}>
+          {gpsActivo ? 'GPS transmitiendo en tiempo real' : 'GPS en espera de activación'}
+        </Text>
       </View>
 
       {/* Botones flotantes de acción rápida */}
-      <View style={styles.controlesFlotantes}>
+      <View style={styles.controlesFlotantes} pointerEvents="box-none">
         <TouchableOpacity
           style={styles.botonFlotante}
           activeOpacity={0.8}
@@ -62,9 +104,13 @@ export function MapaDemandaConductor({
         <TouchableOpacity
           style={styles.botonFlotante}
           activeOpacity={0.8}
-          onPress={onAccionUbicacion}
+          onPress={manejarRecentrar}
         >
-          <MaterialCommunityIcons name="crosshairs-gps" size={20} color={colores.azul} />
+          <MaterialCommunityIcons
+            name="crosshairs-gps"
+            size={20}
+            color={gpsActivo ? colores.azul : colores.textoSuave}
+          />
         </TouchableOpacity>
       </View>
     </View>
@@ -73,7 +119,7 @@ export function MapaDemandaConductor({
 
 const styles = StyleSheet.create({
   contenedor: {
-    height: 220,
+    height: 260,
     backgroundColor: '#E8EFF7',
     borderRadius: radio.tarjeta,
     overflow: 'hidden',
@@ -91,6 +137,8 @@ const styles = StyleSheet.create({
   fondoMapa: {
     ...StyleSheet.absoluteFill,
     backgroundColor: '#E4ECF5',
+    justifyContent: 'center',
+    alignItems: 'center',
   },
   rejillaMapaHorizontal: {
     position: 'absolute',
@@ -129,6 +177,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
     gap: 8,
+    zIndex: 10,
   },
   pillDemanda: {
     flexDirection: 'row',
@@ -217,10 +266,16 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
-    backgroundColor: 'rgba(255, 255, 255, 0.9)',
+    backgroundColor: 'rgba(255, 255, 255, 0.92)',
     paddingHorizontal: 8,
     paddingVertical: 4,
     borderRadius: 12,
+    zIndex: 10,
+    shadowColor: colores.azulProfundo,
+    shadowOpacity: 0.08,
+    shadowRadius: 3,
+    shadowOffset: { width: 0, height: 1 },
+    elevation: 2,
   },
   textoGpsInferior: {
     ...tipografia.ayuda,
@@ -231,6 +286,7 @@ const styles = StyleSheet.create({
     right: 12,
     bottom: 12,
     gap: 8,
+    zIndex: 10,
   },
   botonFlotante: {
     width: 36,
@@ -240,9 +296,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     shadowColor: colores.azulProfundo,
-    shadowOpacity: 0.12,
+    shadowOpacity: 0.15,
     shadowRadius: 6,
     shadowOffset: { width: 0, height: 2 },
-    elevation: 3,
+    elevation: 4,
   },
 });

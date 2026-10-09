@@ -19,6 +19,7 @@ import type { DiditCreateSessionResponse } from '../domain/didit.types.js';
 import type { VerifyLicenciaStatusResponse } from '../domain/didit-licencia.types.js';
 import { VerifyLicenciaStatusDto } from './dto/verify-licencia.dto.js';
 import { CambiarDisponibilidadDto } from './dto/cambiar-disponibilidad.dto.js';
+import { RegistrarUbicacionDto } from './dto/registrar-ubicacion.dto.js';
 
 @Controller('didit/licencia')
 @RequiereAceptacion('biometria')
@@ -83,6 +84,26 @@ export class DiditLicenciaController {
     @Body() body: CambiarDisponibilidadDto,
   ): Promise<{ success: boolean; estado_disponibilidad: string }> {
     return this.diditLicenciaService.actualizarDisponibilidad(user, body.en_linea);
+  }
+
+  /**
+   * Consulta el servicio activo asignado al conductor autenticado (HU11).
+   */
+  @Get('servicio-activo')
+  async consultarServicioActivo(@CurrentUser() user: AuthUser) {
+    return this.diditLicenciaService.obtenerServicioActivo(user);
+  }
+
+  /**
+   * Registra telemetría de ubicación GPS del conductor en ubicaciones_conductor (HU11).
+   */
+  @Post('ubicacion')
+  @HttpCode(HttpStatus.OK)
+  async registrarUbicacion(
+    @CurrentUser() user: AuthUser,
+    @Body() dto: RegistrarUbicacionDto,
+  ) {
+    return this.diditLicenciaService.registrarUbicacion(user, dto);
   }
 
   /**
