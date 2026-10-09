@@ -15,6 +15,7 @@ import { VehiculosModule } from './vehiculos/vehiculos.module.js';
 import { PoliticasGuard } from './legal/presentation/politicas.guard.js';
 import { RequiereAceptacionGuard } from './legal/presentation/requiere-aceptacion.guard.js';
 import { ServiciosModule } from './servicios/servicios.module.js';
+import { LavaderosModule } from './lavaderos/lavaderos.module.js';
 import { JwtAuthGuard } from './auth/presentation/guards/jwt-auth.guard.js';
 import { RolesGuard } from './auth/presentation/guards/roles.guard.js';
 import { HttpExceptionFilter } from './common/http-exception.filter.js';
@@ -47,6 +48,7 @@ import { validateEnv } from './config/env.validation.js';
     RetencionModule,
     VehiculosModule,
     ServiciosModule,
+    LavaderosModule,
     // HU33: estado de la cuenta (lo lee el guard global) y eliminación de cuenta.
     EstadoCuentaModule,
     CuentaModule,
