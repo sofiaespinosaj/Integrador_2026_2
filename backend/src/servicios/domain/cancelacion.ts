@@ -1,3 +1,5 @@
+import type { ServicioDetalle } from './servicio.js';
+
 // Cancelación del cliente (HU29). La REGLA (estados, umbral, conductor, tarifa) vive en la base, en la función
 // `cancelacion_evaluar`; el backend solo traduce. Aquí están los tipos y los textos del contrato.
 
@@ -47,3 +49,7 @@ export type ResultadoCancelacion =
       conductorId: string | null;
     }
   | { tipo: 'cambio_cotizacion'; cotizacion: CotizacionCancelacion };
+
+// Respuesta de POST /servicios/:id/cancelar: el detalle de siempre (lista y detalle NO exponen el cobro) más lo que quedó
+// guardado de la cancelación.
+export type RespuestaCancelacion = ServicioDetalle & { cancelacion: CancelacionGuardada };

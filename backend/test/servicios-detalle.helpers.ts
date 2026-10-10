@@ -5,7 +5,6 @@ import { Reloj } from '../src/servicios/domain/reloj.js';
 import type {
   ClienteDelUsuario,
   DatosActualizacion,
-  DatosCancelacion,
   FiltroServicios,
   ServicioDetalleGuardado,
 } from '../src/servicios/domain/servicio.js';
@@ -67,13 +66,6 @@ export function repositorioDetalleEnMemoria() {
         ...(fechaHoraRecogida !== undefined && { fechaHoraRecogida }),
         ...(indicacionesAcceso !== undefined && { indicacionesAcceso }),
       };
-      estado.servicios.set(s.id, nuevo);
-      return nuevo;
-    }),
-    cancelar: vi.fn(async (datos: DatosCancelacion) => {
-      const s = estado.servicios.get(datos.id);
-      if (!s || s.clienteId !== datos.clienteId || s.estado !== 'solicitado') return null;
-      const nuevo = { ...s, estado: 'cancelado' };
       estado.servicios.set(s.id, nuevo);
       return nuevo;
     }),

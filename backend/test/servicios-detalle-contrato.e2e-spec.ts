@@ -195,22 +195,4 @@ describe('HU06 contrato de consultar, editar y cancelar con el repositorio real 
     });
   });
 
-  it('POST …/cancelar: 200, el UPDATE lleva estado, hora y actor, solo donde sigue en «solicitado»', async () => {
-    const res = await llamar('post', `/servicios/${FILA.id}/cancelar`);
-    expect(res.status).toBe(200);
-    expect(res.body.estado).toBe('cancelado');
-    expect(Object.keys(res.body).sort()).toEqual(CLAVES);
-
-    expect(escrituras).toHaveLength(1);
-    expect(escrituras[0].cambio).toEqual({
-      estado: 'cancelado',
-      cancelado_at: '2026-10-05T01:24:40.000Z',
-      cancelado_por: 'user-1',
-    });
-    expect(escrituras[0].filtros.filter(([m]) => m === 'eq')).toEqual([
-      ['eq', ['id', FILA.id]],
-      ['eq', ['cliente_id', 'cli-1']],
-      ['eq', ['estado', 'solicitado']],
-    ]);
-  });
 });

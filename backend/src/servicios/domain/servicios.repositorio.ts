@@ -1,7 +1,6 @@
 import type {
   ClienteDelUsuario,
   DatosActualizacion,
-  DatosCancelacion,
   DatosNuevoServicio,
   FiltroServicios,
   ServicioDetalleGuardado,
@@ -41,7 +40,4 @@ export abstract class ServiciosRepositorio {
   // es de `limiteEdicion` o posterior. null = ninguna fila cumplió (otro estado, plazo vencido o ajeno).
   // No toca precio, estado ni updated_at (lo mantiene el trigger servicios_updated_at).
   abstract actualizar(datos: DatosActualizacion): Promise<ServicioDetalleGuardado | null>;
-  // UPDATE atómico a «cancelado», solo si es del cliente y sigue en «solicitado». null = ninguna fila.
-  // El historial lo escribe el trigger registrar_cambio_estado (cambiado_por nulo con la llave de servicio).
-  abstract cancelar(datos: DatosCancelacion): Promise<ServicioDetalleGuardado | null>;
 }
