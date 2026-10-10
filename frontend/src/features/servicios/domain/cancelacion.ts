@@ -7,6 +7,11 @@ import { UTC_OFFSET_COLOMBIA_MINUTOS } from './tarjeta';
 
 export const MSG_TARIFA_POR_DEFINIR = 'valor por definir';
 
+// Mensajes de la hoja (los mismos que usa el backend en sus 409).
+export const MSG_COSTO_CAMBIO = 'El costo de cancelar cambió. Revísalo y confirma de nuevo';
+export const MSG_SERVICIO_YA_AVANZO = 'El servicio ya avanzó y no se puede cancelar';
+export const MSG_NO_ENCONTRADO = 'No encontramos este servicio';
+
 // Códigos 409 del backend en POST /servicios/:id/cancelar.
 export const CODIGO_CANCELACION_CAMBIO = 'CANCELACION_CAMBIO';
 export const CODIGO_SERVICIO_YA_AVANZO = 'SERVICIO_YA_AVANZO';

@@ -10,7 +10,9 @@ import { botonesDetalle, clasificarErrorAccion, motivoSiNoPuedeCancelar } from '
 import type { ServicioDetalle } from '@/features/servicios/domain/detalle';
 import { filasDetalle } from '@/features/servicios/domain/tarjeta';
 import { estadoHttp } from '@/features/servicios/infrastructure/errores-http';
-import { cancelarServicio, getServicio } from '@/features/servicios/infrastructure/servicios.api';
+import { getServicio, type ServicioCancelado } from '@/features/servicios/infrastructure/servicios.api';
+import { textoResultado } from '@/features/servicios/domain/cancelacion';
+import { HojaCancelacion } from '@/features/servicios/presentation/HojaCancelacion';
 import { ResumenSolicitud } from '@/features/servicios/presentation/ResumenSolicitud';
 import { progresoServicio } from '@/features/home/domain/progreso';
 import { useServicioEnVivo } from '@/features/trazabilidad/application/useServicioEnVivo';
@@ -34,14 +36,10 @@ export default function DetalleServicioScreen() {
   const [mensajeError, setMensajeError] = useState('');
   // Falló una recarga pero ya hay datos en pantalla: se avisa sin taparlos.
   const [recargaFallida, setRecargaFallida] = useState(false);
-  const [errorAccion, setErrorAccion] = useState<string | null>(null);
-  // El último intento falló por la red o el servidor (no por un 409): el botón pasa a «Reintentar cancelación».
-  const [reintentable, setReintentable] = useState(false);
-  const [cancelando, setCancelando] = useState(false);
+  // La hoja de confirmación de la cancelación (HU29) cotiza al abrirse y envía la cancelación ella misma.
+  const [hojaAbierta, setHojaAbierta] = useState(false);
   const trazabilidad = useTrazabilidad(String(id));
   const hayDatos = useRef(false);
-  // Un doble toque no debe enviar dos cancelaciones (el estado tarda un ciclo en reflejarse).
-  const enviando = useRef(false);
 
   const volverALista = useCallback(
     () => (router.canGoBack() ? router.back() : router.replace('/servicios' as Href)),
@@ -86,44 +84,28 @@ export default function DetalleServicioScreen() {
   // Al abrir y al volver (después de editar): detalle y seguimiento al día.
   useFocusEffect(
     useCallback(() => {
-      setErrorAccion(null);
-      setReintentable(false);
       void recargarTodo();
     }, [recargarTodo]),
   );
 
-  const cancelar = async () => {
-    if (enviando.current) return;
-    enviando.current = true;
-    setCancelando(true);
-    setErrorAccion(null);
-    setReintentable(false);
-    try {
-      // 200 también si ya estaba cancelado (reintento seguro): se trata como éxito.
-      await cancelarServicio(String(id));
-      volverALista();
-    } catch (error) {
-      const clase = clasificarErrorAccion(estadoHttp(error));
-      if (clase === 'noEncontrado') {
-        mostrarNoEncontrado();
-      } else if (clase === 'conflicto') {
-        // El estado o el plazo cambiaron: se muestra el motivo del servidor y se recarga el detalle (sin reintentar).
-        const motivo = mensajeDeError(error);
-        setErrorAccion(motivo);
-        Alert.alert('No se puede cancelar', motivo);
-        await recargarTodo();
-      } else {
-        setErrorAccion(mensajeDeError(error));
-        setReintentable(true);
-      }
-    } finally {
-      enviando.current = false;
-      setCancelando(false);
-    }
+  // La hoja cerró sin cancelar (o después de un aviso, p. ej. «el servicio ya avanzó»): se actualiza el detalle.
+  const cerrarHoja = () => {
+    setHojaAbierta(false);
+    void recargarTodo();
   };
 
-  // «Cancelar servicio»: si el backend no lo permite, la alerta con su motivo (sin llamar al servidor); si lo
-  // permite, una confirmación explícita antes de enviar.
+  const alCancelar = (cancelado: ServicioCancelado) => {
+    setHojaAbierta(false);
+    Alert.alert('Servicio cancelado', textoResultado(cancelado.cancelacion), [{ text: 'Aceptar', onPress: volverALista }], { cancelable: false });
+  };
+
+  const alNoEncontrado = () => {
+    setHojaAbierta(false);
+    mostrarNoEncontrado();
+  };
+
+  // «Cancelar servicio»: si el backend no lo permite (por el estado), la alerta con su motivo sin abrir nada; si lo
+  // permite, se abre la hoja con el tiempo que falta y el costo antes de enviar.
   const pedirCancelacion = () => {
     if (!servicio) return;
     const motivo = motivoSiNoPuedeCancelar(servicio.acciones);
@@ -131,10 +113,7 @@ export default function DetalleServicioScreen() {
       Alert.alert('No se puede cancelar', motivo);
       return;
     }
-    Alert.alert('Cancelar servicio', '¿Seguro que quieres cancelar?', [
-      { text: 'Volver', style: 'cancel' },
-      { text: 'Cancelar servicio', style: 'destructive', onPress: () => void cancelar() },
-    ]);
+    setHojaAbierta(true);
   };
 
   const botones = servicio ? botonesDetalle(servicio) : null;
@@ -163,7 +142,6 @@ export default function DetalleServicioScreen() {
           {recargaFallida ? (
             <Aviso tipo="info" texto="No pudimos actualizar el detalle. Revisa tu conexión; te mostramos lo último que conocíamos" />
           ) : null}
-          {errorAccion ? <Aviso texto={errorAccion} /> : null}
           <ResumenSolicitud filas={filasDetalle(servicio)} />
           <View style={styles.seguimiento}>
             <Text style={styles.tituloSeguimiento} accessibilityRole="header">
@@ -190,22 +168,27 @@ export default function DetalleServicioScreen() {
               <Boton
                 texto="Editar reserva"
                 icono="pencil-outline"
-                deshabilitado={cancelando}
                 onPress={() => router.push(`/servicios/${encodeURIComponent(servicio.id)}/editar` as Href)}
               />
             </View>
           ) : null}
           {botones.mostrarCancelar ? (
             <Boton
-              texto={reintentable ? 'Reintentar cancelación' : 'Cancelar servicio'}
+              texto="Cancelar servicio"
               variante="secundario"
               icono="close-circle-outline"
-              cargando={cancelando}
               onPress={pedirCancelacion}
             />
           ) : null}
         </>
       ) : null}
+      <HojaCancelacion
+        visible={hojaAbierta}
+        servicioId={String(id)}
+        onCerrar={cerrarHoja}
+        onCancelado={alCancelar}
+        onNoEncontrado={alNoEncontrado}
+      />
     </FondoLavado>
   );
 }

@@ -4,6 +4,8 @@ import {
   CODIGO_SERVICIO_YA_AVANZO,
   esCotizacion,
   loVisto,
+  MSG_COSTO_CAMBIO,
+  MSG_SERVICIO_YA_AVANZO,
   MSG_TARIFA_POR_DEFINIR,
   textoCosto,
   textoResultado,
@@ -135,5 +137,12 @@ describe('esCotizacion y loVisto', () => {
   it('los códigos son los del backend', () => {
     expect(CODIGO_CANCELACION_CAMBIO).toBe('CANCELACION_CAMBIO');
     expect(CODIGO_SERVICIO_YA_AVANZO).toBe('SERVICIO_YA_AVANZO');
+  });
+});
+
+describe('mensajes de la hoja', () => {
+  it('coinciden con los del backend', () => {
+    expect(MSG_COSTO_CAMBIO).toBe('El costo de cancelar cambió. Revísalo y confirma de nuevo');
+    expect(MSG_SERVICIO_YA_AVANZO).toBe('El servicio ya avanzó y no se puede cancelar');
   });
 });
