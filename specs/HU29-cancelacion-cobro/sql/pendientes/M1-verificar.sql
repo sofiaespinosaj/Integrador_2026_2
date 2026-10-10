@@ -16,8 +16,8 @@ begin
     when sqlstate 'ZZ999' then v := false;
     when others then v := true;
   end;
+  return v;
 end $f$;
-end \$;
 
 insert into t_pruebas values
   ('segunda_fila_rechazada', pg_temp.rechaza('insert into public.parametros_cancelacion (id, umbral_minutos) values (false, 60)')),
@@ -49,6 +49,8 @@ with checks as (select jsonb_build_object(
   'check_monto_con_cobro',    exists (select 1 from pg_constraint where conrelid = 'public.servicios'::regclass and conname = 'servicios_monto_cobro_con_cobro'),
   'trigger_monto_activo',     exists (select 1 from pg_trigger where tgrelid = 'public.servicios'::regclass and tgname = 'servicios_proteger_monto' and tgenabled = 'O'),
   'funcion_monto_es_invoker', (select not p.prosecdef from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname = 'proteger_monto_cobro'),
+  'funcion_monto_search_path_fijo', (select p.proconfig @> array['search_path=public, pg_temp']
+        from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname = 'proteger_monto_cobro'),
   'proteger_campos_servicio_intacta', (select md5(replace(p.prosrc, E'\r', '')) = '2caa074a6ec7817238cc5c8691b6939e'
         from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname = 'proteger_campos_servicio'),
   'cancelar_servicio_intacta', (select md5(replace(p.prosrc, E'\r', '')) = '246ceac25c5869890fca9c8a2b2a97ac'

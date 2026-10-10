@@ -75,10 +75,11 @@ end $$;
 
 -- 3. Candado de la columna nueva ----------------------------------------------------
 -- SECURITY INVOKER (como proteger_campos_servicio): current_user es quien ejecuta el INSERT o UPDATE.
+-- search_path fijo con pg_temp al final, como el resto de funciones de la HU09 y de esta HU.
 create or replace function public.proteger_monto_cobro()
  returns trigger
  language plpgsql
- set search_path to 'public'
+ set search_path to 'public', 'pg_temp'
 as $function$
 begin
   if es_usuario_app() then

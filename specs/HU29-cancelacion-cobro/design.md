@@ -54,7 +54,7 @@ monto    = tarifa vigente si aplica (NULL si la tarifa no está definida), si no
 |---|---|
 | `parametros_cancelacion` | `id boolean PK default true CHECK (id)` (fila única), `umbral_minutos integer NOT NULL CHECK (> 0)`, `tarifa_desplazamiento numeric CHECK (> 0)` (NULL = sin definir), `updated_at`. RLS activa **sin políticas**; `SELECT` solo `service_role`. Se siembra `umbral = 120` y **tarifa NULL** (no se inventa ninguna cifra). |
 | `servicios.monto_cobro_desplazamiento numeric NULL` | Monto cobrado en el instante de cancelar. CHECK `NULL o > 0`; CHECK «solo con `cobro_desplazamiento`». `cobro_desplazamiento` (boolean, NOT NULL, default false) se conserva. |
-| Trigger `servicios_proteger_monto` (función `proteger_monto_cobro`) | **Nuevo y aparte.** Ningún usuario de la app (`es_usuario_app()`, admin incluido) crea ni cambia la columna por la API. **Por qué hace falta:** `proteger_campos_servicio` no conoce la columna nueva y el conductor tiene una política de `UPDATE` sobre sus servicios; sin este trigger podría escribir un monto. Se evita tocar `proteger_campos_servicio` (RNF-03). |
+| Trigger `servicios_proteger_monto` (función `proteger_monto_cobro`) | **Nuevo y aparte.** Ningún usuario de la app (`es_usuario_app()`, admin incluido) crea ni cambia la columna por la API. **Por qué hace falta:** `proteger_campos_servicio` no conoce la columna nueva y el conductor tiene una política de `UPDATE` sobre sus servicios; sin este trigger podría escribir un monto. Se evita tocar `proteger_campos_servicio` (RNF-03). La función es `SECURITY INVOKER` con `search_path = public, pg_temp`. |
 
 Cambiar tarifa o umbral (lo hace Sofía en el editor SQL como `postgres`): `update parametros_cancelacion set tarifa_desplazamiento = <valor > 0>, updated_at = now();`. Solo afecta a cancelaciones **futuras**: el monto se guarda al cancelar.
 
@@ -169,9 +169,9 @@ Mensajes HU33 (`cuenta/domain/codigos.ts`):
 | Código | Antes | Después (propuesta) |
 |---|---|---|
 | `SERVICIOS_SOLICITADOS` | «Cancela tus servicios solicitados antes de continuar. Si alguno está a menos de 2 horas de la recogida, podrás cancelarlo cuando pase la hora de recogida» | «Cancela tus servicios solicitados antes de continuar» |
-| `SERVICIO_EN_CURSO` | «Tienes un servicio en curso. Podrás continuar cuando termine» | «Tienes un servicio en curso. Si todavía no recogieron tu vehículo, puedes cancelarlo; si no, podrás continuar cuando termine» |
+| `SERVICIO_EN_CURSO` | «Tienes un servicio en curso. Podrás continuar cuando termine» | «Tienes un servicio en curso. Si el conductor aún no llegó por tu vehículo, puedes cancelarlo; si no, podrás continuar cuando termine» (texto final aprobado por Sofía) |
 
-(Y el comentario de `codigos.ts:26-27`.) El texto de `SERVICIO_EN_CURSO` se revisa porque `conductor_asignado` y `en_camino_recogida` cuentan como «en curso» en `bloqueo_cuenta` y ahora **sí** se pueden cancelar. Pruebas: `codigos.spec.ts` y `probar-flujo-hu33.mjs:573`.
+(Y el comentario de `codigos.ts:26-27`.) El texto de `SERVICIO_EN_CURSO` (aprobado, Q-D) se revisa porque `conductor_asignado` y `en_camino_recogida` cuentan como «en curso» en `bloqueo_cuenta` y ahora **sí** se pueden cancelar. Pruebas: `codigos.spec.ts` (se actualiza con el texto final) y `probar-flujo-hu33.mjs:573`.
 
 ### 4.4 Ubicaciones del conductor (HU11, aviso)
 
@@ -370,14 +370,21 @@ flowchart LR
 ## 11. Avisos al equipo (textos para enviar)
 
 1. **M1 (cambio de esquema):** «HU29 agrega la tabla `parametros_cancelacion` (una fila: umbral y tarifa de desplazamiento; sin políticas, solo `service_role`), la columna nulable `servicios.monto_cobro_desplazamiento` y un trigger nuevo `servicios_proteger_monto` que impide que cualquier usuario de la app (admin incluido) la escriba. No cambia ninguna función ni política existente. `cobro_desplazamiento` sigue igual.»
-2. **M2:** «HU29 agrega tres funciones: `cancelacion_evaluar` (interna), `cotizar_cancelacion_servicio` y `cancelar_servicio_cliente` (solo `service_role`). Quien cancele un servicio **como cliente** debe pasar por el backend (`POST /servicios/:id/cancelar`). No se modifican `cambiar_estado_servicio`, `proteger_campos_servicio` ni `registrar_cambio_estado`.»
+2. **M2:** «HU29 agrega tres funciones: `cancelacion_evaluar` (interna), `cotizar_cancelacion_servicio` y `cancelar_servicio_cliente` (solo `service_role`). Quien cancele un servicio **como cliente** debe pasar por el backend (`POST /servicios/:id/cancelar`). No se modifican `cambiar_estado_servicio`, `proteger_campos_servicio` ni `registrar_cambio_estado`. **Importante para la HU09:** `cancelar_servicio_cliente` **también FIJA las variables de transacción `motor.*`** (servicio, actor, rol `cliente`, motivo) que lee `registrar_cambio_estado`; hasta ahora solo las fijaba `cambiar_estado_servicio`. El comentario de la migración 1 de la HU09 y su diseño que dicen que ninguna otra función las fija (verificado el 2026-10-07) **quedan desactualizados**; cualquier verificación futura de «quién fija `motor.*`» debe incluir esta función.»
 3. **M3:** «HU29 quita `EXECUTE` a `authenticated` sobre `cancelar_servicio(uuid)`: ya no se puede llamar con un token de usuario (la app no la usa). El admin cancela por `POST /servicios/:id/transicion` con motivo.»
 4. **HU11/HU25:** «HU29 toca `canalConductor.ts`, `usePanelConductor.ts`, `domain/conductor.ts` y, en el backend, `registrarUbicacion` (`didit-licencia.service.ts`): el panel se suscribe (solo lectura, sin usar el contenido del evento) a los cambios de `servicios` del conductor, y el backend ignora el `servicio_id` de un servicio que ya no está en curso.»
 5. **HU06/HU32:** «Cotizar y cancelar un servicio dejan de bloquearse cuando el cliente tiene documentos pendientes de re-aceptar (`@PermitePoliticasPendientes()` en el controlador nuevo). La cancelación ya no se bloquea entre 0 y 2 h: cobra (con conductor) o es gratis (sin conductor).»
 6. **HU33:** «Se reescriben los mensajes `SERVICIOS_SOLICITADOS` y `SERVICIO_EN_CURSO` (la cancelación ahora es posible hasta `en_camino_recogida`).»
 7. **Los 7 errores de lint** que no son de esta HU: ver `diagnostico.md` §14 (HU25/HU11, HU03, HU32).
 
-## 12. Riesgos y preguntas abiertas
+## 12. Puntos a comprobar al ejecutar
+
+- **md5 de `cambiar_estado_servicio` (`61bc7d81…`).** El valor sale del JSON de C0 (`61bc7d8169dbe53d675c8dc7a5ae5de6`), copiado a mano a `M2-verificar.sql`. Si `M2-verificar` muestra `cambiar_estado_servicio_intacta = false`, la causa más probable es un error al transcribirlo (o CRLF en la definición). **No se cambia la guarda sin comparar** con el md5 que dio la verificación de la HU09 (`specs/HU09-transicion-estados`, M2-verificar). Lo mismo para `proteger_campos_servicio` (`2caa074a…`), `registrar_cambio_estado` (`ed8f3653…`) y `cancelar_servicio` (`246ceac2…`).
+- **Revisión de sintaxis hecha sin base.** Los 12 archivos `.sql` de la HU29 pasaron el analizador de PostgreSQL (`pglast`, en un entorno virtual temporal fuera del repositorio, sin base ni Docker), incluidos los cuerpos PL/pgSQL y los `DO`. Eso **no** prueba el comportamiento ni los nombres de objetos: lo hacen `M1-verificar`, `M2-verificar` y `M2-prueba-bordes` al ejecutarse.
+- **`documentos_legales`** tiene las columnas `tipo`, `version` y `activo` (migración HU32, sin `ALTER` posterior): `C1` las usa.
+- **Datos base de `M2-prueba-bordes`:** vehículo con su propio cliente (`vehiculos.cliente_id`), tipo de lavado **activo** y un conductor; si falta alguno, la prueba dice «omitida».
+
+## 13. Riesgos y preguntas abiertas
 
 - **Q-A · Hallazgo §10.1:** confirmar que cotizar y cancelar deben poder hacerse con documentos pendientes (revierte una decisión de la HU06).
 - **Q-B · Supuesto de §6.4:** «detener el rastreo» = dejar de ligarlo al servicio cancelado; el conductor sigue en línea. ¿Correcto?
