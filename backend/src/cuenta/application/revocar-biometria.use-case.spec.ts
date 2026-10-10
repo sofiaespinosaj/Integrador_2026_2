@@ -67,6 +67,13 @@ describe('RevocarBiometriaUseCase (HU33, RF-70 a RF-76)', () => {
     expect(didit.borrarSesion).not.toHaveBeenCalled();
   });
 
+  it('SERVICIO_EN_CURSO para un conductor: texto sin invitar a cancelar', async () => {
+    const { useCase, repo } = preparar();
+    repo.revocarBiometria.mockResolvedValue({ tipo: 'bloqueo', codigo: 'SERVICIO_EN_CURSO' });
+    const e = await fallo(useCase.ejecutar({ ...CLIENTE, role: 'conductor' }));
+    expect(e.message).toBe('Tienes un servicio en curso. Podrás continuar cuando termine');
+  });
+
   it('repetir la revocación (ya desactivada) responde igual y no vuelve a llamar a Didit', async () => {
     const { useCase, repo, didit } = preparar();
     repo.revocarBiometria.mockResolvedValue({ tipo: 'ya_desactivada' });

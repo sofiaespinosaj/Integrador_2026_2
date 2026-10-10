@@ -3,7 +3,6 @@ import {
   Body,
   Controller,
   Get,
-  HttpCode,
   HttpStatus,
   Param,
   ParseUUIDPipe,
@@ -15,7 +14,6 @@ import {
 } from '@nestjs/common';
 import type { Response } from 'express';
 import { ActualizarServicioUseCase } from '../application/actualizar-servicio.use-case.js';
-import { CancelarServicioUseCase } from '../application/cancelar-servicio.use-case.js';
 import { CrearServicioUseCase } from '../application/crear-servicio.use-case.js';
 import { ListarServiciosUseCase } from '../application/listar-servicios.use-case.js';
 import { ObtenerServicioUseCase } from '../application/obtener-servicio.use-case.js';
@@ -47,7 +45,6 @@ export class ServiciosController {
     private readonly listarServiciosUseCase: ListarServiciosUseCase,
     private readonly obtenerServicioUseCase: ObtenerServicioUseCase,
     private readonly actualizarServicioUseCase: ActualizarServicioUseCase,
-    private readonly cancelarServicioUseCase: CancelarServicioUseCase,
     private readonly obtenerTrazabilidadUseCase: ObtenerTrazabilidadClienteUseCase,
   ) {}
 
@@ -110,10 +107,5 @@ export class ServiciosController {
     return this.actualizarServicioUseCase.execute(user.id, id, dto);
   }
 
-  // 200 (no 201): no crea nada, y repetirla sobre un servicio ya cancelado devuelve el mismo servicio.
-  @Post(':id/cancelar')
-  @HttpCode(HttpStatus.OK)
-  cancelar(@CurrentUser() user: AuthUser, @Param('id', idValido) id: string) {
-    return this.cancelarServicioUseCase.execute(user.id, id);
-  }
+  // HU29: cotizar y cancelar viven en CancelacionServicioController (son las únicas rutas con @PermitePoliticasPendientes).
 }

@@ -94,7 +94,7 @@ describe('HU33 entrega 2: cuenta desactivada (e2e)', () => {
     });
 
     it.each([
-      ['SERVICIO_EN_CURSO', 'Tienes un servicio en curso. Podrás continuar cuando termine'],
+      ['SERVICIO_EN_CURSO', 'Tienes un servicio en curso. Si el conductor aún no llegó por tu vehículo, puedes cancelarlo; si no, podrás continuar cuando termine'],
       ['PAGO_PENDIENTE', 'Tienes un pago pendiente. Págalo antes de continuar'],
     ])('bloqueo %s → 409 con { statusCode, message, code }', async (codigo, mensaje) => {
       await levantar();

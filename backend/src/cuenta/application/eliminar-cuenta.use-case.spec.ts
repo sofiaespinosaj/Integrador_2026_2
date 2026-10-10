@@ -116,12 +116,21 @@ describe('EliminarCuentaUseCase', () => {
       },
     );
 
-    it('el mensaje de SERVICIO_EN_CURSO no promete cancelar y el de SERVICIOS_SOLICITADOS avisa de la regla de 2 horas', async () => {
+    it('los mensajes de SERVICIO_EN_CURSO y de SERVICIOS_SOLICITADOS son los de la HU29 (se puede cancelar)', async () => {
       const { useCase, repo } = preparar();
       repo.iniciarEliminacion.mockResolvedValue({ tipo: 'bloqueo', codigo: 'SERVICIO_EN_CURSO' } as never);
-      expect((await fallo(useCase.ejecutar(USER))).message).not.toMatch(/cancel/i);
+      expect((await fallo(useCase.ejecutar(USER))).message).toBe('Tienes un servicio en curso. Si el conductor aún no llegó por tu vehículo, puedes cancelarlo; si no, podrás continuar cuando termine');
       repo.iniciarEliminacion.mockResolvedValue({ tipo: 'bloqueo', codigo: 'SERVICIOS_SOLICITADOS' } as never);
-      expect((await fallo(useCase.ejecutar(USER))).message).toMatch(/cuando pase la hora de recogida/);
+      expect((await fallo(useCase.ejecutar(USER))).message).toBe('Cancela tus servicios solicitados antes de continuar');
+    });
+
+    it('SERVICIO_EN_CURSO para un conductor: mismo code, texto sin invitar a cancelar', async () => {
+      const { useCase, repo, auth } = preparar();
+      auth.getUserRole.mockResolvedValue('conductor');
+      repo.iniciarEliminacion.mockResolvedValue({ tipo: 'bloqueo', codigo: 'SERVICIO_EN_CURSO' } as never);
+      const e = await fallo(useCase.ejecutar({ ...USER, role: 'conductor' }));
+      expect(e.message).toBe('Tienes un servicio en curso. Podrás continuar cuando termine');
+      expect((e.getResponse() as { code: string }).code).toBe('SERVICIO_EN_CURSO');
     });
 
     it('bloqueo tardío (petición en vuelo): 409, no borra el usuario de Auth y no cierra', async () => {

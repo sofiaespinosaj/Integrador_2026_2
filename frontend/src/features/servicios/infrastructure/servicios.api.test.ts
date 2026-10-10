@@ -135,6 +135,7 @@ describe('servicios.api', () => {
     expect(Object.keys(serviciosApi).sort()).toEqual([
       'actualizarServicio',
       'cancelarServicio',
+      'cotizarCancelacion',
       'crearServicio',
       'getCatalogo',
       'getReglas',

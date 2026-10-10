@@ -151,7 +151,7 @@ describe('HU33 eliminación de cuenta (e2e)', () => {
     });
 
     it.each([
-      ['SERVICIO_EN_CURSO', 'Tienes un servicio en curso. Podrás continuar cuando termine'],
+      ['SERVICIO_EN_CURSO', 'Tienes un servicio en curso. Si el conductor aún no llegó por tu vehículo, puedes cancelarlo; si no, podrás continuar cuando termine'],
       ['PAGO_PENDIENTE', 'Tienes un pago pendiente. Págalo antes de continuar'],
     ])('bloqueo %s → 409 con { statusCode, message, code } y no se borra nada', async (codigo, mensaje) => {
       await levantar();
@@ -163,13 +163,13 @@ describe('HU33 eliminación de cuenta (e2e)', () => {
       expect(gateway.deleteUser).not.toHaveBeenCalled();
     });
 
-    it('SERVICIOS_SOLICITADOS → 409 y el mensaje avisa de la regla de 2 horas', async () => {
+    it('SERVICIOS_SOLICITADOS → 409 y el mensaje pide cancelar los servicios solicitados (HU29)', async () => {
       await levantar();
       cuenta.iniciarEliminacion.mockResolvedValue({ tipo: 'bloqueo', codigo: 'SERVICIOS_SOLICITADOS' });
       const res = await eliminar(await token('cliente'));
       expect(res.status).toBe(409);
       expect(res.body.code).toBe('SERVICIOS_SOLICITADOS');
-      expect(res.body.message).toMatch(/cuando pase la hora de recogida/);
+      expect(res.body.message).toBe('Cancela tus servicios solicitados antes de continuar');
     });
 
     it('si falla un paso → 500 con code ELIMINACION_FALLIDA y la solicitud queda fallida; el reintento termina', async () => {

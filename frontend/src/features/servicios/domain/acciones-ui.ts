@@ -25,8 +25,9 @@ export function botonesDetalle(servicio: Pick<ServicioDetalle, 'estado' | 'accio
   };
 }
 
-// Motivo para la alerta cuando NO se puede cancelar (la del cargo de las 2 h u otro), o null si se puede.
-// Cuando se puede, la pantalla pide la confirmación «¿Seguro que quieres cancelar?» antes de enviar.
+// Motivo para la alerta cuando NO se puede cancelar, o null si se puede. Desde la HU29 depende solo del ESTADO del servicio
+// (el plazo de 2 h ya no bloquea: cobra o no, y eso lo muestra la hoja de confirmación). Cuando se puede, la pantalla abre
+// la hoja con el tiempo que falta y el costo antes de enviar.
 export function motivoSiNoPuedeCancelar(acciones: Acciones): string | null {
   if (acciones.puedeCancelar) return null;
   return acciones.motivoNoCancelar ?? MSG_NO_CANCELABLE;

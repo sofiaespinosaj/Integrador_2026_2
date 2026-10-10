@@ -25,6 +25,19 @@ import { DiditApiClient } from '../infrastructure/didit-api.client.js';
 
 const SIN_SESION = { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false };
 
+// HU29: estados en los que un servicio cuenta como «en curso» para el conductor (los mismos que filtran sus consultas de
+// servicio activo). Una posición solo se liga a un servicio en uno de estos estados.
+const ESTADOS_EN_CURSO_CONDUCTOR: readonly string[] = [
+  'conductor_asignado',
+  'en_camino_recogida',
+  'inspeccion_inicial',
+  'en_camino_lavadero',
+  'en_lavadero',
+  'lavado_en_proceso',
+  'lavado_terminado',
+  'en_camino_regreso',
+];
+
 export function extraerCategoriasDeTexto(textoODatos: unknown): string[] {
   if (!textoODatos) return [];
   const str = typeof textoODatos === 'string' ? textoODatos : JSON.stringify(textoODatos);
@@ -994,7 +1007,7 @@ export class DiditLicenciaService {
       } else {
         const { data: servVerif } = await this.admin
           .from('servicios')
-          .select('id')
+          .select('id, estado')
           .eq('id', dto.servicio_id)
           .eq('conductor_id', conductor.id)
           .maybeSingle();
@@ -1004,7 +1017,11 @@ export class DiditLicenciaService {
             'El servicio especificado no corresponde al conductor autenticado.',
           );
         }
-        servicioId = servVerif.id;
+        // HU29: un servicio suyo que ya no está en curso (p. ej. el cliente lo canceló y el panel aún no se enteró) se
+        // ignora: la posición se guarda sin servicio y sin error, para no ligar la ubicación a un servicio cancelado.
+        if (ESTADOS_EN_CURSO_CONDUCTOR.includes(String(servVerif.estado))) {
+          servicioId = servVerif.id;
+        }
       }
     } else if (activo.servicio?.id) {
       servicioId = activo.servicio.id;

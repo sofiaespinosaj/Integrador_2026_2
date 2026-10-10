@@ -24,7 +24,9 @@ export class HttpExceptionFilter implements ExceptionFilter {
       const statusCode = exception.getStatus();
       const message = extraerMensaje(exception);
       const code = extraerCodigo(exception);
-      res.status(statusCode).json(code ? { statusCode, message, code } : { statusCode, message });
+      const cotizacion = extraerCotizacion(exception);
+      const cuerpo = code ? { statusCode, message, code, ...(cotizacion && { cotizacion }) } : { statusCode, message };
+      res.status(statusCode).json(cuerpo);
       return;
     }
 
@@ -45,6 +47,17 @@ function extraerMensaje(exception: HttpException): string {
   if (Array.isArray(message)) return String(message[0]);
   if (typeof message === 'string') return message;
   return exception.message;
+}
+
+// HU29: el 409 CANCELACION_CAMBIO lleva la cotización nueva (un objeto) para que la app la muestre sin otra petición. Es el
+// único campo extra que sale: solo con código y solo si es un objeto.
+function extraerCotizacion(exception: HttpException): Record<string, unknown> | undefined {
+  const body = exception.getResponse();
+  if (typeof body === 'string') return undefined;
+  const cotizacion = (body as { cotizacion?: unknown }).cotizacion;
+  return typeof cotizacion === 'object' && cotizacion !== null && !Array.isArray(cotizacion)
+    ? (cotizacion as Record<string, unknown>)
+    : undefined;
 }
 
 // Código opcional para que la app distinga un error de otro con el mismo estado HTTP; solo si es un texto.

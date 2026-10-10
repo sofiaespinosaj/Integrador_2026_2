@@ -1,50 +1,66 @@
 import { ConflictException, ForbiddenException, Injectable, Logger, NotFoundException } from '@nestjs/common';
-import { evaluarCancelacion, MSG_NO_CANCELABLE_ESTADO } from '../domain/reglas-acciones.js';
+import {
+  CODIGO_CANCELACION_CAMBIO,
+  MSG_CANCELACION_CAMBIO,
+  type LoVisto,
+  type RespuestaCancelacion,
+} from '../domain/cancelacion.js';
 import { Reloj } from '../domain/reloj.js';
-import type { ServicioDetalle } from '../domain/servicio.js';
 import { ServiciosRepositorio } from '../domain/servicios.repositorio.js';
 import { conAcciones, MSG_NO_ENCONTRADO, MSG_SIN_PERFIL } from './acciones-servicio.js';
+import { CancelacionRepositorio } from './cancelacion.repositorio.js';
+import { NotificadorCancelacion } from './notificador-cancelacion.js';
 
-// HU06 (ampliación) — Cancela un servicio del cliente. NO exige la identidad verificada (basta el perfil de
-// cliente): una persona siempre debe poder cancelar lo suyo. La regla de si se puede (estado y plazo) es
-// `evaluarCancelacion`; aquí solo se aplica. Reintento seguro: un servicio ya cancelado devuelve 200 sin
-// escribir nada.
+// HU29 — Cancela un servicio del cliente. NO exige la identidad verificada (basta el perfil de cliente): una persona
+// siempre debe poder cancelar lo suyo. La REGLA (estados, umbral, conductor, tarifa), la cancelación atómica y el registro
+// los hace la función de la base; aquí solo se traduce:
+//  - lo cobrado = lo mostrado: si lo que el cliente vio ya no coincide (bandera o monto), no se cancela y se responde 409
+//    con la cotización nueva;
+//  - reintento seguro: un servicio ya cancelado devuelve 200 con lo guardado;
+//  - el conductor se avisa solo si había uno y solo en la cancelación real; un fallo del aviso no deshace nada.
 @Injectable()
 export class CancelarServicioUseCase {
   private readonly logger = new Logger(CancelarServicioUseCase.name);
 
   constructor(
-    private readonly repositorio: ServiciosRepositorio,
+    private readonly servicios: ServiciosRepositorio,
+    private readonly cancelacion: CancelacionRepositorio,
+    private readonly notificador: NotificadorCancelacion,
     private readonly reloj: Reloj,
   ) {}
 
-  async execute(userId: string, id: string): Promise<ServicioDetalle> {
-    // 1. Cliente de la sesión (sin exigir identidad verificada).
-    const cliente = await this.repositorio.buscarClientePorUsuario(userId);
+  async execute(userId: string, id: string, visto?: LoVisto | null): Promise<RespuestaCancelacion> {
+    const cliente = await this.servicios.buscarClientePorUsuario(userId);
     if (!cliente) throw new ForbiddenException(MSG_SIN_PERFIL);
 
-    // 2. El servicio es del cliente (uno ajeno y uno inexistente dan el mismo 404).
-    const servicio = await this.repositorio.buscarDetalle(id, cliente.id);
-    if (!servicio) throw new NotFoundException(MSG_NO_ENCONTRADO);
+    const resultado = await this.cancelacion.cancelar(userId, id, visto ?? null);
 
-    // 3. Reintento: ya estaba cancelado → el mismo servicio, sin escribir ni duplicar el historial.
-    const ahora = this.reloj.ahora();
-    if (servicio.estado === 'cancelado') return conAcciones(servicio, ahora);
-
-    // 4. ¿Se puede cancelar? (estado y plazo, con el reloj del servidor).
-    const decision = evaluarCancelacion(servicio, ahora);
-    if (!decision.permitido) throw new ConflictException(decision.motivo);
-
-    // 5. UPDATE atómico: solo si sigue en «solicitado». Cero filas = otro proceso lo cambió entre medias.
-    const cancelado = await this.repositorio.cancelar({ id, clienteId: cliente.id, userId, ahora });
-    if (cancelado) {
-      this.logger.log(`Servicio ${id} cancelado por el cliente ${cliente.id}`);
-      return conAcciones(cancelado, ahora);
+    if (resultado.tipo === 'cambio_cotizacion') {
+      throw new ConflictException({
+        message: MSG_CANCELACION_CAMBIO,
+        code: CODIGO_CANCELACION_CAMBIO,
+        cotizacion: resultado.cotizacion,
+      });
     }
 
-    // La otra petición pudo ser este mismo reintento: si ya está cancelado, es un éxito.
-    const actual = await this.repositorio.buscarDetalle(id, cliente.id);
-    if (actual?.estado === 'cancelado') return conAcciones(actual, ahora);
-    throw new ConflictException(MSG_NO_CANCELABLE_ESTADO);
+    if (resultado.tipo === 'cancelado' && resultado.conductorId) {
+      await this.avisarAlConductor(id, resultado.conductorId);
+    }
+
+    const detalle = await this.servicios.buscarDetalle(id, cliente.id);
+    if (!detalle) throw new NotFoundException(MSG_NO_ENCONTRADO);
+    return {
+      ...conAcciones(detalle, this.reloj.ahora()),
+      cancelacion: { aplicoCobro: resultado.aplicoCobro, monto: resultado.monto },
+    };
+  }
+
+  // Un fallo del aviso se registra SIN el contenido del error (podría traer datos) y no se propaga.
+  private async avisarAlConductor(servicioId: string, conductorId: string): Promise<void> {
+    try {
+      await this.notificador.servicioCancelado({ servicioId, conductorId });
+    } catch {
+      this.logger.warn(`No se pudo avisar al conductor de la cancelación del servicio ${servicioId}`);
+    }
   }
 }

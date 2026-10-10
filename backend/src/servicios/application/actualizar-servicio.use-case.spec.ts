@@ -220,13 +220,13 @@ describe('ActualizarServicioUseCase', () => {
       expect(d.acciones).toEqual({ puedeEditar: true, motivoNoEditar: null, puedeCancelar: true, motivoNoCancelar: null });
     });
 
-    it('si la nueva hora queda dentro de las 2 h, las acciones lo reflejan (ya no se edita ni se cancela)', async () => {
+    it('si la nueva hora queda dentro de las 2 h, ya no se edita (cancelar solo depende del estado: HU29)', async () => {
       // No ocurre por la regla de la hora nueva, pero las acciones siempre salen del reloj del servidor.
       const { repo, useCase } = preparar();
       repo.actualizar.mockResolvedValue(servicio(MS_HORA));
       const d = await useCase.execute('u-1', 's-1', { indicacionesAcceso: 'x' });
       expect(d.acciones.puedeEditar).toBe(false);
-      expect(d.acciones.puedeCancelar).toBe(false);
+      expect(d.acciones.puedeCancelar).toBe(true);
     });
   });
 });

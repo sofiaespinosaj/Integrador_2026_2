@@ -24,7 +24,8 @@
     "test:rls": "node scripts/probar-rls-hu32.mjs && node scripts/probar-rls-hu05.mjs && node scripts/probar-rls-hu06.mjs && node scripts/probar-rls-hu28.mjs",
     "test:hu28": "node scripts/probar-flujo-hu28.mjs",
     "test:hu33": "node scripts/probar-flujo-hu33.mjs",
-    "test:hu09": "node scripts/probar-flujo-hu09.mjs"
+    "test:hu09": "node scripts/probar-flujo-hu09.mjs",
+    "test:hu29": "node scripts/probar-flujo-hu29.mjs"
   },
   "dependencies": {
     "@nestjs/common": "^12.0.1",

@@ -9,6 +9,11 @@ const ARCHIVOS = [
   '../../../app/(app)/servicios/[id]/index.tsx',
   '../../../app/(app)/servicios/[id]/editar.tsx',
   './TarjetaServicio.tsx',
+  // HU29: la hoja de cancelación y sus textos usan el reloj del servidor.
+  './HojaCancelacion.tsx',
+  '../domain/cancelacion.ts',
+  '../application/cotizacion-estado.ts',
+  '../application/useCotizacionCancelacion.ts',
   '../domain/acciones-ui.ts',
   '../domain/tarjeta.ts',
   '../domain/edicion.ts',

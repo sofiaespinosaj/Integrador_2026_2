@@ -5,7 +5,6 @@ import { ESTADOS_NO_ACTIVOS, TOPE_LISTA_SERVICIOS } from '../domain/reglas-solic
 import type {
   ClienteDelUsuario,
   DatosActualizacion,
-  DatosCancelacion,
   DatosNuevoServicio,
   FiltroServicios,
   ServicioDetalleGuardado,
@@ -269,21 +268,6 @@ export class SupabaseServiciosRepositorio extends ServiciosRepositorio {
       .select(COLUMNAS_DETALLE)
       .maybeSingle();
     if (error) this.fallar('actualizar el servicio', error);
-    return data ? filaADetalle(data as unknown as FilaDetalle) : null;
-  }
-
-  async cancelar(datos: DatosCancelacion): Promise<ServicioDetalleGuardado | null> {
-    // El historial lo escribe el trigger; con la llave de servicio auth.uid() es nulo, así que el actor
-    // queda en cancelado_por.
-    const { data, error } = await this.admin
-      .from('servicios')
-      .update({ estado: 'cancelado', cancelado_at: datos.ahora.toISOString(), cancelado_por: datos.userId })
-      .eq('id', datos.id)
-      .eq('cliente_id', datos.clienteId)
-      .eq('estado', 'solicitado')
-      .select(COLUMNAS_DETALLE)
-      .maybeSingle();
-    if (error) this.fallar('cancelar el servicio', error);
     return data ? filaADetalle(data as unknown as FilaDetalle) : null;
   }
 
