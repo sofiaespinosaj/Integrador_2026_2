@@ -154,3 +154,7 @@ Medida en un contenedor con Node 22.22.0 y npm 10 (dependencias instaladas con `
 | App `expo lint` | 5 errores / 9 advertencias en este contenedor (la referencia de la entrega 1 fue 7 errores / 9 advertencias). La diferencia **no es una mejora medida**: aquí `react-native-webview` sí se resuelve y el aviso de memoización de `usePanelConductor` desapareció al cambiar sus dependencias. Ningún archivo nuevo de la HU29 agrega errores ni advertencias. |
 | `expo export --platform android` | sin errores (bundle Hermes de 4,8 MB) |
 
+## Prueba del panel del conductor con el script (`test:hu29 -- --conductor`, 2026-10-10)
+
+Se agregó el modo `--conductor` (sin ejecutar; lo corre Sofía): un cliente cancela un servicio con conductor asignado y se comprueba, con el **token del conductor**, que (1) el canal de Realtime sobre `servicios` filtrado por `conductor_id` recibe el evento (solo se anotan ids; no se lee el contenido), (2) un conductor ajeno **no** lo recibe, (3) `servicio-activo` queda en `null`, (4) el conductor sigue disponible y (5) una posición enviada con el servicio cancelado se acepta y se guarda **sin** `servicio_id`. La limpieza borra de `ubicaciones_conductor` solo por los ids de prueba. Comando: `npm run test:hu29 -- --prueba-en-seco`, luego `npm run test:hu29 -- --conductor --confirmo`. No cubre la pantalla (eso es Expo Go).
+

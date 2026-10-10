@@ -233,7 +233,7 @@ describe('el script principal respeta las reglas de seguridad (contrato de fuent
 
   it('solo admite los argumentos conocidos y no recibe correos, ids ni tokens', () => {
     expect(sinComentarios).toContain('Argumento no permitido');
-    expect(sinComentarios).toMatch(/const MODOS = \['--e1', '--despues-de-m3', '--manual', '--limpiar', '--prueba-en-seco'\]/);
+    expect(sinComentarios).toMatch(/const MODOS = \['--e1', '--despues-de-m3', '--conductor', '--manual', '--limpiar', '--prueba-en-seco'\]/);
     expect(sinComentarios).not.toMatch(/process\.argv\[\d\]\s*\.\s*(split|includes)\(['"]@/);
     // La única variable de entorno propia es la URL del backend: ningún correo, id ni token.
     expect(sinComentarios).not.toMatch(/process\.env\.HU29_(?!API_URL)/);
@@ -449,5 +449,55 @@ describe('las secciones de test:hu29 comprueban lo que la HU29 promete (contrato
   it('ninguna sección escribe en parametros_cancelacion ni cambia tarifa o umbral', () => {
     expect(sinComentarios).not.toMatch(/\.(update|insert|upsert)\([^)]*(tarifa|umbral)/);
     expect(sinComentarios).not.toMatch(/(tarifa|umbral)\w*\s*:\s*[\d.]+\b/);
+  });
+});
+
+// --conductor: la señal en tiempo real del panel del conductor y el GPS (T22), probadas con tokens reales.
+describe('--conductor prueba el panel del conductor con tokens reales (contrato de fuente)', () => {
+  const codigo = readFileSync(join(import.meta.dirname, 'probar-flujo-hu29.mjs'), 'utf8').replace(/\r\n/g, '\n');
+  const sinComentarios = codigo.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+  const funcion = (nombre: string) => new RegExp(`async function ${nombre}[\\s\\S]*?\\n}\\n`).exec(sinComentarios)?.[0] ?? '';
+  const conductor = funcion('escenarioConductor');
+
+  it('es un modo aparte con su función', () => {
+    expect(conductor).not.toBe('');
+    expect(sinComentarios).toContain("MODO === '--conductor'");
+  });
+
+  it('se suscribe como la app: tabla servicios, filtro por conductor_id y el token del conductor', () => {
+    expect(sinComentarios).toContain("table: 'servicios'");
+    expect(sinComentarios).toContain('conductor_id=eq.');
+    expect(conductor).toContain('suscribirServicios(D');
+  });
+
+  it('comprueba que llega el evento, que el servicio activo queda en null y que el conductor sigue disponible', () => {
+    expect(conductor).toContain('propio.vistos.includes(S)');
+    expect(sinComentarios).toContain('/didit/licencia/servicio-activo');
+    expect(conductor).toContain('servicioActivoDe(D.token)');
+    expect(conductor).toMatch(/servicio === null|servicio == null/);
+    expect(conductor).toContain('estado_disponibilidad');
+  });
+
+  it('comprueba que un conductor ajeno NO recibe el evento (la RLS aplica en Realtime)', () => {
+    expect(conductor).toContain('ajeno.vistos');
+  });
+
+  it('comprueba que la posición posterior a la cancelación se guarda SIN servicio y sin error', () => {
+    expect(sinComentarios).toContain('/didit/licencia/ubicacion');
+    expect(sinComentarios).toContain("from('ubicaciones_conductor')");
+    expect(conductor).toContain('registrarPosicion(D.token, S)');
+    expect(conductor).toMatch(/servicio_id === null/);
+  });
+
+  it('solo anota ids de los eventos: no lee ni imprime su contenido (trae la dirección)', () => {
+    const suscribir = funcion('suscribirServicios');
+    expect(suscribir).toContain('carga?.new?.id');
+    expect(suscribir).not.toMatch(/console\.|direccion/);
+  });
+
+  it('cierra sus canales y limpia ubicaciones_conductor solo de los ids de prueba', () => {
+    expect(conductor).toContain('removeChannel');
+    expect(sinComentarios).toMatch(/borrar\('ubicaciones_conductor', 'conductor_id', c\.conductores/);
+    expect(sinComentarios).toMatch(/borrar\('ubicaciones_conductor', 'servicio_id', \[\.\.\.servicios\]/);
   });
 });

@@ -5,6 +5,7 @@
 // Uso (desde backend/, con un backend de PRUEBA arriba, de preferencia en el puerto 3100 y sin tocar el 3000):
 //   HU29_API_URL=http://localhost:3100 npm run test:hu29 -- --confirmo                    → sección por defecto (--e1)
 //   HU29_API_URL=http://localhost:3100 npm run test:hu29 -- --despues-de-m3 --confirmo    → después de ejecutar M3 (RPC vieja cerrada)
+//   HU29_API_URL=http://localhost:3100 npm run test:hu29 -- --conductor --confirmo         → el panel del conductor (Realtime con token real) y el GPS
 //   HU29_API_URL=http://localhost:3100 npm run test:hu29 -- --manual --confirmo            → prueba en el celular (terminal interactiva)
 //   npm run test:hu29 -- --limpiar --confirmo   → borra lo que una corrida anterior (que murió sin limpiar) dejó sembrado
 //   npm run test:hu29 -- --prueba-en-seco       → NO crea ni borra nada: valida las variables de entorno, las tablas y columnas del
@@ -49,7 +50,7 @@ import {
 process.loadEnvFile('.env');
 const { createClient } = await import('@supabase/supabase-js');
 
-const MODOS = ['--e1', '--despues-de-m3', '--manual', '--limpiar', '--prueba-en-seco'];
+const MODOS = ['--e1', '--despues-de-m3', '--conductor', '--manual', '--limpiar', '--prueba-en-seco'];
 const argumentos = process.argv.slice(2);
 const CONFIRMADO = argumentos.includes('--confirmo');
 const modos = argumentos.filter((a) => MODOS.includes(a));
@@ -141,6 +142,9 @@ async function limpiarConjunto(c) {
   }
   // Primero los administradores: son lo único de estas cuentas con poder real.
   await borrar('administradores', 'user_id', c.users ?? []);
+  // Posiciones GPS que el endpoint guardó para los conductores de prueba (--conductor): solo por sus ids.
+  await borrar('ubicaciones_conductor', 'servicio_id', [...servicios]);
+  await borrar('ubicaciones_conductor', 'conductor_id', c.conductores ?? []);
   await borrar('servicios', 'id', [...servicios]); // el historial cae en cascada
   await borrar('vehiculos', 'id', c.vehiculos ?? []);
   await borrar('vehiculos', 'cliente_id', c.clientes ?? []);
@@ -233,6 +237,7 @@ async function limpiarTodo() {
     vehiculos: await cuenta('vehiculos', 'cliente_id', conjunto.clientes),
     clientes: await cuenta('clientes', 'id', conjunto.clientes),
     conductores: await cuenta('conductores', 'id', conjunto.conductores),
+    ubicaciones: await cuenta('ubicaciones_conductor', 'conductor_id', conjunto.conductores),
     estadoCuenta: await cuenta('estado_cuenta', 'user_id', conjunto.users),
     aceptaciones: await cuenta('aceptaciones_politica', 'user_id', conjunto.users),
     administradores: await cuenta('administradores', 'user_id', conjunto.users),
@@ -641,6 +646,90 @@ async function escenarioDespuesDeM3() {
   });
 }
 
+// ------------------------------------------------------------------------------------------- sección --conductor
+// El panel del conductor (T22): se entera de la cancelación del cliente por Realtime (con el TOKEN del conductor, como la app) y el
+// GPS deja de ligarse al servicio cancelado. Lo que NO prueba: la pantalla (eso es Expo Go).
+async function esperarHasta(condicion, plazoMs) {
+  const inicio = Date.now();
+  while (Date.now() - inicio < plazoMs) {
+    if (condicion()) return Date.now() - inicio;
+    await pausa(100);
+  }
+  return condicion() ? Date.now() - inicio : null;
+}
+// Suscribe a los cambios de `servicios` con el token de la cuenta y anota SOLO los ids que llegan: el evento trae la fila (con la
+// dirección) y ni se lee ni se imprime.
+async function suscribirServicios(cuenta, nombre, filtro) {
+  const vistos = [];
+  const estados = [];
+  await cuenta.cliente.realtime.setAuth(cuenta.token);
+  const canal = cuenta.cliente
+    .channel(`hu29-${CORRIDA}-${nombre}`)
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'servicios', filter: filtro }, (carga) => vistos.push(carga?.new?.id ?? carga?.old?.id))
+    .subscribe((estado) => estados.push(estado));
+  const espera = await esperarHasta(() => estados.includes('SUBSCRIBED') || estados.includes('CHANNEL_ERROR') || estados.includes('TIMED_OUT'), 15_000);
+  return { cuenta, canal, vistos, estados, suscrito: espera !== null && estados.includes('SUBSCRIBED') };
+}
+const servicioActivoDe = (token) => http_('GET', '/didit/licencia/servicio-activo', { token });
+const registrarPosicion = (token, servicioId) =>
+  http_('POST', '/didit/licencia/ubicacion', { token, cuerpo: { latitud: 5.0703, longitud: -75.5138, ...(servicioId ? { servicio_id: servicioId } : {}) } });
+const posicionesDe = async (conductorId) =>
+  (await admin.from('ubicaciones_conductor').select('servicio_id').eq('conductor_id', conductorId)).data ?? [];
+
+async function escenarioConductor() {
+  titulo('CONDUCTOR · el panel se entera de la cancelación (Realtime con el token del conductor) y el GPS deja de ligarse al servicio');
+  const { C, D, vehiculoId } = await equipoBase();
+  const OTRO = await crearCuenta('conductor-ajeno', { rol: 'conductor' });
+  await aceptarPoliticas(OTRO);
+  // A ~100 min de la recogida y con conductor: la cancelación COBRA (la regla ya está probada en --e1; aquí importa el panel).
+  const S = await sembrarServicio(C, vehiculoId, 100, 'conductor');
+  await conAdmin('conductor', (A) => asignarPorMotor(A.token, S, D));
+
+  const antes = await servicioActivoDe(D.token);
+  prueba('ANTES · el servicio activo del conductor es el asignado y trae su conductor_id', antes.status === 200 && antes.body?.servicio?.id === S && antes.body?.conductor_id === D.conductorId, `HTTP ${antes.status}`);
+
+  const filtro = `conductor_id=eq.${D.conductorId}`;
+  const propio = await suscribirServicios(D, 'propio', filtro);
+  const ajeno = await suscribirServicios(OTRO, 'ajeno', filtro);
+  const canales = [propio, ajeno];
+  try {
+    prueba('REALTIME · los canales del conductor y del conductor ajeno quedan SUBSCRIBED con su token', canales.every((c) => c.suscrito), canales.map((c) => c.estados.join('>')).join(' | '));
+    if (!canales.every((c) => c.suscrito)) {
+      nota('Sin canal no hay nada que probar. Revisa que `servicios` esté en la publicación supabase_realtime y que la clave publicable sea válida.');
+      return;
+    }
+    const disponibilidadAntes = (await admin.from('conductores').select('estado_disponibilidad').eq('id', D.conductorId).maybeSingle()).data?.estado_disponibilidad;
+
+    const gps1 = await registrarPosicion(D.token, S);
+    const filas1 = await posicionesDe(D.conductorId);
+    prueba('GPS · con el servicio en curso la posición se liga a él', gps1.status === 200 && filas1.length === 1 && filas1[0].servicio_id === S, `HTTP ${gps1.status}, ${filas1.length} fila(s)`);
+
+    const cot = await cotizar(C.token, S);
+    const cancelacion = await cancelar(C.token, S, { cotizacion: { aplicaCobro: cot.body?.aplicaCobro, monto: cot.body?.monto ?? null } });
+    prueba('el cliente cancela confirmando lo que vio (200)', cot.status === 200 && cancelacion.status === 200, `cotizar ${cot.status}, cancelar ${cancelacion.status}`);
+    const t0 = Date.now();
+
+    const llego = await esperarHasta(() => propio.vistos.includes(S), 8_000);
+    prueba('REALTIME · el conductor recibe el evento de la cancelación de SU servicio (filtro por conductor_id)', llego !== null, llego !== null ? `llegó a los ${Date.now() - t0} ms de la respuesta de la API` : 'no llegó en 8 s');
+    if (llego === null) nota('Si no llega: ¿`servicios` está en la publicación supabase_realtime? ¿Hay una política que deje al conductor LEER sus servicios? (Realtime aplica la RLS.)');
+    await pausa(1_500);
+    prueba('REALTIME · un conductor ajeno NO recibe el evento (la RLS aplica en Realtime)', !ajeno.vistos.includes(S), `${ajeno.vistos.length} evento(s)`);
+
+    const despues = await servicioActivoDe(D.token);
+    prueba('DESPUÉS · al releer, el servicio activo es null (el panel muestra «Sin servicios en cola»)', despues.status === 200 && despues.body?.servicio === null, `HTTP ${despues.status}`);
+    const disponibilidadDespues = (await admin.from('conductores').select('estado_disponibilidad').eq('id', D.conductorId).maybeSingle()).data?.estado_disponibilidad;
+    prueba('el conductor sigue disponible (no se le cambia el estado)', disponibilidadAntes !== undefined && disponibilidadDespues === disponibilidadAntes, `${disponibilidadAntes} → ${disponibilidadDespues}`);
+
+    await pausa(2_500); // el endpoint limita la telemetría a una posición cada 2 s por conductor
+    const gps2 = await registrarPosicion(D.token, S);
+    const filas2 = await posicionesDe(D.conductorId);
+    prueba('GPS · la posición enviada con el servicio cancelado se acepta (200) y se guarda SIN servicio', gps2.status === 200 && filas2.length === 2 && filas2.filter((f) => f.servicio_id === null).length === 1, `HTTP ${gps2.status}, ${filas2.length} fila(s)`);
+    prueba('GPS · ninguna posición nueva quedó ligada al servicio cancelado', filas2.filter((f) => f.servicio_id === S).length === 1);
+  } finally {
+    for (const c of canales) await c.cuenta.cliente.removeChannel(c.canal).catch(() => undefined);
+  }
+}
+
 // ---------------------------------------------------------------------------------------------- sección --manual
 // Interactiva: siembra servicios para probar en Expo Go y los borra todos al terminar. Imprime SOLO las credenciales del cliente
 // desechable (contraseña aleatoria, solo por terminal). Las del conductor y las del admin no se imprimen nunca.
@@ -753,6 +842,7 @@ const TABLAS_DEL_SEMBRADO = [
   ['vehiculos', 'cliente_id, placa, marca, linea, color, numero_motor, chasis, licencia_transito, propietario_nombres, cedula_propietario'],
   ['servicios', 'id, cliente_id, vehiculo_id, conductor_id, tipo_lavado_id, estado, fecha_hora_recogida, direccion_recogida, latitud_recogida, longitud_recogida, direccion_entrega, latitud_entrega, longitud_entrega, cancelado_at, cancelado_por, cobro_desplazamiento, monto_cobro_desplazamiento'],
   ['historial_estados', 'id, servicio_id, estado, created_at, actor, rol, motivo'],
+  ['ubicaciones_conductor', 'conductor_id, servicio_id, latitud, longitud'],
   ['parametros_cancelacion', 'id, umbral_minutos, tarifa_desplazamiento, updated_at'],
   ['pagos', 'id, servicio_id, concepto, estado'],
   ['administradores', 'user_id, rol'],
@@ -836,6 +926,8 @@ try {
       await escenarioManual();
     } else if (MODO === '--despues-de-m3') {
       await escenarioDespuesDeM3();
+    } else if (MODO === '--conductor') {
+      await escenarioConductor();
     } else {
       await escenarioE1();
     }
