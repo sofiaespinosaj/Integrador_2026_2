@@ -163,3 +163,20 @@ Los **3 fallos del backend** son pruebas de «contrato de fuente» de `scripts/h
 - **P7 · Hora vencida con conductor.** Mantener «cobra» (coincide con la RPC) hasta que Credilondon opine (h).
 - **P8 · Línea base.** Usar la medida real (§10) como referencia, y decidir si instalo `react-native-webview` en local (`npx npm@11 install`, solo `node_modules`, sin tocar `package.json`) para que `tsc` mida 0 errores; **no lo he hecho** sin tu permiso.
 - **P9 · Texto de la app** (`TEXTO_CANCELACION`): proponer en `design.md` el cambio (sin cifras mientras no haya tarifa) y ajustar la prueba que hoy prohíbe «tarifa de desplazamiento». Confirmar que es de esta HU.
+
+---
+
+## 14. Los 7 errores de `expo lint` de la línea base: de qué HU vienen (`git blame`)
+
+Medidos en `develop` (`ff2b1d4`) tras instalar lo que ya declara `package.json`. La referencia del prompt decía 3; hoy son **7**, es decir **4 más**. **No se corrigen en la HU29**; esta lista es para avisar a cada responsable.
+
+| # | Archivo y línea | Regla | Commit y autoría | HU |
+|---|---|---|---|---|
+| 1 | `frontend/src/app/(app)/perfil.tsx:282` | `setState` síncrono dentro de un efecto | `4748088` · Natalia Ceballos · 2026-10-07 | **HU25** (panel del conductor) |
+| 2 | `frontend/src/features/conductor/application/usePanelConductor.ts:95` | `setState` síncrono dentro de un efecto | `9efa0b8` · Natalia Ceballos · 2026-10-08 | **HU11** (GPS del conductor) |
+| 3 | `frontend/src/features/conductor/application/usePanelConductor.ts:151` | memoización no preservada (React Compiler) | `4748088` · Natalia Ceballos · 2026-10-07 | **HU25** |
+| 4 | `frontend/src/features/conductor/presentation/MapaRealLeaflet.tsx:3` | `import/no-unresolved` de `react-native-webview` (declarado en `package.json`; el linter no lo resuelve aunque está instalado) | `e17342d` · Natalia Ceballos · 2026-10-08 | **HU11** (mapa Leaflet) |
+| 5–6 | `frontend/src/features/vehiculos/presentation/PantallaEscanearTarjeta.tsx:396` (dos errores, columnas 165 y 177) | `react/no-unescaped-entities` | `06ee2b2` · Natalia Ceballos · 2026-10-03 | **HU03** (vehículos y tarjeta de propiedad) |
+| 7 | `frontend/src/app/legal/[doc].tsx:96` | `react/display-name` | `05cb141` · sofiaespinosaj · 2026-10-01 | **HU32** (documentos legales) |
+
+Resumen por equipo: **HU25/HU11** 4 errores (1 a 4, ambas de Natalia Ceballos), **HU03** 2 errores (5–6), **HU32** 1 error (7). Los 9 avisos (*warnings*) no se revisaron uno por uno.
