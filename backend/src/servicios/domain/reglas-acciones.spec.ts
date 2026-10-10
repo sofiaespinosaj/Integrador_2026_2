@@ -1,9 +1,10 @@
+import { ESTADOS_CANCELABLES } from './cancelacion.js';
+import * as reglas from './reglas-acciones.js';
 import {
   evaluarCancelacion,
   evaluarEdicion,
   limiteEdicion,
   MSG_NO_CANCELABLE_ESTADO,
-  MSG_NO_CANCELABLE_PLAZO,
   MSG_NO_EDITABLE,
 } from './reglas-acciones.js';
 
@@ -52,22 +53,16 @@ describe('evaluarEdicion', () => {
   });
 });
 
-describe('evaluarCancelacion', () => {
-  it.each([
-    ['más de 2 h', 3 * MS_HORA, ok],
-    ['exactamente 2 h (la política dice «2 horas o más»)', 2 * MS_HORA, ok],
-    ['2 h menos 1 ms', 2 * MS_HORA - 1, no(MSG_NO_CANCELABLE_PLAZO)],
-    ['faltan 30 min', MS_HORA / 2, no(MSG_NO_CANCELABLE_PLAZO)],
-    ['justo ahora (0)', 0, no(MSG_NO_CANCELABLE_PLAZO)],
-    ['ya venció (−1 ms): sí, sin cobro', -1, ok],
-    ['venció hace un día: sí, sin cobro', -24 * MS_HORA, ok],
-  ])('en «solicitado», %s', (_caso, delta, esperado) => {
-    expect(evaluarCancelacion(conRecogida(delta), AHORA)).toEqual(esperado);
+describe('evaluarCancelacion (HU29: solo depende del estado; el plazo y el cobro salen de la cotización de la base)', () => {
+  it('los estados cancelables son exactamente tres', () => {
+    expect([...ESTADOS_CANCELABLES]).toEqual(['solicitado', 'conductor_asignado', 'en_camino_recogida']);
+  });
+
+  it.each(['solicitado', 'conductor_asignado', 'en_camino_recogida'])('con estado «%s» se puede cancelar', (estado) => {
+    expect(evaluarCancelacion({ estado })).toEqual(ok);
   });
 
   it.each([
-    'conductor_asignado',
-    'en_camino_recogida',
     'inspeccion_inicial',
     'en_camino_lavadero',
     'en_lavadero',
@@ -78,14 +73,18 @@ describe('evaluarCancelacion', () => {
     'servicio_finalizado',
     'cancelado',
     'estado_desconocido',
-  ])('con estado «%s» no se cancela desde la app, en ningún plazo', (estado) => {
-    for (const delta of [72 * MS_HORA, MS_HORA, -MS_HORA]) {
-      expect(evaluarCancelacion(conRecogida(delta, estado), AHORA)).toEqual(no(MSG_NO_CANCELABLE_ESTADO));
+  ])('con estado «%s» no se cancela desde la app', (estado) => {
+    expect(evaluarCancelacion({ estado })).toEqual(no(MSG_NO_CANCELABLE_ESTADO));
+  });
+
+  it('no mira la hora: una recogida vencida, a 30 min o a días da lo mismo', () => {
+    for (const delta of [72 * MS_HORA, MS_HORA / 2, 0, -MS_HORA]) {
+      expect(evaluarCancelacion(conRecogida(delta))).toEqual(ok);
     }
   });
 
-  it('una fecha inválida no se puede cancelar', () => {
-    expect(evaluarCancelacion({ estado: 'solicitado', fechaHoraRecogida: 'x' }, AHORA).permitido).toBe(false);
+  it('ya no existe el mensaje de bloqueo por plazo', () => {
+    expect(Object.keys(reglas)).not.toContain('MSG_NO_CANCELABLE_PLAZO');
   });
 });
 

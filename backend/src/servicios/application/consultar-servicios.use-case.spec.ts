@@ -74,12 +74,11 @@ describe('ListarServiciosUseCase', () => {
     });
     expect(cercano.acciones.puedeEditar).toBe(false);
     expect(cercano.acciones.motivoNoEditar).toBe('Este servicio ya no se puede editar');
-    expect(cercano.acciones.puedeCancelar).toBe(false);
-    expect(cercano.acciones.motivoNoCancelar).toBe(
-      'No es posible cancelar sin penalización o cargo según la política del servicio',
-    );
+    // HU29: cancelar solo depende del estado (el plazo y el cobro salen de la cotización de la base).
+    expect(cercano.acciones.puedeCancelar).toBe(true);
+    expect(cercano.acciones.motivoNoCancelar).toBeNull();
     expect(asignado.acciones.puedeEditar).toBe(false);
-    expect(asignado.acciones.puedeCancelar).toBe(false);
+    expect(asignado.acciones.puedeCancelar).toBe(true);
   });
 
   it('nunca devuelve el cliente', async () => {

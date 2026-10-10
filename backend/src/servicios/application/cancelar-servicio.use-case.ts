@@ -32,7 +32,7 @@ export class CancelarServicioUseCase {
     if (servicio.estado === 'cancelado') return conAcciones(servicio, ahora);
 
     // 4. ¿Se puede cancelar? (estado y plazo, con el reloj del servidor).
-    const decision = evaluarCancelacion(servicio, ahora);
+    const decision = evaluarCancelacion(servicio);
     if (!decision.permitido) throw new ConflictException(decision.motivo);
 
     // 5. UPDATE atómico: solo si sigue en «solicitado». Cero filas = otro proceso lo cambió entre medias.

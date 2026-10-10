@@ -6,7 +6,6 @@ import { CancelarServicioUseCase } from './cancelar-servicio.use-case.js';
 
 const AHORA = new Date('2026-10-06T19:10:00.000Z');
 const MS_HORA = 3_600_000;
-const MSG_PLAZO = 'No es posible cancelar sin penalización o cargo según la política del servicio';
 const MSG_ESTADO = 'Este servicio ya no se puede cancelar desde la app';
 
 const servicio = (deltaMs: number, estado = 'solicitado'): ServicioDetalleGuardado => ({
@@ -85,21 +84,21 @@ describe('CancelarServicioUseCase', () => {
       expect(repo.cancelar).toHaveBeenCalledTimes(1);
     });
 
+    // HU29: ya no se bloquea entre 0 y 2 h (cobra o es gratis según la base). Este caso de uso se reescribe en T08.
     it.each([
       ['2 h menos 1 ms', 2 * MS_HORA - 1],
       ['faltan 30 minutos', MS_HORA / 2],
       ['justo ahora', 0],
-    ])('%s → 409 con el mensaje del cargo y no escribe', async (_caso, delta) => {
-      const { useCase, sinEscribir } = preparar(delta);
-      const e = await fallo(useCase.execute('u-1', 's-1'));
-      expect(e).toBeInstanceOf(ConflictException);
-      expect(e.message).toBe(MSG_PLAZO);
-      sinEscribir();
+    ])('%s → ya no se bloquea por plazo', async (_caso, delta) => {
+      const { repo, useCase } = preparar(delta);
+      const d = await useCase.execute('u-1', 's-1');
+      expect(d.estado).toBe('cancelado');
+      expect(repo.cancelar).toHaveBeenCalledTimes(1);
     });
   });
 
   describe('estado', () => {
-    it.each(['conductor_asignado', 'en_camino_recogida', 'en_lavadero', 'servicio_finalizado'])(
+    it.each(['inspeccion_inicial', 'en_lavadero', 'servicio_finalizado'])(
       'con estado «%s» → 409 «ya no se puede cancelar desde la app» y no escribe',
       async (estado) => {
         const { repo, useCase, sinEscribir } = preparar();

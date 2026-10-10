@@ -10,7 +10,7 @@ export const MSG_SIN_CAMBIOS = 'Indica al menos un dato para modificar';
 export function conAcciones(guardado: ServicioDetalleGuardado, ahora: Date): ServicioDetalle {
   const { clienteId: _clienteId, ...detalle } = guardado;
   const edicion = evaluarEdicion(guardado, ahora);
-  const cancelacion = evaluarCancelacion(guardado, ahora);
+  const cancelacion = evaluarCancelacion(guardado);
   return {
     ...detalle,
     acciones: {
