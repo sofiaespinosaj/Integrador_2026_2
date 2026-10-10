@@ -45,3 +45,34 @@ describe('controladores de la HU09 y los guards globales', () => {
     expect([...orden].sort((a, b) => a - b)).toEqual(orden);
   });
 });
+
+// HU29 · El controlador de cotizar y cancelar. Es el ÚNICO de servicios que usa @PermitePoliticasPendientes: un cliente con
+// un documento por re-aceptar debe poder cotizar y cancelar lo suyo (decisión de la HU29, que revierte la de la HU06). El
+// resto de guards NO se salta: el EstadoCuentaGuard (HU33, falla cerrado), el de sesión y el de rol siguen aplicando.
+describe('controlador de cancelación de la HU29 y los guards globales', () => {
+  const codigo = () => sinComentarios(leer('./cancelacion-servicio.controller.ts'));
+
+  it('exige el rol cliente', () => {
+    expect(codigo()).toContain('@Controller(');
+    expect(codigo()).toMatch(/@Roles\('cliente'\)/);
+  });
+
+  it('usa @PermitePoliticasPendientes y NINGÚN otro decorador que se salte guards', () => {
+    expect(usados(leer('./cancelacion-servicio.controller.ts'))).toEqual(['PermitePoliticasPendientes']);
+  });
+
+  it('no usa @RequiereAceptacion (cancelar no exige la política de servicio: solo crear)', () => {
+    expect(codigo()).not.toMatch(/@RequiereAceptacion\s*\(/);
+  });
+
+  it('las dos rutas están ahí: GET :id/cancelacion y POST :id/cancelar', () => {
+    expect(codigo()).toMatch(/@Get\(':id\/cancelacion'\)/);
+    expect(codigo()).toMatch(/@Post\(':id\/cancelar'\)/);
+  });
+
+  it('servicios.controller.ts ya no tiene la ruta de cancelar y sigue sin saltarse ningún guard', () => {
+    const viejo = sinComentarios(leer('./servicios.controller.ts'));
+    expect(viejo).not.toMatch(/@Post\(':id\/cancelar'\)/);
+    expect(usados(leer('./servicios.controller.ts'))).toEqual([]);
+  });
+});

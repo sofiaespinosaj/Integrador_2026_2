@@ -49,6 +49,23 @@ describe('HttpExceptionFilter', () => {
       expect(r.cuerpo).toEqual({ statusCode: 403, message: 'Sin permiso' });
     });
 
+    // HU29: el 409 CANCELACION_CAMBIO lleva la cotización nueva para que la app la muestre. Solo ese campo extra y solo si
+    // es un objeto: el resto del cuerpo del error sigue sin colarse.
+    it('HU29: una cotización (objeto) viaja en el cuerpo junto con el código', () => {
+      const cotizacion = { aplicaCobro: true, monto: null };
+      const r = ejecutar(new ConflictException({ message: 'Cambió', code: 'CANCELACION_CAMBIO', cotizacion, secreto: 'x' }));
+      expect(r.cuerpo).toEqual({ statusCode: 409, message: 'Cambió', code: 'CANCELACION_CAMBIO', cotizacion });
+      expect(r.cuerpo).not.toHaveProperty('secreto');
+    });
+
+    it.each([['texto', 'x'], ['arreglo', [1]], ['número', 5], ['nulo', null]])(
+      'HU29: una cotización que es %s se ignora',
+      (_nombre, cotizacion) => {
+        const r = ejecutar(new ConflictException({ message: 'Cambió', code: 'X', cotizacion }));
+        expect(r.cuerpo).toEqual({ statusCode: 409, message: 'Cambió', code: 'X' });
+      },
+    );
+
     it('un código que no es texto se ignora', () => {
       const r = ejecutar(new ForbiddenException({ message: 'Sin permiso', code: 42 }));
       expect(r.cuerpo).toEqual({ statusCode: 403, message: 'Sin permiso' });
