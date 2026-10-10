@@ -2,6 +2,8 @@ import { randomUUID } from 'node:crypto';
 import type { INestApplication } from '@nestjs/common';
 import type { CryptoKey } from 'jose';
 import request from 'supertest';
+import { CancelacionRepositorio } from '../src/servicios/application/cancelacion.repositorio.js';
+import { NotificadorCancelacion } from '../src/servicios/application/notificador-cancelacion.js';
 import { ServiciosGateway } from '../src/servicios/application/servicios.gateway.js';
 import { Reloj } from '../src/servicios/domain/reloj.js';
 import type { DatosNuevoServicio, ServicioGuardado } from '../src/servicios/domain/servicio.js';
@@ -17,7 +19,14 @@ import {
   SERVICIO,
   VIGENTES,
 } from './helpers.js';
-import { AHORA, HORA_NUEVA_VALIDA, MS_HORA, repositorioDetalleEnMemoria } from './servicios-detalle.helpers.js';
+import {
+  AHORA,
+  cancelacionEnMemoria,
+  HORA_NUEVA_VALIDA,
+  MS_HORA,
+  notificadorFalso,
+  repositorioDetalleEnMemoria,
+} from './servicios-detalle.helpers.js';
 
 // HU28: la puerta de aceptación de la política de servicio en POST /servicios, y lo que NO debe exigirla.
 // «Ahora» = martes 14:10 en Colombia; la franja del miércoles 07:00 es válida.
@@ -96,6 +105,11 @@ describe('HU28 puerta de aceptación de la política de servicio (e2e)', () => {
         .useValue({ listarPorUsuario: vi.fn().mockResolvedValue([]) })
         .overrideProvider(ServiciosRepositorio)
         .useValue(mem.repo)
+        // HU29: la cancelación pasa por la base; aquí se simula (nunca llega a Supabase).
+        .overrideProvider(CancelacionRepositorio)
+        .useValue(cancelacionEnMemoria(mem.detalle))
+        .overrideProvider(NotificadorCancelacion)
+        .useValue(notificadorFalso())
         .overrideProvider(Reloj)
         .useValue({ ahora: () => new Date(AHORA) }),
     );
