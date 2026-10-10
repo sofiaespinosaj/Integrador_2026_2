@@ -10,6 +10,7 @@ import type { AuthUser } from '../../auth/domain/auth-user.js';
 import {
   CODIGO_ELIMINACION_EN_CURSO,
   MENSAJES,
+  mensajeBloqueo,
   MSG_SESION_EXPIRADA,
   type CodigoBloqueo,
 } from '../domain/codigos.js';
@@ -44,7 +45,7 @@ export class RevocarBiometriaUseCase {
 
     switch (resultado.tipo) {
       case 'bloqueo':
-        throw bloqueo(resultado.codigo);
+        throw bloqueo(resultado.codigo, rol);
       case 'no_disponible':
         if (resultado.estado === 'eliminada') throw new UnauthorizedException(MSG_SESION_EXPIRADA);
         throw new ConflictException({ message: MENSAJES.ELIMINACION_EN_CURSO, code: CODIGO_ELIMINACION_EN_CURSO });
@@ -68,6 +69,6 @@ export class RevocarBiometriaUseCase {
   }
 }
 
-function bloqueo(codigo: CodigoBloqueo): ConflictException {
-  return new ConflictException({ message: MENSAJES[codigo], code: codigo });
+function bloqueo(codigo: CodigoBloqueo, rol: RolCuenta): ConflictException {
+  return new ConflictException({ message: mensajeBloqueo(codigo, rol), code: codigo });
 }

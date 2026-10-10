@@ -832,8 +832,33 @@ describe('DiditLicenciaService', () => {
       } as any);
 
       await expect(service.actualizarDisponibilidad(mockConductorUser, true)).rejects.toThrow(
-        'No puedes ponerte en línea: tu licencia de conducción no está aprobada (estado actual: sin_registrar).',
+        'No puedes ponerte en línea: tu perfil de conductor no está verificado (estado actual: sin_registrar).',
       );
+    });
+
+    it('debe actualizar a disponible si el conductor tiene estado_verificacion "verificado"', async () => {
+      const mockQuery = {
+        select: vi.fn().mockReturnThis(),
+        eq: vi.fn().mockReturnThis(),
+        maybeSingle: vi.fn().mockResolvedValue({
+          data: {
+            id: 'cond-1',
+            user_id: mockConductorUser.id,
+            estado_verificacion: 'verificado',
+            estado_disponibilidad: 'inactivo',
+          },
+          error: null,
+        }),
+        update: vi.fn().mockReturnValue({
+          eq: vi.fn().mockResolvedValue({ error: null }),
+        }),
+      };
+
+      vi.spyOn((service as any).admin, 'from').mockReturnValue(mockQuery as any);
+
+      const res = await service.actualizarDisponibilidad(mockConductorUser, true);
+      expect(res.success).toBe(true);
+      expect(res.estado_disponibilidad).toBe('disponible');
     });
 
     it('debe actualizar a disponible si el conductor tiene licencia aprobada', async () => {
@@ -861,8 +886,8 @@ describe('DiditLicenciaService', () => {
       expect(res.estado_disponibilidad).toBe('disponible');
     });
 
-    it('debe permitir pausar disponibilidad a inactivo libremente', async () => {
-      const mockQuery = {
+    it('debe permitir pausar disponibilidad a inactivo si no tiene servicios activos', async () => {
+      const mockQueryConductores = {
         select: vi.fn().mockReturnThis(),
         eq: vi.fn().mockReturnThis(),
         maybeSingle: vi.fn().mockResolvedValue({
@@ -879,11 +904,105 @@ describe('DiditLicenciaService', () => {
         }),
       };
 
-      vi.spyOn((service as any).admin, 'from').mockReturnValue(mockQuery as any);
+      const mockQueryServicios = {
+        select: vi.fn().mockReturnThis(),
+        eq: vi.fn().mockReturnThis(),
+        in: vi.fn().mockReturnThis(),
+        limit: vi.fn().mockResolvedValue({ data: [], error: null }),
+      };
+
+      vi.spyOn((service as any).admin, 'from').mockImplementation(((tabla: any) => {
+        if (tabla === 'servicios') return mockQueryServicios as any;
+        return mockQueryConductores as any;
+      }) as any);
 
       const res = await service.actualizarDisponibilidad(mockConductorUser, false);
       expect(res.success).toBe(true);
       expect(res.estado_disponibilidad).toBe('inactivo');
+    });
+
+    it('debe rechazar con ConflictException si intenta pausar disponibilidad con un servicio en curso (HU11)', async () => {
+      const mockQueryConductores = {
+        select: vi.fn().mockReturnThis(),
+        eq: vi.fn().mockReturnThis(),
+        maybeSingle: vi.fn().mockResolvedValue({
+          data: {
+            id: 'cond-1',
+            user_id: mockConductorUser.id,
+            estado_verificacion: 'aprobado',
+            estado_disponibilidad: 'disponible',
+          },
+          error: null,
+        }),
+      };
+
+      const mockQueryServicios = {
+        select: vi.fn().mockReturnThis(),
+        eq: vi.fn().mockReturnThis(),
+        in: vi.fn().mockReturnThis(),
+        limit: vi.fn().mockResolvedValue({
+          data: [{ id: 'srv-1', estado: 'en_camino_recogida' }],
+          error: null,
+        }),
+      };
+
+      vi.spyOn((service as any).admin, 'from').mockImplementation(((tabla: any) => {
+        if (tabla === 'servicios') return mockQueryServicios as any;
+        return mockQueryConductores as any;
+      }) as any);
+
+      await expect(service.actualizarDisponibilidad(mockConductorUser, false)).rejects.toThrow(
+        ConflictException,
+      );
+    });
+  });
+
+  describe('obtenerServicioActivo (HU11)', () => {
+    it('rechaza si el usuario no tiene rol conductor', async () => {
+      const clienteUser: AuthUser = { id: 'u-1', email: 'cli@test.com', role: 'cliente' };
+      await expect(service.obtenerServicioActivo(clienteUser)).rejects.toThrow(ForbiddenException);
+    });
+
+    it('retorna el servicio activo cuando existe', async () => {
+      const mockQueryConductores = {
+        select: vi.fn().mockReturnThis(),
+        eq: vi.fn().mockReturnThis(),
+        maybeSingle: vi.fn().mockResolvedValue({
+          data: {
+            id: 'cond-1',
+            user_id: mockConductorUser.id,
+            estado_verificacion: 'aprobado',
+            estado_disponibilidad: 'disponible',
+          },
+          error: null,
+        }),
+      };
+
+      const mockQueryServicios = {
+        select: vi.fn().mockReturnThis(),
+        eq: vi.fn().mockReturnThis(),
+        in: vi.fn().mockReturnThis(),
+        order: vi.fn().mockReturnThis(),
+        limit: vi.fn().mockReturnThis(),
+        maybeSingle: vi.fn().mockResolvedValue({
+          data: {
+            id: 'srv-123',
+            estado: 'en_camino_lavadero',
+            direccion_recogida: 'Calle 100 # 15-20',
+          },
+          error: null,
+        }),
+      };
+
+      vi.spyOn((service as any).admin, 'from').mockImplementation(((tabla: any) => {
+        if (tabla === 'servicios') return mockQueryServicios as any;
+        return mockQueryConductores as any;
+      }) as any);
+
+      const res = await service.obtenerServicioActivo(mockConductorUser);
+      expect(res.conductor_id).toBe('cond-1');
+      expect(res.servicio?.id).toBe('srv-123');
+      expect(res.servicio?.estado).toBe('en_camino_lavadero');
     });
   });
 });

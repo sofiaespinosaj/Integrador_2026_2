@@ -11,8 +11,7 @@ rm -f /tmp/.X99-lock /tmp/.X11-unix/X99 2>/dev/null || true
 Xvfb :99 -screen 0 1920x1080x24 -ac +extension GLX +render -noreset &
 export DISPLAY=:99
 
-# Crear directorio para grabaciones de simulación visual con FFmpeg
-mkdir -p /app/recordings
+
 
 # Esperar a que el socket de X11 esté disponible (máximo 5 segundos)
 for i in {1..50}; do

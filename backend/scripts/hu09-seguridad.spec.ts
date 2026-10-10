@@ -228,7 +228,8 @@ describe('cuentasDesechablesRestantes: busca en Auth por prefijo + marca, no por
 });
 
 describe('el script principal respeta las reglas de seguridad (contrato de fuente)', () => {
-  const codigo = readFileSync(join(import.meta.dirname, 'probar-flujo-hu09.mjs'), 'utf8');
+  // Con core.autocrlf=true (Windows) el script llega con CRLF y las expresiones de abajo buscan «\n}\n».
+  const codigo = readFileSync(join(import.meta.dirname, 'probar-flujo-hu09.mjs'), 'utf8').replace(/\r\n/g, '\n');
   const sinComentarios = codigo.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
 
   it('solo admite los argumentos conocidos y no recibe correos, ids ni tokens', () => {

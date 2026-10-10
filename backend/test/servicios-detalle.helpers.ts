@@ -1,11 +1,14 @@
 import { randomUUID } from 'node:crypto';
-import type { INestApplication } from '@nestjs/common';
+import { ConflictException, NotFoundException, type INestApplication } from '@nestjs/common';
+import { MSG_NO_ENCONTRADO } from '../src/servicios/application/acciones-servicio.js';
+import { CancelacionRepositorio } from '../src/servicios/application/cancelacion.repositorio.js';
+import { NotificadorCancelacion } from '../src/servicios/application/notificador-cancelacion.js';
 import { ServiciosGateway } from '../src/servicios/application/servicios.gateway.js';
+import type { CotizacionCancelacion, ResultadoCancelacion } from '../src/servicios/domain/cancelacion.js';
 import { Reloj } from '../src/servicios/domain/reloj.js';
 import type {
   ClienteDelUsuario,
   DatosActualizacion,
-  DatosCancelacion,
   FiltroServicios,
   ServicioDetalleGuardado,
 } from '../src/servicios/domain/servicio.js';
@@ -20,8 +23,6 @@ export const HORA_NUEVA_VALIDA = '2026-10-08T20:30:00.000Z';
 
 export const MSG_NO_EDITABLE = 'Este servicio ya no se puede editar';
 export const MSG_NO_CANCELABLE_ESTADO = 'Este servicio ya no se puede cancelar desde la app';
-export const MSG_NO_CANCELABLE_PLAZO =
-  'No es posible cancelar sin penalización o cargo según la política del servicio';
 
 // Cuatro personas: dos clientes verificados, uno con la identidad sin verificar y otro que no tiene perfil.
 export function clientesDePrueba() {
@@ -70,13 +71,6 @@ export function repositorioDetalleEnMemoria() {
       estado.servicios.set(s.id, nuevo);
       return nuevo;
     }),
-    cancelar: vi.fn(async (datos: DatosCancelacion) => {
-      const s = estado.servicios.get(datos.id);
-      if (!s || s.clienteId !== datos.clienteId || s.estado !== 'solicitado') return null;
-      const nuevo = { ...s, estado: 'cancelado' };
-      estado.servicios.set(s.id, nuevo);
-      return nuevo;
-    }),
   };
 
   // Servicio ya guardado; `delta` = milisegundos entre «ahora» y la hora de recogida.
@@ -109,14 +103,75 @@ export function repositorioDetalleEnMemoria() {
 
 export type RepositorioEnMemoria = ReturnType<typeof repositorioDetalleEnMemoria>;
 
+export const COTIZACION_SIN_COBRO: CotizacionCancelacion = {
+  estadoPermiteCancelar: true,
+  aplicaCobro: false,
+  monto: null,
+  minutosRestantes: 2880,
+  horaVencida: false,
+  limiteSinCobro: '2026-10-08T17:10:00.000Z',
+  conductorAsignado: false,
+  ahora: AHORA,
+};
+
+// Repositorio de cancelación en memoria (HU29). Imita lo que hace la base SOLO en lo que importa para el contrato HTTP:
+// cliente dueño (ajeno = inexistente → 404), estados cancelables y reintento idempotente. La regla del cobro NO se
+// duplica aquí: cada prueba decide con `cancelar.mockResolvedValueOnce` lo que responde «la base».
+export function cancelacionEnMemoria(mem: RepositorioEnMemoria) {
+  const dueno = (userId: string, id: string) => {
+    const cliente = mem.estado.clientes.get(userId);
+    const s = mem.estado.servicios.get(id);
+    if (!cliente || !s || s.clienteId !== cliente.id) throw new NotFoundException(MSG_NO_ENCONTRADO);
+    return s;
+  };
+  return {
+    cotizar: vi.fn(async (userId: string, id: string): Promise<CotizacionCancelacion> => {
+      const s = dueno(userId, id);
+      const cancelable = ['solicitado', 'conductor_asignado', 'en_camino_recogida'].includes(s.estado);
+      return { ...COTIZACION_SIN_COBRO, estadoPermiteCancelar: cancelable };
+    }),
+    cancelar: vi.fn(async (userId: string, id: string): Promise<ResultadoCancelacion> => {
+      const s = dueno(userId, id);
+      if (s.estado === 'cancelado') {
+        return { tipo: 'idempotente', aplicoCobro: false, monto: null, canceladoAt: AHORA, conductorId: null };
+      }
+      if (!['solicitado', 'conductor_asignado', 'en_camino_recogida'].includes(s.estado)) {
+        throw new ConflictException({ message: 'El servicio ya avanzó y no se puede cancelar', code: 'SERVICIO_YA_AVANZO' });
+      }
+      mem.estado.servicios.set(id, { ...s, estado: 'cancelado' });
+      return { tipo: 'cancelado', aplicoCobro: false, monto: null, canceladoAt: AHORA, conductorId: null };
+    }),
+  };
+}
+
+export type CancelacionEnMemoria = ReturnType<typeof cancelacionEnMemoria>;
+export const notificadorFalso = () => ({ servicioCancelado: vi.fn().mockResolvedValue(undefined) });
+
 // App completa (guards, pipes y filtro reales) con el repositorio de servicios en memoria y el reloj fijo.
 export async function levantarApp(
   repo: RepositorioEnMemoria['repo'],
   legal = reposLegalFalsos({ 'user-1': ACEPTO_TODO, 'user-2': ACEPTO_TODO, 'user-3': ACEPTO_TODO }),
+  // HU29: la cancelación y el notificador se sustituyen siempre (nunca llegan a Supabase). El estado de la cuenta (HU33)
+  // por omisión es «activa».
+  extras: {
+    cancelacion?: { cotizar: ReturnType<typeof vi.fn>; cancelar: ReturnType<typeof vi.fn> };
+    notificador?: { servicioCancelado: ReturnType<typeof vi.fn> };
+    estadoCuenta?: { estadoDe: ReturnType<typeof vi.fn> };
+  } = {},
 ) {
   const { privateKey, jwks } = await crearLlaves();
-  const app: INestApplication = await crearApp(gatewayFalso(), jwks, legal, (builder) =>
-    builder
+  const cancelacion = extras.cancelacion ?? { cotizar: vi.fn(), cancelar: vi.fn() };
+  const notificador = extras.notificador ?? notificadorFalso();
+  const app: INestApplication = await crearApp(
+    gatewayFalso(),
+    jwks,
+    legal,
+    (builder) =>
+      builder
+      .overrideProvider(CancelacionRepositorio)
+      .useValue(cancelacion)
+      .overrideProvider(NotificadorCancelacion)
+      .useValue(notificador)
       .overrideProvider(ServiciosGateway)
       .useValue({ getTiposLavado: vi.fn() })
       .overrideProvider(VehiculosRepositorio)
@@ -125,6 +180,7 @@ export async function levantarApp(
       .useValue(repo)
       .overrideProvider(Reloj)
       .useValue({ ahora: () => new Date(AHORA) }),
+    extras.estadoCuenta,
   );
-  return { app, llave: privateKey };
+  return { app, llave: privateKey, cancelacion, notificador };
 }

@@ -14,10 +14,11 @@ export const CODIGO_VERSION_NO_VIGENTE = 'VERSION_NO_VIGENTE';
 export const ETIQUETA_CASILLA = 'Acepto la política de servicio y cancelación';
 export const ENLACE_POLITICA = 'Leer la política completa';
 
-// Texto de la APP, no del documento legal. Lo cambiará la HU29 (cobro de la tarifa en lugar de bloqueo) y está
-// pendiente de Credilondon. Fijo y siempre visible en el resumen (también cuando ya aceptó); no promete nada para
-// menos de 2 horas.
-export const TEXTO_CANCELACION = 'Puedes cancelar sin cargo hasta 2 horas antes de la recogida.';
+// Texto de la APP, no del documento legal. HU29: describe la regla (sin cargo con 2 horas o más; con menos y conductor
+// asignado, tarifa de desplazamiento) SIN cifras en pesos: el monto lo fija Credilondon y lo muestra la hoja de cancelación.
+// Redacción pendiente de aprobación de negocio. Fijo y siempre visible en el resumen (también cuando ya aceptó).
+export const TEXTO_CANCELACION =
+  'Puedes cancelar sin cargo con 2 horas o más de anticipación. Si faltan menos de 2 horas y ya hay un conductor asignado, se cobra una tarifa de desplazamiento.';
 
 export type FasePolitica = 'cargando' | 'error' | 'listo';
 

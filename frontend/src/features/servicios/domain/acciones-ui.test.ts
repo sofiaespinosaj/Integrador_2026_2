@@ -3,7 +3,7 @@ import { botonesDetalle, clasificarErrorAccion, motivoSiNoPuedeCancelar } from '
 import type { Acciones } from './detalle';
 
 const PERMITE: Acciones = { puedeEditar: true, motivoNoEditar: null, puedeCancelar: true, motivoNoCancelar: null };
-const PLAZO = 'No es posible cancelar sin penalización o cargo según la política del servicio';
+const AVANZADO = 'Este servicio ya no se puede cancelar desde la app';
 const NO_EDITA = 'Este servicio ya no se puede editar';
 
 describe('botonesDetalle', () => {
@@ -16,7 +16,7 @@ describe('botonesDetalle', () => {
   });
 
   it('el backend dice que no se edita: sin «Editar reserva» y el motivo tal cual como nota', () => {
-    const acciones: Acciones = { puedeEditar: false, motivoNoEditar: NO_EDITA, puedeCancelar: false, motivoNoCancelar: PLAZO };
+    const acciones: Acciones = { puedeEditar: false, motivoNoEditar: NO_EDITA, puedeCancelar: false, motivoNoCancelar: AVANZADO };
     expect(botonesDetalle({ estado: 'solicitado', acciones })).toEqual({
       mostrarEditar: false,
       notaNoEditable: NO_EDITA,
@@ -25,7 +25,7 @@ describe('botonesDetalle', () => {
   });
 
   it('«Cancelar servicio» sigue visible aunque el backend no permita cancelar (al tocarlo sale la alerta)', () => {
-    const acciones: Acciones = { puedeEditar: false, motivoNoEditar: NO_EDITA, puedeCancelar: false, motivoNoCancelar: PLAZO };
+    const acciones: Acciones = { puedeEditar: false, motivoNoEditar: NO_EDITA, puedeCancelar: false, motivoNoCancelar: AVANZADO };
     expect(botonesDetalle({ estado: 'conductor_asignado', acciones }).mostrarCancelar).toBe(true);
   });
 
@@ -50,8 +50,8 @@ describe('motivoSiNoPuedeCancelar', () => {
     expect(motivoSiNoPuedeCancelar(PERMITE)).toBeNull();
   });
 
-  it('menos de 2 h: muestra el motivo del backend tal cual', () => {
-    expect(motivoSiNoPuedeCancelar({ ...PERMITE, puedeCancelar: false, motivoNoCancelar: PLAZO })).toBe(PLAZO);
+  it('por el estado: muestra el motivo del backend tal cual', () => {
+    expect(motivoSiNoPuedeCancelar({ ...PERMITE, puedeCancelar: false, motivoNoCancelar: AVANZADO })).toBe(AVANZADO);
   });
 
   it('cualquier otro motivo del backend se muestra tal cual', () => {

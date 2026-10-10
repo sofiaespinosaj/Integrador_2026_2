@@ -1,15 +1,24 @@
-import { ConflictException, ForbiddenException, NotFoundException } from '@nestjs/common';
+import { ConflictException, ForbiddenException, Logger, NotFoundException } from '@nestjs/common';
+import {
+  CODIGO_CANCELACION_CAMBIO,
+  CODIGO_SERVICIO_YA_AVANZO,
+  MSG_CANCELACION_CAMBIO,
+  MSG_SERVICIO_YA_AVANZO,
+  type CotizacionCancelacion,
+  type LoVisto,
+  type ResultadoCancelacion,
+} from '../domain/cancelacion.js';
 import type { Reloj } from '../domain/reloj.js';
 import type { ServicioDetalleGuardado } from '../domain/servicio.js';
 import type { ServiciosRepositorio } from '../domain/servicios.repositorio.js';
+import { MSG_NO_ENCONTRADO } from './acciones-servicio.js';
+import type { CancelacionRepositorio } from './cancelacion.repositorio.js';
 import { CancelarServicioUseCase } from './cancelar-servicio.use-case.js';
+import type { NotificadorCancelacion } from './notificador-cancelacion.js';
 
 const AHORA = new Date('2026-10-06T19:10:00.000Z');
-const MS_HORA = 3_600_000;
-const MSG_PLAZO = 'No es posible cancelar sin penalización o cargo según la política del servicio';
-const MSG_ESTADO = 'Este servicio ya no se puede cancelar desde la app';
 
-const servicio = (deltaMs: number, estado = 'solicitado'): ServicioDetalleGuardado => ({
+const servicio = (estado = 'solicitado'): ServicioDetalleGuardado => ({
   id: 's-1',
   estado,
   clienteId: 'cli-1',
@@ -17,22 +26,49 @@ const servicio = (deltaMs: number, estado = 'solicitado'): ServicioDetalleGuarda
   precio: 60000,
   vehiculo: { id: 'v-1', placa: 'ABC123', marca: 'RENAULT', linea: 'LOGAN' },
   direccion: 'cra 5 # 8 -22',
-  fechaHoraRecogida: new Date(AHORA.getTime() + deltaMs).toISOString(),
+  fechaHoraRecogida: new Date(AHORA.getTime() + 48 * 3_600_000).toISOString(),
   indicacionesAcceso: null,
   creadoAt: '2026-10-05T01:24:32.250Z',
 });
 
-function preparar(delta = 48 * MS_HORA) {
-  const repo = {
+const COTIZACION_CON_COBRO: CotizacionCancelacion = {
+  estadoPermiteCancelar: true,
+  aplicaCobro: true,
+  monto: null,
+  minutosRestantes: 95,
+  horaVencida: false,
+  limiteSinCobro: '2026-10-06T19:45:00.000Z',
+  conductorAsignado: true,
+  ahora: AHORA.toISOString(),
+};
+
+const cancelado = (
+  extra: Partial<{ aplicoCobro: boolean; monto: number | null; conductorId: string | null }> = {},
+): ResultadoCancelacion => ({
+  tipo: 'cancelado',
+  aplicoCobro: false,
+  monto: null,
+  canceladoAt: AHORA.toISOString(),
+  conductorId: null,
+  ...extra,
+});
+
+function preparar() {
+  const servicios = {
     // Por defecto: identidad SIN verificar (cancelar no la exige).
     buscarClientePorUsuario: vi.fn().mockResolvedValue({ id: 'cli-1', identidadVerificada: false }),
-    buscarDetalle: vi.fn().mockResolvedValue(servicio(delta)),
-    cancelar: vi.fn().mockImplementation(async () => servicio(delta, 'cancelado')),
+    buscarDetalle: vi.fn().mockResolvedValue(servicio('cancelado')),
   };
+  const cancelacion = { cancelar: vi.fn().mockResolvedValue(cancelado()), cotizar: vi.fn() };
+  const notificador = { servicioCancelado: vi.fn().mockResolvedValue(undefined) };
   const reloj: Reloj = { ahora: () => AHORA };
-  const useCase = new CancelarServicioUseCase(repo as unknown as ServiciosRepositorio, reloj);
-  const sinEscribir = () => expect(repo.cancelar).not.toHaveBeenCalled();
-  return { repo, useCase, sinEscribir };
+  const useCase = new CancelarServicioUseCase(
+    servicios as unknown as ServiciosRepositorio,
+    cancelacion as unknown as CancelacionRepositorio,
+    notificador as unknown as NotificadorCancelacion,
+    reloj,
+  );
+  return { servicios, cancelacion, notificador, useCase };
 }
 
 const fallo = async (promesa: Promise<unknown>) => {
@@ -45,132 +81,215 @@ const fallo = async (promesa: Promise<unknown>) => {
 };
 
 describe('CancelarServicioUseCase', () => {
+  let avisos: ReturnType<typeof vi.spyOn>;
+  beforeEach(() => {
+    avisos = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+  });
+  afterEach(() => avisos.mockRestore());
+
   describe('quién puede', () => {
-    it('sin perfil de cliente → 403 y no consulta nada más', async () => {
-      const { repo, useCase, sinEscribir } = preparar();
-      repo.buscarClientePorUsuario.mockResolvedValue(null);
+    it('sin perfil de cliente → 403 y no toca la base', async () => {
+      const { servicios, cancelacion, useCase } = preparar();
+      servicios.buscarClientePorUsuario.mockResolvedValue(null);
       expect(await fallo(useCase.execute('u-1', 's-1'))).toBeInstanceOf(ForbiddenException);
-      expect(repo.buscarDetalle).not.toHaveBeenCalled();
-      sinEscribir();
+      expect(cancelacion.cancelar).not.toHaveBeenCalled();
     });
 
     it('con la identidad SIN verificar sí cancela (una persona siempre debe poder cancelar lo suyo)', async () => {
-      const { repo, useCase } = preparar();
-      const d = await useCase.execute('u-1', 's-1');
-      expect(d.estado).toBe('cancelado');
-      expect(repo.cancelar).toHaveBeenCalledTimes(1);
+      const { useCase } = preparar();
+      expect((await useCase.execute('u-1', 's-1')).estado).toBe('cancelado');
     });
 
-    it('servicio ajeno o inexistente → 404 «Servicio no encontrado» y no escribe', async () => {
-      const { repo, useCase, sinEscribir } = preparar();
-      repo.buscarDetalle.mockResolvedValue(null);
+    it('servicio ajeno o inexistente → 404 «Servicio no encontrado» (lo decide la base) y no avisa a nadie', async () => {
+      const { cancelacion, notificador, useCase } = preparar();
+      cancelacion.cancelar.mockRejectedValue(new NotFoundException(MSG_NO_ENCONTRADO));
       const e = await fallo(useCase.execute('u-1', 'de-otro'));
       expect(e).toBeInstanceOf(NotFoundException);
       expect(e.message).toBe('Servicio no encontrado');
-      expect(repo.buscarDetalle).toHaveBeenCalledWith('de-otro', 'cli-1');
-      sinEscribir();
+      expect(notificador.servicioCancelado).not.toHaveBeenCalled();
     });
   });
 
-  describe('plazo (la regla es evaluarCancelacion)', () => {
-    it.each([
-      ['más de 2 h', 3 * MS_HORA],
-      ['exactamente 2 h (inclusive)', 2 * MS_HORA],
-      ['la hora ya pasó (vencida): sin cobro, se cancela', -MS_HORA],
-      ['venció hace un día', -24 * MS_HORA],
-    ])('%s → cancela', async (_caso, delta) => {
-      const { repo, useCase } = preparar(delta);
-      const d = await useCase.execute('u-1', 's-1');
-      expect(d.estado).toBe('cancelado');
-      expect(repo.cancelar).toHaveBeenCalledTimes(1);
+  describe('lo que se envía a la base', () => {
+    it('el usuario de la sesión, el servicio de la ruta y lo que el cliente vio', async () => {
+      const { cancelacion, useCase } = preparar();
+      const visto: LoVisto = { aplicaCobro: true, monto: 8000 };
+      await useCase.execute('u-42', 's-7', visto);
+      expect(cancelacion.cancelar).toHaveBeenCalledWith('u-42', 's-7', visto);
     });
 
-    it.each([
-      ['2 h menos 1 ms', 2 * MS_HORA - 1],
-      ['faltan 30 minutos', MS_HORA / 2],
-      ['justo ahora', 0],
-    ])('%s → 409 con el mensaje del cargo y no escribe', async (_caso, delta) => {
-      const { useCase, sinEscribir } = preparar(delta);
-      const e = await fallo(useCase.execute('u-1', 's-1'));
-      expect(e).toBeInstanceOf(ConflictException);
-      expect(e.message).toBe(MSG_PLAZO);
-      sinEscribir();
+    it('sin cotización envía null (compatibilidad con la app anterior)', async () => {
+      const { cancelacion, useCase } = preparar();
+      await useCase.execute('u-1', 's-1');
+      expect(cancelacion.cancelar).toHaveBeenCalledWith('u-1', 's-1', null);
     });
   });
 
-  describe('estado', () => {
-    it.each(['conductor_asignado', 'en_camino_recogida', 'en_lavadero', 'servicio_finalizado'])(
-      'con estado «%s» → 409 «ya no se puede cancelar desde la app» y no escribe',
-      async (estado) => {
-        const { repo, useCase, sinEscribir } = preparar();
-        repo.buscarDetalle.mockResolvedValue(servicio(48 * MS_HORA, estado));
-        const e = await fallo(useCase.execute('u-1', 's-1'));
-        expect(e).toBeInstanceOf(ConflictException);
-        expect(e.message).toBe(MSG_ESTADO);
-        sinEscribir();
-      },
-    );
-
-    it('ya cancelado → devuelve el mismo servicio (200) sin escribir, aunque la hora esté en el plazo bloqueado', async () => {
-      const { repo, useCase, sinEscribir } = preparar();
-      repo.buscarDetalle.mockResolvedValue(servicio(MS_HORA / 2, 'cancelado'));
-      const d = await useCase.execute('u-1', 's-1');
-      expect(d.estado).toBe('cancelado');
-      expect(d).not.toHaveProperty('clienteId');
-      sinEscribir();
-    });
-  });
-
-  describe('el UPDATE', () => {
-    it('lleva el servicio, el cliente, el usuario de la sesión como actor y la hora del servidor', async () => {
-      const { repo, useCase } = preparar();
-      await useCase.execute('u-42', 's-1');
-      expect(repo.cancelar).toHaveBeenCalledWith({ id: 's-1', clienteId: 'cli-1', userId: 'u-42', ahora: AHORA });
-    });
-
-    it('cero filas y ahora está cancelado (la otra petición ganó) → éxito', async () => {
-      const { repo, useCase } = preparar();
-      repo.cancelar.mockResolvedValue(null);
-      repo.buscarDetalle
-        .mockResolvedValueOnce(servicio(48 * MS_HORA))
-        .mockResolvedValueOnce(servicio(48 * MS_HORA, 'cancelado'));
-      const d = await useCase.execute('u-1', 's-1');
-      expect(d.estado).toBe('cancelado');
-      expect(repo.buscarDetalle).toHaveBeenCalledTimes(2);
-    });
-
-    it('cero filas y el estado cambió a otro (por ejemplo, se asignó conductor) → 409', async () => {
-      const { repo, useCase } = preparar();
-      repo.cancelar.mockResolvedValue(null);
-      repo.buscarDetalle
-        .mockResolvedValueOnce(servicio(48 * MS_HORA))
-        .mockResolvedValueOnce(servicio(48 * MS_HORA, 'conductor_asignado'));
-      const e = await fallo(useCase.execute('u-1', 's-1'));
-      expect(e).toBeInstanceOf(ConflictException);
-      expect(e.message).toBe(MSG_ESTADO);
-    });
-
-    it('cero filas y el servicio ya no aparece → 409', async () => {
-      const { repo, useCase } = preparar();
-      repo.cancelar.mockResolvedValue(null);
-      repo.buscarDetalle.mockResolvedValueOnce(servicio(48 * MS_HORA)).mockResolvedValueOnce(null);
-      expect(await fallo(useCase.execute('u-1', 's-1'))).toBeInstanceOf(ConflictException);
-    });
-
-    it('un error de la base se propaga (el filtro global responde 500 con mensaje fijo)', async () => {
-      const { repo, useCase } = preparar();
-      repo.cancelar.mockRejectedValue(new Error('No se pudo cancelar el servicio (código 57014)'));
-      expect((await fallo(useCase.execute('u-1', 's-1'))).message).toContain('57014');
-    });
-  });
-
-  describe('la respuesta', () => {
-    it('devuelve el detalle cancelado, sin clienteId y con las acciones en falso', async () => {
+  describe('respuesta', () => {
+    it('sin cobro: el detalle más cancelacion { aplicoCobro: false, monto: null }, sin el cliente', async () => {
       const { useCase } = preparar();
-      const d = await useCase.execute('u-1', 's-1');
-      expect(d).not.toHaveProperty('clienteId');
-      expect(d.acciones.puedeEditar).toBe(false);
-      expect(d.acciones.puedeCancelar).toBe(false);
+      const r = await useCase.execute('u-1', 's-1', { aplicaCobro: false, monto: null });
+      expect(r.estado).toBe('cancelado');
+      expect(r.cancelacion).toEqual({ aplicoCobro: false, monto: null });
+      expect(r).not.toHaveProperty('clienteId');
+      expect(r.acciones.puedeCancelar).toBe(false);
+    });
+
+    it('con cobro y monto nulo («valor por definir»): lo guardado, sin convertir a 0', async () => {
+      const { cancelacion, useCase } = preparar();
+      cancelacion.cancelar.mockResolvedValue(cancelado({ aplicoCobro: true, monto: null, conductorId: 'c-1' }));
+      const r = await useCase.execute('u-1', 's-1', { aplicaCobro: true, monto: null });
+      expect(r.cancelacion).toEqual({ aplicoCobro: true, monto: null });
+    });
+
+    it('con cobro y monto: devuelve el monto guardado', async () => {
+      const { cancelacion, useCase } = preparar();
+      cancelacion.cancelar.mockResolvedValue(cancelado({ aplicoCobro: true, monto: 8000, conductorId: 'c-1' }));
+      expect((await useCase.execute('u-1', 's-1', { aplicaCobro: true, monto: 8000 })).cancelacion).toEqual({
+        aplicoCobro: true,
+        monto: 8000,
+      });
+    });
+
+    it('lee el detalle del cliente de la sesión', async () => {
+      const { servicios, useCase } = preparar();
+      await useCase.execute('u-1', 's-9');
+      expect(servicios.buscarDetalle).toHaveBeenCalledWith('s-9', 'cli-1');
+    });
+  });
+
+  describe('409 por cambio de costo (lo cobrado = lo mostrado)', () => {
+    it('cambió la bandera o el monto → 409 CANCELACION_CAMBIO con la cotización nueva y no avisa a nadie', async () => {
+      const { cancelacion, notificador, servicios, useCase } = preparar();
+      cancelacion.cancelar.mockResolvedValue({ tipo: 'cambio_cotizacion', cotizacion: COTIZACION_CON_COBRO });
+      const e = await fallo(useCase.execute('u-1', 's-1', { aplicaCobro: false, monto: null }));
+      expect(e).toBeInstanceOf(ConflictException);
+      expect((e as ConflictException).getResponse()).toEqual({
+        message: MSG_CANCELACION_CAMBIO,
+        code: CODIGO_CANCELACION_CAMBIO,
+        cotizacion: COTIZACION_CON_COBRO,
+      });
+      expect(notificador.servicioCancelado).not.toHaveBeenCalled();
+      expect(servicios.buscarDetalle).not.toHaveBeenCalled();
+    });
+
+    it('sin cotización y con cobro: la base responde cambio_cotizacion → 409 con la cotización (no cancela)', async () => {
+      const { cancelacion, useCase } = preparar();
+      cancelacion.cancelar.mockResolvedValue({ tipo: 'cambio_cotizacion', cotizacion: COTIZACION_CON_COBRO });
+      const e = await fallo(useCase.execute('u-1', 's-1'));
+      expect((e as ConflictException).getResponse()).toMatchObject({ code: CODIGO_CANCELACION_CAMBIO });
+    });
+
+    it('el código del cambio es distinto del de «ya avanzó»', () => {
+      expect(CODIGO_CANCELACION_CAMBIO).not.toBe(CODIGO_SERVICIO_YA_AVANZO);
+    });
+  });
+
+  describe('«ya avanzó»', () => {
+    it('el 409 de la base se propaga con su código y su mensaje', async () => {
+      const { cancelacion, useCase } = preparar();
+      cancelacion.cancelar.mockRejectedValue(
+        new ConflictException({ message: MSG_SERVICIO_YA_AVANZO, code: CODIGO_SERVICIO_YA_AVANZO }),
+      );
+      const e = await fallo(useCase.execute('u-1', 's-1', { aplicaCobro: false, monto: null }));
+      expect((e as ConflictException).getResponse()).toMatchObject({
+        message: 'El servicio ya avanzó y no se puede cancelar',
+        code: 'SERVICIO_YA_AVANZO',
+      });
+    });
+  });
+
+  describe('idempotencia', () => {
+    it('ya cancelado → 200 con lo guardado y el notificador NO se llama otra vez', async () => {
+      const { cancelacion, notificador, useCase } = preparar();
+      cancelacion.cancelar.mockResolvedValue({
+        tipo: 'idempotente',
+        aplicoCobro: true,
+        monto: 8000,
+        canceladoAt: AHORA.toISOString(),
+        conductorId: null,
+      });
+      const r = await useCase.execute('u-1', 's-1', { aplicaCobro: false, monto: null });
+      expect(r.cancelacion).toEqual({ aplicoCobro: true, monto: 8000 });
+      expect(notificador.servicioCancelado).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('notificar al conductor', () => {
+    it('solo si había conductor, con los dos ids y nada más', async () => {
+      const { cancelacion, notificador, useCase } = preparar();
+      cancelacion.cancelar.mockResolvedValue(cancelado({ aplicoCobro: true, conductorId: 'c-1' }));
+      await useCase.execute('u-1', 's-1', { aplicaCobro: true, monto: null });
+      expect(notificador.servicioCancelado).toHaveBeenCalledTimes(1);
+      expect(notificador.servicioCancelado).toHaveBeenCalledWith({ servicioId: 's-1', conductorId: 'c-1' });
+    });
+
+    it('sin conductor no avisa a nadie', async () => {
+      const { notificador, useCase } = preparar();
+      await useCase.execute('u-1', 's-1');
+      expect(notificador.servicioCancelado).not.toHaveBeenCalled();
+    });
+
+    it('si el notificador falla, la cancelación NO se deshace y la respuesta es la misma', async () => {
+      const { cancelacion, notificador, useCase } = preparar();
+      cancelacion.cancelar.mockResolvedValue(cancelado({ aplicoCobro: true, conductorId: 'c-1' }));
+      notificador.servicioCancelado.mockRejectedValue(new Error('el aviso falló: Calle 12 # 3-45'));
+      const r = await useCase.execute('u-1', 's-1', { aplicaCobro: true, monto: null });
+      expect(r.estado).toBe('cancelado');
+      expect(r.cancelacion).toEqual({ aplicoCobro: true, monto: null });
+      // y el aviso del fallo no lleva el contenido del error
+      expect(avisos.mock.calls.map((c: unknown[]) => String(c[0])).join(' ')).not.toContain('Calle 12');
+    });
+  });
+
+  describe('concurrencia (repositorio en memoria que imita a la base)', () => {
+    // Un solo servicio con un estado; `cancelar` lo bloquea de forma lógica: el primero gana y el segundo ve el resultado.
+    function conBaseEnMemoria(estadoInicial: string) {
+      const estado = { valor: estadoInicial, conductor: 'c-1' };
+      const cancelacion: CancelacionRepositorio = {
+        cotizar: vi.fn(),
+        cancelar: vi.fn(async (): Promise<ResultadoCancelacion> => {
+          if (estado.valor === 'cancelado') {
+            return { tipo: 'idempotente', aplicoCobro: false, monto: null, canceladoAt: AHORA.toISOString(), conductorId: null };
+          }
+          if (!['solicitado', 'conductor_asignado', 'en_camino_recogida'].includes(estado.valor)) {
+            throw new ConflictException({ message: MSG_SERVICIO_YA_AVANZO, code: CODIGO_SERVICIO_YA_AVANZO });
+          }
+          estado.valor = 'cancelado';
+          return cancelado({ conductorId: estado.conductor });
+        }),
+      };
+      const servicios = {
+        buscarClientePorUsuario: vi.fn().mockResolvedValue({ id: 'cli-1', identidadVerificada: true }),
+        buscarDetalle: vi.fn(async () => servicio(estado.valor)),
+      };
+      const notificador = { servicioCancelado: vi.fn().mockResolvedValue(undefined) };
+      const reloj: Reloj = { ahora: () => AHORA };
+      const useCase = new CancelarServicioUseCase(
+        servicios as unknown as ServiciosRepositorio,
+        cancelacion,
+        notificador as unknown as NotificadorCancelacion,
+        reloj,
+      );
+      return { estado, useCase, notificador };
+    }
+
+    it('dos cancelaciones a la vez: una cancela y la otra recibe lo guardado; el conductor se avisa UNA vez', async () => {
+      const { useCase, notificador } = conBaseEnMemoria('conductor_asignado');
+      const [a, b] = await Promise.all([useCase.execute('u-1', 's-1'), useCase.execute('u-1', 's-1')]);
+      expect(a.estado).toBe('cancelado');
+      expect(b.estado).toBe('cancelado');
+      expect(notificador.servicioCancelado).toHaveBeenCalledTimes(1);
+    });
+
+    it('si el conductor avanzó primero (en_camino_recogida → inspeccion_inicial), la cancelación pierde con 409 «ya avanzó»', async () => {
+      const { estado, useCase, notificador } = conBaseEnMemoria('en_camino_recogida');
+      estado.valor = 'inspeccion_inicial'; // el avance ganó la carrera
+      const e = await fallo(useCase.execute('u-1', 's-1', { aplicaCobro: false, monto: null }));
+      expect(e).toBeInstanceOf(ConflictException);
+      expect((e as ConflictException).getResponse()).toMatchObject({ code: CODIGO_SERVICIO_YA_AVANZO });
+      expect(estado.valor).toBe('inspeccion_inicial');
+      expect(notificador.servicioCancelado).not.toHaveBeenCalled();
     });
   });
 });

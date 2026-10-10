@@ -26,7 +26,7 @@ export interface DiditLicenciaVerifyResult {
 export interface ConductorLicenciaDetalleResponse {
   conductor_id: string;
   cedula: string;
-  estado_verificacion: 'sin_registrar' | 'pendiente' | 'aprobado' | 'rechazado';
+  estado_verificacion: 'sin_registrar' | 'pendiente' | 'aprobado' | 'verificado' | 'rechazado';
   estado_disponibilidad: 'disponible' | 'no_disponible' | 'bloqueado';
   licencia: {
     id: string;
@@ -36,7 +36,7 @@ export interface ConductorLicenciaDetalleResponse {
     fecha_vencimiento: string;
     foto_frontal_url?: string;
     foto_reverso_url?: string;
-    estado: 'pendiente' | 'aprobada' | 'rechazada';
+    estado: 'pendiente' | 'aprobada' | 'verificado' | 'rechazada';
     motivo_rechazo?: string;
     created_at: string;
     updated_at: string;
@@ -85,4 +85,47 @@ export async function actualizarDisponibilidadConductor(
   );
   return data;
 }
+
+export interface ServicioActivoConductorDetalle {
+  id: string;
+  cliente_id: string;
+  vehiculo_id: string;
+  tipo_lavado_id: string;
+  estado: string;
+  direccion_recogida: string;
+  latitud_recogida: number;
+  longitud_recogida: number;
+  direccion_entrega: string;
+  latitud_entrega: number;
+  longitud_entrega: number;
+  fecha_hora_recogida: string;
+  created_at: string;
+}
+
+export interface ServicioActivoConductorResponse {
+  conductor_id: string;
+  estado_disponibilidad: string;
+  servicio: ServicioActivoConductorDetalle | null;
+}
+
+/**
+ * Consulta el servicio activo asignado al conductor autenticado (HU11).
+ */
+export async function consultarServicioActivoConductor(): Promise<ServicioActivoConductorResponse> {
+  const { data } = await api.get<ServicioActivoConductorResponse>('/didit/licencia/servicio-activo');
+  return data;
+}
+
+/**
+ * Envía la telemetría GPS del conductor al backend para persistir en `ubicaciones_conductor` (HU11).
+ */
+export async function registrarUbicacionConductor(datos: {
+  latitud: number;
+  longitud: number;
+  servicio_id?: string;
+}): Promise<{ success: boolean }> {
+  const { data } = await api.post<{ success: boolean }>('/didit/licencia/ubicacion', datos);
+  return data;
+}
+
 

@@ -9,6 +9,8 @@ export interface LicenciaExtraidaData {
   tipo_documento?: string;
   pais_emisor?: string;
   pais_emisor_nombre?: string;
+  nombre?: string;
+  apellidos?: string;
 }
 
 export type ResultadoVerificacionLicencia =

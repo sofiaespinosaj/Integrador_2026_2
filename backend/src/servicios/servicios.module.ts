@@ -6,7 +6,10 @@ import { GetCatalogoUseCase } from './application/get-catalogo.use-case.js';
 import { ListarVehiculosSeleccionablesUseCase } from './application/listar-vehiculos-seleccionables.use-case.js';
 import { ObtenerReglasUseCase } from './application/obtener-reglas.use-case.js';
 import { ActualizarServicioUseCase } from './application/actualizar-servicio.use-case.js';
+import { CancelacionRepositorio } from './application/cancelacion.repositorio.js';
 import { CancelarServicioUseCase } from './application/cancelar-servicio.use-case.js';
+import { CotizarCancelacionUseCase } from './application/cotizar-cancelacion.use-case.js';
+import { NotificadorCancelacion } from './application/notificador-cancelacion.js';
 import { CrearServicioUseCase } from './application/crear-servicio.use-case.js';
 import { ListarServiciosUseCase } from './application/listar-servicios.use-case.js';
 import { ObtenerServicioUseCase } from './application/obtener-servicio.use-case.js';
@@ -19,6 +22,9 @@ import { Reloj } from './domain/reloj.js';
 import { ServiciosRepositorio } from './domain/servicios.repositorio.js';
 import { SupabaseServiciosRepositorio } from './infrastructure/supabase-servicios.repositorio.js';
 import { RelojSistema } from './infrastructure/reloj-sistema.js';
+import { NotificadorCancelacionRegistro } from './infrastructure/notificador-cancelacion-registro.js';
+import { SupabaseCancelacionRepositorio } from './infrastructure/supabase-cancelacion.repositorio.js';
+import { CancelacionServicioController } from './presentation/cancelacion-servicio.controller.js';
 import { ServiciosController } from './presentation/servicios.controller.js';
 import { CambiarEstadoServicioUseCase } from './application/cambiar-estado-servicio.use-case.js';
 import { MotorEstadosGateway } from './application/motor-estados.gateway.js';
@@ -31,7 +37,7 @@ import { SupabaseVehiculosRepositorio } from '../vehiculos/infrastructure/supaba
 
 @Module({
   imports: [ConfigModule],
-  controllers: [ServiciosController, TransicionServicioController, AdminTrazabilidadController],
+  controllers: [ServiciosController, CancelacionServicioController, TransicionServicioController, AdminTrazabilidadController],
   providers: [
     {
       provide: ServiciosGateway,
@@ -45,6 +51,10 @@ import { SupabaseVehiculosRepositorio } from '../vehiculos/infrastructure/supaba
     ObtenerServicioUseCase,
     ActualizarServicioUseCase,
     CancelarServicioUseCase,
+    // HU29: cotizar y cancelar sobre las funciones de la base; el notificador solo registra el evento (HU23 pondrá el push).
+    CotizarCancelacionUseCase,
+    { provide: CancelacionRepositorio, useClass: SupabaseCancelacionRepositorio },
+    { provide: NotificadorCancelacion, useClass: NotificadorCancelacionRegistro },
     // HU09: el motor de transición. Las precondiciones de HU15 y HU22 se enchufan en esta lista (hoy vacía).
     CambiarEstadoServicioUseCase,
     { provide: MotorEstadosGateway, useClass: SupabaseMotorEstadosGateway },

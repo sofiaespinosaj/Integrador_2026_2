@@ -528,10 +528,15 @@ export default function PerfilScreen() {
                         </View>
                       );
                     }
-                    if (estVerif === 'aprobado' || lic?.estado === 'aprobada') {
+                    if (
+                      estVerif === 'aprobado' ||
+                      estVerif === 'verificado' ||
+                      lic?.estado === 'aprobada' ||
+                      lic?.estado === 'verificado'
+                    ) {
                       return (
                         <View style={[styles.badgeContador, { backgroundColor: '#2E7D32' }]}>
-                          <Text style={styles.badgeContadorTexto}>Aprobada</Text>
+                          <Text style={styles.badgeContadorTexto}>Verificado</Text>
                         </View>
                       );
                     }
@@ -571,7 +576,8 @@ export default function PerfilScreen() {
                       style={styles.cardDisponibilidad}
                       onPress={() => {
                         const estVerif = detalleLicencia?.estado_verificacion || user.estadoVerificacion;
-                        if (estVerif !== 'aprobado') {
+                        const esVerificado = estVerif === 'aprobado' || estVerif === 'verificado';
+                        if (!esVerificado) {
                           Alert.alert(
                             'Disponibilidad Bloqueada',
                             'Solo podrás activarte para recibir servicios cuando tu licencia y antecedentes hayan sido aprobados (HU04 / HU27).',
@@ -584,62 +590,55 @@ export default function PerfilScreen() {
                     >
                       <View style={styles.disponibilidadInfo}>
                         <View style={styles.disponibilidadHeader}>
-                          <MaterialCommunityIcons
-                            name={
-                              (detalleLicencia?.estado_verificacion || user.estadoVerificacion) === 'aprobado'
-                                ? 'check-circle'
-                                : 'lock'
-                            }
-                            size={18}
-                            color={
-                              (detalleLicencia?.estado_verificacion || user.estadoVerificacion) === 'aprobado'
-                                ? '#2E7D32'
-                                : '#757575'
-                            }
-                          />
+                          {(() => {
+                            const estVerif = detalleLicencia?.estado_verificacion || user.estadoVerificacion;
+                            const esVerificado = estVerif === 'aprobado' || estVerif === 'verificado';
+                            return (
+                              <MaterialCommunityIcons
+                                name={esVerificado ? 'check-circle' : 'lock'}
+                                size={18}
+                                color={esVerificado ? '#2E7D32' : '#757575'}
+                              />
+                            );
+                          })()}
                           <Text style={styles.disponibilidadTitulo}>Disponibilidad Operativa</Text>
                         </View>
                         <Text style={styles.disponibilidadSubtexto}>
-                          {(detalleLicencia?.estado_verificacion || user.estadoVerificacion) === 'aprobado'
-                            ? 'Autorizado para recibir solicitudes de lavado'
-                            : 'Bloqueada hasta verificar antecedentes'}
+                          {(() => {
+                            const estVerif = detalleLicencia?.estado_verificacion || user.estadoVerificacion;
+                            return estVerif === 'aprobado' || estVerif === 'verificado'
+                              ? 'Autorizado para recibir solicitudes de lavado'
+                              : 'Bloqueada hasta verificar antecedentes';
+                          })()}
                         </Text>
                       </View>
 
-                      <View
-                        style={[
-                          styles.badgeDisponibilidad,
-                          (detalleLicencia?.estado_verificacion || user.estadoVerificacion) === 'aprobado'
-                            ? styles.badgeDisponible
-                            : styles.badgeBloqueado,
-                        ]}
-                      >
-                        <MaterialCommunityIcons
-                          name={
-                            (detalleLicencia?.estado_verificacion || user.estadoVerificacion) === 'aprobado'
-                              ? 'radiobox-marked'
-                              : 'lock-outline'
-                          }
-                          size={13}
-                          color={
-                            (detalleLicencia?.estado_verificacion || user.estadoVerificacion) === 'aprobado'
-                              ? '#2E7D32'
-                              : '#757575'
-                          }
-                        />
-                        <Text
-                          style={[
-                            styles.textoBadgeDisponibilidad,
-                            (detalleLicencia?.estado_verificacion || user.estadoVerificacion) === 'aprobado'
-                              ? styles.textoDisponible
-                              : styles.textoBloqueado,
-                          ]}
-                        >
-                          {(detalleLicencia?.estado_verificacion || user.estadoVerificacion) === 'aprobado'
-                            ? 'Disponible'
-                            : 'Bloqueado'}
-                        </Text>
-                      </View>
+                      {(() => {
+                        const estVerif = detalleLicencia?.estado_verificacion || user.estadoVerificacion;
+                        const esVerificado = estVerif === 'aprobado' || estVerif === 'verificado';
+                        return (
+                          <View
+                            style={[
+                              styles.badgeDisponibilidad,
+                              esVerificado ? styles.badgeDisponible : styles.badgeBloqueado,
+                            ]}
+                          >
+                            <MaterialCommunityIcons
+                              name={esVerificado ? 'radiobox-marked' : 'lock-outline'}
+                              size={13}
+                              color={esVerificado ? '#2E7D32' : '#757575'}
+                            />
+                            <Text
+                              style={[
+                                styles.textoBadgeDisponibilidad,
+                                esVerificado ? styles.textoDisponible : styles.textoBloqueado,
+                              ]}
+                            >
+                              {esVerificado ? 'Disponible' : 'Bloqueado'}
+                            </Text>
+                          </View>
+                        );
+                      })()}
                     </Pressable>
 
                     {/* DETALLE SEGÚN ESTADO DE LA LICENCIA */}

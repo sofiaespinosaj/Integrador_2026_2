@@ -1,5 +1,5 @@
 import React from 'react';
-import { StyleSheet, Text, View, TouchableOpacity } from 'react-native';
+import { StyleSheet, Text, View, TouchableOpacity, ActivityIndicator } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { colores, degradado, radio, tipografia } from '@/core/ui/tema';
@@ -7,6 +7,9 @@ import { colores, degradado, radio, tipografia } from '@/core/ui/tema';
 interface BarraDisponibilidadProps {
   enLinea: boolean;
   bloqueado?: boolean;
+  gpsActivo?: boolean;
+  servicioEnCurso?: boolean;
+  actualizando?: boolean;
   onCambiarDisponibilidad: () => void;
   onPressGps?: () => void;
 }
@@ -14,6 +17,9 @@ interface BarraDisponibilidadProps {
 export function BarraDisponibilidad({
   enLinea,
   bloqueado = false,
+  gpsActivo = false,
+  servicioEnCurso = false,
+  actualizando = false,
   onCambiarDisponibilidad,
   onPressGps,
 }: BarraDisponibilidadProps) {
@@ -46,19 +52,37 @@ export function BarraDisponibilidad({
         style={[
           styles.botonHeroBlanco,
           bloqueado && !enLinea ? styles.botonHeroBloqueado : undefined,
+          actualizando ? { opacity: 0.82 } : undefined,
         ]}
+        disabled={actualizando}
         activeOpacity={0.88}
         onPress={onCambiarDisponibilidad}
         accessibilityRole="button"
         accessibilityLabel={
-          enLinea
+          actualizando
+            ? 'Actualizando disponibilidad'
+            : servicioEnCurso
+            ? 'Servicio activo en curso con GPS obligatorio'
+            : enLinea
             ? 'Pausar disponibilidad'
             : bloqueado
             ? 'Ponerme en línea bloqueado hasta registrar licencia'
             : 'Ponerme en línea'
         }
       >
-        {enLinea ? (
+        {actualizando ? (
+          <View style={styles.filaContenidoBoton}>
+            <ActivityIndicator size="small" color={colores.azul} />
+            <Text style={styles.textoBotonHeroDisponible}>
+              {enLinea ? 'Pausando disponibilidad...' : 'Activando disponibilidad...'}
+            </Text>
+          </View>
+        ) : servicioEnCurso ? (
+          <View style={styles.filaContenidoBoton}>
+            <MaterialCommunityIcons name="shield-check" size={18} color={colores.azul} />
+            <Text style={styles.textoBotonHeroActivo}>En servicio activo (GPS protegido)</Text>
+          </View>
+        ) : enLinea ? (
           <View style={styles.filaContenidoBoton}>
             <View style={styles.circuloPulsoActivo}>
               <View style={styles.puntoPulsoCentro} />
@@ -86,9 +110,21 @@ export function BarraDisponibilidad({
         accessibilityRole="button"
         accessibilityLabel="Consultar transmisión GPS"
       >
-        <MaterialCommunityIcons name="crosshairs-gps" size={15} color={colores.espuma} />
+        <MaterialCommunityIcons
+          name={gpsActivo ? 'crosshairs-gps' : 'crosshairs-off'}
+          size={15}
+          color={gpsActivo ? '#00E676' : colores.espuma}
+        />
         <Text style={styles.textoGps}>
-          GPS: <Text style={styles.textoGpsEstado}>Inactivo</Text> (Próximamente se implementa)
+          GPS:{' '}
+          <Text style={[styles.textoGpsEstado, gpsActivo && styles.textoGpsActivo]}>
+            {gpsActivo
+              ? servicioEnCurso
+                ? 'Activo (En servicio)'
+                : 'Activo (Transmitiendo)'
+              : 'Inactivo'}
+          </Text>
+          {!gpsActivo ? ' (Listo para activarse al ponerte en línea)' : ''}
         </Text>
       </TouchableOpacity>
     </LinearGradient>
@@ -231,5 +267,9 @@ const styles = StyleSheet.create({
   textoGpsEstado: {
     fontWeight: '700',
     color: colores.blanco,
+  },
+  textoGpsActivo: {
+    color: '#B6F2C8',
+    fontWeight: '800',
   },
 });

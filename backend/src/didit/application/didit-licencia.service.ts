@@ -25,6 +25,19 @@ import { DiditApiClient } from '../infrastructure/didit-api.client.js';
 
 const SIN_SESION = { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false };
 
+// HU29: estados en los que un servicio cuenta como «en curso» para el conductor (los mismos que filtran sus consultas de
+// servicio activo). Una posición solo se liga a un servicio en uno de estos estados.
+const ESTADOS_EN_CURSO_CONDUCTOR: readonly string[] = [
+  'conductor_asignado',
+  'en_camino_recogida',
+  'inspeccion_inicial',
+  'en_camino_lavadero',
+  'en_lavadero',
+  'lavado_en_proceso',
+  'lavado_terminado',
+  'en_camino_regreso',
+];
+
 export function extraerCategoriasDeTexto(textoODatos: unknown): string[] {
   if (!textoODatos) return [];
   const str = typeof textoODatos === 'string' ? textoODatos : JSON.stringify(textoODatos);
@@ -38,6 +51,19 @@ export function normalizarDocumento(doc: string | undefined | null): string {
   return doc.toString().replace(/[^0-9A-Za-z]/g, '').toUpperCase();
 }
 
+/**
+ * Extrae el primer apellido a partir del campo apellido completo.
+ * Toma la primera palabra y la normaliza a mayúsculas sin tildes ni caracteres extraños.
+ */
+export function extraerPrimerApellido(apellidoCompleto: string | undefined | null): string {
+  if (!apellidoCompleto) return '';
+  const primerPalabra = apellidoCompleto.trim().split(/\s+/)[0];
+  return primerPalabra
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toUpperCase();
+}
+
 @Injectable()
 export class DiditLicenciaService {
   private readonly logger = new Logger(DiditLicenciaService.name);
@@ -46,8 +72,13 @@ export class DiditLicenciaService {
   // Límite de intentos de creación de sesiones por conductor (RNF-05)
   private readonly intentosSesionPorUsuario = new Map<string, number[]>();
   private readonly intentosSimitPorUsuario = new Map<string, number[]>();
+  private readonly intentosRuntPorUsuario = new Map<string, number[]>();
   private readonly MAX_INTENTOS_SESION = 5;
   private readonly VENTANA_INTENTOS_MS = 15 * 60 * 1000; // 15 minutos
+
+  // Control de frecuencia para telemetría GPS (RNF: máx 1 reporte cada 2 segundos por conductor)
+  private readonly ultimaTelemetriaPorConductor = new Map<string, number>();
+  private readonly INTERVALO_MIN_TELEMETRIA_MS = 2000;
 
   constructor(
     private readonly apiClient: DiditApiClient,
@@ -104,8 +135,11 @@ export class DiditLicenciaService {
       );
     }
 
-    // 3. Si ya tiene licencia aprobada y vigente, no se permite crear nueva sesión redundante
-    if (conductor.estado_verificacion === 'aprobado' && conductor.vencimiento_licencia) {
+    // 3. Si ya tiene licencia verificada/aprobada y vigente, no se permite crear nueva sesión redundante
+    const yaVerificado =
+      conductor.estado_verificacion === 'verificado' ||
+      conductor.estado_verificacion === 'aprobado';
+    if (yaVerificado && conductor.vencimiento_licencia) {
       const fechaVenc = new Date(conductor.vencimiento_licencia);
       if (!isNaN(fechaVenc.getTime()) && fechaVenc.getTime() > Date.now()) {
         throw new ConflictException(
@@ -139,7 +173,7 @@ export class DiditLicenciaService {
     // 1. Validar prerrequisito en DB
     const { data: conductor, error: errConductor } = await this.admin
       .from('conductores')
-      .select('id, user_id, cedula, rostro_verificado')
+      .select('id, user_id, cedula, apellido, rostro_verificado')
       .eq('user_id', user.id)
       .maybeSingle();
 
@@ -399,6 +433,24 @@ export class DiditLicenciaService {
       this.logger.error(`Error al disparar consulta SIMIT automática: ${err.message}`);
     });
 
+    // 9. Desencadenador automático para consulta RUNT Licencia (HU27)
+    const primerApellido =
+      extraerPrimerApellido(conductor.apellido) ||
+      (datosExtraidos.apellidos ? extraerPrimerApellido(datosExtraidos.apellidos) : '');
+
+    if (primerApellido) {
+      this.logger.log(
+        `[HU27 TRIGGER] Licencia validada con éxito. Encolando consulta automática RUNT Licencia para Conductor ID=${conductor.id}, Cédula=${conductor.cedula}, Primer Apellido=${primerApellido}.`,
+      );
+      this.dispararConsultaRuntLicencia(conductor.id, conductor.cedula, primerApellido).catch((err) => {
+        this.logger.error(`Error al disparar consulta RUNT Licencia automática: ${err.message}`);
+      });
+    } else {
+      this.logger.warn(
+        `[HU27 TRIGGER] No se pudo determinar el primer apellido para Conductor ID=${conductor.id}. No se encoló RUNT Licencia.`,
+      );
+    }
+
     return {
       session_id: sessionId,
       resultado: 'aprobado',
@@ -525,7 +577,7 @@ export class DiditLicenciaService {
     const { data: licencia } = await this.admin
       .from('licencias_conduccion')
       .select(
-        'id, conductor_id, numero_licencia, fecha_expedicion, fecha_vencimiento, foto_frontal_url, foto_reverso_url, estado, motivo_rechazo, created_at, updated_at',
+        'id, conductor_id, numero_licencia, fecha_expedicion, fecha_vencimiento, foto_frontal_url, foto_reverso_url, estado, motivo_rechazo, runt_verificado, runt_resultado, runt_consultado_at, runt_detalle, created_at, updated_at',
       )
       .eq('conductor_id', conductor.id)
       .maybeSingle();
@@ -781,10 +833,38 @@ export class DiditLicenciaService {
       throw new ForbiddenException('Perfil de conductor no encontrado.');
     }
 
-    if (enLinea && conductor.estado_verificacion !== 'aprobado') {
+    const estaVerificado =
+      conductor.estado_verificacion === 'verificado' ||
+      conductor.estado_verificacion === 'aprobado';
+
+    if (enLinea && !estaVerificado) {
       throw new ForbiddenException(
-        `No puedes ponerte en línea: tu licencia de conducción no está aprobada (estado actual: ${conductor.estado_verificacion}).`,
+        `No puedes ponerte en línea: tu perfil de conductor no está verificado (estado actual: ${conductor.estado_verificacion}).`,
       );
+    }
+
+    if (!enLinea) {
+      const { data: serviciosActivos, error: errorServicios } = await this.admin
+        .from('servicios')
+        .select('id, estado')
+        .eq('conductor_id', conductor.id)
+        .in('estado', [
+          'conductor_asignado',
+          'en_camino_recogida',
+          'inspeccion_inicial',
+          'en_camino_lavadero',
+          'en_lavadero',
+          'lavado_en_proceso',
+          'lavado_terminado',
+          'en_camino_regreso',
+        ])
+        .limit(1);
+
+      if (!errorServicios && serviciosActivos && serviciosActivos.length > 0) {
+        throw new ConflictException(
+          'No puedes pausar tu disponibilidad ni desactivar el GPS mientras tengas un servicio en curso.',
+        );
+      }
     }
 
     const nuevoEstado = enLinea ? 'disponible' : 'inactivo';
@@ -804,6 +884,176 @@ export class DiditLicenciaService {
   }
 
   /**
+   * Consulta el servicio activo asignado al conductor autenticado (HU11).
+   */
+  async obtenerServicioActivo(user: AuthUser): Promise<{
+    conductor_id: string;
+    estado_disponibilidad: string;
+    servicio: {
+      id: string;
+      cliente_id: string;
+      vehiculo_id: string;
+      tipo_lavado_id: string;
+      estado: string;
+      direccion_recogida: string;
+      latitud_recogida: number;
+      longitud_recogida: number;
+      direccion_entrega: string;
+      latitud_entrega: number;
+      longitud_entrega: number;
+      fecha_hora_recogida: string;
+      created_at: string;
+    } | null;
+  }> {
+    if (user.role !== 'conductor') {
+      throw new ForbiddenException('Solo los conductores pueden consultar su servicio activo.');
+    }
+
+    const { data: conductor, error } = await this.admin
+      .from('conductores')
+      .select('id, user_id, estado_verificacion, estado_disponibilidad')
+      .eq('user_id', user.id)
+      .maybeSingle();
+
+    if (error || !conductor) {
+      throw new ForbiddenException('Perfil de conductor no encontrado.');
+    }
+
+    const { data: servicio, error: errorServicio } = await this.admin
+      .from('servicios')
+      .select(
+        'id, cliente_id, vehiculo_id, tipo_lavado_id, estado, direccion_recogida, latitud_recogida, longitud_recogida, direccion_entrega, latitud_entrega, longitud_entrega, fecha_hora_recogida, created_at',
+      )
+      .eq('conductor_id', conductor.id)
+      .in('estado', [
+        'conductor_asignado',
+        'en_camino_recogida',
+        'inspeccion_inicial',
+        'en_camino_lavadero',
+        'en_lavadero',
+        'lavado_en_proceso',
+        'lavado_terminado',
+        'en_camino_regreso',
+      ])
+      .order('created_at', { ascending: false })
+      .limit(1)
+      .maybeSingle();
+
+    if (errorServicio) {
+      this.logger.error(`Error consultando servicio activo para conductor ${conductor.id}: ${errorServicio.message}`);
+    }
+
+    return {
+      conductor_id: conductor.id,
+      estado_disponibilidad: conductor.estado_disponibilidad,
+      servicio: servicio ?? null,
+    };
+  }
+
+  /**
+   * Registra una traza de geolocalización en la tabla `ubicaciones_conductor` (HU11).
+   */
+  async registrarUbicacion(
+    user: AuthUser,
+    dto: { latitud: number; longitud: number; servicio_id?: string },
+  ): Promise<{ success: boolean; data: any }> {
+    if (user.role !== 'conductor') {
+      throw new ForbiddenException('Solo los conductores pueden registrar coordenadas GPS.');
+    }
+
+    const { data: conductor, error: errCond } = await this.admin
+      .from('conductores')
+      .select('id, user_id, estado_verificacion, estado_disponibilidad')
+      .eq('user_id', user.id)
+      .maybeSingle();
+
+    if (errCond || !conductor) {
+      throw new ForbiddenException('Perfil de conductor no encontrado.');
+    }
+
+    // 1. Verificación de Seguridad: Cuenta de conductor verificada o aprobada
+    const estaVerificado =
+      conductor.estado_verificacion === 'verificado' ||
+      conductor.estado_verificacion === 'aprobado';
+    if (!estaVerificado) {
+      throw new ForbiddenException(
+        `Tu cuenta de conductor no está verificada (estado actual: ${conductor.estado_verificacion}).`,
+      );
+    }
+
+    // 2. Verificación de Seguridad: Disponibilidad activa o servicio en curso
+    const activo = await this.obtenerServicioActivo(user);
+    const tieneServicioEnCurso = Boolean(activo.servicio?.id);
+
+    if (conductor.estado_disponibilidad !== 'disponible' && !tieneServicioEnCurso) {
+      throw new ForbiddenException(
+        'No puedes registrar ubicación GPS mientras estés fuera de línea o inactivo.',
+      );
+    }
+
+    // 3. Rate limiting / Throttling en memoria (evita ataques DoS / inundación de telemetría)
+    const ahora = Date.now();
+    const ultima = this.ultimaTelemetriaPorConductor.get(conductor.id) || 0;
+    if (ahora - ultima < this.INTERVALO_MIN_TELEMETRIA_MS) {
+      return { success: true, data: { throttled: true } };
+    }
+    this.ultimaTelemetriaPorConductor.set(conductor.id, ahora);
+
+    // 4. Mitigación IDOR: Validar que el servicio_id pertenezca al conductor autenticado
+    let servicioId: string | undefined = undefined;
+    if (dto.servicio_id) {
+      if (activo.servicio?.id === dto.servicio_id) {
+        servicioId = dto.servicio_id;
+      } else {
+        const { data: servVerif } = await this.admin
+          .from('servicios')
+          .select('id, estado')
+          .eq('id', dto.servicio_id)
+          .eq('conductor_id', conductor.id)
+          .maybeSingle();
+
+        if (!servVerif) {
+          throw new ForbiddenException(
+            'El servicio especificado no corresponde al conductor autenticado.',
+          );
+        }
+        // HU29: un servicio suyo que ya no está en curso (p. ej. el cliente lo canceló y el panel aún no se enteró) se
+        // ignora: la posición se guarda sin servicio y sin error, para no ligar la ubicación a un servicio cancelado.
+        if (ESTADOS_EN_CURSO_CONDUCTOR.includes(String(servVerif.estado))) {
+          servicioId = servVerif.id;
+        }
+      }
+    } else if (activo.servicio?.id) {
+      servicioId = activo.servicio.id;
+    }
+
+    const payload: Record<string, any> = {
+      conductor_id: conductor.id,
+      latitud: dto.latitud,
+      longitud: dto.longitud,
+    };
+    if (servicioId) {
+      payload.servicio_id = servicioId;
+    }
+
+    const { data, error } = await this.admin
+      .from('ubicaciones_conductor')
+      .insert(payload)
+      .select()
+      .maybeSingle();
+
+    if (error) {
+      this.logger.warn(`No se pudo persistir en ubicaciones_conductor: ${error.message}`);
+      return { success: false, data: null };
+    }
+
+    return {
+      success: true,
+      data,
+    };
+  }
+
+  /**
    * Dispara la consulta automática en el microservicio SIMIT (HU35).
    * Envía POST a {RUNT_SERVICE_URL}/simit/consultar con { conductor_id, cedula }.
    */
@@ -818,9 +1068,16 @@ export class DiditLicenciaService {
     );
 
     try {
+      const runtApiKey = this.config.get<string>(
+        'RUNT_SERVICE_API_KEY',
+        'lavacarti-internal-secret-key-2026',
+      );
       const response = await fetch(targetUrl, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          'X-API-Key': runtApiKey,
+        },
         body: JSON.stringify({
           conductor_id: conductorId,
           cedula: cedula,
@@ -900,6 +1157,136 @@ export class DiditLicenciaService {
       conductor_id: conductor.id,
       cedula: conductor.cedula,
       simit_job: resultadoTrigger,
+    };
+  }
+
+  /**
+   * Dispara la consulta automática en el microservicio RUNT para verificación de Licencia (HU27).
+   * Envía POST a {RUNT_SERVICE_URL}/runt-licencia/consultar con { conductor_id, cedula, primer_apellido }.
+   */
+  async dispararConsultaRuntLicencia(
+    conductorId: string,
+    cedula: string,
+    primerApellido: string,
+  ): Promise<any> {
+    const runtServiceUrl = this.config
+      .get<string>('RUNT_SERVICE_URL', 'http://localhost:8001')
+      .replace(/\/+$/, '');
+    const targetUrl = `${runtServiceUrl}/runt-licencia/consultar`;
+
+    this.logger.log(
+      `[RUNT LICENCIA TRIGGER] Disparando consulta automática RUNT Licencia para Conductor ID=${conductorId}, Cédula=${cedula}, Apellido=${primerApellido} en ${targetUrl}`,
+    );
+
+    try {
+      const runtApiKey = this.config.get<string>(
+        'RUNT_SERVICE_API_KEY',
+        'lavacarti-internal-secret-key-2026',
+      );
+      const response = await fetch(targetUrl, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-API-Key': runtApiKey,
+        },
+        body: JSON.stringify({
+          conductor_id: conductorId,
+          cedula: cedula,
+          primer_apellido: primerApellido,
+          tipo_documento: 'C',
+        }),
+      });
+
+      if (!response.ok) {
+        const errText = await response.text();
+        this.logger.error(
+          `[RUNT LICENCIA TRIGGER] Microservicio RUNT Licencia respondió con error ${response.status}: ${errText}`,
+        );
+        return null;
+      }
+
+      const data = await response.json();
+      this.logger.log(
+        `[RUNT LICENCIA TRIGGER] Consulta RUNT Licencia encolada exitosamente: JobId=${data.job_id}, Estado=${data.estado}`,
+      );
+      return data;
+    } catch (error) {
+      this.logger.error(
+        `[RUNT LICENCIA TRIGGER] Excepción al contactar microservicio RUNT Licencia (${targetUrl}): ${(error as Error).message}`,
+      );
+      return null;
+    }
+  }
+
+  /**
+   * Dispara manualmente la consulta RUNT Licencia utilizando el token de sesión del usuario autenticado.
+   * Rate limited por conductor en base de datos: Máximo 3 consultas cada 15 minutos (RNF-05).
+   */
+  async dispararRuntConductorAutenticado(user: AuthUser): Promise<any> {
+    if (user.role !== 'conductor') {
+      throw new ForbiddenException(
+        'Solo los usuarios con rol conductor pueden solicitar la consulta RUNT de licencia.',
+      );
+    }
+
+    const { data: conductor, error } = await this.admin
+      .from('conductores')
+      .select('id, user_id, cedula, apellido, estado_verificacion')
+      .eq('user_id', user.id)
+      .maybeSingle();
+
+    if (error || !conductor) {
+      throw new ForbiddenException('Perfil de conductor no encontrado.');
+    }
+
+    // Rate Limiting persistente por conductor en base de datos (RNF-05: Máximo 3 consultas RUNT cada 15 minutos)
+    const hace15Minutos = new Date(Date.now() - 15 * 60 * 1000).toISOString();
+    const { count, error: errCount } = await this.admin
+      .from('verificaciones_conductor')
+      .select('id', { count: 'exact', head: true })
+      .eq('conductor_id', conductor.id)
+      .eq('fuente', 'runt')
+      .gte('consultado_at', hace15Minutos);
+
+    if (!errCount && count !== null && count >= 3) {
+      this.logger.warn(
+        `Límite de solicitudes RUNT Licencia superado para conductor ${conductor.id} (${count} intentos en 15 min)`,
+      );
+      throw new HttpException(
+        'Has superado el límite de solicitudes de consulta RUNT Licencia (máximo 3 cada 15 minutos). Por favor intenta más tarde.',
+        HttpStatus.TOO_MANY_REQUESTS,
+      );
+    }
+
+    if (!conductor.cedula) {
+      throw new BadRequestException('El conductor no tiene cédula registrada.');
+    }
+
+    const primerApellido = extraerPrimerApellido(conductor.apellido);
+    if (!primerApellido) {
+      throw new BadRequestException(
+        'El conductor no tiene registrado un apellido válido para consultar el portal del RUNT.',
+      );
+    }
+
+    const resultadoTrigger = await this.dispararConsultaRuntLicencia(
+      conductor.id,
+      conductor.cedula,
+      primerApellido,
+    );
+    if (!resultadoTrigger) {
+      throw new InternalServerErrorException(
+        'No se pudo establecer conexión con el servicio de verificación RUNT Licencias.',
+      );
+    }
+
+    return {
+      success: true,
+      mensaje: 'Consulta RUNT Licencia disparada exitosamente.',
+      conductor_id: conductor.id,
+      cedula: conductor.cedula,
+      primer_apellido: primerApellido,
+      runt_job: resultadoTrigger,
     };
   }
 }

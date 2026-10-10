@@ -19,6 +19,7 @@ import type { DiditCreateSessionResponse } from '../domain/didit.types.js';
 import type { VerifyLicenciaStatusResponse } from '../domain/didit-licencia.types.js';
 import { VerifyLicenciaStatusDto } from './dto/verify-licencia.dto.js';
 import { CambiarDisponibilidadDto } from './dto/cambiar-disponibilidad.dto.js';
+import { RegistrarUbicacionDto } from './dto/registrar-ubicacion.dto.js';
 
 @Controller('didit/licencia')
 @RequiereAceptacion('biometria')
@@ -67,9 +68,21 @@ export class DiditLicenciaController {
   @Post('disparar-simit')
   @HttpCode(HttpStatus.OK)
   @UseGuards(ThrottlerGuard)
-  @SkipThrottle({ login: true, registro: true, didit_session: true })
+  @SkipThrottle({ login: true, registro: true, didit_session: true, runt_consultar: true })
   async dispararSimit(@CurrentUser() user: AuthUser) {
     return this.diditLicenciaService.dispararSimitConductorAutenticado(user);
+  }
+
+  /**
+   * Dispara la consulta automática RUNT de Licencia utilizando el token de sesión del usuario autenticado (HU27).
+   * Rate limited: Máximo 5 peticiones cada 15 min por IP y por conductor (RNF-05).
+   */
+  @Post('disparar-runt')
+  @HttpCode(HttpStatus.OK)
+  @UseGuards(ThrottlerGuard)
+  @SkipThrottle({ login: true, registro: true, didit_session: true, simit_consultar: true })
+  async dispararRunt(@CurrentUser() user: AuthUser) {
+    return this.diditLicenciaService.dispararRuntConductorAutenticado(user);
   }
 
   /**
@@ -83,6 +96,26 @@ export class DiditLicenciaController {
     @Body() body: CambiarDisponibilidadDto,
   ): Promise<{ success: boolean; estado_disponibilidad: string }> {
     return this.diditLicenciaService.actualizarDisponibilidad(user, body.en_linea);
+  }
+
+  /**
+   * Consulta el servicio activo asignado al conductor autenticado (HU11).
+   */
+  @Get('servicio-activo')
+  async consultarServicioActivo(@CurrentUser() user: AuthUser) {
+    return this.diditLicenciaService.obtenerServicioActivo(user);
+  }
+
+  /**
+   * Registra telemetría de ubicación GPS del conductor en ubicaciones_conductor (HU11).
+   */
+  @Post('ubicacion')
+  @HttpCode(HttpStatus.OK)
+  async registrarUbicacion(
+    @CurrentUser() user: AuthUser,
+    @Body() dto: RegistrarUbicacionDto,
+  ) {
+    return this.diditLicenciaService.registrarUbicacion(user, dto);
   }
 
   /**

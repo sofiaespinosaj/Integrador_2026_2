@@ -23,12 +23,14 @@ export type CodigoCuenta =
   | typeof CODIGO_REACTIVACION_INCOMPLETA
   | typeof CODIGO_ESTADO_CUENTA_NO_DISPONIBLE;
 
-// Mensajes en español. El de SERVICIO_EN_CURSO no promete cancelar: con conductor asignado la cancelación
-// depende de la HU29. El de SERVICIOS_SOLICITADOS avisa de la regla de 2 h de la HU06.
+// Mensajes en español. HU29: se puede cancelar en «solicitado», «conductor_asignado» y «en_camino_recogida» (sin bloqueo por
+// plazo: con conductor asignado y poco tiempo cobra la tarifa, pero se puede). Por eso SERVICIO_EN_CURSO dice que se puede
+// cancelar mientras el conductor no haya llegado por el vehículo y SERVICIOS_SOLICITADOS pide cancelarlos sin más condiciones.
+// El conductor no cancela servicios: para él, SERVICIO_EN_CURSO usa el texto de `mensajeBloqueo` (sin invitar a cancelar).
 export const MENSAJES: Record<CodigoCuenta, string> = {
-  SERVICIO_EN_CURSO: 'Tienes un servicio en curso. Podrás continuar cuando termine',
-  SERVICIOS_SOLICITADOS:
-    'Cancela tus servicios solicitados antes de continuar. Si alguno está a menos de 2 horas de la recogida, podrás cancelarlo cuando pase la hora de recogida',
+  SERVICIO_EN_CURSO:
+    'Tienes un servicio en curso. Si el conductor aún no llegó por tu vehículo, puedes cancelarlo; si no, podrás continuar cuando termine',
+  SERVICIOS_SOLICITADOS: 'Cancela tus servicios solicitados antes de continuar',
   PAGO_PENDIENTE: 'Tienes un pago pendiente. Págalo antes de continuar',
   ELIMINACION_EN_CURSO: 'Tu eliminación quedó a medias. Termínala para continuar',
   ELIMINACION_FALLIDA: 'No pudimos terminar de eliminar tu cuenta. Intenta de nuevo',
@@ -38,6 +40,13 @@ export const MENSAJES: Record<CodigoCuenta, string> = {
   REACTIVACION_INCOMPLETA: 'Verifica tu identidad para reactivar tu cuenta',
   ESTADO_CUENTA_NO_DISPONIBLE: 'Servicio no disponible. Intenta de nuevo en unos minutos',
 };
+
+export const MENSAJE_SERVICIO_EN_CURSO_CONDUCTOR = 'Tienes un servicio en curso. Podrás continuar cuando termine';
+
+// Texto de un bloqueo según el rol de quien lo recibe. Solo SERVICIO_EN_CURSO cambia: el conductor no puede cancelar.
+export function mensajeBloqueo(codigo: CodigoBloqueo, rol: string | null | undefined): string {
+  return codigo === 'SERVICIO_EN_CURSO' && rol === 'conductor' ? MENSAJE_SERVICIO_EN_CURSO_CONDUCTOR : MENSAJES[codigo];
+}
 
 export const MSG_ADMIN_NO_ELIMINA = 'Un administrador no puede eliminar su cuenta desde la app';
 export const MSG_SESION_EXPIRADA = 'Tu sesión expiró. Inicia sesión de nuevo';

@@ -63,4 +63,13 @@ describe('PanelConductor y submódulos (HU25)', () => {
     expect(codigoPanel).toContain('<ModalProximamente');
     expect(codigoPanel).toContain('Próximamente se implementará');
   });
+
+  it('HU11: BarraDisponibilidad y PanelConductor controlan el GPS y bloquean disponibilidad en servicio activo', () => {
+    expect(codigoBarra).toContain('gpsActivo');
+    expect(codigoBarra).toContain('servicioEnCurso');
+    expect(codigoBarra).toContain('Activo (Transmitiendo)');
+    expect(codigoPanel).toContain('servicioEnCurso');
+    expect(codigoPanel).toContain('gpsActivo');
+    expect(codigoPanel).toContain('Servicio en curso');
+  });
 });

@@ -106,10 +106,3 @@ export interface DatosActualizacion {
   cambios: CambiosServicio;
 }
 
-// Lo que el repositorio escribe al cancelar. `userId` es el actor (`cancelado_por`).
-export interface DatosCancelacion {
-  id: string;
-  clienteId: string;
-  userId: string;
-  ahora: Date;
-}
