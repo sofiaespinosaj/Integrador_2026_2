@@ -379,3 +379,75 @@ describe('el script principal respeta las reglas de seguridad (contrato de fuent
     expect(sinComentarios).toContain("const MODO = modos[0] ?? '--e1';");
   });
 });
+
+// T14 · Las secciones del script. Contrato de fuente: lo que cada una DEBE comprobar (el script no se ejecuta en las pruebas).
+describe('las secciones de test:hu29 comprueban lo que la HU29 promete (contrato de fuente)', () => {
+  const codigo = readFileSync(join(import.meta.dirname, 'probar-flujo-hu29.mjs'), 'utf8').replace(/\r\n/g, '\n');
+  const sinComentarios = codigo.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+  const funcion = (nombre: string) => new RegExp(`async function ${nombre}[\\s\\S]*?\\n}\\n`).exec(sinComentarios)?.[0] ?? '';
+  const e1 = funcion('escenarioE1');
+
+  it('--e1 prueba el 409 por cambio de ventana con una espera real (el reloj de la base, no el del script)', () => {
+    expect(e1).toContain('CANCELACION_CAMBIO');
+    expect(e1).toMatch(/pausa\(\s*\d{2}_?\d{3}\s*\)/); // ≥ 10 s
+    expect(sinComentarios).toContain('async function calibrarReloj');
+    expect(sinComentarios).toMatch(/DESFASE_MS/);
+  });
+
+  it('--e1 prueba «ya avanzó», idempotencia, ajeno, rol conductor y la carrera cancelar contra avanzar', () => {
+    for (const trozo of ['SERVICIO_YA_AVANZO', 'idempotente', 'ajeno', 'Promise.all']) expect(e1.toLowerCase()).toContain(trozo.toLowerCase());
+    expect(e1).toMatch(/403/);
+    expect(e1).toMatch(/404/);
+  });
+
+  it('--e1 comprueba el registro: cancelado_por, cobro, monto y la fila de historial con rol cliente, actor y motivo con código', () => {
+    for (const trozo of ['cancelado_por', 'cobro_desplazamiento', 'monto_cobro_desplazamiento', "rol === 'cliente'", 'cobro:bajo_umbral', 'sin_cobro:sin_conductor', 'sin_cobro:sobre_umbral']) {
+      expect(e1).toContain(trozo);
+    }
+  });
+
+  it('--e1 comprueba que el admin cancela por el motor SIN cobro y que el conductor no cancela', () => {
+    expect(e1).toContain("estadoDestino: 'cancelado'");
+    expect(e1).toMatch(/rol === 'admin'/);
+  });
+
+  it('--e1 comprueba que no se crean filas en pagos y que ni el conductor ni el admin escriben el monto por la API', () => {
+    expect(e1).toContain("from('pagos')");
+    expect(e1).toContain('el cobro lo fija el sistema');
+    expect(e1).toMatch(/\.update\(\{ monto_cobro_desplazamiento/);
+  });
+
+  it('--e1 comprueba que las funciones nuevas NO se pueden llamar con un token de usuario', () => {
+    expect(e1).toContain("rpc('cancelar_servicio_cliente'");
+    expect(e1).toContain("rpc('cotizar_cancelacion_servicio'");
+    expect(e1).toContain('42501');
+  });
+
+  it('--despues-de-m3 comprueba que la RPC vieja ya no se puede llamar con el token del cliente', () => {
+    const m3 = funcion('escenarioDespuesDeM3');
+    expect(m3).toContain("rpc('cancelar_servicio'");
+    expect(m3).toContain('42501');
+    expect(m3).toContain("estadoDestino: 'cancelado'"); // el admin sigue cancelando por el motor
+  });
+
+  it('la RPC vieja cancelar_servicio solo se menciona en --despues-de-m3', () => {
+    const fuera = sinComentarios.replace(funcion('escenarioDespuesDeM3'), '');
+    expect(fuera).not.toMatch(/rpc\('cancelar_servicio'/);
+  });
+
+  it('la hora del sembrado usa el reloj de la base (calibrado), no el del script a secas', () => {
+    expect(funcion('sembrarServicio')).toContain('DESFASE_MS');
+  });
+
+  it('--manual siembra servicios con y sin conductor, a más y a menos del umbral, uno cerca del borde y uno vencido; se limpia solo', () => {
+    const manual = funcion('escenarioManual');
+    for (const trozo of ['borde', 'vencid', 'sin conductor', 'con conductor']) expect(manual.toLowerCase()).toContain(trozo);
+    expect(manual).toContain('rl.question');
+    expect(manual).not.toMatch(/D\.password|A\.password/);
+  });
+
+  it('ninguna sección escribe en parametros_cancelacion ni cambia tarifa o umbral', () => {
+    expect(sinComentarios).not.toMatch(/\.(update|insert|upsert)\([^)]*(tarifa|umbral)/);
+    expect(sinComentarios).not.toMatch(/(tarifa|umbral)\w*\s*:\s*[\d.]+\b/);
+  });
+});

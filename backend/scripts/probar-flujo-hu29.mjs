@@ -350,18 +350,30 @@ async function sembrarVehiculo(cuenta) {
   return id;
 }
 
-// Servicio «solicitado» (el trigger fija el precio) con la recogida a `minutos` desde ahora. Se lleva a otro estado con
-// `llevarA` o, para asignarle conductor como lo hará la HU08, con `asignarPorMotor`.
-async function sembrarServicio(cliente, vehiculoId, minutos = 24 * 60) {
+// Reloj de la base − reloj de esta máquina. Los servicios se siembran con la hora de la BASE (la que decide el cobro), así un
+// desfase entre los dos relojes no vuelve inestables los márgenes de las pruebas. Se mide con la cabecera Date de Supabase.
+let DESFASE_MS = 0;
+async function calibrarReloj() {
+  const res = await fetch(`${process.env.SUPABASE_URL}/rest/v1/`, { headers: { apikey: process.env.SUPABASE_PUBLISHABLE_KEY }, signal: AbortSignal.timeout(15_000) });
+  const horaBase = Date.parse(res.headers.get('date') ?? '');
+  if (!Number.isFinite(horaBase)) throw new Abortar('No se pudo leer la hora del servidor de la base (cabecera Date).');
+  DESFASE_MS = horaBase - Date.now();
+  nota(`Reloj de la base − reloj de esta máquina: ${Math.round(DESFASE_MS / 1000)} s (los servicios se siembran con la hora de la base)`);
+  if (Math.abs(DESFASE_MS) > 8_000) throw new Abortar('El reloj de esta máquina difiere más de 8 s del de la base: corrige la hora y repite (los márgenes de las pruebas dependen de ello).');
+}
+
+// Servicio «solicitado» (el trigger fija el precio) con la recogida a `minutos` desde AHORA (hora de la base). Se lleva a otro
+// estado con `llevarA` o, para asignarle conductor como lo hará la HU08, con `asignarPorMotor`.
+async function sembrarServicio(cliente, vehiculoId, minutos = 24 * 60, etiqueta = '') {
   const id = await ins('servicios', {
     cliente_id: cliente.clienteId,
     vehiculo_id: vehiculoId,
     tipo_lavado_id: tipoLavadoId,
-    fecha_hora_recogida: new Date(Date.now() + minutos * 60_000).toISOString(),
-    direccion_recogida: DIRECCION,
+    fecha_hora_recogida: new Date(Date.now() + DESFASE_MS + minutos * 60_000).toISOString(),
+    direccion_recogida: etiqueta ? `${DIRECCION} · ${etiqueta}` : DIRECCION,
     latitud_recogida: 5.0703,
     longitud_recogida: -75.5138,
-    direccion_entrega: DIRECCION,
+    direccion_entrega: etiqueta ? `${DIRECCION} · ${etiqueta}` : DIRECCION,
     latitud_entrega: 5.0703,
     longitud_entrega: -75.5138,
   });
@@ -438,25 +450,228 @@ async function equipoBase() {
 }
 
 // =============================================================================================== ESCENARIOS
-// Las secciones se escriben en la tarea T14 de specs/HU29-cancelacion-cobro/tasks.md.
+// Los bordes EXACTOS (119:59, 120:00, 120:01) no se prueban por HTTP (el reloj avanza entre llamadas): los cubre
+// M2-prueba-bordes.sql. Y el 409 por cambio de MONTO tampoco: el script no puede cambiar la tarifa (service_role solo tiene
+// SELECT sobre parametros_cancelacion); lo cubren los escenarios C06 y C07 de ese mismo SQL. Aquí se prueban los márgenes de
+// la regla, el registro, el 409 por cambio de ventana (con una espera real), la carrera con el motor y las guardas.
+const CAMPOS_COTIZACION = ['ahora', 'aplicaCobro', 'conductorAsignado', 'estadoPermiteCancelar', 'horaVencida', 'limiteSinCobro', 'minutosRestantes', 'monto'];
+const cancelados = async (servicioId) => (await historialDe(servicioId)).filter((h) => h.estado === 'cancelado');
+
 async function escenarioE1() {
-  throw new Abortar('La sección --e1 se escribe en la tarea T14 de la HU29: todavía no hay escenarios.');
+  titulo('E1 · Cotizar y cancelar: regla, registro, 409 por cambio de ventana, idempotencia, carrera y guardas');
+  const { C, D, vehiculoId } = await equipoBase();
+  const C2 = await crearCuenta('cliente-ajeno', { rol: 'cliente' });
+  await aceptarPoliticas(C2);
+  const { umbral_minutos: UMBRAL, tarifa_desplazamiento: TARIFA } = await leerParametros();
+  const ALTO = UMBRAL + 30; // minutos hasta la recogida: claramente por encima del umbral
+  const BAJO = Math.max(5, UMBRAL - 30); // claramente por debajo
+  nota(`Umbral ${UMBRAL} min (servicios «altos» a ${ALTO} min, «bajos» a ${BAJO} min) · tarifa ${TARIFA === null ? 'sin definir: el monto esperado es null' : 'definida'}`);
+
+  // Servicios sin conductor
+  const sLibre = await sembrarServicio(C, vehiculoId, ALTO, 'libre');
+  const sPoco = await sembrarServicio(C, vehiculoId, BAJO, 'poco');
+  const sDoble = await sembrarServicio(C, vehiculoId, ALTO, 'doble');
+  const sVencidoSin = await sembrarServicio(C, vehiculoId, -10, 'vencido sin conductor');
+  // Servicios con conductor (el admin desechable los asigna por el motor, como lo hará la HU08)
+  const sAsig = await sembrarServicio(C, vehiculoId, ALTO, 'asignado lejos');
+  const sCobro = await sembrarServicio(C, vehiculoId, BAJO, 'con cobro');
+  const sAvanza = await sembrarServicio(C, vehiculoId, ALTO, 'avanza');
+  const sCarrera = await sembrarServicio(C, vehiculoId, BAJO, 'carrera');
+  const sAdmin = await sembrarServicio(C, vehiculoId, BAJO, 'admin cancela');
+  const sVencidoCon = await sembrarServicio(C, vehiculoId, -10, 'vencido con conductor');
+  await conAdmin('asignar-e1', async (A) => {
+    for (const s of [sAsig, sCobro, sAvanza, sCarrera, sAdmin, sVencidoCon]) await asignarPorMotor(A.token, s, D);
+  });
+
+  // ---- Sin conductor: nunca hay cobro
+  let r = await cotizar(C.token, sLibre);
+  prueba('E1 · cotizar: 200 con exactamente los campos de la cotización (sin bajoUmbral ni umbralMinutos)', r.status === 200 && JSON.stringify(Object.keys(r.body ?? {}).sort()) === JSON.stringify(CAMPOS_COTIZACION), `HTTP ${r.status} ${Object.keys(r.body ?? {}).join(',')}`);
+  prueba('E1 · sin conductor y con tiempo de sobra: sin cobro, monto null, minutos ≥ umbral', r.body?.aplicaCobro === false && r.body?.monto === null && r.body?.conductorAsignado === false && r.body?.minutosRestantes >= UMBRAL);
+  const antes = { s: await servicioDe(sLibre), h: (await historialDe(sLibre)).length };
+  await cotizar(C.token, sLibre);
+  const despues = { s: await servicioDe(sLibre), h: (await historialDe(sLibre)).length };
+  prueba('E1 · cotizar no escribe nada (ni el servicio ni el historial)', JSON.stringify(antes) === JSON.stringify(despues));
+
+  r = await cancelar(C.token, sLibre, { cotizacion: { aplicaCobro: false, monto: null } });
+  prueba('E1 · cancelar con lo cotizado: 200, estado cancelado, cancelacion { aplicoCobro: false, monto: null } y sin clienteId', r.status === 200 && r.body?.estado === 'cancelado' && r.body?.cancelacion?.aplicoCobro === false && r.body?.cancelacion?.monto === null && !('clienteId' in (r.body ?? {})), `HTTP ${r.status}`);
+  let s = await servicioDe(sLibre);
+  prueba('E1 · registro: cancelado_por es el cliente, hay cancelado_at, cobro_desplazamiento false y monto_cobro_desplazamiento null', s?.estado === 'cancelado' && s.cancelado_por === C.id && Boolean(s.cancelado_at) && s.cobro_desplazamiento === false && s.monto_cobro_desplazamiento === null);
+  let h = await cancelados(sLibre);
+  prueba('E1 · historial: UNA fila cancelado con rol cliente, actor y motivo sin_cobro:sobre_umbral con el umbral de la configuración', h.length === 1 && h[0].rol === 'cliente' && h[0].actor === C.id && h[0].motivo?.startsWith('sin_cobro:sobre_umbral;') && h[0].motivo.endsWith(`umbral=${UMBRAL}`), h[0]?.motivo ?? 'sin fila');
+  const canceladoAt = s?.cancelado_at;
+  r = await cancelar(C.token, sLibre, { cotizacion: { aplicaCobro: true, monto: null } });
+  s = await servicioDe(sLibre);
+  prueba('E1 · idempotente: cancelar otra vez da 200 con lo guardado (aunque la cotización enviada sea otra), sin cambiar cancelado_at ni duplicar el historial', r.status === 200 && r.body?.cancelacion?.aplicoCobro === false && s?.cancelado_at === canceladoAt && (await cancelados(sLibre)).length === 1, `HTTP ${r.status}`);
+
+  r = await cotizar(C.token, sPoco);
+  prueba('E1 · sin conductor y con poco tiempo: SIN cobro (no hay conductor que desplazar)', r.status === 200 && r.body?.aplicaCobro === false && r.body?.conductorAsignado === false && r.body?.minutosRestantes <= BAJO, `HTTP ${r.status}`);
+  r = await cancelar(C.token, sPoco);
+  s = await servicioDe(sPoco);
+  h = await cancelados(sPoco);
+  prueba('E1 · sin cuerpo y sin cobro: cancela (compatibilidad con la app anterior); motivo sin_cobro:sin_conductor', r.status === 200 && s?.cobro_desplazamiento === false && h.length === 1 && h[0].motivo?.startsWith('sin_cobro:sin_conductor;'), `HTTP ${r.status} ${h[0]?.motivo ?? ''}`);
+
+  r = await cotizar(C.token, sVencidoSin);
+  prueba('E1 · hora vencida sin conductor: horaVencida true, minutosRestantes 0 y SIN cobro', r.status === 200 && r.body?.horaVencida === true && r.body?.minutosRestantes === 0 && r.body?.aplicaCobro === false, `HTTP ${r.status}`);
+  r = await cancelar(C.token, sVencidoSin);
+  prueba('E1 · hora vencida sin conductor: se cancela sin cobro', r.status === 200 && (await servicioDe(sVencidoSin))?.cobro_desplazamiento === false, `HTTP ${r.status}`);
+
+  r = await Promise.all([cancelar(C.token, sDoble, { cotizacion: { aplicaCobro: false, monto: null } }), cancelar(C.token, sDoble, { cotizacion: { aplicaCobro: false, monto: null } })]);
+  prueba('E1 · doble toque (dos cancelaciones a la vez): las dos 200 y UNA sola fila cancelado en el historial', r.every((x) => x.status === 200) && (await cancelados(sDoble)).length === 1, r.map((x) => x.status).join('/'));
+
+  // ---- Con conductor y tiempo de sobra: sin cobro
+  r = await cotizar(C.token, sAsig);
+  prueba('E1 · con conductor y tiempo de sobra: sin cobro, con conductorAsignado y la hora límite sin cobro', r.status === 200 && r.body?.aplicaCobro === false && r.body?.conductorAsignado === true && typeof r.body?.limiteSinCobro === 'string', `HTTP ${r.status}`);
+
+  // ---- Guardas: ajeno, rol conductor, funciones cerradas y el monto no se escribe por la API
+  const inexistente = randomUUID();
+  const ajenoC = await cotizar(C2.token, sAsig);
+  const ajenoX = await cancelar(C2.token, sAsig);
+  const noExiste = await cotizar(C2.token, inexistente);
+  prueba('E1 · un servicio ajeno da 404 al cotizar y al cancelar, con el MISMO cuerpo que uno inexistente (nunca 403)', ajenoC.status === 404 && ajenoX.status === 404 && noExiste.status === 404 && JSON.stringify(ajenoC.body) === JSON.stringify(noExiste.body), `${ajenoC.status}/${ajenoX.status}/${noExiste.status}`);
+  prueba('E1 · el servicio ajeno no cambió', (await servicioDe(sAsig))?.estado === 'conductor_asignado');
+  const rolD = await cancelar(D.token, sAsig);
+  const rolDC = await cotizar(D.token, sAsig);
+  prueba('E1 · el conductor no cancela ni cotiza por la ruta del cliente (403)', rolD.status === 403 && rolDC.status === 403, `${rolD.status}/${rolDC.status}`);
+  const f1 = await C.cliente.rpc('cancelar_servicio_cliente', { p_servicio_id: sAsig, p_user_id: C.id, p_cotizo: false, p_aplica_visto: null, p_monto_visto: null });
+  const f2 = await C.cliente.rpc('cotizar_cancelacion_servicio', { p_servicio_id: sAsig, p_user_id: C.id });
+  const f3 = await publico().rpc('cancelar_servicio_cliente', { p_servicio_id: sAsig, p_user_id: C.id, p_cotizo: false, p_aplica_visto: null, p_monto_visto: null });
+  prueba('E1 · las funciones nuevas NO se pueden llamar con un token de usuario ni anónimo (permiso denegado 42501)', f1.error?.code === '42501' && f2.error?.code === '42501' && f3.error?.code === '42501', `${f1.error?.code}/${f2.error?.code}/${f3.error?.code}`);
+  prueba('E1 · y el servicio sigue intacto', (await servicioDe(sAsig))?.estado === 'conductor_asignado');
+  const escrituraD = await D.cliente.from('servicios').update({ monto_cobro_desplazamiento: 1 }).eq('id', sAsig);
+  prueba('E1 · el conductor NO puede escribir el monto del cobro por la API (el cobro lo fija el sistema)', Boolean(escrituraD.error) && /el cobro lo fija el sistema/.test(escrituraD.error.message ?? '') && (await servicioDe(sAsig))?.monto_cobro_desplazamiento === null, escrituraD.error?.message ?? 'no dio error');
+  r = await cancelar(C.token, sAsig, { cotizacion: { aplicaCobro: false, monto: null } });
+  h = await cancelados(sAsig);
+  prueba('E1 · con conductor y tiempo de sobra: cancela sin cobro; el conductor asignado queda registrado y el motivo es sobre_umbral', r.status === 200 && (await servicioDe(sAsig))?.conductor_id === D.conductorId && h[0]?.motivo?.startsWith('sin_cobro:sobre_umbral;'), `HTTP ${r.status}`);
+
+  // ---- Con conductor y poco tiempo: cobro. Lo cobrado = lo mostrado.
+  r = await cotizar(C.token, sCobro);
+  const cot = r.body;
+  prueba('E1 · con conductor y poco tiempo: con cobro y monto igual a la tarifa vigente (null si no está definida; nunca 0)', r.status === 200 && cot?.aplicaCobro === true && cot?.monto === TARIFA && cot?.conductorAsignado === true && cot?.minutosRestantes <= BAJO, `HTTP ${r.status} monto ${JSON.stringify(cot?.monto)}`);
+  r = await cancelar(C.token, sCobro);
+  prueba('E1 · sin cotización y con cobro: 409 CANCELACION_CAMBIO con la cotización nueva y NO cancela', r.status === 409 && r.body?.code === 'CANCELACION_CAMBIO' && r.body?.cotizacion?.aplicaCobro === true && (await servicioDe(sCobro))?.estado === 'conductor_asignado', `HTTP ${r.status} ${r.body?.code ?? ''}`);
+  r = await cancelar(C.token, sCobro, { cotizacion: { aplicaCobro: false, monto: null } });
+  prueba('E1 · cotizó «sin cobro» pero ahora hay cobro: 409 CANCELACION_CAMBIO y NO cancela', r.status === 409 && r.body?.code === 'CANCELACION_CAMBIO' && (await servicioDe(sCobro))?.estado === 'conductor_asignado', `HTTP ${r.status}`);
+  r = await cancelar(C.token, sCobro, { cotizacion: { aplicaCobro: true, monto: TARIFA } });
+  s = await servicioDe(sCobro);
+  h = await cancelados(sCobro);
+  prueba('E1 · confirmando lo que vio (con cobro): 200 y cancelacion { aplicoCobro: true, monto } igual a la tarifa', r.status === 200 && r.body?.cancelacion?.aplicoCobro === true && r.body?.cancelacion?.monto === TARIFA, `HTTP ${r.status}`);
+  prueba('E1 · registro del cobro: cobro_desplazamiento true, monto_cobro_desplazamiento igual a la tarifa y el conductor sigue en la fila', s?.cobro_desplazamiento === true && (s.monto_cobro_desplazamiento === null ? TARIFA === null : Number(s.monto_cobro_desplazamiento) === Number(TARIFA)) && s.conductor_id === D.conductorId && s.cancelado_por === C.id);
+  prueba('E1 · historial del cobro: rol cliente, actor y motivo cobro:bajo_umbral', h.length === 1 && h[0].rol === 'cliente' && h[0].actor === C.id && h[0].motivo?.startsWith('cobro:bajo_umbral;') && h[0].motivo.endsWith(`umbral=${UMBRAL}`), h[0]?.motivo ?? 'sin fila');
+
+  // ---- 409 por cambio de ventana: la cotización dice «sin cobro» y, mientras el cliente decide, cruza el umbral
+  let sVentana = null;
+  await conAdmin('ventana', async (A) => {
+    sVentana = await sembrarServicio(C, vehiculoId, UMBRAL + 0.25, 'ventana'); // 15 s por encima del umbral, con la hora de la base
+    await asignarPorMotor(A.token, sVentana, D);
+  });
+  r = await cotizar(C.token, sVentana);
+  if (r.status === 200 && r.body?.aplicaCobro === false) {
+    nota('Cotizó SIN cobro con el umbral a unos segundos: se espera 25 s a que lo cruce (hora de la base)…');
+    await pausa(25_000);
+    r = await cancelar(C.token, sVentana, { cotizacion: { aplicaCobro: false, monto: null } });
+    prueba('E1 · cambió la ventana entre cotizar y confirmar: 409 CANCELACION_CAMBIO con la cotización nueva (ahora con cobro) y NO cancela', r.status === 409 && r.body?.code === 'CANCELACION_CAMBIO' && r.body?.cotizacion?.aplicaCobro === true && (await servicioDe(sVentana))?.estado === 'conductor_asignado', `HTTP ${r.status} ${r.body?.code ?? ''}`);
+    r = await cancelar(C.token, sVentana, { cotizacion: { aplicaCobro: true, monto: r.body?.cotizacion?.monto ?? null } });
+    prueba('E1 · confirmando de nuevo con la cotización nueva SÍ cancela, con cobro', r.status === 200 && r.body?.cancelacion?.aplicoCobro === true, `HTTP ${r.status}`);
+  } else {
+    prueba('E1 · la cotización de la ventana salió sin cobro (el reloj de la base y el del script se desfasaron demasiado)', false, `HTTP ${r.status} aplicaCobro ${r.body?.aplicaCobro}`);
+  }
+
+  // ---- Hora vencida con conductor: cobra
+  r = await cotizar(C.token, sVencidoCon);
+  prueba('E1 · hora vencida con conductor: horaVencida true y CON cobro', r.status === 200 && r.body?.horaVencida === true && r.body?.aplicaCobro === true, `HTTP ${r.status}`);
+
+  // ---- El servicio ya avanzó
+  for (const [de, a] of [['conductor_asignado', 'en_camino_recogida'], ['en_camino_recogida', 'inspeccion_inicial']]) {
+    const t = await transicion(D.token, sAvanza, { estadoEsperado: de, estadoDestino: a });
+    if (t.status !== 200) throw new Abortar(`El conductor no pudo avanzar ${de} → ${a} (HTTP ${t.status}).`);
+  }
+  r = await cotizar(C.token, sAvanza);
+  prueba('E1 · después de iniciar la inspección, la cotización dice que no se puede cancelar', r.status === 200 && r.body?.estadoPermiteCancelar === false, `HTTP ${r.status}`);
+  r = await cancelar(C.token, sAvanza, { cotizacion: { aplicaCobro: false, monto: null } });
+  prueba('E1 · cancelar un servicio que ya avanzó: 409 SERVICIO_YA_AVANZO (código distinto del de cambio de costo) y no cambia', r.status === 409 && r.body?.code === 'SERVICIO_YA_AVANZO' && (await servicioDe(sAvanza))?.estado === 'inspeccion_inicial', `HTTP ${r.status} ${r.body?.code ?? ''}`);
+
+  // ---- Carrera: cancelar contra avanzar (en_camino_recogida → inspeccion_inicial). Un solo ganador.
+  const t0 = await transicion(D.token, sCarrera, { estadoEsperado: 'conductor_asignado', estadoDestino: 'en_camino_recogida' });
+  if (t0.status !== 200) throw new Abortar(`El conductor no pudo avanzar a en_camino_recogida (HTTP ${t0.status}).`);
+  const [rCancelar, rAvanzar] = await Promise.all([
+    cancelar(C.token, sCarrera, { cotizacion: { aplicaCobro: true, monto: TARIFA } }),
+    transicion(D.token, sCarrera, { estadoEsperado: 'en_camino_recogida', estadoDestino: 'inspeccion_inicial' }),
+  ]);
+  const estadoFinal = (await servicioDe(sCarrera))?.estado;
+  const historialCarrera = (await historialDe(sCarrera)).map((x) => x.estado);
+  const ganoCancelar = rCancelar.status === 200 && rAvanzar.status === 409 && estadoFinal === 'cancelado' && !historialCarrera.includes('inspeccion_inicial');
+  const ganoAvanzar = rAvanzar.status === 200 && rCancelar.status === 409 && rCancelar.body?.code === 'SERVICIO_YA_AVANZO' && estadoFinal === 'inspeccion_inicial' && !historialCarrera.includes('cancelado');
+  prueba('E1 · carrera cancelar contra avanzar: UN solo ganador y el otro recibe 409; el historial no mezcla los dos desenlaces', ganoCancelar || ganoAvanzar, `cancelar ${rCancelar.status}, avanzar ${rAvanzar.status}, final ${estadoFinal}`);
+  nota(`Ganó ${ganoCancelar ? 'la cancelación' : ganoAvanzar ? 'el avance del conductor' : '(ninguno de los dos desenlaces válidos)'}.`);
+
+  // ---- El admin cancela por el motor, con motivo y SIN cobro (aunque el cliente habría pagado la tarifa)
+  await conAdmin('admin-cancela', async (A) => {
+    const noCliente = await cancelar(A.token, sAdmin);
+    prueba('E1 · el admin no cancela por la ruta del cliente (403)', noCliente.status === 403, `HTTP ${noCliente.status}`);
+    const escrituraA = await A.cliente.from('servicios').update({ monto_cobro_desplazamiento: 1 }).eq('id', sAdmin);
+    prueba('E1 · ni el admin puede escribir el monto del cobro por la API (el cobro lo fija el sistema)', Boolean(escrituraA.error) && /el cobro lo fija el sistema/.test(escrituraA.error.message ?? ''), escrituraA.error?.message ?? 'no dio error');
+    const t = await transicion(A.token, sAdmin, { estadoEsperado: 'conductor_asignado', estadoDestino: 'cancelado', motivo: MOTIVO });
+    const sa = await servicioDe(sAdmin);
+    const ha = await cancelados(sAdmin);
+    prueba('E1 · el admin cancela por el motor con motivo: 200, SIN cobro, cancelado_por es el admin y el historial lleva rol admin y su motivo', t.status === 200 && sa?.cobro_desplazamiento === false && sa.monto_cobro_desplazamiento === null && sa.cancelado_por === A.id && ha.length === 1 && ha[0].rol === 'admin' && ha[0].motivo === MOTIVO, `HTTP ${t.status}`);
+  });
+
+  // ---- La HU29 no cobra: no crea filas en pagos
+  const { count: pagos } = await admin.from('pagos').select('*', { count: 'exact', head: true }).in('servicio_id', rastro.servicios);
+  prueba('E1 · la cancelación NO crea filas en pagos (la HU21 las generará desde el monto registrado)', pagos === 0, `${pagos}`);
 }
 
 async function escenarioDespuesDeM3() {
-  throw new Abortar('La sección --despues-de-m3 se escribe en la tarea T14 de la HU29: todavía no hay escenarios.');
+  titulo('M3 · La RPC vieja cancelar_servicio ya no se puede llamar con un token de usuario');
+  const { C, D, vehiculoId } = await equipoBase();
+  const S = await sembrarServicio(C, vehiculoId, 24 * 60, 'm3');
+  const delCliente = await C.cliente.rpc('cancelar_servicio', { p_servicio_id: S });
+  prueba('M3 · cancelar_servicio con el token del CLIENTE → permiso denegado (42501)', delCliente.error?.code === '42501', delCliente.error?.code ?? 'no dio error');
+  const delConductor = await D.cliente.rpc('cancelar_servicio', { p_servicio_id: S });
+  prueba('M3 · cancelar_servicio con el token del CONDUCTOR → permiso denegado (42501)', delConductor.error?.code === '42501', delConductor.error?.code ?? 'no dio error');
+  const anonima = await publico().rpc('cancelar_servicio', { p_servicio_id: S });
+  prueba('M3 · cancelar_servicio sin sesión → permiso denegado', Boolean(anonima.error), anonima.error?.code ?? 'no dio error');
+  prueba('M3 · el servicio sigue solicitado', (await servicioDe(S))?.estado === 'solicitado');
+  const r = await cancelar(C.token, S, { cotizacion: { aplicaCobro: false, monto: null } });
+  prueba('M3 · el cliente sigue cancelando por el backend (200, sin cobro)', r.status === 200 && r.body?.cancelacion?.aplicoCobro === false, `HTTP ${r.status}`);
+  const S2 = await sembrarServicio(C, vehiculoId, 24 * 60, 'm3 admin');
+  await conAdmin('m3', async (A) => {
+    const t = await transicion(A.token, S2, { estadoEsperado: 'solicitado', estadoDestino: 'cancelado', motivo: MOTIVO });
+    prueba('M3 · el admin sigue cancelando por el motor (200)', t.status === 200 && (await servicioDe(S2))?.estado === 'cancelado', `HTTP ${t.status}`);
+  });
 }
 
 // ---------------------------------------------------------------------------------------------- sección --manual
-// Interactiva: siembra y deja ver, y borra todo al terminar. Imprime SOLO las credenciales del cliente desechable (contraseña
-// aleatoria, solo por terminal). Las del conductor y las del admin no se imprimen nunca.
+// Interactiva: siembra servicios para probar en Expo Go y los borra todos al terminar. Imprime SOLO las credenciales del cliente
+// desechable (contraseña aleatoria, solo por terminal). Las del conductor y las del admin no se imprimen nunca.
 async function escenarioManual() {
   if (!process.stdin.isTTY) throw new Abortar('--manual necesita una terminal interactiva.');
   titulo('MANUAL · prueba en el celular (Expo Go)');
-  const { C } = await equipoBase();
+  const { umbral_minutos: UMBRAL, tarifa_desplazamiento: TARIFA } = await leerParametros();
+  const { C, D, vehiculoId } = await equipoBase();
+  const horas = (minutos) => `${Math.floor(minutos / 60)} h ${minutos % 60} min`;
+  const alto = UMBRAL + 90;
+  const bajo = Math.max(5, UMBRAL - 45);
+  const plan = [
+    ['A', `más de ${horas(UMBRAL)}, sin conductor → cancelar es gratis`, alto, false],
+    ['B', `más de ${horas(UMBRAL)}, con conductor → cancelar es gratis (muestra «sin costo hasta…»)`, alto, true],
+    ['C', `menos de ${horas(UMBRAL)}, sin conductor → cancelar es gratis (no hay conductor que desplazar)`, bajo, false],
+    ['D', `menos de ${horas(UMBRAL)}, con conductor → cancelar CUESTA la tarifa${TARIFA === null ? ' («valor por definir»: la tarifa aún no existe)' : ''}`, bajo, true],
+    ['E', 'cerca del borde: con conductor, a ~3 min de cruzar el umbral → abre la hoja y espera a que cruce para ver el aviso «el costo cambió»', UMBRAL + 3, true],
+    ['F', 'hora ya vencida, con conductor → cancelar cuesta la tarifa', -15, true],
+  ];
+  const sembrados = [];
+  for (const [etiqueta, descripcion, minutos, conConductor] of plan) {
+    sembrados.push({ etiqueta, descripcion, conConductor, id: await sembrarServicio(C, vehiculoId, minutos, `manual ${etiqueta}`) });
+  }
+  await conAdmin('manual-asignar', async (A) => {
+    for (const x of sembrados.filter((y) => y.conConductor)) await asignarPorMotor(A.token, x.id, D);
+  });
   console.log('\nInicia sesión en la app con ESTA cuenta de CLIENTE (es desechable y se borra al terminar):');
   console.log(`   correo:      ${C.email}`);
   console.log(`   contraseña:  ${C.password}`);
+  console.log('\nServicios sembrados (en «Mis servicios» la dirección termina con la letra):');
+  for (const x of sembrados) console.log(`   ${x.etiqueta} · ${x.descripcion}`);
   const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
   try {
     await rl.question('\nFin de la prueba. Enter para borrar las cuentas y los servicios de prueba… ');
@@ -508,6 +723,7 @@ async function comprobacionesPrevias() {
   const { data: tipo } = await admin.from('tipos_lavado').select('id').eq('activo', true).limit(1).single();
   if (!tipo) throw new Abortar('No hay ningún tipo de lavado activo para sembrar servicios.');
   tipoLavadoId = tipo.id;
+  await calibrarReloj();
   prueba('Comprobaciones previas: backend con la HU29, migraciones 1 y 2 ejecutadas, datos base disponibles', true);
 }
 
