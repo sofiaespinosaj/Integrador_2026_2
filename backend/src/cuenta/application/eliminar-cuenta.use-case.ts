@@ -14,6 +14,7 @@ import {
   CODIGO_ELIMINACION_FALLIDA,
   CODIGO_ELIMINACION_NO_DISPONIBLE,
   MENSAJES,
+  mensajeBloqueo,
   MSG_ADMIN_NO_ELIMINA,
   MSG_SESION_EXPIRADA,
   type CodigoBloqueo,
@@ -58,7 +59,7 @@ export class EliminarCuentaUseCase {
     const inicio = await this.repo.iniciarEliminacion(user.id, rol, canal);
     switch (inicio.tipo) {
       case 'bloqueo':
-        throw bloqueo(inicio.codigo);
+        throw bloqueo(inicio.codigo, rol);
       case 'esquema_no_listo':
         throw new ServiceUnavailableException({
           message: MENSAJES.ELIMINACION_NO_DISPONIBLE,
@@ -78,7 +79,7 @@ export class EliminarCuentaUseCase {
       paso = 'anonimizar';
       const anonimizada = await this.repo.anonimizar(user.id, solicitudId);
       // Una petición en vuelo pudo crear un servicio: la función ya devolvió la cuenta a su estado anterior.
-      if ('bloqueo' in anonimizada) throw bloqueo(anonimizada.bloqueo);
+      if ('bloqueo' in anonimizada) throw bloqueo(anonimizada.bloqueo, rol);
 
       paso = 'auth';
       await this.auth.deleteUser(user.id);
@@ -106,8 +107,8 @@ export class EliminarCuentaUseCase {
   }
 }
 
-function bloqueo(codigo: CodigoBloqueo): ConflictException {
-  return new ConflictException({ message: MENSAJES[codigo], code: codigo });
+function bloqueo(codigo: CodigoBloqueo, rol: RolCuenta | null): ConflictException {
+  return new ConflictException({ message: mensajeBloqueo(codigo, rol), code: codigo });
 }
 
 function descripcion(error: unknown): string {

@@ -124,6 +124,15 @@ describe('EliminarCuentaUseCase', () => {
       expect((await fallo(useCase.ejecutar(USER))).message).toBe('Cancela tus servicios solicitados antes de continuar');
     });
 
+    it('SERVICIO_EN_CURSO para un conductor: mismo code, texto sin invitar a cancelar', async () => {
+      const { useCase, repo, auth } = preparar();
+      auth.getUserRole.mockResolvedValue('conductor');
+      repo.iniciarEliminacion.mockResolvedValue({ tipo: 'bloqueo', codigo: 'SERVICIO_EN_CURSO' } as never);
+      const e = await fallo(useCase.ejecutar({ ...USER, role: 'conductor' }));
+      expect(e.message).toBe('Tienes un servicio en curso. Podrás continuar cuando termine');
+      expect((e.getResponse() as { code: string }).code).toBe('SERVICIO_EN_CURSO');
+    });
+
     it('bloqueo tardío (petición en vuelo): 409, no borra el usuario de Auth y no cierra', async () => {
       const { useCase, repo, auth } = preparar();
       repo.anonimizar.mockResolvedValue({ bloqueo: 'SERVICIOS_SOLICITADOS' } as never);

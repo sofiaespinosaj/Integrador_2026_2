@@ -1,4 +1,4 @@
-import { CODIGOS_BLOQUEO, MENSAJES, esCodigoBloqueo } from './codigos.js';
+import { CODIGOS_BLOQUEO, MENSAJES, esCodigoBloqueo, mensajeBloqueo } from './codigos.js';
 
 describe('códigos y mensajes de la cuenta', () => {
   it('hay exactamente tres bloqueos: la PQRS abierta NO bloquea', () => {
@@ -23,5 +23,18 @@ describe('códigos y mensajes de la cuenta', () => {
   it('SERVICIOS_SOLICITADOS ya no habla de esperar a la hora de recogida ni de la regla de 2 h', () => {
     expect(MENSAJES.SERVICIOS_SOLICITADOS).toBe('Cancela tus servicios solicitados antes de continuar');
     expect(MENSAJES.SERVICIOS_SOLICITADOS).not.toMatch(/cuando pase la hora de recogida|2 horas/);
+  });
+  it('mensajeBloqueo: el conductor con un servicio en curso no ve la invitación a cancelar (no puede cancelar)', () => {
+    expect(mensajeBloqueo('SERVICIO_EN_CURSO', 'conductor')).toBe('Tienes un servicio en curso. Podrás continuar cuando termine');
+    expect(mensajeBloqueo('SERVICIO_EN_CURSO', 'conductor')).not.toMatch(/cancelar/);
+  });
+
+  it('mensajeBloqueo: cliente, sin rol o rol desconocido conservan el texto aprobado; los demás códigos no dependen del rol', () => {
+    for (const rol of ['cliente', null, undefined] as const) {
+      expect(mensajeBloqueo('SERVICIO_EN_CURSO', rol)).toBe(MENSAJES.SERVICIO_EN_CURSO);
+    }
+    for (const codigo of ['SERVICIOS_SOLICITADOS', 'PAGO_PENDIENTE'] as const) {
+      expect(mensajeBloqueo(codigo, 'conductor')).toBe(MENSAJES[codigo]);
+    }
   });
 });
