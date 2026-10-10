@@ -7,6 +7,10 @@ import { UTC_OFFSET_COLOMBIA_MINUTOS } from './tarjeta';
 
 export const MSG_TARIFA_POR_DEFINIR = 'valor por definir';
 
+// Códigos 409 del backend en POST /servicios/:id/cancelar.
+export const CODIGO_CANCELACION_CAMBIO = 'CANCELACION_CAMBIO';
+export const CODIGO_SERVICIO_YA_AVANZO = 'SERVICIO_YA_AVANZO';
+
 // Respuesta de GET /servicios/:id/cancelacion (y la `cotizacion` de un 409 CANCELACION_CAMBIO).
 export interface CotizacionCancelacion {
   estadoPermiteCancelar: boolean;
@@ -83,4 +87,30 @@ export function textoResultado(r: ResultadoCancelacion | null | undefined): stri
   if (!r.aplicoCobro) return 'Servicio cancelado. No tuvo costo';
   if (montoMostrable(r.monto)) return `Servicio cancelado. Se registró un cobro por desplazamiento de ${formatearCop(r.monto)}`;
   return `Servicio cancelado. Se registrará una tarifa de desplazamiento (${MSG_TARIFA_POR_DEFINIR})`;
+}
+
+// Lo que se envía al confirmar: SOLO lo que el cliente vio. El cobro lo fija el sistema, nunca el cliente.
+export interface LoVisto {
+  aplicaCobro: boolean;
+  monto: number | null;
+}
+
+export function loVisto(c: Pick<CotizacionCancelacion, 'aplicaCobro' | 'monto'>): LoVisto {
+  return { aplicaCobro: c.aplicaCobro, monto: montoMostrable(c.monto) ? c.monto : null };
+}
+
+// Lo que llega por la red no se da por bueno: solo una cotización completa y bien tipada se pinta.
+export function esCotizacion(valor: unknown): valor is CotizacionCancelacion {
+  if (typeof valor !== 'object' || valor === null) return false;
+  const v = valor as Record<string, unknown>;
+  return (
+    typeof v.estadoPermiteCancelar === 'boolean' &&
+    typeof v.aplicaCobro === 'boolean' &&
+    (v.monto === null || (typeof v.monto === 'number' && Number.isFinite(v.monto))) &&
+    typeof v.minutosRestantes === 'number' &&
+    typeof v.horaVencida === 'boolean' &&
+    typeof v.limiteSinCobro === 'string' &&
+    typeof v.conductorAsignado === 'boolean' &&
+    typeof v.ahora === 'string'
+  );
 }

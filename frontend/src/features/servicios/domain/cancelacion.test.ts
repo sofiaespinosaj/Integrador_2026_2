@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
+  CODIGO_CANCELACION_CAMBIO,
+  CODIGO_SERVICIO_YA_AVANZO,
+  esCotizacion,
+  loVisto,
   MSG_TARIFA_POR_DEFINIR,
   textoCosto,
   textoResultado,
@@ -108,5 +112,28 @@ describe('nunca NaN, undefined ni null en los textos', () => {
     for (const t of [textoTiempoRestante(c), textoCosto(c), textoSinCostoHasta(c) ?? '']) {
       expect(t).not.toMatch(/NaN|undefined|null|Infinity/);
     }
+  });
+});
+
+describe('esCotizacion y loVisto', () => {
+  it('reconoce una cotización completa', () => {
+    expect(esCotizacion(base)).toBe(true);
+  });
+  it.each([null, undefined, 'x', 3, [], {}, { ...base, aplicaCobro: 'si' }, { ...base, monto: '5' }, { ...base, minutosRestantes: 'x' }, { ...base, limiteSinCobro: 5 }])(
+    'rechaza %j',
+    (valor) => {
+      expect(esCotizacion(valor)).toBe(false);
+    },
+  );
+  it('loVisto envía SOLO aplicaCobro y monto (el cliente nunca fija el cobro, solo dice qué vio)', () => {
+    expect(loVisto({ ...base, aplicaCobro: true, monto: 9000 })).toEqual({ aplicaCobro: true, monto: 9000 });
+    expect(loVisto({ ...base, aplicaCobro: false })).toEqual({ aplicaCobro: false, monto: null });
+  });
+  it('loVisto convierte un monto inválido en null', () => {
+    expect(loVisto({ ...base, aplicaCobro: true, monto: 0 })).toEqual({ aplicaCobro: true, monto: null });
+  });
+  it('los códigos son los del backend', () => {
+    expect(CODIGO_CANCELACION_CAMBIO).toBe('CANCELACION_CAMBIO');
+    expect(CODIGO_SERVICIO_YA_AVANZO).toBe('SERVICIO_YA_AVANZO');
   });
 });

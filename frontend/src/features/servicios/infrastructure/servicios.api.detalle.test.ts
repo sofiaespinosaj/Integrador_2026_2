@@ -134,10 +134,47 @@ describe('servicios.api · mis servicios', () => {
       expect(api.post).toHaveBeenCalledWith(`/servicios/${REAL.id}/cancelar`);
     });
 
+    it('con lo visto envía SOLO { cotizacion: { aplicaCobro, monto } } y devuelve la cancelación', async () => {
+      const cancelado = { ...REAL, estado: 'cancelado', cancelacion: { aplicoCobro: true, monto: null } };
+      (api.post as ReturnType<typeof vi.fn>).mockResolvedValueOnce(respuesta(cancelado));
+      const visto = {
+        estadoPermiteCancelar: true,
+        aplicaCobro: true,
+        monto: null,
+        minutosRestantes: 60,
+        horaVencida: false,
+        limiteSinCobro: '2026-10-12T20:45:00.000Z',
+        conductorAsignado: true,
+        ahora: '2026-10-12T19:45:00.000Z',
+      };
+      expect(await serviciosApi.cancelarServicio(REAL.id, visto)).toEqual(cancelado);
+      expect(api.post).toHaveBeenCalledWith(`/servicios/${REAL.id}/cancelar`, { cotizacion: { aplicaCobro: true, monto: null } });
+    });
+
     it('el 409 del plazo se propaga', async () => {
       const error = { response: { status: 409, data: { message: 'No es posible cancelar sin penalización o cargo según la política del servicio' } } };
       (api.post as ReturnType<typeof vi.fn>).mockRejectedValueOnce(error);
       await expect(serviciosApi.cancelarServicio(REAL.id)).rejects.toBe(error);
+    });
+  });
+
+  describe('cotizarCancelacion', () => {
+    it('GET /servicios/:id/cancelacion y devuelve la cotización', async () => {
+      const cotizacion = { estadoPermiteCancelar: true, aplicaCobro: false, monto: null, minutosRestantes: 300, horaVencida: false, limiteSinCobro: '2026-10-12T20:45:00.000Z', conductorAsignado: false, ahora: '2026-10-12T15:45:00.000Z' };
+      (api.get as ReturnType<typeof vi.fn>).mockResolvedValueOnce(respuesta(cotizacion));
+      expect(await serviciosApi.cotizarCancelacion(REAL.id)).toEqual(cotizacion);
+      expect(api.get).toHaveBeenCalledWith(`/servicios/${REAL.id}/cancelacion`);
+    });
+
+    it('una respuesta que no es una cotización falla (nunca se pinta a medias)', async () => {
+      (api.get as ReturnType<typeof vi.fn>).mockResolvedValueOnce(respuesta({ algo: 1 }));
+      await expect(serviciosApi.cotizarCancelacion(REAL.id)).rejects.toThrow();
+    });
+
+    it('el 404 se propaga', async () => {
+      const error = { response: { status: 404 } };
+      (api.get as ReturnType<typeof vi.fn>).mockRejectedValueOnce(error);
+      await expect(serviciosApi.cotizarCancelacion(REAL.id)).rejects.toBe(error);
     });
   });
 });

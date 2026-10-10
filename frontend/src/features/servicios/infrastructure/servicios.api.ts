@@ -1,4 +1,5 @@
 import { api } from '@/core/api/client';
+import { esCotizacion, loVisto, type CotizacionCancelacion, type ResultadoCancelacion } from '../domain/cancelacion';
 import type { CambiosServicioReq, FiltroServicios, ServicioDetalle } from '../domain/detalle';
 import type { CrearServicioReq, ReglasSolicitud, ServicioCreado } from '../domain/solicitud';
 import type { TipoLavado, VehiculoSeleccionable } from '../domain/tipos';
@@ -61,8 +62,21 @@ export const actualizarServicio = async (id: string, cambios: CambiosServicioReq
   return response.data;
 };
 
-// Cancela el servicio (sin cuerpo). 200 también si ya estaba cancelado (reintento seguro).
-export const cancelarServicio = async (id: string): Promise<ServicioDetalle> => {
-  const response = await api.post<ServicioDetalle>(`/servicios/${encodeURIComponent(id)}/cancelar`);
+// Respuesta de POST /servicios/:id/cancelar: el detalle más lo que se cobró (ausente en un backend anterior).
+export type ServicioCancelado = ServicioDetalle & { cancelacion?: ResultadoCancelacion };
+
+// Cuánto falta y cuánto costaría cancelar ahora (HU29). Solo lectura; el backend la calcula con SU reloj.
+export const cotizarCancelacion = async (id: string): Promise<CotizacionCancelacion> => {
+  const response = await api.get<unknown>(`/servicios/${encodeURIComponent(id)}/cancelacion`);
+  if (!esCotizacion(response.data)) throw new Error('Cotización de cancelación no válida');
+  return response.data;
+};
+
+// Cancela el servicio. Con `visto` (la cotización que la persona vio) envía SOLO { cotizacion: { aplicaCobro, monto } }; sin él
+// no envía cuerpo y el backend cancela únicamente si no hay cobro. 200 también si ya estaba cancelado (reintento seguro).
+// 409 con `code`: CANCELACION_CAMBIO (trae la cotización nueva) o SERVICIO_YA_AVANZO.
+export const cancelarServicio = async (id: string, visto?: CotizacionCancelacion): Promise<ServicioCancelado> => {
+  const url = `/servicios/${encodeURIComponent(id)}/cancelar`;
+  const response = visto ? await api.post<ServicioCancelado>(url, { cotizacion: loVisto(visto) }) : await api.post<ServicioCancelado>(url);
   return response.data;
 };
