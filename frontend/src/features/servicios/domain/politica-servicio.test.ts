@@ -17,8 +17,8 @@ import {
 const errorHttp = (status: number, code?: unknown) => ({ response: { status, data: code === undefined ? {} : { code } } });
 
 describe('textos y constantes', () => {
-  it('la línea de cancelación es exactamente la aprobada', () => {
-    expect(TEXTO_CANCELACION).toBe('Puedes cancelar sin cargo hasta 2 horas antes de la recogida.');
+  it('la línea de cancelación describe la regla de la HU29', () => {
+    expect(TEXTO_CANCELACION).toBe('Puedes cancelar sin cargo con 2 horas o más de anticipación. Si faltan menos de 2 horas y ya hay un conductor asignado, se cobra una tarifa de desplazamiento.');
   });
 
   it('la etiqueta, el enlace y el slug del documento', () => {
@@ -32,8 +32,11 @@ describe('textos y constantes', () => {
     expect(CODIGO_VERSION_NO_VIGENTE).toBe('VERSION_NO_VIGENTE');
   });
 
-  it('la línea de cancelación no promete nada para menos de 2 horas ni habla de cobros', () => {
-    expect(TEXTO_CANCELACION).not.toMatch(/menos de|cobro|tarifa|penaliz/i);
+  it('la línea de cancelación no lleva cifras en pesos ni ningún número aparte de las 2 horas', () => {
+    expect(TEXTO_CANCELACION).not.toMatch(/\$/);
+    expect(TEXTO_CANCELACION.match(/\d+/g)).toEqual(['2', '2']);
+    expect(TEXTO_CANCELACION).toMatch(/conductor asignado/);
+    expect(TEXTO_CANCELACION).toMatch(/tarifa de desplazamiento/);
   });
 });
 
