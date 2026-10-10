@@ -23,12 +23,14 @@ export type CodigoCuenta =
   | typeof CODIGO_REACTIVACION_INCOMPLETA
   | typeof CODIGO_ESTADO_CUENTA_NO_DISPONIBLE;
 
-// Mensajes en español. El de SERVICIO_EN_CURSO no promete cancelar: con conductor asignado la cancelación
-// depende de la HU29. El de SERVICIOS_SOLICITADOS avisa de la regla de 2 h de la HU06.
+// Mensajes en español. HU29: se puede cancelar en «solicitado», «conductor_asignado» y «en_camino_recogida» (sin bloqueo por
+// plazo: con conductor asignado y poco tiempo cobra la tarifa, pero se puede). Por eso SERVICIO_EN_CURSO dice que se puede
+// cancelar mientras el conductor no haya llegado por el vehículo y SERVICIOS_SOLICITADOS pide cancelarlos sin más condiciones.
+// (SERVICIO_EN_CURSO también lo ve un conductor con un servicio en curso: el texto está pensado para el cliente.)
 export const MENSAJES: Record<CodigoCuenta, string> = {
-  SERVICIO_EN_CURSO: 'Tienes un servicio en curso. Podrás continuar cuando termine',
-  SERVICIOS_SOLICITADOS:
-    'Cancela tus servicios solicitados antes de continuar. Si alguno está a menos de 2 horas de la recogida, podrás cancelarlo cuando pase la hora de recogida',
+  SERVICIO_EN_CURSO:
+    'Tienes un servicio en curso. Si el conductor aún no llegó por tu vehículo, puedes cancelarlo; si no, podrás continuar cuando termine',
+  SERVICIOS_SOLICITADOS: 'Cancela tus servicios solicitados antes de continuar',
   PAGO_PENDIENTE: 'Tienes un pago pendiente. Págalo antes de continuar',
   ELIMINACION_EN_CURSO: 'Tu eliminación quedó a medias. Termínala para continuar',
   ELIMINACION_FALLIDA: 'No pudimos terminar de eliminar tu cuenta. Intenta de nuevo',

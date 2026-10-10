@@ -570,7 +570,7 @@ async function escenarioS2() {
   await cambiarServicio(sA, { estado: 'servicio_finalizado' });
   const sB = await sembrarServicio(B, V.id, { estado: 'solicitado' });
   r = await eliminarCuentaDePrueba(B);
-  prueba('S2 · servicio «solicitado» → 409 SERVICIOS_SOLICITADOS (avisa de la regla de 2 horas)', esperarBloqueo(r, 'SERVICIOS_SOLICITADOS') && /cuando pase la hora de recogida/.test(r.body.message) && (await intacta(false)) === true);
+  prueba('S2 · servicio «solicitado» → 409 SERVICIOS_SOLICITADOS (pide cancelarlo: HU29)', esperarBloqueo(r, 'SERVICIOS_SOLICITADOS') && r.body.message === 'Cancela tus servicios solicitados antes de continuar' && (await intacta(false)) === true);
   await cambiarServicio(sB, { estado: 'cancelado', cuenta: B });
   const pago = await ins('pagos', { servicio_id: sA, concepto: 'tarifa_desplazamiento', monto: 8000, estado: 'pendiente', pasarela: 'hu33', requiere_factura: false });
   rastro.pagos.push(pago);

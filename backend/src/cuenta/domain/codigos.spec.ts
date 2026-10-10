@@ -15,11 +15,13 @@ describe('códigos y mensajes de la cuenta', () => {
     }
   });
 
-  it('SERVICIO_EN_CURSO no promete que se pueda cancelar (depende de la HU29)', () => {
-    expect(MENSAJES.SERVICIO_EN_CURSO).not.toMatch(/cancel/i);
+  // HU29: la cancelación es posible en «solicitado», «conductor_asignado» y «en_camino_recogida» (sin bloqueo por plazo).
+  it('SERVICIO_EN_CURSO dice que se puede cancelar si el conductor aún no llegó por el vehículo (texto aprobado)', () => {
+    expect(MENSAJES.SERVICIO_EN_CURSO).toBe('Tienes un servicio en curso. Si el conductor aún no llegó por tu vehículo, puedes cancelarlo; si no, podrás continuar cuando termine');
   });
 
-  it('SERVICIOS_SOLICITADOS avisa que podrá cancelar cuando pase la hora de recogida (regla de 2 h de la HU06)', () => {
-    expect(MENSAJES.SERVICIOS_SOLICITADOS).toMatch(/cuando pase la hora de recogida/);
+  it('SERVICIOS_SOLICITADOS ya no habla de esperar a la hora de recogida ni de la regla de 2 h', () => {
+    expect(MENSAJES.SERVICIOS_SOLICITADOS).toBe('Cancela tus servicios solicitados antes de continuar');
+    expect(MENSAJES.SERVICIOS_SOLICITADOS).not.toMatch(/cuando pase la hora de recogida|2 horas/);
   });
 });
