@@ -55,8 +55,8 @@ Rama `feature/HU29-cancelacion-cobro` · Parte de `requirements.md` y `design.md
 
 | ID | Qué | Puerta |
 |---|---|---|
-| **T16** | 👤 **Desplegar el backend.** Solo cuando Sofía lo indique, y con T02 y T03 verdes: Claude ejecuta `npm run build` en `backend/` y `docker restart lavacarti-backend`, espera a que responda (401 sin token en una ruta protegida) y lo avisa. ⏱ 0,5 h | 🚧 solo con la orden de Sofía |
-| **T17** | 👤 **`npm run test:hu29 -- --confirmo --e1`** (lo ejecuta Sofía, nunca Claude; antes, `--prueba-en-seco`). Resultado esperado: todo en verde y **limpieza en 0**. Claude anota el resultado y marca E1. Si algo falla, se corrige con un commit propio (`fix(hu29): …`) y se repite. ⏱ 1–2 h | 🚧 **Claude se detiene** hasta recibir la salida |
+| **T16 ✅ (backend desplegado por Sofía en su máquina; 401 sin token confirmado; la prueba en seco lo verificó)** | 👤 **Desplegar el backend.** Solo cuando Sofía lo indique, y con T02 y T03 verdes: Claude ejecuta `npm run build` en `backend/` y `docker restart lavacarti-backend`, espera a que responda (401 sin token en una ruta protegida) y lo avisa. ⏱ 0,5 h | 🚧 solo con la orden de Sofía |
+| **T17 ✅ (`--prueba-en-seco` 26/26; `--confirmo --e1` 40/40, limpieza en 0, sin cuentas ni admins desechables; carrera cancelar/avanzar: ganó el avance, el otro recibió 409; monto null por tarifa sin definir)** | 👤 **`npm run test:hu29 -- --confirmo --e1`** (lo ejecuta Sofía, nunca Claude; antes, `--prueba-en-seco`). Resultado esperado: todo en verde y **limpieza en 0**. Claude anota el resultado y marca E1. Si algo falla, se corrige con un commit propio (`fix(hu29): …`) y se repite. ⏱ 1–2 h | 🚧 **Claude se detiene** hasta recibir la salida |
 
 **Entre E1 y E2:** la app anterior sigue funcionando (una confirmación sin cotización cancela si no hay cobro; si habría cobro responde 409 con la cotización; hoy ningún servicio real llega a esa rama porque no existe la HU08).
 
