@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { obtenerEstadoLicencia } from './conductor';
+import { ESTADOS_EN_CURSO_CONDUCTOR, idServicioParaUbicacion, obtenerEstadoLicencia } from './conductor';
 import type { AuthUser } from '@/features/auth/domain/tipos';
 
 describe('obtenerEstadoLicencia', () => {
@@ -115,5 +115,35 @@ describe('obtenerEstadoLicencia', () => {
     const info = obtenerEstadoLicencia(usuarioBase, detalleLicenciaMock);
     expect(info.estado).toBe('aprobado');
     expect(info.etiqueta).toBe('Verificado');
+  });
+});
+
+describe('idServicioParaUbicacion (HU29)', () => {
+  it.each(['conductor_asignado', 'en_camino_recogida', 'inspeccion_inicial', 'en_camino_lavadero', 'en_lavadero', 'lavado_en_proceso', 'lavado_terminado', 'en_camino_regreso'])(
+    'servicio en curso (%s) → su id',
+    (estado) => {
+      expect(idServicioParaUbicacion({ id: 's-1', estado })).toBe('s-1');
+    },
+  );
+
+  it.each(['cancelado', 'solicitado', 'servicio_finalizado', 'otro_estado', ''])('estado %j → sin servicio (undefined)', (estado) => {
+    expect(idServicioParaUbicacion({ id: 's-1', estado })).toBeUndefined();
+  });
+
+  it.each([null, undefined])('sin servicio (%s) → undefined', (servicio) => {
+    expect(idServicioParaUbicacion(servicio)).toBeUndefined();
+  });
+
+  it('la lista de estados en curso tiene los ocho de conductor_asignado a en_camino_regreso', () => {
+    expect([...ESTADOS_EN_CURSO_CONDUCTOR]).toEqual([
+      'conductor_asignado',
+      'en_camino_recogida',
+      'inspeccion_inicial',
+      'en_camino_lavadero',
+      'en_lavadero',
+      'lavado_en_proceso',
+      'lavado_terminado',
+      'en_camino_regreso',
+    ]);
   });
 });

@@ -97,3 +97,22 @@ export function obtenerEstadoLicencia(
     descripcion: 'Aún no has escaneado tu licencia de conducción.',
   };
 }
+
+// Estados en los que el conductor tiene un servicio en curso (de la asignación a la entrega del vehículo).
+export const ESTADOS_EN_CURSO_CONDUCTOR = [
+  'conductor_asignado',
+  'en_camino_recogida',
+  'inspeccion_inicial',
+  'en_camino_lavadero',
+  'en_lavadero',
+  'lavado_en_proceso',
+  'lavado_terminado',
+  'en_camino_regreso',
+] as const;
+
+// HU29: a qué servicio se liga una posición del GPS. Solo a uno en curso: si el cliente lo canceló (o no hay servicio), la
+// posición se guarda sin servicio. El conductor sigue en línea y disponible.
+export function idServicioParaUbicacion(servicio: { id: string; estado: string } | null | undefined): string | undefined {
+  if (!servicio) return undefined;
+  return (ESTADOS_EN_CURSO_CONDUCTOR as readonly string[]).includes(servicio.estado) ? servicio.id : undefined;
+}

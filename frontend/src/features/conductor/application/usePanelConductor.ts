@@ -1,7 +1,7 @@
 import { useState, useCallback, useEffect, useRef } from 'react';
 import { useFocusEffect } from 'expo-router';
 import { useAuth } from '@/features/auth/application/AuthContext';
-import { obtenerEstadoLicencia, type InfoEstadoLicencia } from '../domain/conductor';
+import { ESTADOS_EN_CURSO_CONDUCTOR, idServicioParaUbicacion, obtenerEstadoLicencia, type InfoEstadoLicencia } from '../domain/conductor';
 import {
   actualizarDisponibilidadConductor,
   consultarServicioActivoConductor,
@@ -11,7 +11,7 @@ import {
   type ServicioActivoConductorDetalle,
 } from '@/features/didit/infrastructure/didit-licencia-api';
 import { useGeolocalizacionConductor } from './useGeolocalizacionConductor';
-import { abrirCanalConductor } from '../infrastructure/canalConductor';
+import { abrirCanalConductor, abrirCanalServiciosConductor } from '../infrastructure/canalConductor';
 import { mensajeDeError } from '@/core/api/client';
 
 export interface ModalFeedback {
@@ -19,16 +19,8 @@ export interface ModalFeedback {
   descripcion: string;
 }
 
-export const ESTADOS_EN_CURSO_CONDUCTOR = [
-  'conductor_asignado',
-  'en_camino_recogida',
-  'inspeccion_inicial',
-  'en_camino_lavadero',
-  'en_lavadero',
-  'lavado_en_proceso',
-  'lavado_terminado',
-  'en_camino_regreso',
-] as const;
+// Se conserva la exportación desde aquí (la lista vive en el dominio).
+export { ESTADOS_EN_CURSO_CONDUCTOR };
 
 export function usePanelConductor() {
   const { user } = useAuth();
@@ -36,12 +28,17 @@ export function usePanelConductor() {
   const [actualizandoDisponibilidad, setActualizandoDisponibilidad] = useState<boolean>(false);
   const [modalContenido, setModalContenido] = useState<ModalFeedback | null>(null);
   const [servicioActivo, setServicioActivo] = useState<ServicioActivoConductorDetalle | null>(null);
+  // HU29: el id en `conductores` (el `conductor_id` de los servicios), que ya devuelve la consulta de servicio activo.
+  const [conductorId, setConductorId] = useState<string | null>(null);
   const [cargandoServicio, setCargandoServicio] = useState<boolean>(false);
   const [detalleLicencia, setDetalleLicencia] = useState<ConductorLicenciaDetalleResponse | null>(null);
   const [cargandoLicencia, setCargandoLicencia] = useState<boolean>(false);
 
   const { gpsActivo, ubicacion, cargandoGps, errorGps, activarGps, detenerGps } =
     useGeolocalizacionConductor();
+
+  // HU29: la posición se liga solo a un servicio en curso (no a uno que el cliente canceló).
+  const servicioIdUbicacion = idServicioParaUbicacion(servicioActivo);
 
   const infoLicencia: InfoEstadoLicencia = obtenerEstadoLicencia(user, detalleLicencia);
 
@@ -59,6 +56,7 @@ export function usePanelConductor() {
     try {
       const resp = await consultarServicioActivoConductor();
       setServicioActivo(resp.servicio);
+      setConductorId(resp.conductor_id ?? null);
       // Sincronizar estado de disponibilidad si el servidor reporta disponible
       if (resp.estado_disponibilidad === 'disponible' && !enLinea) {
         setEnLinea(true);
@@ -115,6 +113,28 @@ export function usePanelConductor() {
     };
   }, [user?.id, user?.role, cargarDetalleLicencia, cargarServicioActivo]);
 
+  // HU29: cambios de los servicios del conductor en vivo (p. ej. el cliente cancela): releer el servicio activo. El contenido
+  // del evento (trae la dirección) no se usa; si el canal falla se ignora y el panel se actualiza en la siguiente carga.
+  useEffect(() => {
+    if (user?.role !== 'conductor' || !conductorId) return;
+    let canalActivo: { cerrar: () => void } | null = null;
+    let cerrado = false;
+
+    abrirCanalServiciosConductor(conductorId, () => {
+      void cargarServicioActivo();
+    })
+      .then((c) => {
+        if (cerrado) c.cerrar();
+        else canalActivo = c;
+      })
+      .catch(() => {});
+
+    return () => {
+      cerrado = true;
+      canalActivo?.cerrar();
+    };
+  }, [user?.role, conductorId, cargarServicioActivo]);
+
   // Monitoreo de contingencia mientras el conductor está en estado "en_revision" (heartbeat)
   useEffect(() => {
     if (user?.role !== 'conductor') return;
@@ -138,10 +158,10 @@ export function usePanelConductor() {
       void registrarUbicacionConductor({
         latitud: ubicacion.latitud,
         longitud: ubicacion.longitud,
-        servicio_id: servicioActivo?.id,
+        servicio_id: servicioIdUbicacion,
       }).catch(() => {});
     }
-  }, [gpsActivo, ubicacion, servicioActivo?.id]);
+  }, [gpsActivo, ubicacion, servicioIdUbicacion]);
 
   const servicioEnCurso = Boolean(
     servicioActivo &&
@@ -194,7 +214,7 @@ export function usePanelConductor() {
         void registrarUbicacionConductor({
           latitud: ubicacion.latitud,
           longitud: ubicacion.longitud,
-          servicio_id: servicioActivo?.id,
+          servicio_id: servicioIdUbicacion,
         }).catch(() => {});
       }
     } catch (err) {
@@ -203,7 +223,7 @@ export function usePanelConductor() {
     } finally {
       setActualizandoDisponibilidad(false);
     }
-  }, [enLinea, servicioEnCurso, activarGps, detenerGps, abrirModal, cargarServicioActivo, ubicacion, servicioActivo?.id]);
+  }, [enLinea, servicioEnCurso, activarGps, detenerGps, abrirModal, cargarServicioActivo, ubicacion, servicioIdUbicacion]);
 
   return {
     user,
