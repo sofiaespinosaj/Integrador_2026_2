@@ -18,7 +18,7 @@ export function LavaderoCard({ lavadero, selected, onSelect }: Props) {
     >
       <View style={styles.encabezado}>
         <Text style={[styles.titulo, selected && styles.textoSeleccionado]}>{lavadero.nombre}</Text>
-        {selected && <MaterialIcons name="check-circle" size={24} color={colores.exito} />}
+        {selected && <MaterialIcons name="check-circle" size={24} color={colores.azulMedio} />}
       </View>
       
       {lavadero.direccion && (
@@ -68,7 +68,7 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   titulo: {
-    ...tipografia.subtitulo,
+    ...tipografia.seccion,
     color: colores.texto,
     flex: 1,
   },
@@ -76,8 +76,8 @@ const styles = StyleSheet.create({
     color: colores.azulProfundo,
   },
   detalle: {
-    ...tipografia.cuerpoOpcion,
-    color: colores.textoSecundario,
+    ...tipografia.cuerpoFuerte,
+    color: colores.textoSuave,
     marginTop: 4,
   },
 });

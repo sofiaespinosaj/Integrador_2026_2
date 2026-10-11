@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, HttpStatus, Post, Req } from '@nestjs/common';
+import { Body, Controller, Get, Headers, HttpCode, HttpStatus, Post, Req } from '@nestjs/common';
 import type { Request } from 'express';
 import { ListarLavaderosUseCase } from '../application/listar-lavaderos.use-case.js';
 import { AsignarLavaderoUseCase } from '../application/asignar-lavadero.use-case.js';
@@ -12,12 +12,12 @@ export class LavaderosController {
     private readonly asignarLavadero: AsignarLavaderoUseCase,
   ) {}
 
-  private extractToken(req: Request): string {
-    const authHeader = req.headers.authorization;
-    if (authHeader && authHeader.startsWith('Bearer ')) {
-      return authHeader.substring(7);
+  private extractToken(authHeader?: string, req?: Request): string {
+    const header = authHeader || req?.headers.authorization;
+    if (header && header.startsWith('Bearer ')) {
+      return header.substring(7);
     }
-    return '';
+    return header || '';
   }
 
   /**
@@ -26,8 +26,11 @@ export class LavaderosController {
    */
   @Get()
   @HttpCode(HttpStatus.OK)
-  async listar(@Req() req: Request): Promise<LavaderoSalidaDto[]> {
-    const token = this.extractToken(req);
+  async listar(
+    @Headers('authorization') authHeader?: string,
+    @Req() req?: Request,
+  ): Promise<LavaderoSalidaDto[]> {
+    const token = this.extractToken(authHeader, req);
     const lavaderos = await this.listarLavaderos.execute(token);
     return lavaderos.map(LavaderoSalidaDto.fromEntity);
   }
@@ -38,8 +41,12 @@ export class LavaderosController {
    */
   @Post('asignar')
   @HttpCode(HttpStatus.OK)
-  async asignar(@Req() req: Request, @Body() dto: AsignarLavaderoDto): Promise<LavaderoSalidaDto> {
-    const token = this.extractToken(req);
+  async asignar(
+    @Headers('authorization') authHeader: string | undefined,
+    @Req() req: Request,
+    @Body() dto: AsignarLavaderoDto,
+  ): Promise<LavaderoSalidaDto> {
+    const token = this.extractToken(authHeader, req);
     const lavadero = await this.asignarLavadero.execute(
       token,
       dto.lavaderoId,

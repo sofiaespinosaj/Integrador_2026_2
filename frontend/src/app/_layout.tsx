@@ -1,9 +1,10 @@
-import { Stack } from 'expo-router';
+ import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { useEffect } from 'react';
 import { AuthProvider, useAuth } from '@/features/auth/application/AuthContext';
 import { SeleccionLavadoProvider } from '@/features/servicios/application/SeleccionLavadoContext';
 import { SolicitudProvider } from '@/features/servicios/application/SolicitudContext';
+import { LavaderoAsignadoProvider } from '@/features/lavaderos/application/LavaderoAsignadoContext';
 
 // El splash se mantiene hasta saber si hay sesión.
 void SplashScreen.preventAutoHideAsync();
@@ -66,11 +67,13 @@ function Navegacion() {
 export default function RootLayout() {
   return (
     <AuthProvider>
-      <SeleccionLavadoProvider>
-        <SolicitudProvider>
-          <Navegacion />
-        </SolicitudProvider>
-      </SeleccionLavadoProvider>
+      <LavaderoAsignadoProvider>
+        <SeleccionLavadoProvider>
+          <SolicitudProvider>
+            <Navegacion />
+          </SolicitudProvider>
+        </SeleccionLavadoProvider>
+      </LavaderoAsignadoProvider>
     </AuthProvider>
   );
 }

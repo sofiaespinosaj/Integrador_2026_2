@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useImperativeHandle, forwardRef } from 'react';
 import { StyleSheet, View, Platform, ActivityIndicator, Text } from 'react-native';
+// @ts-ignore
 import { WebView } from 'react-native-webview';
 import { colores } from '@/core/ui/tema';
 

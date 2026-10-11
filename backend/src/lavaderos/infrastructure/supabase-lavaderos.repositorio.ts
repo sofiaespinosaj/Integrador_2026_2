@@ -19,11 +19,10 @@ export class SupabaseLavaderosRepositorio extends LavaderosRepositorio {
   private createAuthClient(token: string) {
     // Usamos el header Authorization para delegar las reglas RLS a Supabase.
     // Esto asegura que la petición actúa siempre en nombre del usuario correspondiente.
+    const bearerHeader = token ? (token.startsWith('Bearer ') ? token : `Bearer ${token}`) : '';
     return createClient(this.supabaseUrl, this.supabaseAnonKey, {
       global: {
-        headers: {
-          Authorization: `Bearer ${token}`,
-        },
+        headers: bearerHeader ? { Authorization: bearerHeader } : {},
       },
       auth: { persistSession: false, autoRefreshToken: false },
     });

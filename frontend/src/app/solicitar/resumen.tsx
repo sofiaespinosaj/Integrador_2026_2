@@ -7,6 +7,7 @@ import { FondoLavado } from '@/core/ui/FondoLavado';
 import { colores } from '@/core/ui/tema';
 import { mensajeDeError } from '@/core/api/client';
 import { useSolicitud } from '@/features/servicios/application/SolicitudContext';
+import { useLavaderoAsignado } from '@/features/lavaderos/application/LavaderoAsignadoContext';
 import { useExigirSeleccion } from '@/features/servicios/application/useExigirSeleccion';
 import { usePoliticaServicio } from '@/features/servicios/application/usePoliticaServicio';
 import { esFranjaValida, formatearFechaHora } from '@/features/servicios/domain/horario';
@@ -31,6 +32,7 @@ interface ErrorEnvio {
 export default function ResumenScreen() {
   const router = useRouter();
   const seleccion = useExigirSeleccion();
+  const { lavadero } = useLavaderoAsignado();
   const { datos, asegurarId, registrarFalloDeEnvio, registrarCreado } = useSolicitud();
   // HU28: aceptación de la política de servicio (casilla sin marcar al empezar; se registra al solicitar).
   const politica = usePoliticaServicio();
@@ -157,6 +159,7 @@ export default function ResumenScreen() {
         id,
         tipoLavadoId: seleccion.tipoLavadoId,
         vehiculoId: seleccion.vehiculoId,
+        lavaderoId: lavadero?.id,
         direccion: normalizarDireccion(datos.direccion),
         latitud: datos.coordenadas.latitud,
         longitud: datos.coordenadas.longitud,
@@ -189,6 +192,7 @@ export default function ResumenScreen() {
       { etiqueta: 'Tipo de lavado', valor: tipoVigente?.nombre ?? seleccion.resumen.tipoNombre },
       { etiqueta: 'Precio', valor: formatearCop(precioVigente) },
       { etiqueta: 'Vehículo', valor: seleccion.resumen.vehiculoEtiqueta },
+      { etiqueta: 'Lavadero', valor: lavadero?.nombre ?? '—' },
       { etiqueta: 'Dirección de recogida', valor: normalizarDireccion(datos.direccion), onEditar: () => router.navigate('/solicitar/direccion' as Href) },
       {
         etiqueta: 'Fecha y hora',

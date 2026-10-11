@@ -1,6 +1,6 @@
 import { useCallback, useRef, useState } from 'react';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
-import { useFocusEffect, useRouter, type Href } from 'expo-router';
+import { useFocusEffect, useRouter, useLocalSearchParams, type Href } from 'expo-router';
 import { Aviso } from '@/core/ui/Aviso';
 import { Boton } from '@/core/ui/Boton';
 import { FondoLavado } from '@/core/ui/FondoLavado';
@@ -18,13 +18,14 @@ type Fase = 'cargando' | 'error' | 'listo';
 
 export default function ReservarLavadoScreen() {
   const router = useRouter();
+  const { modo, tipoLavadoId: expressTipoId } = useLocalSearchParams<{ modo?: string; tipoLavadoId?: string }>();
   const { guardar, limpiar } = useSeleccionLavado();
   const [fase, setFase] = useState<Fase>('cargando');
   const [mensajeError, setMensajeError] = useState('');
   const [tipos, setTipos] = useState<TipoLavado[]>([]);
   const [vehiculos, setVehiculos] = useState<VehiculoSeleccionable[]>([]);
   // Se guardan los IDs elegidos: si tras recargar ya no existen, la selección se descarta sola (abajo).
-  const [tipoId, setTipoId] = useState<string | null>(null);
+  const [tipoId, setTipoId] = useState<string | null>(expressTipoId || null);
   const [vehiculoId, setVehiculoId] = useState<string | null>(null);
   const hayDatos = useRef(false);
 
@@ -74,7 +75,7 @@ export default function ReservarLavadoScreen() {
   const continuar = () => {
     if (!tipoElegido || !vehiculoElegido) return;
     guardar(construirSeleccion(tipoElegido, vehiculoElegido));
-    router.push('/solicitar/direccion' as Href);
+    router.push(`/solicitar/direccion?modo=${modo || 'manual'}` as Href);
   };
 
   const volver = () => (router.canGoBack() ? router.back() : router.replace('/'));
@@ -103,17 +104,21 @@ export default function ReservarLavadoScreen() {
             <VehicleSelector vehiculos={vehiculos} vehiculoSeleccionado={vehiculoElegido} onSelect={elegirVehiculo} />
           )}
 
-          <Text style={styles.seccion}>2. Elige el tipo de lavado</Text>
-          {tipos.length === 0 ? (
-            <View style={styles.vacio}>
-              <Aviso tipo="info" texto="Por ahora no hay tipos de lavado disponibles" />
-              <Boton texto="Reintentar" variante="secundario" onPress={reintentar} />
-            </View>
-          ) : (
-            tipos.map((tipo) => (
-              <WashTypeCard key={tipo.id} tipo={tipo} selected={tipoElegido?.id === tipo.id} onSelect={elegirTipo} />
-            ))
-          )}
+          {modo !== 'express' ? (
+            <>
+              <Text style={styles.seccion}>2. Elige el tipo de lavado</Text>
+              {tipos.length === 0 ? (
+                <View style={styles.vacio}>
+                  <Aviso tipo="info" texto="Por ahora no hay tipos de lavado disponibles" />
+                  <Boton texto="Reintentar" variante="secundario" onPress={reintentar} />
+                </View>
+              ) : (
+                tipos.map((tipo) => (
+                  <WashTypeCard key={tipo.id} tipo={tipo} selected={tipoElegido?.id === tipo.id} onSelect={elegirTipo} />
+                ))
+              )}
+            </>
+          ) : null}
 
           {tipoElegido && vehiculoElegido ? (
             <View style={styles.resumen}>
