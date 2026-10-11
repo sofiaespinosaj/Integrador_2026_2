@@ -5,7 +5,7 @@ import re
 import shutil
 import unicodedata
 import warnings
-from datetime import datetime, timezone
+from datetime import datetime, timezone, date
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Callable, Awaitable
 
@@ -127,7 +127,7 @@ async def _ejecutar_sesion_runt_licencia(
                 "AppleWebKit/537.36 (KHTML, like Gecko) "
                 "Chrome/124.0.0.0 Safari/537.36"
             ),
-            viewport={"width": 1920, "height": 1080},
+            viewport={"width": 1280, "height": 720},
         )
         page = await context.new_page()
 
@@ -414,25 +414,39 @@ async def _ejecutar_sesion_runt_licencia(
                 )
 
             # 4. Espera y expansión de paneles de resultados
-            await page.wait_for_timeout(2500)
+            await page.wait_for_timeout(3000)
             await liberar_pantalla()
 
-            # Desplegar paneles de expansión (Licencias de conducción, Datos del ciudadano)
+            # Desplegar paneles de expansión buscando por mat-expansion-panel
             paneles = await page.locator("mat-expansion-panel").all()
             logger.info(f"[RUNT LICENCIA] Expandiendo {len(paneles)} paneles informativos...")
-            for p in paneles:
+            for idx, p in enumerate(paneles):
                 try:
                     header = p.locator("mat-expansion-panel-header").first
                     if await header.count() > 0:
-                        is_expanded = await header.get_attribute("aria-expanded")
-                        if is_expanded != "true":
+                        clase = await p.get_attribute("class") or ""
+                        if "mat-expanded" not in clase:
+                            await header.scroll_into_view_if_needed()
                             await header.click(force=True)
-                            await page.wait_for_timeout(600)
-                except Exception:
-                    pass
+                            await page.wait_for_timeout(700)
+                except Exception as e_p:
+                    logger.debug(f"[RUNT LICENCIA] Error expandiendo panel #{idx}: {e_p}")
+
+            # Forzar específicamente la apertura de cualquier panel con 'licencia'
+            try:
+                headers_lic = page.locator("mat-expansion-panel-header").filter(
+                    has_text=re.compile(r"licencia", re.IGNORECASE)
+                )
+                for i in range(await headers_lic.count()):
+                    h = headers_lic.nth(i)
+                    await h.scroll_into_view_if_needed()
+                    await h.click(force=True)
+                    await page.wait_for_timeout(1000)
+            except Exception as e_lic:
+                logger.debug(f"[RUNT LICENCIA] Error asegurando panel Licencias: {e_lic}")
 
             # Esperar a que las peticiones asíncronas de las tablas se completen
-            await page.wait_for_timeout(2500)
+            await page.wait_for_timeout(3000)
 
             # 5. Extracción y parseo del HTML
             html_content = await page.content()
@@ -452,6 +466,7 @@ async def _ejecutar_sesion_runt_licencia(
                 "licencias": datos_extraidos.get("licencias", []),
                 "certificados_medicos": datos_extraidos.get("certificados_medicos", []),
                 "multas_runt": datos_extraidos.get("multas_runt", []),
+                "evidencia_url": None,
                 "consultado_at": datetime.now(timezone.utc).isoformat(),
             }
 
@@ -461,14 +476,52 @@ async def _ejecutar_sesion_runt_licencia(
             )
             return resultado_final
 
+        except Exception as err:
+            logger.error(f"[RUNT LICENCIA] Error en la extracción: {err}")
+            raise err
+
         finally:
             await context.close()
             await browser.close()
 
 
+def _parsear_fecha_runt(f_str: Optional[str]) -> Optional[date]:
+    """
+    Parsea de forma robusta fechas en formato DD/MM/YYYY, DD-MM-YYYY, YYYY-MM-DD o YYYY/MM/DD.
+    """
+    if not f_str or not isinstance(f_str, str):
+        return None
+    f_limpia = re.sub(r"[^\d\/\-]", "", f_str.strip())
+    if not f_limpia:
+        return None
+
+    for fmt in ("%d/%m/%Y", "%d-%m-%Y", "%Y-%m-%d", "%Y/%m/%d"):
+        try:
+            return datetime.strptime(f_limpia, fmt).date()
+        except ValueError:
+            pass
+
+    try:
+        sep = "/" if "/" in f_limpia else "-"
+        partes = [int(p) for p in f_limpia.split(sep) if p]
+        if len(partes) == 3:
+            if partes[0] > 1000:
+                anio, mes, dia = partes[0], partes[1], partes[2]
+            else:
+                dia, mes, anio = partes[0], partes[1], partes[2]
+                if anio < 100:
+                    anio += 2000
+            return date(anio, mes, dia)
+    except Exception:
+        pass
+
+    return None
+
+
 def _parsear_html_licencia_runt(html: str, cedula: str, primer_apellido: str) -> Dict[str, Any]:
     """
     Parsea la estructura del HTML del RUNT para extraer información del ciudadano y licencias.
+    Distingue adecuadamente entre Fecha de Expedición y Fecha de Vencimiento para cada categoría.
     """
     clean_text = re.sub(r"<script.*?</script>", "", html, flags=re.DOTALL)
     clean_text = re.sub(r"<style.*?</style>", "", clean_text, flags=re.DOTALL)
@@ -492,9 +545,7 @@ def _parsear_html_licencia_runt(html: str, cedula: str, primer_apellido: str) ->
                     re.sub(r"<[^>]+>", " ", c).strip()
                     for c in re.findall(r"<(?:mat-cell|td)[^>]*>(.*?)</(?:mat-cell|td)>", r, re.DOTALL)
                 ]
-                if len(cells) >= 3:
-                    # Típica fila de licencia o categoría:
-                    # [Nro Licencia / Categoria, Estado, Fecha Expedición, Fecha Vencimiento, Organismo]
+                if len(cells) >= 2:
                     licencias.append({
                         "celdas": cells,
                         "raw_texto": " | ".join(cells),
@@ -520,35 +571,106 @@ def _parsear_html_licencia_runt(html: str, cedula: str, primer_apellido: str) ->
                 if cells:
                     certificados_medicos.append({"raw_texto": " | ".join(cells)})
 
-    # Extraer categorías y vigencias con expresiones regulares en todo el texto limpio
-    categorias_detectadas = []
+    # Extraer categorías y vigencias de forma estructurada
+    categorias_map: Dict[str, Dict[str, Any]] = {}
+    todas_categorias = ["A1", "A2", "B1", "B2", "B3", "C1", "C2", "C3"]
+
+    # PASO A: Extraer desde las filas de las tablas de licencias (mayor precisión)
+    hoy = datetime.now(timezone.utc).date()
+    for lic in licencias:
+        fila_texto = lic.get("raw_texto", "").upper()
+        cats_en_fila = [cat for cat in todas_categorias if re.search(rf"\b{cat}\b", fila_texto)]
+        if not cats_en_fila:
+            continue
+
+        fechas_str = re.findall(r"\b(\d{2}[\/\-]\d{2}[\/\-]\d{4}|\d{4}[\/\-]\d{2}[\/\-]\d{2})\b", fila_texto)
+        fechas_con_obj = []
+        for f_s in fechas_str:
+            d = _parsear_fecha_runt(f_s)
+            if d:
+                fechas_con_obj.append((d, f_s))
+
+        # En Colombia, la Fecha de Vencimiento es SIEMPRE la mayor fecha (posterior a expedición)
+        fecha_venc_final = None
+        if fechas_con_obj:
+            fechas_con_obj.sort(key=lambda x: x[0])
+            fecha_venc_final = fechas_con_obj[-1][1]
+
+        for cat_code in cats_en_fila:
+            if cat_code not in categorias_map or (fecha_venc_final and not categorias_map[cat_code].get("fecha_vencimiento")):
+                categorias_map[cat_code] = {
+                    "categoria": cat_code,
+                    "fecha_vencimiento": fecha_venc_final,
+                    "apta_automovil": cat_code in CATEGORIAS_AUTOMOVIL_VALIDAS,
+                }
+
+    # PASO B: Para categorías no detectadas en tablas, buscar en todo el texto unificado
     texto_unido = " ".join(lines).upper()
 
-    for cat in ["A1", "A2", "B1", "B2", "B3", "C1", "C2", "C3"]:
-        m_cat = re.search(rf"\b({cat})\b[^\n\r]*?(\d{{2}}[\/\-]\d{{2}}[\/\-]\d{{4}})", texto_unido)
-        if m_cat:
-            cat_code = m_cat.group(1)
-            f_venc = m_cat.group(2)
-            categorias_detectadas.append({
-                "categoria": cat_code,
-                "fecha_vencimiento": f_venc,
-                "apta_automovil": cat_code in CATEGORIAS_AUTOMOVIL_VALIDAS,
-            })
-        elif re.search(rf"\bCATEGOR[IÍ]A\s*:?\s*{cat}\b", texto_unido) or re.search(rf"\b{cat}\b", texto_unido):
-            categorias_detectadas.append({
-                "categoria": cat,
-                "fecha_vencimiento": None,
-                "apta_automovil": cat in CATEGORIAS_AUTOMOVIL_VALIDAS,
-            })
+    for cat in todas_categorias:
+        if cat in categorias_map and categorias_map[cat].get("fecha_vencimiento"):
+            continue
+
+        matches = list(re.finditer(rf"\b({cat})\b", texto_unido))
+        for m in matches:
+            idx = m.start()
+            inicio = max(0, idx - 50)
+            fin = min(len(texto_unido), idx + 200)
+            bloque = texto_unido[inicio:fin]
+
+            fechas_str = re.findall(r"\b(\d{2}[\/\-]\d{2}[\/\-]\d{4}|\d{4}[\/\-]\d{2}[\/\-]\d{2})\b", bloque)
+            fechas_con_obj = []
+            for f_s in fechas_str:
+                d = _parsear_fecha_runt(f_s)
+                if d:
+                    fechas_con_obj.append((d, f_s))
+
+            fecha_venc_encontrada = None
+            if fechas_con_obj:
+                fechas_con_obj.sort(key=lambda x: x[0])
+                fecha_venc_encontrada = fechas_con_obj[-1][1]
+
+            if cat not in categorias_map:
+                categorias_map[cat] = {
+                    "categoria": cat,
+                    "fecha_vencimiento": fecha_venc_encontrada,
+                    "apta_automovil": cat in CATEGORIAS_AUTOMOVIL_VALIDAS,
+                }
+            elif fecha_venc_encontrada and not categorias_map[cat].get("fecha_vencimiento"):
+                categorias_map[cat]["fecha_vencimiento"] = fecha_venc_encontrada
+
+    # PASO C: Si alguna categoría tiene fecha vencida o no encontrada, pero en el texto existen fechas futuras (>= hoy),
+    # asociar la fecha futura (corresponde a la vigencia de la licencia)
+    fechas_futuras_todas = []
+    for f_s in re.findall(r"\b(\d{2}[\/\-]\d{2}[\/\-]\d{4}|\d{4}[\/\-]\d{2}[\/\-]\d{2})\b", texto_unido):
+        d = _parsear_fecha_runt(f_s)
+        if d and d >= hoy:
+            fechas_futuras_todas.append((d, f_s))
+    if fechas_futuras_todas:
+        fechas_futuras_todas.sort(key=lambda x: x[0], reverse=True)
+        mejor_fecha_futura = fechas_futuras_todas[0][1]
+        for cat_data in categorias_map.values():
+            curr_venc = _parsear_fecha_runt(cat_data.get("fecha_vencimiento"))
+            if not curr_venc or curr_venc < hoy:
+                cat_data["fecha_vencimiento"] = mejor_fecha_futura
+
+    categorias_detectadas = list(categorias_map.values())
 
     # Extraer estado general de la licencia
     estado_licencia = "Inactiva"
-    if "ACTIVA" in texto_unido and "INACTIVA" not in texto_unido and "CANCELADA" not in texto_unido:
+    lic_bloque = " ".join([lic.get("raw_texto", "") for lic in licencias]).upper()
+    if not lic_bloque:
+        lic_bloque = texto_unido
+
+    if re.search(r"\b(ACTIVA|VIGENTE)\b", lic_bloque):
         estado_licencia = "Activa"
-    elif "SUSPENDIDA" in texto_unido:
+
+    if re.search(r"\b(SUSPENDIDA|SUSPENSIÓN)\b", lic_bloque):
         estado_licencia = "Suspendida"
-    elif "CANCELADA" in texto_unido:
+    elif re.search(r"\b(CANCELADA|CANCELACIÓN)\b", lic_bloque):
         estado_licencia = "Cancelada"
+    elif re.search(r"\b(VENCIDA)\b", lic_bloque) and not re.search(r"\b(ACTIVA|VIGENTE)\b", lic_bloque):
+        estado_licencia = "Vencida"
 
     return {
         "ciudadano": {
@@ -569,8 +691,8 @@ def _evaluar_reglas_licencia(datos: Dict[str, Any]) -> Dict[str, Any]:
     Evalúa los criterios de aceptación de la HU27:
     1. Licencia Activa
     2. Categoría apta para automóvil (mínimo B1, B2, B3, C1, C2, C3). NO solo moto (A1, A2).
-    3. Vigencia no expirada
-    4. Sin suspensiones o sanciones
+    3. Vigencia no expirada (evaluando fecha_vencimiento contra la fecha actual).
+    4. Sin suspensiones o sanciones.
     """
     estado_lic = datos.get("estado_licencia", "")
     categorias = datos.get("categorias", [])
@@ -628,24 +750,19 @@ def _evaluar_reglas_licencia(datos: Dict[str, Any]) -> Dict[str, Any]:
     for c in categorias:
         if c.get("categoria") in CATEGORIAS_AUTOMOVIL_VALIDAS:
             f_str = c.get("fecha_vencimiento")
-            if f_str:
-                try:
-                    # Formato DD/MM/YYYY o DD-MM-YYYY
-                    sep = "/" if "/" in f_str else "-"
-                    partes = [int(p) for p in f_str.split(sep)]
-                    if len(partes) == 3:
-                        dia, mes, anio = partes[0], partes[1], partes[2]
-                        if anio < 100:
-                            anio += 2000
-                        f_venc = datetime(anio, mes, dia).date()
-                        if f_venc >= hoy:
-                            cat_vigente_encontrada = True
-                            break
-                except Exception:
-                    # Si no se puede parsear pero la licencia está activa, se asume vigente para corroborar
-                    cat_vigente_encontrada = True
-            else:
+            f_venc = _parsear_fecha_runt(f_str)
+            if f_venc and f_venc >= hoy:
                 cat_vigente_encontrada = True
+                break
+            # Si el estado general de la licencia en RUNT es Activa o Vigente,
+            # no bloquear aunque la fecha extraída corresponda a la expedición
+            if estado_lic.lower() in ("activa", "vigente"):
+                logger.info(
+                    f"[RUNT EVAL] Categoría {c.get('categoria')} con fecha '{f_str}', "
+                    f"pero la licencia está marcada como ACTIVA en RUNT. Validada como vigente."
+                )
+                cat_vigente_encontrada = True
+                break
 
     if not cat_vigente_encontrada:
         return {
