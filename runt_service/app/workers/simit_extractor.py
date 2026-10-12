@@ -93,7 +93,7 @@ async def _ejecutar_sesion_simit(
                 "AppleWebKit/537.36 (KHTML, like Gecko) "
                 "Chrome/124.0.0.0 Safari/537.36"
             ),
-            viewport={"width": 1920, "height": 1080},
+            viewport={"width": 1280, "height": 720},
         )
         page = await context.new_page()
 
@@ -253,7 +253,8 @@ async def _ejecutar_sesion_simit(
                 "conductor_id": conductor_id,
                 "cedula": cedula,
                 "fuente": "SIMIT",
-                "resultado": resultado_enum,
+                "resultado": "aprobado" if resultado_enum == "Sin hallazgos" else "con_hallazgos",
+                "resultado_enum": resultado_enum,
                 "detalle": detalle,
                 "comparendos": comparendos,
                 "multas": multas,

@@ -273,3 +273,69 @@ class RuntLicenciaJobStatusResponse(BaseModel):
     updated_at: str
 
 
+# ==========================================
+# Modelos para Policía Nacional (HU34)
+# ==========================================
+
+class EstadoPoliciaJob(str, Enum):
+    Pendiente = "Pendiente"
+    Procesando = "Procesando"
+    Procesado = "Procesado"
+    Cancelado = "Cancelado"
+    Error = "Error"
+
+
+class ConsultaPoliciaRequest(BaseModel):
+    conductor_id: str = Field(
+        ...,
+        description="ID del conductor en la base de datos (UUID)",
+        examples=["550e8400-e29b-41d4-a716-446655440000"],
+    )
+    cedula: str = Field(
+        ...,
+        description="Número de cédula de ciudadanía del conductor",
+        examples=["1053860546"],
+    )
+    primer_apellido: Optional[str] = Field(
+        None,
+        description="Primer apellido del conductor (opcional)",
+        examples=["GARCIA"],
+    )
+    tipo_documento: Optional[str] = Field(
+        "CC",
+        description="Tipo de documento (CC: Cédula de Ciudadanía)",
+        examples=["CC"],
+    )
+
+    @field_validator("conductor_id")
+    @classmethod
+    def validar_y_normalizar_conductor_id(cls, v: str) -> str:
+        return validar_uuid(v)
+
+    @field_validator("cedula")
+    @classmethod
+    def validar_y_normalizar_cedula(cls, v: str) -> str:
+        return validar_cedula(v)
+
+
+class ConsultaPoliciaResponse(BaseModel):
+    job_id: str
+    estado: EstadoPoliciaJob
+    mensaje: str
+    conductor_id: str
+    cedula: str
+    created_at: str
+
+
+class PoliciaJobStatusResponse(BaseModel):
+    job_id: str
+    estado: EstadoPoliciaJob
+    conductor_id: str
+    cedula: str
+    resultado: Optional[Dict[str, Any]] = None
+    error: Optional[str] = None
+    created_at: str
+    updated_at: str
+
+
+

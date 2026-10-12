@@ -427,7 +427,6 @@ async def _ejecutar_sesion_runt(
                         logger.warning(
                             f"Captcha no se generó en el portal (intento de recarga {recarga}/3). Recargando página..."
                         )
-                        await page.screenshot(path=f"/app/recordings/err_{placa_normalizada}_{intento}_{recarga}.png")
                         await page.reload()
                         try:
                             await page.wait_for_load_state("networkidle", timeout=15000)

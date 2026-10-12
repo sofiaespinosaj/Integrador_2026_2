@@ -16,10 +16,14 @@ from app.schemas import (
     ConsultaRuntLicenciaRequest,
     ConsultaRuntLicenciaResponse,
     RuntLicenciaJobStatusResponse,
+    ConsultaPoliciaRequest,
+    ConsultaPoliciaResponse,
+    PoliciaJobStatusResponse,
 )
 from app.workers.supervisor import WorkerSupervisor
 from app.workers.simit_supervisor import SimitWorkerSupervisor
 from app.workers.runt_licencia_supervisor import RuntLicenciaWorkerSupervisor
+from app.workers.policia_supervisor import PoliciaWorkerSupervisor
 
 logging.basicConfig(
     level=logging.INFO,
@@ -32,6 +36,7 @@ queue_manager: QueueManager = None  # type: ignore
 worker_supervisor: WorkerSupervisor = None  # type: ignore
 simit_supervisor: SimitWorkerSupervisor = None  # type: ignore
 runt_licencia_supervisor: RuntLicenciaWorkerSupervisor = None  # type: ignore
+policia_supervisor: PoliciaWorkerSupervisor = None  # type: ignore
 
 
 def verificar_api_key_interna(
@@ -59,28 +64,32 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     except Exception as e:
         logger.error(f"No se pudo conectar a Redis en {REDIS_URL}: {e}")
 
-    # 2. Inicializar QueueManager y Supervisores de Workers (RUNT Vehículos, SIMIT y RUNT Licencias)
+    # 2. Inicializar QueueManager y Supervisores de Workers (RUNT Vehículos, SIMIT, RUNT Licencias y Policía)
     queue_manager = QueueManager(redis)
     worker_supervisor = WorkerSupervisor(queue_manager, num_workers=NUM_WORKERS)
     simit_supervisor = SimitWorkerSupervisor(queue_manager, num_workers=max(1, NUM_WORKERS // 2))
     runt_licencia_supervisor = RuntLicenciaWorkerSupervisor(queue_manager, num_workers=max(1, NUM_WORKERS // 2))
+    policia_supervisor = PoliciaWorkerSupervisor(queue_manager, num_workers=max(1, NUM_WORKERS // 2))
 
     await worker_supervisor.start()
     await simit_supervisor.start()
     await runt_licencia_supervisor.start()
+    await policia_supervisor.start()
 
     yield
 
     # Apagado ordenado
-    logger.info("Apagando microservicio RUNT & SIMIT...")
+    logger.info("Apagando microservicio RUNT, SIMIT & Policía...")
     if worker_supervisor:
         await worker_supervisor.stop()
     if simit_supervisor:
         await simit_supervisor.stop()
     if runt_licencia_supervisor:
         await runt_licencia_supervisor.stop()
+    if policia_supervisor:
+        await policia_supervisor.stop()
     await close_redis_client()
-    logger.info("Microservicio RUNT & SIMIT detenido.")
+    logger.info("Microservicio RUNT, SIMIT & Policía detenido.")
 
 
 app = FastAPI(
@@ -431,5 +440,95 @@ async def cancelar_runt_licencia(job_id: str):
 
     cancelado = await queue_manager.cancel_runt_licencia_job(job_id)
     return {"job_id": job_id, "cancelado": cancelado}
+
+
+# ==========================================
+# Endpoints Policía Nacional (HU34)
+# ==========================================
+
+@app.post(
+    "/policia/consultar",
+    response_model=ConsultaPoliciaResponse,
+    status_code=status.HTTP_202_ACCEPTED,
+    summary="Encolar consulta de Antecedentes Judiciales en la Policía Nacional (HU34)",
+    description=(
+        "Valida el conductor_id y la cédula, genera un UUID de seguimiento, "
+        "almacena el estado 'Pendiente' y encola la solicitud para el worker de la Policía Nacional. "
+        "El worker resuelve reCAPTCHA, extrae el certificado y almacena el resultado en 'verificaciones_conductor'."
+    ),
+    tags=["Policía Nacional"],
+    dependencies=[Depends(verificar_api_key_interna)],
+)
+async def consultar_policia(request: ConsultaPoliciaRequest):
+    if not queue_manager:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="El gestor de colas no está inicializado.",
+        )
+
+    job_info = await queue_manager.create_policia_job(
+        conductor_id=request.conductor_id,
+        cedula=request.cedula,
+        primer_apellido=request.primer_apellido,
+        tipo_documento=request.tipo_documento or "CC",
+    )
+
+    return ConsultaPoliciaResponse(
+        job_id=job_info["job_id"],
+        estado=job_info["estado"],
+        mensaje=(
+            f"Solicitud Policía Nacional para conductor {request.conductor_id} (Cédula: {request.cedula}) "
+            "encolada exitosamente con estado 'Pendiente'. Usa el job_id para consultar el avance del proceso."
+        ),
+        conductor_id=job_info["conductor_id"],
+        cedula=job_info["cedula"],
+        created_at=job_info["created_at"],
+    )
+
+
+@app.get(
+    "/policia/status/{job_id}",
+    response_model=PoliciaJobStatusResponse,
+    summary="Consultar estado y resultado de una verificación en la Policía Nacional",
+    description=(
+        "Consulta el estado actual de la verificación de Policía Nacional por su UUID. "
+        "Estados posibles: 'Pendiente', 'Procesando', 'Procesado', 'Error'."
+    ),
+    tags=["Policía Nacional"],
+    dependencies=[Depends(verificar_api_key_interna)],
+)
+async def obtener_estado_policia(job_id: str):
+    if not queue_manager:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="El gestor de colas no está inicializado.",
+        )
+
+    job = await queue_manager.get_policia_job_status(job_id)
+    if not job:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"No se encontró ninguna solicitud de verificación de Policía con el ID: '{job_id}'.",
+        )
+
+    return PoliciaJobStatusResponse(**job)
+
+
+@app.post(
+    "/policia/cancel/{job_id}",
+    summary="Cancelar una consulta encolada o en proceso de Policía Nacional",
+    tags=["Policía Nacional"],
+    dependencies=[Depends(verificar_api_key_interna)],
+)
+async def cancelar_policia(job_id: str):
+    if not queue_manager:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="El gestor de colas no está inicializado.",
+        )
+
+    cancelado = await queue_manager.cancel_policia_job(job_id)
+    return {"job_id": job_id, "cancelado": cancelado}
+
 
 

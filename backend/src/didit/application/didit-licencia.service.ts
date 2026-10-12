@@ -7,11 +7,13 @@ import {
   Injectable,
   InternalServerErrorException,
   Logger,
+  Optional,
   UnauthorizedException,
 } from '@nestjs/common';
 import * as crypto from 'crypto';
 import { ConfigService } from '@nestjs/config';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import { VerificacionesOrchestratorService } from '../../verificaciones/verificaciones-orchestrator.service.js';
 import type { AuthUser } from '../../auth/domain/auth-user.js';
 import type {
   DiditCreateSessionResponse,
@@ -83,6 +85,7 @@ export class DiditLicenciaService {
   constructor(
     private readonly apiClient: DiditApiClient,
     private readonly config: ConfigService,
+    @Optional() private readonly orchestrator?: VerificacionesOrchestratorService,
   ) {
     const url = config.getOrThrow<string>('SUPABASE_URL');
     const serviceKey = config.getOrThrow<string>('SUPABASE_SERVICE_ROLE_KEY');
@@ -173,7 +176,7 @@ export class DiditLicenciaService {
     // 1. Validar prerrequisito en DB
     const { data: conductor, error: errConductor } = await this.admin
       .from('conductores')
-      .select('id, user_id, cedula, apellido, rostro_verificado')
+      .select('id, user_id, cedula, nombre, apellido, rostro_verificado')
       .eq('user_id', user.id)
       .maybeSingle();
 
@@ -425,30 +428,45 @@ export class DiditLicenciaService {
       throw new InternalServerErrorException('Error al actualizar el perfil del conductor.');
     }
 
-    // 8. Desencadenador automático para consulta SIMIT (HU35)
-    this.logger.log(
-      `[HU35 TRIGGER] Licencia validada con éxito. Encolando consulta automática SIMIT para Conductor ID=${conductor.id}, Cédula=${conductor.cedula}.`,
-    );
-    this.dispararConsultaSimit(conductor.id, conductor.cedula).catch((err) => {
-      this.logger.error(`Error al disparar consulta SIMIT automática: ${err.message}`);
-    });
-
-    // 9. Desencadenador automático para consulta RUNT Licencia (HU27)
+    // 8. Desencadenador automático para orquestación concurrente de antecedentes (HU34: Policía, SIMIT, RUNT)
     const primerApellido =
       extraerPrimerApellido(conductor.apellido) ||
       (datosExtraidos.apellidos ? extraerPrimerApellido(datosExtraidos.apellidos) : '');
 
-    if (primerApellido) {
+    if (this.orchestrator) {
       this.logger.log(
-        `[HU27 TRIGGER] Licencia validada con éxito. Encolando consulta automática RUNT Licencia para Conductor ID=${conductor.id}, Cédula=${conductor.cedula}, Primer Apellido=${primerApellido}.`,
+        `[HU34 TRIGGER] Licencia validada con éxito. Disparando orquestador concurrente (Policía, SIMIT, RUNT) para Conductor ID=${conductor.id}, Cédula=${conductor.cedula}.`,
       );
-      this.dispararConsultaRuntLicencia(conductor.id, conductor.cedula, primerApellido).catch((err) => {
-        this.logger.error(`Error al disparar consulta RUNT Licencia automática: ${err.message}`);
-      });
+      this.orchestrator
+        .orquestarVerificacionesConductor(
+          conductor.id,
+          conductor.cedula,
+          primerApellido || 'CONDUCTOR',
+          {
+            nombre: `${conductor.nombre || ''} ${conductor.apellido || ''}`.trim(),
+            email: user.email,
+          },
+        )
+        .catch((err) => {
+          this.logger.error(`Error en orquestación concurrente de verificaciones: ${err.message}`);
+        });
     } else {
-      this.logger.warn(
-        `[HU27 TRIGGER] No se pudo determinar el primer apellido para Conductor ID=${conductor.id}. No se encoló RUNT Licencia.`,
+      // Fallback a triggers individuales si el orquestador no está inyectado
+      this.logger.log(
+        `[HU35 TRIGGER] Licencia validada con éxito. Encolando consulta automática SIMIT para Conductor ID=${conductor.id}, Cédula=${conductor.cedula}.`,
       );
+      this.dispararConsultaSimit(conductor.id, conductor.cedula).catch((err) => {
+        this.logger.error(`Error al disparar consulta SIMIT automática: ${err.message}`);
+      });
+
+      if (primerApellido) {
+        this.logger.log(
+          `[HU27 TRIGGER] Licencia validada con éxito. Encolando consulta automática RUNT Licencia para Conductor ID=${conductor.id}, Cédula=${conductor.cedula}, Primer Apellido=${primerApellido}.`,
+        );
+        this.dispararConsultaRuntLicencia(conductor.id, conductor.cedula, primerApellido).catch((err) => {
+          this.logger.error(`Error al disparar consulta RUNT Licencia automática: ${err.message}`);
+        });
+      }
     }
 
     return {
