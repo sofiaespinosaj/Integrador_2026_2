@@ -38,7 +38,7 @@ export function HomeCliente() {
             <BannerSuperior
               estado={home.servicios.estado}
               onReintentar={() => void home.servicios.reintentar()}
-              onSolicitar={() => router.push('/reservar-lavado' as Href)}
+              onSolicitar={() => router.push('/solicitar' as Href)}
               onAbrirServicio={(id) => router.push(`/servicios/${encodeURIComponent(id)}` as Href)}
               onVerActivos={() => router.push('/servicios' as Href)}
             />
@@ -57,7 +57,7 @@ export function HomeCliente() {
               destacadoId={home.catalogo.destacado?.id ?? null}
               solicitarDeshabilitado={home.solicitarDeshabilitado}
               onSolicitar={home.solicitar}
-              onVerTodos={() => router.push('/reservar-lavado' as Href)}
+              onVerTodos={() => router.push('/solicitar' as Href)}
             />
           </View>
         </View>

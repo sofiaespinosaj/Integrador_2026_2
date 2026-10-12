@@ -1,3 +1,4 @@
+import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useCallback, useRef, useState } from 'react';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import { useFocusEffect, useRouter, useLocalSearchParams, type Href } from 'expo-router';
@@ -94,6 +95,22 @@ export default function ReservarLavadoScreen() {
         </View>
       ) : (
         <>
+          {modo === 'express' ? (
+            <View style={styles.bannerModoExpress}>
+              <MaterialCommunityIcons name="lightning-bolt" size={20} color="#0284C7" />
+              <Text style={styles.bannerModoTextoExpress}>
+                Modo Express: Selecciona tu vehículo y tipo de lavado. Asignaremos el lavadero aliado más cercano automáticamente.
+              </Text>
+            </View>
+          ) : (
+            <View style={styles.bannerModoManual}>
+              <MaterialCommunityIcons name="storefront-outline" size={20} color={colores.azul} />
+              <Text style={styles.bannerModoTextoManual}>
+                Modo Personalizado: Selecciona tu vehículo y tipo de lavado. En el próximo paso podrás escoger tu lavadero favorito.
+              </Text>
+            </View>
+          )}
+
           <Text style={styles.seccion}>1. Selecciona tu vehículo</Text>
           {vehiculos.length === 0 ? (
             <View style={styles.vacio}>
@@ -104,21 +121,17 @@ export default function ReservarLavadoScreen() {
             <VehicleSelector vehiculos={vehiculos} vehiculoSeleccionado={vehiculoElegido} onSelect={elegirVehiculo} />
           )}
 
-          {modo !== 'express' ? (
-            <>
-              <Text style={styles.seccion}>2. Elige el tipo de lavado</Text>
-              {tipos.length === 0 ? (
-                <View style={styles.vacio}>
-                  <Aviso tipo="info" texto="Por ahora no hay tipos de lavado disponibles" />
-                  <Boton texto="Reintentar" variante="secundario" onPress={reintentar} />
-                </View>
-              ) : (
-                tipos.map((tipo) => (
-                  <WashTypeCard key={tipo.id} tipo={tipo} selected={tipoElegido?.id === tipo.id} onSelect={elegirTipo} />
-                ))
-              )}
-            </>
-          ) : null}
+          <Text style={styles.seccion}>2. Elige el tipo de lavado</Text>
+          {tipos.length === 0 ? (
+            <View style={styles.vacio}>
+              <Aviso tipo="info" texto="Por ahora no hay tipos de lavado disponibles" />
+              <Boton texto="Reintentar" variante="secundario" onPress={reintentar} />
+            </View>
+          ) : (
+            tipos.map((tipo) => (
+              <WashTypeCard key={tipo.id} tipo={tipo} selected={tipoElegido?.id === tipo.id} onSelect={elegirTipo} />
+            ))
+          )}
 
           {tipoElegido && vehiculoElegido ? (
             <View style={styles.resumen}>
@@ -160,4 +173,38 @@ const styles = StyleSheet.create({
   resumenPrecio: { ...tipografia.seccion, color: colores.azulProfundo, marginVertical: 2 },
   pie: { marginTop: 20 },
   espacioInferior: { height: 72 },
+  bannerModoExpress: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    backgroundColor: '#E0F2FE',
+    borderWidth: 1,
+    borderColor: '#BAE6FD',
+    borderRadius: radio.campo,
+    padding: 12,
+    marginBottom: 10,
+  },
+  bannerModoTextoExpress: {
+    ...tipografia.detalle,
+    color: '#0369A1',
+    flex: 1,
+    lineHeight: 18,
+  },
+  bannerModoManual: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    backgroundColor: colores.espuma,
+    borderWidth: 1,
+    borderColor: colores.borde,
+    borderRadius: radio.campo,
+    padding: 12,
+    marginBottom: 10,
+  },
+  bannerModoTextoManual: {
+    ...tipografia.detalle,
+    color: colores.azulProfundo,
+    flex: 1,
+    lineHeight: 18,
+  },
 });
