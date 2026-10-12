@@ -89,7 +89,7 @@ export class VerificacionesOrchestratorService {
   async ejecutarConsultaSimitConSondeo(
     conductorId: string,
     cedula: string,
-    timeoutMs: number = 60000,
+    timeoutMs: number = 85000,
   ): Promise<VerificacionDetalleFuente> {
     const consultadoAt = new Date().toISOString();
     const runtServiceUrl = this.config

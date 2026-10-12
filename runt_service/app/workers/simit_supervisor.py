@@ -81,7 +81,7 @@ class SimitWorkerSupervisor:
                 # 4. Ejecutar la extracción en el portal SIMIT
                 try:
                     logger.info(
-                        f"[SimitWorker #{worker_id}] ⚙️ Procesando SIMIT para Conductor={conductor_id}, Cédula={cedula}..."
+                        f"[SimitWorker #{worker_id}] ⚙️ Iniciando extracción SIMIT para Conductor={conductor_id}, Cédula={cedula} (Job ID: {job_id})..."
                     )
                     resultado = await execute_simit_extraction(
                         conductor_id,
@@ -92,6 +92,12 @@ class SimitWorkerSupervisor:
                     if resultado.get("cancelado"):
                         logger.info(f"[SimitWorker #{worker_id}] ⏹️ Solicitud SIMIT {job_id} detenida por cancelación.")
                         continue
+
+                    logger.info(
+                        f"[SimitWorker #{worker_id}] 💾 Extracción finalizada con resultado='{resultado.get('resultado')}' "
+                        f"(Comparendos={resultado.get('comparendos')}, Multas={resultado.get('multas')}, Acuerdos={resultado.get('acuerdos_pago')}). "
+                        f"Persistiendo en tabla 'verificaciones_conductor'..."
+                    )
 
                     # 5. Persistir en la tabla 'verificaciones_conductor' de Supabase
                     try:
@@ -107,8 +113,9 @@ class SimitWorkerSupervisor:
                         )
                         if db_record:
                             resultado["db_id"] = db_record.get("id")
+                            logger.info(f"[SimitWorker #{worker_id}] ✅ Registro guardado en BD con ID: {db_record.get('id')}.")
                     except Exception as db_err:
-                        logger.error(f"Error al persisitir trazabilidad SIMIT en BD: {db_err}")
+                        logger.error(f"[SimitWorker #{worker_id}] Error al persistir trazabilidad SIMIT en BD: {db_err}")
 
                     # 6. Actualizar estado a 'Procesado'
                     await self.queue_mgr.update_simit_job_status(
@@ -117,7 +124,8 @@ class SimitWorkerSupervisor:
                         resultado=resultado,
                     )
                     logger.info(
-                        f"[SimitWorker #{worker_id}] 🎉 Solicitud SIMIT {job_id} completada exitosamente."
+                        f"[SimitWorker #{worker_id}] 🎉 Solicitud SIMIT {job_id} completada exitosamente. "
+                        f"Estado: Procesado | Resultado: {resultado.get('resultado')}"
                     )
 
                 except Exception as exc:
