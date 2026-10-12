@@ -10,6 +10,7 @@ export interface SolicitudNuevoServicio {
   // Instante UTC en ISO 8601 con «Z».
   fechaHoraRecogida: string;
   indicacionesAcceso?: string;
+  lavaderoId?: string;
 }
 
 // Lo que el repositorio inserta. No lleva precio: lo fija el trigger servicios_precio de la base.
@@ -24,6 +25,7 @@ export interface DatosNuevoServicio {
   latitud: number;
   longitud: number;
   indicacionesAcceso: string | null;
+  lavaderoId?: string;
 }
 
 // Respuesta de POST /servicios: solo datos del propio cliente.

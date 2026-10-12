@@ -205,6 +205,7 @@ describe('SupabaseServiciosRepositorio', () => {
         cliente_id: 'cli-1',
         vehiculo_id: 'veh-1',
         tipo_lavado_id: 'tipo-1',
+        lavadero_id: null,
         fecha_hora_recogida: '2026-10-07T12:00:00.000Z',
         direccion_recogida: 'Cra 23 # 45-12, torre 2',
         latitud_recogida: 5.0703,
@@ -233,6 +234,22 @@ describe('SupabaseServiciosRepositorio', () => {
       await repo.crear({ ...DATOS, indicacionesAcceso: null });
       const [fila] = q.llamadasDe('insert')[0] as [Record<string, unknown>];
       expect(fila.indicaciones_acceso).toBeNull();
+    });
+
+    it('con lavaderoId inserta lavadero_id con el UUID provisto', async () => {
+      const LAV_ID = 'a1b2c3d4-e5f6-4a5b-8c7d-9e0f1a2b3c4d';
+      const { repo, q } = crear({ data: FILA });
+      await repo.crear({ ...DATOS, lavaderoId: LAV_ID });
+      const [fila] = q.llamadasDe('insert')[0] as [Record<string, unknown>];
+      expect(fila).toHaveProperty('lavadero_id', LAV_ID);
+    });
+
+    it('sin lavaderoId inserta lavadero_id: null', async () => {
+      const { repo, q } = crear({ data: FILA });
+      // DATOS no tiene lavaderoId
+      await repo.crear(DATOS);
+      const [fila] = q.llamadasDe('insert')[0] as [Record<string, unknown>];
+      expect(fila).toHaveProperty('lavadero_id', null);
     });
 
     it('23505 → IdDuplicadoError', async () => {

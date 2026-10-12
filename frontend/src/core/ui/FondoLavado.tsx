@@ -24,10 +24,14 @@ interface Props {
   encabezadoFijo?: boolean;
   // Con encabezadoFijo: flecha para volver a la izquierda de la barra.
   onVolver?: () => void;
+  // Utiliza View en vez de ScrollView (ideal para listas internas como FlatList)
+  sinScroll?: boolean;
+  // Habilita o deshabilita el desplazamiento del ScrollView (por defecto true)
+  scrollEnabled?: boolean;
 }
 
 // Pantalla con encabezado azul degradado (logo + burbujas) y una tarjeta blanca para el contenido.
-export function FondoLavado({ titulo, subtitulo, children, encabezadoFijo, onVolver }: Props) {
+export function FondoLavado({ titulo, subtitulo, children, encabezadoFijo, onVolver, sinScroll, scrollEnabled = true }: Props) {
   const insets = useSafeAreaInsets();
 
   if (encabezadoFijo) {
@@ -56,12 +60,25 @@ export function FondoLavado({ titulo, subtitulo, children, encabezadoFijo, onVol
         </LinearGradient>
 
         <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-          <ScrollView contentContainerStyle={[styles.contenidoFijo, { paddingBottom: insets.bottom + 24 }]} keyboardShouldPersistTaps="handled">
-            <View style={styles.tarjeta}>
-              <Text style={styles.subtitulo}>{subtitulo}</Text>
-              {children}
+          {sinScroll ? (
+            <View style={[styles.contenidoFijo, { paddingBottom: insets.bottom + 24 }, { flex: 1 }]}>
+              <View style={[styles.tarjeta, { flex: 1 }]}>
+                {subtitulo ? <Text style={styles.subtitulo}>{subtitulo}</Text> : null}
+                {children}
+              </View>
             </View>
-          </ScrollView>
+          ) : (
+            <ScrollView
+              contentContainerStyle={[styles.contenidoFijo, { paddingBottom: insets.bottom + 24 }]}
+              keyboardShouldPersistTaps="handled"
+              scrollEnabled={scrollEnabled}
+            >
+              <View style={styles.tarjeta}>
+                {subtitulo ? <Text style={styles.subtitulo}>{subtitulo}</Text> : null}
+                {children}
+              </View>
+            </ScrollView>
+          )}
         </KeyboardAvoidingView>
       </View>
     );
@@ -86,6 +103,7 @@ export function FondoLavado({ titulo, subtitulo, children, encabezadoFijo, onVol
         <ScrollView
           contentContainerStyle={[styles.contenido, { paddingTop: insets.top + 32, paddingBottom: insets.bottom + 24 }]}
           keyboardShouldPersistTaps="handled"
+          scrollEnabled={scrollEnabled}
         >
           <View style={styles.marca}>
             <View style={styles.logo}>

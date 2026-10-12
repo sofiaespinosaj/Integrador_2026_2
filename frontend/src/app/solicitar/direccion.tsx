@@ -1,5 +1,5 @@
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import { useRouter, type Href } from 'expo-router';
+import { useRouter, useLocalSearchParams, type Href } from 'expo-router';
 import { useRef, useState } from 'react';
 import { Linking, StyleSheet, Text, View } from 'react-native';
 import { Aviso } from '@/core/ui/Aviso';
@@ -9,6 +9,9 @@ import { FondoLavado } from '@/core/ui/FondoLavado';
 import { colores, tipografia } from '@/core/ui/tema';
 import { useSolicitud } from '@/features/servicios/application/SolicitudContext';
 import { useExigirSeleccion } from '@/features/servicios/application/useExigirSeleccion';
+import { useLavaderoAsignado } from '@/features/lavaderos/application/LavaderoAsignadoContext';
+import { asignarLavadero } from '@/features/lavaderos/infrastructure/lavaderos.api';
+import { buscarCoordenadasNominatim } from '@/features/servicios/infrastructure/geocoding';
 import {
   contadorIndicaciones,
   LIMITES_PROVISIONALES,
@@ -20,18 +23,31 @@ import {
   pedirUbicacionUnaVez,
   type ErrorUbicacion,
 } from '@/features/servicios/infrastructure/ubicacion';
+import { MapaPinFijo, type MapaPinFijoRef } from '@/features/servicios/presentation/MapaPinFijo';
+import { mensajeDeError } from '@/core/api/client';
 
-const AVISO_UBICACION = 'Usaremos tu ubicación actual como punto de recogida. Confirma que estás en esa dirección';
+const AVISO_UBICACION = 'Mueve el mapa para ubicar el pin en el punto exacto de recogida';
 
 // Paso 1 de la solicitud (HU06): dirección, ubicación de recogida e indicaciones de acceso.
 export default function DireccionScreen() {
   const router = useRouter();
   const seleccion = useExigirSeleccion();
+  const { modo } = useLocalSearchParams<{ modo: 'manual' | 'express' }>();
   const { datos, actualizar } = useSolicitud();
+  const { guardar: guardarLavadero } = useLavaderoAsignado();
+  const mapaRef = useRef<MapaPinFijoRef>(null);
+
   const [direccionTocada, setDireccionTocada] = useState(false);
   const [cargandoUbicacion, setCargandoUbicacion] = useState(false);
   const [errorUbicacion, setErrorUbicacion] = useState<ErrorUbicacion | null>(null);
-  // Evita lanzar dos lecturas con un doble toque (el estado tarda un ciclo en reflejarse).
+  const [asignando, setAsignando] = useState(false);
+  const [errorAsignacion, setErrorAsignacion] = useState<string | null>(null);
+  const [scrollHabilitado, setScrollHabilitado] = useState(true);
+  const [buscandoGeocoding, setBuscandoGeocoding] = useState(false);
+  const [feedbackGeocoding, setFeedbackGeocoding] = useState<{
+    tipo: 'info' | 'error';
+    mensaje: string;
+  } | null>(null);
   const lecturaEnCurso = useRef(false);
 
   if (!seleccion) return null; // useExigirSeleccion ya lleva a elegir tipo de lavado y vehículo
@@ -42,7 +58,39 @@ export default function DireccionScreen() {
   const errorDireccion = direccionTocada || direccionLarga ? validarDireccion(datos.direccion) : null;
   const errorIndicaciones = validarIndicaciones(datos.indicaciones);
   const puedeContinuar =
-    validarDireccion(datos.direccion) === null && errorIndicaciones === null && datos.coordenadas !== null;
+    validarDireccion(datos.direccion) === null && errorIndicaciones === null && datos.coordenadas !== null && !asignando;
+
+  // Busca coordenadas mediante Nominatim con normalización y discriminación de calidad
+  const buscarDireccionEnMapa = async (texto?: string) => {
+    const dir = (texto ?? datos.direccion).trim();
+    if (!dir || dir.length < 3) return;
+    setBuscandoGeocoding(true);
+    setFeedbackGeocoding(null);
+    try {
+      const res = await buscarCoordenadasNominatim(dir);
+      if (res.coordenadas && (res.calidad === 'exacta' || res.calidad === 'aproximada')) {
+        actualizar({ coordenadas: res.coordenadas });
+        mapaRef.current?.moverA(res.coordenadas.latitud, res.coordenadas.longitud);
+        setFeedbackGeocoding({
+          tipo: 'info',
+          mensaje: res.mensaje,
+        });
+      } else {
+        // En caso de no encontrar la vía/número, NO se mueve el mapa ni se sobreescriben las coordenadas
+        setFeedbackGeocoding({
+          tipo: 'error',
+          mensaje: res.mensaje,
+        });
+      }
+    } catch {
+      setFeedbackGeocoding({
+        tipo: 'error',
+        mensaje: 'No fue posible conectar con el servicio de búsqueda de mapas. Por favor, ubica el pin manualmente.',
+      });
+    } finally {
+      setBuscandoGeocoding(false);
+    }
+  };
 
   // Una sola lectura de la ubicación, por acción de la persona (sin seguimiento).
   const usarUbicacion = async () => {
@@ -50,8 +98,11 @@ export default function DireccionScreen() {
     lecturaEnCurso.current = true;
     setCargandoUbicacion(true);
     setErrorUbicacion(null);
+    setFeedbackGeocoding(null);
     try {
-      actualizar({ coordenadas: await pedirUbicacionUnaVez() });
+      const coords = await pedirUbicacionUnaVez();
+      actualizar({ coordenadas: coords });
+      mapaRef.current?.moverA(coords.latitud, coords.longitud);
     } catch (error) {
       setErrorUbicacion(aErrorUbicacion(error));
     } finally {
@@ -60,17 +111,42 @@ export default function DireccionScreen() {
     }
   };
 
+  const continuar = async () => {
+    if (!puedeContinuar) return;
+    setErrorAsignacion(null);
+
+    // Flujo 1: el usuario elige del catálogo completo
+    if (modo === 'manual') {
+      router.push('/solicitar/lavadero' as Href);
+      return;
+    }
+
+    // Flujo 2: el sistema asigna el más cercano y salta directo a fecha-hora
+    setAsignando(true);
+    try {
+      const lavadero = await asignarLavadero({
+        latitud: datos.coordenadas!.latitud,
+        longitud: datos.coordenadas!.longitud,
+      });
+      guardarLavadero(lavadero);
+      router.push('/solicitar/fecha-hora' as Href);
+    } catch (error) {
+      setErrorAsignacion(mensajeDeError(error));
+    } finally {
+      setAsignando(false);
+    }
+  };
+
   const textoBotonUbicacion = errorUbicacion
-    ? 'Reintentar'
-    : datos.coordenadas
-      ? 'Actualizar mi ubicación'
-      : 'Usar mi ubicación actual';
+    ? 'Reintentar ubicación'
+    : 'Usar mi ubicación actual';
 
   return (
     <FondoLavado
       titulo="Dirección de recogida"
       subtitulo="Dinos dónde recogemos tu vehículo"
       encabezadoFijo
+      scrollEnabled={scrollHabilitado}
       onVolver={volver}
     >
       <Text style={styles.contexto} numberOfLines={2} ellipsizeMode="tail">
@@ -82,23 +158,60 @@ export default function DireccionScreen() {
         icono="map-marker-outline"
         lineas={2}
         value={datos.direccion}
-        onChangeText={(texto) => actualizar({ direccion: texto })}
-        onBlur={() => setDireccionTocada(true)}
+        onChangeText={(texto) => {
+          actualizar({ direccion: texto });
+          if (feedbackGeocoding) setFeedbackGeocoding(null);
+        }}
+        onBlur={() => {
+          setDireccionTocada(true);
+          void buscarDireccionEnMapa();
+        }}
         placeholder="Ej.: Cra 23 # 45-12, torre 2"
         autoCapitalize="sentences"
         ayuda={errorDireccion ?? undefined}
         ayudaError={errorDireccion !== null}
       />
 
+      <View style={styles.botonBuscarContainer}>
+        <Boton
+          texto={buscandoGeocoding ? 'Buscando en mapa...' : 'Buscar dirección en mapa'}
+          variante="secundario"
+          icono="magnify"
+          onPress={() => void buscarDireccionEnMapa()}
+          cargando={buscandoGeocoding}
+          deshabilitado={datos.direccion.trim().length < 3 || buscandoGeocoding}
+        />
+      </View>
+
+      {feedbackGeocoding ? (
+        <Aviso tipo={feedbackGeocoding.tipo} texto={feedbackGeocoding.mensaje} />
+      ) : null}
+
       <Text style={styles.seccion}>Punto de recogida</Text>
       <Aviso tipo="info" texto={AVISO_UBICACION} />
+      
+      <View
+        style={styles.mapaContenedor}
+        onTouchStart={() => setScrollHabilitado(false)}
+        onTouchEnd={() => setScrollHabilitado(true)}
+        onTouchCancel={() => setScrollHabilitado(true)}
+      >
+        <MapaPinFijo
+          ref={mapaRef}
+          onCoordenadas={(c) => actualizar({ coordenadas: c })}
+          latitudInicial={datos.coordenadas?.latitud}
+          longitudInicial={datos.coordenadas?.longitud}
+        />
+      </View>
+
       {errorUbicacion ? <Aviso texto={errorUbicacion.message} /> : null}
       {datos.coordenadas ? (
         <View style={styles.guardada}>
           <MaterialCommunityIcons name="check-circle" size={20} color={colores.azulMedio} />
-          <Text style={styles.guardadaTexto}>Ubicación guardada</Text>
+          <Text style={styles.guardadaTexto}>Ubicación marcada en el mapa</Text>
         </View>
       ) : null}
+
       <Boton
         texto={textoBotonUbicacion}
         variante={datos.coordenadas && !errorUbicacion ? 'secundario' : 'primario'}
@@ -126,20 +239,29 @@ export default function DireccionScreen() {
         />
       </View>
 
-      <Boton texto="Continuar" onPress={() => router.push('/solicitar/fecha-hora' as Href)} deshabilitado={!puedeContinuar} />
-      {datos.coordenadas === null ? (
-        <Text style={styles.pista}>Para continuar, toca «Usar mi ubicación actual».</Text>
+      {errorAsignacion ? (
+        <View style={styles.separado}>
+          <Aviso texto={errorAsignacion} />
+        </View>
       ) : null}
+
+      <Boton 
+        texto="Continuar" 
+        onPress={() => void continuar()} 
+        deshabilitado={!puedeContinuar}
+        cargando={asignando} 
+      />
     </FondoLavado>
   );
 }
 
 const styles = StyleSheet.create({
   contexto: { ...tipografia.detalle, color: colores.textoSuave, marginBottom: 16 },
+  botonBuscarContainer: { marginTop: 8, marginBottom: 16 },
   seccion: { ...tipografia.seccion, color: colores.texto, marginTop: 4, marginBottom: 12 },
+  mapaContenedor: { height: 300, marginBottom: 12 },
   guardada: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 12 },
   guardadaTexto: { ...tipografia.etiqueta, color: colores.azulProfundo, flexShrink: 1 },
   separado: { marginTop: 12 },
   indicaciones: { marginTop: 20 },
-  pista: { ...tipografia.ayuda, color: colores.textoSuave, marginTop: 10, textAlign: 'center' },
 });

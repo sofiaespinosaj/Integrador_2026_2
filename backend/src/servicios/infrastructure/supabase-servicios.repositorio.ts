@@ -188,6 +188,7 @@ export class SupabaseServiciosRepositorio extends ServiciosRepositorio {
       cliente_id: datos.clienteId,
       vehiculo_id: datos.vehiculoId,
       tipo_lavado_id: datos.tipoLavadoId,
+      lavadero_id: datos.lavaderoId ?? null,
       fecha_hora_recogida: datos.fechaHoraRecogida,
       direccion_recogida: datos.direccion,
       latitud_recogida: datos.latitud,

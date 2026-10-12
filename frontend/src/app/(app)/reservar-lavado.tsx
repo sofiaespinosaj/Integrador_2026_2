@@ -1,6 +1,7 @@
+import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useCallback, useRef, useState } from 'react';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
-import { useFocusEffect, useRouter, type Href } from 'expo-router';
+import { useFocusEffect, useRouter, useLocalSearchParams, type Href } from 'expo-router';
 import { Aviso } from '@/core/ui/Aviso';
 import { Boton } from '@/core/ui/Boton';
 import { FondoLavado } from '@/core/ui/FondoLavado';
@@ -18,13 +19,14 @@ type Fase = 'cargando' | 'error' | 'listo';
 
 export default function ReservarLavadoScreen() {
   const router = useRouter();
+  const { modo, tipoLavadoId: expressTipoId } = useLocalSearchParams<{ modo?: string; tipoLavadoId?: string }>();
   const { guardar, limpiar } = useSeleccionLavado();
   const [fase, setFase] = useState<Fase>('cargando');
   const [mensajeError, setMensajeError] = useState('');
   const [tipos, setTipos] = useState<TipoLavado[]>([]);
   const [vehiculos, setVehiculos] = useState<VehiculoSeleccionable[]>([]);
   // Se guardan los IDs elegidos: si tras recargar ya no existen, la selección se descarta sola (abajo).
-  const [tipoId, setTipoId] = useState<string | null>(null);
+  const [tipoId, setTipoId] = useState<string | null>(expressTipoId || null);
   const [vehiculoId, setVehiculoId] = useState<string | null>(null);
   const hayDatos = useRef(false);
 
@@ -74,7 +76,7 @@ export default function ReservarLavadoScreen() {
   const continuar = () => {
     if (!tipoElegido || !vehiculoElegido) return;
     guardar(construirSeleccion(tipoElegido, vehiculoElegido));
-    router.push('/solicitar/direccion' as Href);
+    router.push(`/solicitar/direccion?modo=${modo || 'manual'}` as Href);
   };
 
   const volver = () => (router.canGoBack() ? router.back() : router.replace('/'));
@@ -93,6 +95,22 @@ export default function ReservarLavadoScreen() {
         </View>
       ) : (
         <>
+          {modo === 'express' ? (
+            <View style={styles.bannerModoExpress}>
+              <MaterialCommunityIcons name="lightning-bolt" size={20} color="#0284C7" />
+              <Text style={styles.bannerModoTextoExpress}>
+                Modo Express: Selecciona tu vehículo y tipo de lavado. Asignaremos el lavadero aliado más cercano automáticamente.
+              </Text>
+            </View>
+          ) : (
+            <View style={styles.bannerModoManual}>
+              <MaterialCommunityIcons name="storefront-outline" size={20} color={colores.azul} />
+              <Text style={styles.bannerModoTextoManual}>
+                Modo Personalizado: Selecciona tu vehículo y tipo de lavado. En el próximo paso podrás escoger tu lavadero favorito.
+              </Text>
+            </View>
+          )}
+
           <Text style={styles.seccion}>1. Selecciona tu vehículo</Text>
           {vehiculos.length === 0 ? (
             <View style={styles.vacio}>
@@ -155,4 +173,38 @@ const styles = StyleSheet.create({
   resumenPrecio: { ...tipografia.seccion, color: colores.azulProfundo, marginVertical: 2 },
   pie: { marginTop: 20 },
   espacioInferior: { height: 72 },
+  bannerModoExpress: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    backgroundColor: '#E0F2FE',
+    borderWidth: 1,
+    borderColor: '#BAE6FD',
+    borderRadius: radio.campo,
+    padding: 12,
+    marginBottom: 10,
+  },
+  bannerModoTextoExpress: {
+    ...tipografia.detalle,
+    color: '#0369A1',
+    flex: 1,
+    lineHeight: 18,
+  },
+  bannerModoManual: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    backgroundColor: colores.espuma,
+    borderWidth: 1,
+    borderColor: colores.borde,
+    borderRadius: radio.campo,
+    padding: 12,
+    marginBottom: 10,
+  },
+  bannerModoTextoManual: {
+    ...tipografia.detalle,
+    color: colores.azulProfundo,
+    flex: 1,
+    lineHeight: 18,
+  },
 });

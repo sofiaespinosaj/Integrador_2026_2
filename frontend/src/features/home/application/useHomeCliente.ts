@@ -3,6 +3,7 @@ import { useCallback, useMemo, useState } from 'react';
 import { Alert } from 'react-native';
 import { useAuth } from '@/features/auth/application/AuthContext';
 import { useSeleccionLavado } from '@/features/servicios/application/SeleccionLavadoContext';
+import { useLavaderoAsignado } from '@/features/lavaderos/application/LavaderoAsignadoContext';
 import type { ServicioDetalle } from '@/features/servicios/domain/detalle';
 import type { TipoLavado } from '@/features/servicios/domain/tipos';
 import { getCatalogo, getVehiculosSeleccionables, listarServicios } from '@/features/servicios/infrastructure/servicios.api';
@@ -10,7 +11,6 @@ import { useServicioEnVivo } from '@/features/trazabilidad/application/useServic
 import { servicioDestacado } from '../domain/destacado';
 import { iniciales, saludo } from '../domain/saludo';
 import { elegirServicioActivo } from '../domain/servicioActivo';
-import { decidirSolicitud } from '../domain/solicitar';
 import { resolverVehiculoSeleccionado } from '../domain/vehiculo';
 import { useSeccion } from './useSeccion';
 
@@ -25,6 +25,7 @@ export function useHomeCliente() {
   const { user } = useAuth();
   const router = useRouter();
   const { guardar } = useSeleccionLavado();
+  const { limpiar: limpiarLavadero } = useLavaderoAsignado();
   const servicios = useSeccion<ServicioDetalle[]>(cargarServiciosActivos);
   const vehiculos = useSeccion(getVehiculosSeleccionables);
   const catalogo = useSeccion(getCatalogo);
@@ -64,22 +65,13 @@ export function useHomeCliente() {
   const listaTipos = useMemo(() => catalogo.estado.datos ?? [], [catalogo.estado.datos]);
   const seleccionado = resolverVehiculoSeleccionado(listaVehiculos, vehiculoElegidoId);
 
-  // «Solicitar servicio»: hace lo mismo que «Reservar lavado» (decidirSolicitud usa sus mismas reglas). Se guarda
-  // la selección con los IDs y se sigue a la dirección de recogida; sin vehículo se avisa y se lleva a registrar uno.
-  // No hay otra pre-comprobación: el máximo de servicios activos lo valida el servidor al crear el servicio.
+  // «Solicitar servicio»: Inicia el Flujo Express.
   const solicitar = useCallback(
     (tipo: TipoLavado) => {
-      const decision = decidirSolicitud(tipo, seleccionado);
-      if (decision.tipo === 'continuar') {
-        guardar(decision.seleccion);
-        router.push('/solicitar/direccion' as Href);
-      } else if (decision.tipo === 'sinVehiculo') {
-        Alert.alert('Agrega tu vehículo', 'Primero agrega tu vehículo para solicitar un lavado.', [
-          { text: 'Continuar', onPress: () => router.push('/escanear-tarjeta' as never) },
-        ]);
-      }
+      limpiarLavadero();
+      router.push(`/reservar-lavado?modo=express&tipoLavadoId=${tipo.id}` as Href);
     },
-    [seleccionado, guardar, router],
+    [limpiarLavadero, router],
   );
 
   return {

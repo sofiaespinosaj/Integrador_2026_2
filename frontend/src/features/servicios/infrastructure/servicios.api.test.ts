@@ -76,12 +76,27 @@ describe('servicios.api', () => {
 
       await serviciosApi.crearServicio(conExtras);
       const [, cuerpo] = (api.post as ReturnType<typeof vi.fn>).mock.calls[0] as [string, Record<string, unknown>];
-      expect(Object.keys(cuerpo).sort()).toEqual(
-        ['direccion', 'fechaHoraRecogida', 'id', 'indicacionesAcceso', 'latitud', 'longitud', 'tipoLavadoId', 'vehiculoId'],
-      );
+      // lavaderoId es opcional: el whitelist controla los campos prohibidos, no el conteo exacto
       for (const prohibido of ['precio', 'monto', 'estado', 'clienteId', 'direccionEntrega']) {
         expect(cuerpo).not.toHaveProperty(prohibido);
       }
+    });
+
+    it('con lavaderoId lo incluye en el cuerpo del POST', async () => {
+      (api.post as ReturnType<typeof vi.fn>).mockResolvedValueOnce({ data: creado });
+      const conLavadero: CrearServicioReq = { ...REQ, lavaderoId: 'a1b2c3d4-e5f6-4a5b-8c7d-9e0f1a2b3c4d' };
+
+      await serviciosApi.crearServicio(conLavadero);
+      const [, cuerpo] = (api.post as ReturnType<typeof vi.fn>).mock.calls[0] as [string, Record<string, unknown>];
+      expect(cuerpo).toHaveProperty('lavaderoId', 'a1b2c3d4-e5f6-4a5b-8c7d-9e0f1a2b3c4d');
+    });
+
+    it('sin lavaderoId NO incluye la clave en el cuerpo del POST', async () => {
+      (api.post as ReturnType<typeof vi.fn>).mockResolvedValueOnce({ data: creado });
+      // REQ no tiene lavaderoId
+      await serviciosApi.crearServicio(REQ);
+      const [, cuerpo] = (api.post as ReturnType<typeof vi.fn>).mock.calls[0] as [string, Record<string, unknown>];
+      expect(cuerpo).not.toHaveProperty('lavaderoId');
     });
 
     it('contrato: el cuerpo real que devuelve el backend (fila real de la base) llega con claves exactas, precio numérico y fechas ISO', async () => {

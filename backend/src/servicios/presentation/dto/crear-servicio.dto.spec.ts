@@ -43,7 +43,7 @@ describe('CrearServicioDto', () => {
       expect(await mensajeDe({ ...VALIDO, precio: 1 })).toBe('El campo "precio" no está permitido');
     });
 
-    it.each(['monto', 'descuento', 'estado', 'clienteId', 'conductorId', 'lavaderoId', 'direccionEntrega', 'role'])(
+    it.each(['monto', 'descuento', 'estado', 'clienteId', 'conductorId', 'direccionEntrega', 'role'])(
       '%s → 400 por campo no permitido',
       async (campo) => {
         expect(await mensajeDe({ ...VALIDO, [campo]: 'x' })).toBe(`El campo "${campo}" no está permitido`);
@@ -72,6 +72,20 @@ describe('CrearServicioDto', () => {
 
     it.each([undefined, '', 'no-es-uuid'])('vehiculoId inválido (%j)', async (vehiculoId) => {
       expect(await mensajeDe({ ...VALIDO, vehiculoId })).toBe('El vehículo no es válido');
+    });
+
+    it('acepta un lavaderoId válido (opcional)', async () => {
+      const dto = await validar({ ...VALIDO, lavaderoId: 'a1b2c3d4-e5f6-4a5b-8c7d-9e0f1a2b3c4d' });
+      expect(dto.lavaderoId).toBe('a1b2c3d4-e5f6-4a5b-8c7d-9e0f1a2b3c4d');
+    });
+
+    it('lavaderoId con espacios al inicio y al final se recorta antes de validar', async () => {
+      const dto = await validar({ ...VALIDO, lavaderoId: '  a1b2c3d4-e5f6-4a5b-8c7d-9e0f1a2b3c4d  ' });
+      expect(dto.lavaderoId).toBe('a1b2c3d4-e5f6-4a5b-8c7d-9e0f1a2b3c4d');
+    });
+
+    it.each(['', 'no-es-uuid', 123])('lavaderoId inválido (%j)', async (lavaderoId) => {
+      expect(await mensajeDe({ ...VALIDO, lavaderoId })).toBe('El lavadero no es válido');
     });
   });
 

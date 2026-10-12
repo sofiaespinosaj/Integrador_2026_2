@@ -47,6 +47,7 @@ export interface CrearServicioReq {
   longitud: number;
   fechaHoraRecogida: string;
   indicacionesAcceso?: string;
+  lavaderoId?: string;
 }
 
 // Respuesta de POST /servicios (201 al crear, 200 en el reintento idempotente).

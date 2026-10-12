@@ -71,4 +71,9 @@ export class CrearServicioDto implements SolicitudNuevoServicio {
   })
   @IsString({ message: 'Las indicaciones de acceso no son válidas' })
   indicacionesAcceso?: string;
+
+  @IsOptional()
+  @Transform(recortar)
+  @IsUUID('all', { message: 'El lavadero no es válido' })
+  lavaderoId?: string;
 }
