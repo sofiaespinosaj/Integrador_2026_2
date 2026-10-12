@@ -4,8 +4,10 @@ import { DiditService } from './application/didit.service.js';
 import { DiditApiClient } from './infrastructure/didit-api.client.js';
 import { DiditLicenciaController } from './presentation/didit-licencia.controller.js';
 import { DiditController } from './presentation/didit.controller.js';
+import { VerificacionesModule } from '../verificaciones/verificaciones.module.js';
 
 @Module({
+  imports: [VerificacionesModule],
   controllers: [DiditController, DiditLicenciaController],
   providers: [DiditService, DiditLicenciaService, DiditApiClient],
   exports: [DiditService, DiditLicenciaService, DiditApiClient],
