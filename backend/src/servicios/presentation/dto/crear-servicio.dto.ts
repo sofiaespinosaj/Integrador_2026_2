@@ -73,6 +73,7 @@ export class CrearServicioDto implements SolicitudNuevoServicio {
   indicacionesAcceso?: string;
 
   @IsOptional()
+  @Transform(recortar)
   @IsUUID('all', { message: 'El lavadero no es válido' })
   lavaderoId?: string;
 }

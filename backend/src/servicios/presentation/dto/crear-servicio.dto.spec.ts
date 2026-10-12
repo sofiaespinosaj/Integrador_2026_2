@@ -79,6 +79,11 @@ describe('CrearServicioDto', () => {
       expect(dto.lavaderoId).toBe('a1b2c3d4-e5f6-4a5b-8c7d-9e0f1a2b3c4d');
     });
 
+    it('lavaderoId con espacios al inicio y al final se recorta antes de validar', async () => {
+      const dto = await validar({ ...VALIDO, lavaderoId: '  a1b2c3d4-e5f6-4a5b-8c7d-9e0f1a2b3c4d  ' });
+      expect(dto.lavaderoId).toBe('a1b2c3d4-e5f6-4a5b-8c7d-9e0f1a2b3c4d');
+    });
+
     it.each(['', 'no-es-uuid', 123])('lavaderoId inválido (%j)', async (lavaderoId) => {
       expect(await mensajeDe({ ...VALIDO, lavaderoId })).toBe('El lavadero no es válido');
     });

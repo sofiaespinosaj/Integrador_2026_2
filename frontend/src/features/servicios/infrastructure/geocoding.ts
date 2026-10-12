@@ -144,7 +144,8 @@ function evaluarItemNominatim(item: any): { calidad: CalidadGeocoding; coords: C
 export async function buscarCoordenadasNominatim(direccion: string): Promise<RespuestaGeocoding> {
   const consultas = generarConsultasNominatim(direccion);
 
-  for (const consulta of consultas) {
+  for (let i = 0; i < consultas.length; i++) {
+    const consulta = consultas[i]!
     const url = `https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(
       consulta,
     )}&limit=3&countrycodes=co&viewbox=-75.65,5.17,-75.40,4.98`;
@@ -182,7 +183,7 @@ export async function buscarCoordenadasNominatim(direccion: string): Promise<Res
         }
       }
     } catch (error) {
-      console.warn('[Geocoding] Error en consulta Nominatim:', consulta, error);
+      console.warn(`[Geocoding] Error en consulta #${i + 1}:`, error);
     }
   }
 
