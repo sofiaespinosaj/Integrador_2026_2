@@ -210,10 +210,11 @@ export function usePanelConductor() {
       void cargarServicioActivo();
 
       // Transmitir posición inicial inmediatamente a ubicaciones_conductor
-      if (ubicacion) {
+      const posAEnviar = resGps.coordenadas || ubicacion;
+      if (posAEnviar) {
         void registrarUbicacionConductor({
-          latitud: ubicacion.latitud,
-          longitud: ubicacion.longitud,
+          latitud: posAEnviar.latitud,
+          longitud: posAEnviar.longitud,
           servicio_id: servicioIdUbicacion,
         }).catch(() => {});
       }
@@ -233,6 +234,7 @@ export function usePanelConductor() {
     ubicacion,
     servicioActivo,
     servicioEnCurso,
+    conductorId,
     cargandoServicio,
     cargandoGps,
     errorGps,

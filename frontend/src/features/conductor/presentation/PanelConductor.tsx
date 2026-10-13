@@ -11,6 +11,8 @@ import { MapaDemandaConductor } from './MapaDemandaConductor';
 import { ModuloServiciosAsignados } from './ModuloServiciosAsignados';
 import { ModuloInspeccionIA } from './ModuloInspeccionIA';
 import { ModalProximamente } from './ModalProximamente';
+import { useAsignaciones } from '../application/useAsignaciones';
+import { AsignacionCard } from './AsignacionCard';
 
 export function PanelConductor() {
   const insets = useSafeAreaInsets();
@@ -22,6 +24,8 @@ export function PanelConductor() {
     ubicacion,
     servicioActivo,
     servicioEnCurso,
+    conductorId,
+    cargarServicioActivo,
     actualizandoDisponibilidad,
     cambiarDisponibilidad,
     modalVisible,
@@ -29,6 +33,13 @@ export function PanelConductor() {
     abrirModal,
     cerrarModal,
   } = usePanelConductor();
+
+  const {
+    ofertas,
+    aceptar: aceptarOferta,
+    rechazar: rechazarOferta,
+    cargando: cargandoOfertas,
+  } = useAsignaciones(conductorId);
 
   const destinoMapa =
     servicioActivo && servicioActivo.latitud_recogida && servicioActivo.longitud_recogida
@@ -114,6 +125,30 @@ export function PanelConductor() {
         showsVerticalScrollIndicator={false}
       >
         <View style={styles.columna}>
+          {/* Ofertas de Asignación en Tiempo Real (HU08) */}
+          {ofertas.map((oferta) => (
+            <AsignacionCard
+              key={oferta.servicioId}
+              oferta={oferta}
+              cargando={cargandoOfertas[oferta.servicioId]}
+              onAceptar={async (id) => {
+                const res = await aceptarOferta(id);
+                if (res.ok) {
+                  void cargarServicioActivo();
+                  abrirModal(
+                    '¡Servicio Asignado!',
+                    'Has sido asignado a este servicio. Dirígete al punto de recogida para atender al cliente.',
+                  );
+                } else if (res.mensajeError) {
+                  abrirModal('Asignación no completada', res.mensajeError);
+                }
+              }}
+              onRechazar={async (id) => {
+                await rechazarOferta(id);
+              }}
+            />
+          ))}
+
           {/* Barra de estado y disponibilidad (Bloqueada si licencia no aprobada) */}
           <BarraDisponibilidad
             enLinea={enLinea}

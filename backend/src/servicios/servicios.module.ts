@@ -34,10 +34,17 @@ import { TransicionServicioController } from './presentation/transicion-servicio
 import { ListarVehiculosUseCase } from '../vehiculos/application/listar-vehiculos.use-case.js';
 import { VehiculosRepositorio } from '../vehiculos/domain/vehiculos.gateway.js';
 import { SupabaseVehiculosRepositorio } from '../vehiculos/infrastructure/supabase-vehiculos.repositorio.js';
+// HU08: asignación automática de conductores
+import { RedisService } from '../common/redis/redis.service.js';
+import { AsignacionService } from './application/asignacion.service.js';
+import { AsignacionBroadcastGateway } from './application/asignacion-broadcast.gateway.js';
+import { SupabaseAsignacionBroadcastGateway } from './infrastructure/supabase-asignacion-broadcast.gateway.js';
+import { AsignacionCron } from './infrastructure/asignacion.cron.js';
+import { AsignacionController } from './presentation/asignacion.controller.js';
 
 @Module({
   imports: [ConfigModule],
-  controllers: [ServiciosController, CancelacionServicioController, TransicionServicioController, AdminTrazabilidadController],
+  controllers: [ServiciosController, CancelacionServicioController, TransicionServicioController, AdminTrazabilidadController, AsignacionController],
   providers: [
     {
       provide: ServiciosGateway,
@@ -71,6 +78,11 @@ import { SupabaseVehiculosRepositorio } from '../vehiculos/infrastructure/supaba
       provide: VehiculosRepositorio,
       useClass: SupabaseVehiculosRepositorio,
     },
+    // HU08: motor de asignación de conductores (Redis + Supabase Realtime broadcast).
+    RedisService,
+    AsignacionService,
+    { provide: AsignacionBroadcastGateway, useClass: SupabaseAsignacionBroadcastGateway },
+    AsignacionCron,
   ],
 })
 export class ServiciosModule {}
