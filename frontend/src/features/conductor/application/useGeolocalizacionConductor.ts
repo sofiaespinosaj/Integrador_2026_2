@@ -12,7 +12,7 @@ export interface UseGeolocalizacionConductorReturn {
   ubicacion: CoordenadasConductor | null;
   cargandoGps: boolean;
   errorGps: string | null;
-  activarGps: () => Promise<{ ok: boolean; mensajeError?: string }>;
+  activarGps: () => Promise<{ ok: boolean; mensajeError?: string; coordenadas?: CoordenadasConductor }>;
   detenerGps: () => void;
 }
 
@@ -33,7 +33,7 @@ export function useGeolocalizacionConductor(): UseGeolocalizacionConductorReturn
     setUbicacion(null);
   }, []);
 
-  const activarGps = useCallback(async (): Promise<{ ok: boolean; mensajeError?: string }> => {
+  const activarGps = useCallback(async (): Promise<{ ok: boolean; mensajeError?: string; coordenadas?: CoordenadasConductor }> => {
     setCargandoGps(true);
     setErrorGps(null);
 
@@ -68,7 +68,7 @@ export function useGeolocalizacionConductor(): UseGeolocalizacionConductorReturn
       }
 
       setGpsActivo(true);
-      return { ok: true };
+      return { ok: true, coordenadas: posInicial ?? undefined };
     } catch (err) {
       const mensaje = err instanceof Error ? err.message : 'Error al activar el GPS.';
       setErrorGps(mensaje);
