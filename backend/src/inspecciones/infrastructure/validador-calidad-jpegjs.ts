@@ -1,5 +1,4 @@
 import * as jpeg from 'jpeg-js';
-import { Injectable } from '@nestjs/common';
 import { ValidadorCalidadImagen, type ResultadoValidacion } from '../application/validador-calidad-imagen.js';
 import { evaluarCalidad } from '../domain/metricas-imagen.js';
 import type { Orientacion } from '../domain/plantilla-angulos.js';
@@ -37,7 +36,6 @@ const noGuardable = (falla: Problema, metricas: ResultadoValidacion['metricas'] 
   metricas,
 });
 
-@Injectable()
 export class ValidadorCalidadJpegJs extends ValidadorCalidadImagen {
   // El decodificador se inyecta solo para probar los límites y los errores sin necesitar un JPEG imposible de fabricar.
   constructor(private readonly decodificar: Decodificador = decodificadorJpegJs) {

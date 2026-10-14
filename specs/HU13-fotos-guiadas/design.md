@@ -185,7 +185,7 @@ domain/        plantilla-angulos.ts · umbrales-calidad.ts · reglas-captura.ts 
 application/   abrir-inspeccion · obtener-inspeccion · subir-toma · confirmar-toma · descartar-toma · cerrar-inspeccion
                · obtener-url-foto · (.use-case.ts + .spec.ts)  ·  puertos: validador-calidad-imagen.ts · almacen-fotos.ts · inspecciones.repositorio.ts
 infrastructure/ analizador-jpeg.ts (firma, segmentos, EXIF, límites; sin dependencias)
-               · validador-calidad-jpegjs.ts (decodifica y mide) · semaforo.ts
+               · validador-calidad-jpegjs.ts (decodifica y mide) · validador-calidad-en-trabajador.ts (pool de worker_threads) · trabajador-calidad.worker.ts · limitador-subidas.ts
                · supabase-almacen-fotos.ts · supabase-inspecciones.repositorio.ts
 presentation/  inspecciones.controller.ts · dto/
 ```
@@ -216,7 +216,7 @@ presentation/  inspecciones.controller.ts · dto/
 4. **Orientación EXIF:** se lee la etiqueta `0x0112` del segmento `APP1 "Exif"` (con comprobación de límites). Si es distinta de 1 → **422 `FOTO_GIRADA`** (RF-15b).
 5. **Limpiar sin recodificar:** se copian los segmentos **omitiendo `APP1` (EXIF/XMP, incluida la ubicación GPS), `APP13` (IPTC) y `COM`**; se conservan `APP0`, `APP2` (perfil de color) y los de imagen; y **se corta todo lo posterior al marcador de fin de imagen (`EOI`, `FF D9`)**, de modo que datos pegados al final del archivo no se guardan. El resultado son **exactamente los bytes que se almacenarán**. Así el servidor no depende de la app.
 6. **Decodificar el JPEG ya limpio** con `jpeg-js` (`maxResolutionInMP: 12`, `maxMemoryUsageInMB: 160`, `useTArray`, RGBA). Si no decodifica → 422 `FOTO_ILEGIBLE`. Esto verifica que **el resultado de la limpieza siga decodificando** y que lo que se mide es lo que se guarda (una sola decodificación).
-7. **CPU y memoria:** ver §6.6 (el semáforo limita la memoria; la CPU se protege, si hace falta, con `worker_threads`).
+7. **CPU y memoria:** el análisis corre en un *pool* de `worker_threads` (2 trabajadores, cola FIFO, tiempo máximo de 20 s por análisis); ver §6.6. No hay semáforo: el tamaño del pool cumple esa función y además protege la CPU.
 
 ### 6.5 `jpeg-js` — informe e instalación (T17, 2026-10-14)
 
@@ -259,7 +259,7 @@ presentation/  inspecciones.controller.ts · dto/
 
 **Lectura.** El análisis cuesta entre ~108 y ~230 ms (p50) y entre **122 y 273 ms (p95)**; la decodificación es ~80 % de ese tiempo (`jpeg-js` es JavaScript puro). Mientras corre, el hilo principal queda **bloqueado de 115 a 238 ms**, es decir, ninguna otra petición del servidor avanza. Incluso el caso más barato (carrocería lisa, 44 KB) supera los 100 ms. Las cifras son de una portátil i5 de 2020; el servidor real puede ser más lento.
 
-**Regla aplicada: p95 > 100 ms → `worker_threads`** (peor p95 medido: **273 ms**, 1600 × 1200, ruido). El análisis **no** corre en el hilo principal; se descarta el semáforo como protección (no protegía la CPU). El tamaño del *pool* de trabajadores (**2**) acota a la vez la CPU en paralelo y la memoria: cada análisis llega a ~100-300 MB de RSS en esta medición. Implementación en T20 (`ValidadorCalidadEnTrabajador`).
+**Regla aplicada: p95 > 100 ms → `worker_threads`** (peor p95 medido: **273 ms**, 1600 × 1200, ruido). El análisis **no** corre en el hilo principal; se descarta el semáforo como protección (no protegía la CPU). El tamaño del *pool* de trabajadores (**2**) acota a la vez la CPU en paralelo y la memoria: cada análisis llega a ~100-300 MB de RSS en esta medición. **Implementado en T20** (`ValidadorCalidadEnTrabajador` + `trabajador-calidad.worker.ts`): cola FIFO sin pérdida; al trabajador se le manda una **copia** del JPEG; si falla, se cae o excede los 20 s se rechaza solo ese trabajo con `ErrorTrabajadorCalidad` (el caso de uso lo traduce a 503 sin detalles), se retira al trabajador y el siguiente trabajo arranca en uno nuevo; un archivo malo vuelve como falla dura, no como error del trabajador. Comprobado con el trabajador real: mismo resultado que el validador directo y, con dos análisis de 1600 × 1200 en paralelo, **el bucle de eventos no se bloquea más de 50 ms**. `nest build` compila el trabajador junto a dist.
 
 
 ## 7. Contratos de los endpoints
@@ -323,7 +323,7 @@ sequenceDiagram
         API-->>App: 200 { foto, repetida: true }
     else nueva
         API->>API: firma FF D8 FF, tamaño, dimensiones SOF, orientación EXIF, limpiar APP1/APP13/COM y cortar tras EOI
-        API->>Cal: validar(jpeg, angulo) (semáforo)
+        API->>Cal: validar(jpeg, angulo) (pool de worker_threads)
         Cal-->>API: { aceptable, problemas, métricas } o falla dura
         alt falla dura
             API-->>App: 413/415/422 (no se guarda nada)
@@ -444,7 +444,7 @@ La pantalla `inspeccion/[servicioId]` consulta el servicio: si está en `en_cami
 2. **Cascada** (T14) depende del orden de visibilidad de PostgreSQL → se prueba en `BEGIN … ROLLBACK` antes de confiar.
 3. **Nitidez con superficies lisas** → umbrales provisionales y calibración con carros de colores lisos.
 4. **Rotación en Android** no se puede garantizar por lectura de código → prueba manual + rechazo del servidor.
-5. **`jpeg-js` casi sin mantenimiento** → puerto + límites + semáforo.
+5. **`jpeg-js` casi sin mantenimiento** → puerto + límites del decodificador + pool de `worker_threads` (el análisis no corre en el hilo principal).
 6. **Conserva la limitación** de RF-54 (sin candado hacia `en_camino_lavadero`).
 7. **Dependencia de funciones no versionadas** (`es_admin`, `es_conductor_de`): las políticas de C las usan. Ya **no hay riesgo de RLS ajeno** (`es_conductor_de` es `SECURITY DEFINER`); el riesgo que queda es que alguien cambie esas funciones sin que lo sepamos, y está **cubierto con su md5** en la guardia de C y en `C-verificar.sql`.
 8. **Limitador de subidas en memoria**: se reinicia con el contenedor y no se comparte entre instancias; hoy hay una sola instancia.
