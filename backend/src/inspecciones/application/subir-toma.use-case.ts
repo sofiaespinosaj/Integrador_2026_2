@@ -1,0 +1,108 @@
+import { randomUUID } from 'node:crypto';
+import { buscarAngulo } from '../domain/plantilla-angulos.js';
+import { FALLAS_DURAS } from '../domain/problemas.js';
+import { puedeCapturar, puedeSubirToma } from '../domain/reglas-captura.js';
+import { LIMITES_INSPECCION } from '../domain/umbrales-calidad.js';
+import type { LimitadorSubidas } from '../infrastructure/limitador-subidas.js';
+import { cargarServicioAutorizado, exigir, type Actor } from './acceso.js';
+import { AlmacenFotos } from './almacen-fotos.js';
+import { ErrorInspeccion, fallaDuraAError } from './errores-inspeccion.js';
+import { InspeccionesRepositorio } from './inspecciones.repositorio.js';
+import { ValidadorCalidadImagen, type ResultadoValidacion } from './validador-calidad-imagen.js';
+import { vistaToma, type VistaToma } from './vista-inspeccion.js';
+
+// HU13 · T23 — Sube UNA toma de un ángulo. Orden (design §8):
+//  1. acceso: solo el conductor asignado (ajeno o inexistente → el mismo 404; cliente y admin → 403);
+//  2. entrada: ángulo de la plantilla, clave de la toma (UUID de la app) y archivo presentes (400);
+//  3. el servicio debe estar en `inspeccion_inicial` y la inspección sin cerrar (409);
+//  4. atajo idempotente: si ya hay una toma con esa clave, de ESTA inspección y ESTE ángulo, se devuelve sin analizar ni subir
+//     (un reintento no gasta cupo); si la clave es de otro ángulo u otra inspección → 409;
+//  5. tope de tomas por ángulo (409) y cupo de subidas por usuario (429), ANTES del análisis, que es lo caro;
+//  6. análisis de calidad: una falla dura no guarda NADA (ni objeto ni fila ni la cabecera);
+//  7. se sube a Storage la versión LIMPIA (sin EXIF/GPS y sin datos pegados) con una ruta opaca y se registra en la base.
+// La compensación cuando Storage funcionó y la base falló es la T24.
+
+// UUID versiones 1 a 8 (la app genera uno v4 con expo-crypto).
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+export interface EntradaSubirToma {
+  actor: Actor;
+  servicioId: string;
+  archivo: Buffer | undefined;
+  angulo: string;
+  claveToma: string;
+}
+
+export interface ResultadoSubirToma {
+  foto: VistaToma;
+  // true = toma nueva (201); false = el reintento de una subida ya guardada (200).
+  nueva: boolean;
+}
+
+export class SubirTomaUseCase {
+  constructor(
+    private readonly repositorio: InspeccionesRepositorio,
+    private readonly almacen: AlmacenFotos,
+    private readonly validador: ValidadorCalidadImagen,
+    private readonly limitador: LimitadorSubidas,
+    // Identificador aleatorio del objeto en Storage (nunca la placa ni el ángulo).
+    private readonly generarId: () => string = randomUUID,
+  ) {}
+
+  async execute(entrada: EntradaSubirToma): Promise<ResultadoSubirToma> {
+    const { actor, servicioId, archivo, angulo, claveToma } = entrada;
+    const servicio = await cargarServicioAutorizado(this.repositorio, actor, servicioId, true);
+
+    const plantilla = buscarAngulo(angulo);
+    if (!plantilla) throw new ErrorInspeccion('ANGULO_NO_VALIDO');
+    if (!UUID.test(claveToma)) throw new ErrorInspeccion('CLAVE_TOMA_INVALIDA');
+    if (!archivo || archivo.length === 0) throw new ErrorInspeccion('FALTA_ARCHIVO');
+
+    let inspeccion = await this.repositorio.obtenerInspeccion(servicioId);
+    exigir(puedeCapturar(servicio.estado, inspeccion?.estado ?? null));
+
+    const existente = await this.repositorio.buscarTomaPorClave(claveToma);
+    if (existente) {
+      if (inspeccion && existente.inspeccionId === inspeccion.id && existente.angulo === angulo) {
+        return { foto: vistaToma(existente, true), nueva: false };
+      }
+      throw new ErrorInspeccion('CLAVE_TOMA_NO_VALIDA');
+    }
+
+    const tomas = inspeccion ? await this.repositorio.listarTomas(inspeccion.id) : [];
+    const usadas = tomas.filter((t) => t.angulo === angulo).length;
+    exigir(puedeSubirToma(servicio.estado, inspeccion?.estado ?? null, usadas));
+
+    const cupo = this.limitador.intentar(actor.userId);
+    if (!cupo.permitido) throw new ErrorInspeccion('DEMASIADAS_SUBIDAS', { esperaSegundos: cupo.esperaSegundos });
+
+    const validacion = await this.analizar(archivo, plantilla.orientacion);
+    if (!validacion.guardable || !validacion.limpio) throw fallaDuraAError(validacion.fallaDura ?? FALLAS_DURAS.FOTO_ILEGIBLE);
+
+    inspeccion ??= await this.repositorio.abrirInspeccion(servicioId);
+    const ruta = `${inspeccion.id}/${this.generarId()}.jpg`;
+    await this.almacen.subir(ruta, validacion.limpio);
+
+    const { repetida, toma } = await this.repositorio.registrarToma({
+      inspeccionId: inspeccion.id,
+      angulo,
+      claveToma,
+      ruta,
+      metricas: validacion.metricas ? { ...validacion.metricas } : null,
+      aceptable: validacion.aceptable,
+      problemas: validacion.problemas.map((p) => ({ codigo: p.codigo, texto: p.texto })),
+      maxIntentos: LIMITES_INSPECCION.maxIntentosPorAngulo,
+    });
+    return { foto: vistaToma(toma, repetida), nueva: !repetida };
+  }
+
+  // Un fallo del propio validador (por ejemplo, el trabajador de calidad se cayó) es un 503 sin detalles; un archivo malo NO lanza:
+  // vuelve como falla dura en el resultado.
+  private async analizar(archivo: Buffer, orientacion: Parameters<ValidadorCalidadImagen['validar']>[1]): Promise<ResultadoValidacion> {
+    try {
+      return await this.validador.validar(archivo, orientacion);
+    } catch {
+      throw new ErrorInspeccion('NO_DISPONIBLE');
+    }
+  }
+}
