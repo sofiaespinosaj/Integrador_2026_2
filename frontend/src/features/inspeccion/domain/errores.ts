@@ -39,3 +39,19 @@ export const MENSAJES_POR_CODIGO: Readonly<Record<string, string>> = Object.free
 export function mensajeParaCodigo(codigo: unknown): string {
   return typeof codigo === 'string' && Object.hasOwn(MENSAJES_POR_CODIGO, codigo) ? MENSAJES_POR_CODIGO[codigo] : MENSAJE_GENERICO;
 }
+
+// Error de la inspección tal como lo ve la app: mensaje en español, status, code, espera (429) y faltantes (409). Vive en el dominio
+// (sin dependencias) para poder usarla y probarla sin cargar la capa HTTP.
+export class ErrorInspeccionApp extends Error {
+  constructor(
+    mensaje: string,
+    readonly code: string,
+    readonly status: number | undefined,
+    readonly hayRespuesta: boolean,
+    readonly esperaSegundos?: number,
+    readonly faltan?: string[],
+  ) {
+    super(mensaje);
+    this.name = 'ErrorInspeccionApp';
+  }
+}

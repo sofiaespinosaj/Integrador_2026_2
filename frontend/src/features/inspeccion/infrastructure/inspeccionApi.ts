@@ -1,24 +1,12 @@
 import { isAxiosError } from 'axios';
 import { api } from '@/core/api/client';
-import { MENSAJE_GENERICO, mensajeParaCodigo } from '../domain/errores';
+import { ErrorInspeccionApp, MENSAJE_GENERICO, mensajeParaCodigo } from '../domain/errores';
 import type { TomaVista, UrlFirmada, VistaInspeccion } from '../domain/tipos';
+
+export { ErrorInspeccionApp };
 
 // HU13 · T41 — Cliente HTTP de la inspección. Todo error sale como ErrorInspeccionApp: mensaje en español, status, code, espera
 // (429) y faltantes (409), sin dejar pasar el error crudo de la librería ni el texto del servidor para un code conocido.
-
-export class ErrorInspeccionApp extends Error {
-  constructor(
-    mensaje: string,
-    readonly code: string,
-    readonly status: number | undefined,
-    readonly hayRespuesta: boolean,
-    readonly esperaSegundos?: number,
-    readonly faltan?: string[],
-  ) {
-    super(mensaje);
-    this.name = 'ErrorInspeccionApp';
-  }
-}
 
 function traducir(error: unknown): ErrorInspeccionApp {
   if (error instanceof ErrorInspeccionApp) return error;
