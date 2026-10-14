@@ -101,6 +101,24 @@ describe('traducirErrorBase · de la base a HTTP (RF-56: nunca 500)', () => {
     expect(cuerpo(e).code).toBe(code);
   });
 
+  it('22P02 (un identificador que no es un UUID) → 404 NO_ENCONTRADO', () => {
+    const e = traducirErrorBase(pg('22P02', 'invalid input syntax for type uuid: "abc"'));
+    expect([e.getStatus(), cuerpo(e).code]).toEqual([404, 'NO_ENCONTRADO']);
+  });
+
+  it('P0001 de los triggers por «inspección cerrada» (insertar, confirmar o reemplazar) → 409 INSPECCION_CERRADA', () => {
+    for (const mensaje of ['La inspección está cerrada: no admite más fotos', 'La inspección está cerrada: sus fotos no cambian']) {
+      const e = traducirErrorBase(pg('P0001', mensaje));
+      expect([e.getStatus(), cuerpo(e).code]).toEqual([409, 'INSPECCION_CERRADA']);
+    }
+  });
+
+  it('P0001 de cualquier otro motivo (un trigger que rechaza un cambio) → 503 genérico, sin el texto de la base', () => {
+    const e = traducirErrorBase(pg('P0001', 'Los datos de una foto de la inspección no se pueden modificar'));
+    expect(e.getStatus()).toBe(503);
+    expect(JSON.stringify(e.getResponse())).not.toMatch(/datos de una foto/);
+  });
+
   it('23505 sobre clave_toma (por el mensaje o por el detalle) → 409 CLAVE_TOMA_NO_VALIDA', () => {
     expect(cuerpo(traducirErrorBase(pg('23505', 'duplicate key value violates unique constraint "inspeccion_fotos_clave_toma_uq"'))).code).toBe(
       'CLAVE_TOMA_NO_VALIDA',

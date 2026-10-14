@@ -71,6 +71,10 @@ export function traducirErrorBase(error: unknown): ErrorInspeccion {
       return new ErrorInspeccion('CLAVE_TOMA_NO_VALIDA');
     case 'P0002':
       return new ErrorInspeccion('NO_ENCONTRADO');
+    case '22P02': // un identificador que no es un UUID
+      return new ErrorInspeccion('NO_ENCONTRADO');
+    case 'P0001': // los triggers de la migración B rechazan con este código; solo el cierre tiene respuesta propia
+      return texto.includes('está cerrada') ? new ErrorInspeccion('INSPECCION_CERRADA') : new ErrorInspeccion('NO_DISPONIBLE');
     case '23505':
       if (texto.includes('clave_toma')) return new ErrorInspeccion('CLAVE_TOMA_NO_VALIDA');
       if (texto.includes('inspeccion_fotos_vigente_uq') || texto.includes('inspeccion_fotos_intento_uq')) return new ErrorInspeccion('FOTO_NO_VIGENTE');
