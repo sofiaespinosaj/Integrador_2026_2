@@ -4,6 +4,7 @@ import { BackHandler, StyleSheet, View } from 'react-native';
 import { Aviso } from '@/core/ui/Aviso';
 import { Boton } from '@/core/ui/Boton';
 import { FondoLavado } from '@/core/ui/FondoLavado';
+import { useLavaderoAsignado } from '@/features/lavaderos/application/LavaderoAsignadoContext';
 import { useSeleccionLavado } from '@/features/servicios/application/SeleccionLavadoContext';
 import { useSolicitud } from '@/features/servicios/application/SolicitudContext';
 import { nombreEstado } from '@/features/servicios/domain/estados';
@@ -17,6 +18,7 @@ export default function ConfirmacionScreen() {
   const router = useRouter();
   const { servicioCreado, utcOffsetMinutos, limpiar: limpiarSolicitud } = useSolicitud();
   const { seleccion, limpiar: limpiarSeleccion } = useSeleccionLavado();
+  const { limpiar: limpiarLavadero } = useLavaderoAsignado();
   const saliendo = useRef(false);
 
   const volverAlInicio = useCallback(() => {
@@ -25,7 +27,8 @@ export default function ConfirmacionScreen() {
     router.dismissTo('/' as Href);
     limpiarSolicitud();
     limpiarSeleccion();
-  }, [router, limpiarSolicitud, limpiarSeleccion]);
+    limpiarLavadero();
+  }, [router, limpiarSolicitud, limpiarSeleccion, limpiarLavadero]);
 
   // Sin servicio creado (por ejemplo, se llegó aquí por error) no hay nada que mostrar: al inicio.
   useFocusEffect(

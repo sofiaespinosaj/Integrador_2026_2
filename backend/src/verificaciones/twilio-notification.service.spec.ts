@@ -101,8 +101,8 @@ describe('TwilioNotificationService', () => {
       lavadero: { nombre: 'Lavadero Central', direccion: 'Cra 7 # 45-10' },
     };
 
-    it('genera la plantilla con todas las secciones requeridas', () => {
-      const { to, subject, html, text } = service.generarPlantillaConductorAsignado(payloadBase);
+    it('genera la plantilla con todas las secciones requeridas', async () => {
+      const { to, subject, html, text } = await service.generarPlantillaConductorAsignado(payloadBase);
       expect(to).toBe('laura@example.com');
       expect(subject).toContain('conductor');
       for (const valor of [
@@ -114,16 +114,16 @@ describe('TwilioNotificationService', () => {
       }
     });
 
-    it('no expone UUIDs, cédula ni datos sensibles', () => {
-      const { html, text } = service.generarPlantillaConductorAsignado(payloadBase);
+    it('no expone UUIDs, cédula ni datos sensibles', async () => {
+      const { html, text } = await service.generarPlantillaConductorAsignado(payloadBase);
       const uuid = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
       expect(html).not.toMatch(uuid);
       expect(text).not.toMatch(uuid);
       expect(html.toLowerCase()).not.toMatch(/c[ée]dula|documento/);
     });
 
-    it('escapa HTML de los datos dinámicos', () => {
-      const { html } = service.generarPlantillaConductorAsignado({
+    it('escapa HTML de los datos dinámicos', async () => {
+      const { html } = await service.generarPlantillaConductorAsignado({
         ...payloadBase,
         cliente: { nombre: '<script>x</script>', email: 'laura@example.com' },
       });
@@ -131,8 +131,8 @@ describe('TwilioNotificationService', () => {
       expect(html).toContain('&lt;script&gt;');
     });
 
-    it('muestra texto alterno cuando no hay calificación ni lavadero', () => {
-      const { html } = service.generarPlantillaConductorAsignado({
+    it('muestra texto alterno cuando no hay calificación ni lavadero', async () => {
+      const { html } = await service.generarPlantillaConductorAsignado({
         ...payloadBase,
         conductor: { nombreCompleto: 'Carlos Pérez', calificacion: null },
         lavadero: null,
