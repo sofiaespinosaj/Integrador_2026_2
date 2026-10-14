@@ -334,7 +334,7 @@ describe('ValidadorCalidadEnTrabajador · con el trabajador real', () => {
     expect(nitida.equals(copia)).toBe(true);
   }, 60_000);
 
-  it('el hilo principal sigue respondiendo mientras se analiza: el bucle no se bloquea más de 50 ms', async () => {
+  it('el hilo principal sigue respondiendo mientras se analiza: el bucle no se bloquea', async () => {
     await pool.validar(nitida, 'apaisada'); // calentamiento: los trabajadores ya están cargados
     let ultima = performance.now();
     let mayorRetraso = 0;
@@ -349,6 +349,10 @@ describe('ValidadorCalidadEnTrabajador · con el trabajador real', () => {
     clearInterval(cronometro);
     expect(a.guardable && b.guardable).toBe(true);
     expect(duracion).toBeGreaterThan(100); // el análisis sí es costoso (T19: 120 a 270 ms)…
-    expect(mayorRetraso).toBeLessThan(50); // …y aun así el hilo principal no se detuvo
+    // …y aun así el hilo principal no se detuvo. Si el análisis corriera en el hilo principal, el mayor retraso sería casi toda la
+    // duración de un análisis (115 a 238 ms, T19). Con la suite en paralelo la máquina puede estar saturada, así que además del tope
+    // absoluto se compara contra la duración: bloqueado ≈ 70 % o más; aquí debe quedar muy por debajo.
+    expect(mayorRetraso).toBeLessThan(120);
+    expect(mayorRetraso).toBeLessThan(duracion * 0.35);
   }, 90_000);
 });
