@@ -31,3 +31,18 @@ Tras ejecutar C se espera `ok_permisos = true`.
 - El mayor riesgo del diseño (**cascada con candado**, T14) quedó **comprobado en la base real**: no hay que rediseñar B.
 - El backend puede escribirse sobre `hu13_registrar_toma(…, p_max_intentos)`, `hu13_cerrar_inspeccion` y los códigos `H1301`, `H1302`, `H1303`.
 - Mejora aceptada para C (no para B, que ya está aplicada): las 7 funciones de trigger `hu13_*` quedaron ejecutables por `public`, `anon` y `authenticated` (permiso por defecto; inofensivo, porque una función de trigger no se llama como función normal). C ahora les hace `REVOKE EXECUTE … FROM public, anon, authenticated`; PostgreSQL no comprueba `EXECUTE` cuando el trigger se dispara, así que los triggers siguen funcionando. `C-verificar.sql` y `C-reversa.sql` lo reflejan.
+
+---
+
+## P4 y P5 (2026-10-14): backend desplegado y migración C
+
+| Paso | Resultado |
+|---|---|
+| **P4** backend desplegado (`InspeccionesModule`) | `GET /servicios/<uuid>/inspeccion` sin sesión → 401; `test:hu13` 62/62 |
+| **P5** migración C `20261013000200_hu13_c_permisos_y_politicas.sql` | Ejecutada sin error (guardas de md5 de políticas, `es_admin` y `es_conductor_de` superadas) |
+| `C-verificar.sql` | **`todo_ok = true`**: 4 políticas (solo `SELECT`), RLS activa, `anon` sin `SELECT`, `authenticated` solo `SELECT`, sin privilegios de escritura para la app, `service_role` conserva los suyos, `es_conductor_de` md5 `be693843…` y `SECURITY DEFINER`, las dos políticas del conductor la usan |
+| `prueba-ejecutable.sql` | **`ok_candados = true` y `ok_permisos = true`**: cliente 0 filas (fotos y cabecera), otro conductor 0, asignado 3 y 1, `anon` bloqueado (42501), el asignado y el cliente no escriben (42501), la app no puede llamar a `hu13_cerrar_inspeccion` (42501); cascada T14 y candados T01–T13 siguen verdes |
+| `npm run test:hu13 -- --despues-de-c --confirmo` | **66/66** (los 62 de antes + 4 permisos exigidos) |
+| `npm run test:hu33` | **107/107** (tras el arreglo de `DELETE /cuenta`, commit `79a443e`) |
+
+Las reversas de A, B, C y D **no se usaron**.
