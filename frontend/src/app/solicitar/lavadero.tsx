@@ -6,19 +6,15 @@ import { Aviso } from '@/core/ui/Aviso';
 import { Boton } from '@/core/ui/Boton';
 import { FondoLavado } from '@/core/ui/FondoLavado';
 import { colores, tipografia } from '@/core/ui/tema';
-import { useLavaderoAsignado } from '@/features/lavaderos/application/LavaderoAsignadoContext';
 import { getCatalogoLavaderos } from '@/features/lavaderos/infrastructure/lavaderos.api';
 import type { LavaderoSalida } from '@/features/lavaderos/domain/lavadero';
-import { LavaderoCard } from '@/features/lavaderos/presentation/LavaderoCard';
+import { LavaderoCatalogoCard } from '@/features/lavaderos/presentation/LavaderoCatalogoCard';
 
-export default function SeleccionLavaderoScreen() {
+export default function CatalogoLavaderosScreen() {
   const router = useRouter();
-  const { guardar } = useLavaderoAsignado();
-  
   const [lavaderos, setLavaderos] = useState<LavaderoSalida[]>([]);
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [seleccionado, setSeleccionado] = useState<LavaderoSalida | null>(null);
 
   const cargarLavaderos = useCallback(async () => {
     setCargando(true);
@@ -27,8 +23,8 @@ export default function SeleccionLavaderoScreen() {
       const data = await getCatalogoLavaderos();
       setLavaderos(data);
     } catch (e: any) {
-      console.error('[SeleccionLavaderoScreen] Error al cargar lavaderos:', e?.response?.data ?? e?.message ?? e);
-      setError('No pudimos cargar los lavaderos disponibles. Revisa tu conexión.');
+      console.error('[CatalogoLavaderosScreen] Error al cargar lavaderos:', e?.response?.data ?? e?.message ?? e);
+      setError('No pudimos cargar los lavaderos aliados disponibles. Revisa tu conexión.');
     } finally {
       setCargando(false);
     }
@@ -40,17 +36,16 @@ export default function SeleccionLavaderoScreen() {
     }, [cargarLavaderos])
   );
 
-  const continuar = () => {
-    if (!seleccionado) return;
-    guardar(seleccionado);
-    router.push('/solicitar/fecha-hora' as Href);
+  const irADetalle = (lavadero: LavaderoSalida) => {
+    router.push(`/solicitar/detalle-lavadero?lavaderoId=${encodeURIComponent(lavadero.id)}` as Href);
   };
 
   return (
     <FondoLavado
-      titulo="Elige un lavadero"
-      subtitulo=""
+      titulo="Lavaderos aliados"
+      subtitulo="Elige tu establecimiento favorito en Manizales"
       encabezadoFijo
+      sinTarjeta
       sinScroll
       onVolver={() => router.back()}
     >
@@ -61,13 +56,15 @@ export default function SeleccionLavaderoScreen() {
           contentContainerStyle={styles.lista}
           showsVerticalScrollIndicator={false}
           ListHeaderComponent={
-            <Text style={styles.instrucciones}>Selecciona dónde quieres que lavemos tu vehículo</Text>
+            <Text style={styles.instrucciones}>
+              Selecciona un lavadero para ver sus paquetes y servicios disponibles:
+            </Text>
           }
           ListEmptyComponent={
             cargando ? (
               <View style={styles.centro}>
                 <ActivityIndicator size="large" color={colores.azulMedio} />
-                <Text style={styles.textoCargando}>Buscando lavaderos disponibles...</Text>
+                <Text style={styles.textoCargando}>Cargando catálogo de lavaderos aliados...</Text>
               </View>
             ) : error ? (
               <View style={styles.centro}>
@@ -81,20 +78,8 @@ export default function SeleccionLavaderoScreen() {
             )
           }
           renderItem={({ item }) => (
-            <LavaderoCard
-              lavadero={item}
-              selected={seleccionado?.id === item.id}
-              onSelect={setSeleccionado}
-            />
+            <LavaderoCatalogoCard lavadero={item} onPress={irADetalle} />
           )}
-        />
-      </View>
-
-      <View style={styles.footer}>
-        <Boton 
-          texto="Confirmar lavadero" 
-          deshabilitado={!seleccionado || cargando} 
-          onPress={continuar} 
         />
       </View>
     </FondoLavado>
@@ -113,8 +98,8 @@ const styles = StyleSheet.create({
     gap: 16,
   },
   instrucciones: {
-    marginBottom: 20,
-    fontSize: 15,
+    ...tipografia.cuerpo,
+    marginBottom: 16,
     color: colores.textoSuave,
   },
   textoCargando: {
@@ -122,9 +107,6 @@ const styles = StyleSheet.create({
     color: colores.textoSuave,
   },
   lista: {
-    paddingBottom: 20,
-  },
-  footer: {
-    marginTop: 16,
+    paddingBottom: 32,
   },
 });

@@ -13,6 +13,7 @@ import { Reloj } from '../domain/reloj.js';
 import type { ServicioCreado, ServicioGuardado, SolicitudNuevoServicio } from '../domain/servicio.js';
 import {
   IdDuplicadoError,
+  LavaderoNoDisponibleError,
   ServiciosRepositorio,
   TipoLavadoNoDisponibleError,
 } from '../domain/servicios.repositorio.js';
@@ -20,6 +21,7 @@ import {
 const MSG_IDENTIDAD = 'Verifica tu identidad para solicitar un servicio';
 const MSG_VEHICULO = 'No encontramos ese vehículo';
 const MSG_TIPO = 'El tipo de lavado no existe o no está disponible';
+const MSG_LAVADERO = 'El lavadero seleccionado no está disponible';
 const MSG_HORA = 'La hora elegida ya no está disponible. Elige otra';
 const MSG_ID_AJENO = 'No se pudo crear la solicitud. Intenta de nuevo';
 const MSG_ERROR = 'No pudimos crear tu solicitud. Intenta de nuevo';
@@ -71,6 +73,11 @@ export class CrearServicioUseCase {
     if (!(await this.repositorio.tipoLavadoActivo(solicitud.tipoLavadoId))) {
       throw new BadRequestException(MSG_TIPO);
     }
+    if (solicitud.lavaderoId && this.repositorio.lavaderoActivo) {
+      if (!(await this.repositorio.lavaderoActivo(solicitud.lavaderoId))) {
+        throw new BadRequestException(MSG_LAVADERO);
+      }
+    }
     if (!esHoraRecogidaValida(new Date(solicitud.fechaHoraRecogida), this.reloj.ahora())) {
       throw new BadRequestException(MSG_HORA);
     }
@@ -104,6 +111,7 @@ export class CrearServicioUseCase {
         if (ahoraExiste) return this.delExistente(ahoraExiste, cliente.id);
       }
       if (error instanceof TipoLavadoNoDisponibleError) throw new BadRequestException(MSG_TIPO);
+      if (error instanceof LavaderoNoDisponibleError) throw new BadRequestException(MSG_LAVADERO);
       throw error;
     }
   }

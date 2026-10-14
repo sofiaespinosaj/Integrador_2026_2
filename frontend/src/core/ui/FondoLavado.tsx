@@ -28,13 +28,26 @@ interface Props {
   sinScroll?: boolean;
   // Habilita o deshabilita el desplazamiento del ScrollView (por defecto true)
   scrollEnabled?: boolean;
+  // Quita el recuadro blanco envolvente (tarjeta) para que el contenido fluya libremente en el fondo
+  sinTarjeta?: boolean;
 }
 
-// Pantalla con encabezado azul degradado (logo + burbujas) y una tarjeta blanca para el contenido.
-export function FondoLavado({ titulo, subtitulo, children, encabezadoFijo, onVolver, sinScroll, scrollEnabled = true }: Props) {
+// Pantalla con encabezado azul degradado y opcionalmente tarjeta blanca para el contenido.
+export function FondoLavado({
+  titulo,
+  subtitulo,
+  children,
+  encabezadoFijo,
+  onVolver,
+  sinScroll,
+  scrollEnabled = true,
+  sinTarjeta = false,
+}: Props) {
   const insets = useSafeAreaInsets();
 
   if (encabezadoFijo) {
+    const estiloContenedor = sinTarjeta ? styles.contenedorSinTarjeta : styles.tarjeta;
+
     return (
       <View style={styles.raiz}>
         <StatusBar style="light" />
@@ -61,20 +74,20 @@ export function FondoLavado({ titulo, subtitulo, children, encabezadoFijo, onVol
 
         <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
           {sinScroll ? (
-            <View style={[styles.contenidoFijo, { paddingBottom: insets.bottom + 24 }, { flex: 1 }]}>
-              <View style={[styles.tarjeta, { flex: 1 }]}>
-                {subtitulo ? <Text style={styles.subtitulo}>{subtitulo}</Text> : null}
+            <View style={[styles.contenidoFijo, sinTarjeta && styles.contenidoFijoSinTarjeta, { paddingBottom: insets.bottom + 24 }, { flex: 1 }]}>
+              <View style={[estiloContenedor, { flex: 1 }]}>
+                {subtitulo ? <Text style={sinTarjeta ? styles.subtituloSinTarjeta : styles.subtitulo}>{subtitulo}</Text> : null}
                 {children}
               </View>
             </View>
           ) : (
             <ScrollView
-              contentContainerStyle={[styles.contenidoFijo, { paddingBottom: insets.bottom + 24 }]}
+              contentContainerStyle={[styles.contenidoFijo, sinTarjeta && styles.contenidoFijoSinTarjeta, { paddingBottom: insets.bottom + 24 }]}
               keyboardShouldPersistTaps="handled"
               scrollEnabled={scrollEnabled}
             >
-              <View style={styles.tarjeta}>
-                {subtitulo ? <Text style={styles.subtitulo}>{subtitulo}</Text> : null}
+              <View style={estiloContenedor}>
+                {subtitulo ? <Text style={sinTarjeta ? styles.subtituloSinTarjeta : styles.subtitulo}>{subtitulo}</Text> : null}
                 {children}
               </View>
             </ScrollView>
@@ -169,6 +182,20 @@ const styles = StyleSheet.create({
     shadowRadius: 20,
     shadowOffset: { width: 0, height: 10 },
     elevation: 6,
+  },
+  contenidoFijoSinTarjeta: {
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+  },
+  contenedorSinTarjeta: {
+    flex: 1,
+  },
+  subtituloSinTarjeta: {
+    ...tipografia.cuerpo,
+    fontSize: 14,
+    color: colores.textoSuave,
+    marginBottom: 14,
+    paddingHorizontal: 4,
   },
   titulo: { fontSize: 24, fontWeight: '700', color: colores.texto },
   subtitulo: { marginTop: 4, marginBottom: 20, fontSize: 15, color: colores.textoSuave },

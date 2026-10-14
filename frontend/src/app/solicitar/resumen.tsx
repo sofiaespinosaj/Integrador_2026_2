@@ -17,6 +17,7 @@ import type { ReglasSolicitud } from '@/features/servicios/domain/solicitud';
 import type { TipoLavado } from '@/features/servicios/domain/tipos';
 import { normalizarDireccion, normalizarIndicaciones, validarDireccion } from '@/features/servicios/domain/validaciones';
 import { crearServicio, getCatalogo, getReglas } from '@/features/servicios/infrastructure/servicios.api';
+import { getTiposLavadoPorLavadero, TIPOS_LAVADERO_FALLBACK } from '@/features/lavaderos/infrastructure/lavaderos.api';
 import { PoliticaServicio } from '@/features/servicios/presentation/PoliticaServicio';
 import { ResumenSolicitud, type FilaResumen } from '@/features/servicios/presentation/ResumenSolicitud';
 
@@ -56,10 +57,40 @@ export default function ResumenScreen() {
 
   const cargar = useCallback(async () => {
     try {
-      // En paralelo: reglas con la hora del servidor y catálogo con el precio vigente.
-      const [nuevasReglas, nuevoCatalogo] = await Promise.all([getReglas(), getCatalogo()]);
+      // En paralelo: reglas con la hora del servidor, catálogo express y tipos del lavadero seleccionado si aplica
+      const [nuevasReglas, catalogoExpress, tiposLavadero] = await Promise.all([
+        getReglas(),
+        getCatalogo(),
+        lavadero?.id ? getTiposLavadoPorLavadero(lavadero.id) : Promise.resolve([]),
+      ]);
+
+      const catalogoCompleto: TipoLavado[] = [
+        ...catalogoExpress,
+        ...tiposLavadero.map((t) => ({
+          id: t.id,
+          nombre: t.nombre,
+          descripcion: t.descripcion,
+          precioBase: t.precioBase,
+        })),
+      ];
+
+      // Salvaguarda: si el tipo de lavado seleccionado pertenece a un lavadero y no vino en la API, buscarlo en fallback
+      const tipoId = seleccion?.tipoLavadoId;
+      if (lavadero?.id && tipoId && !catalogoCompleto.some((t) => t.id === tipoId)) {
+        const fallbacks = TIPOS_LAVADERO_FALLBACK[lavadero.id] || [];
+        const extra = fallbacks.find((t) => t.id === tipoId);
+        if (extra) {
+          catalogoCompleto.push({
+            id: extra.id,
+            nombre: extra.nombre,
+            descripcion: extra.descripcion,
+            precioBase: extra.precioBase,
+          });
+        }
+      }
+
       setReglas(nuevasReglas);
-      setCatalogo(nuevoCatalogo);
+      setCatalogo(catalogoCompleto);
       cargadoEn.current = Date.now();
       hayDatos.current = true;
       setRecargaFallida(false);
@@ -73,7 +104,7 @@ export default function ResumenScreen() {
         setFase('error');
       }
     }
-  }, []);
+  }, [lavadero?.id, seleccion?.tipoLavadoId]);
 
   // Al abrir y al volver de editar: vuelve a pedir reglas, catálogo y el estado de la política de servicio.
   const cargarPolitica = politica.cargar;
@@ -192,7 +223,10 @@ export default function ResumenScreen() {
       { etiqueta: 'Tipo de lavado', valor: tipoVigente?.nombre ?? seleccion.resumen.tipoNombre },
       { etiqueta: 'Precio', valor: formatearCop(precioVigente) },
       { etiqueta: 'Vehículo', valor: seleccion.resumen.vehiculoEtiqueta },
-      { etiqueta: 'Lavadero', valor: lavadero?.nombre ?? '—' },
+      { etiqueta: 'Lavadero asignado', valor: lavadero?.nombre ?? '—' },
+      ...(lavadero?.direccion
+        ? [{ etiqueta: 'Dirección del lavadero', valor: lavadero.direccion }]
+        : []),
       { etiqueta: 'Dirección de recogida', valor: normalizarDireccion(datos.direccion), onEditar: () => router.navigate('/solicitar/direccion' as Href) },
       {
         etiqueta: 'Fecha y hora',
@@ -209,6 +243,7 @@ export default function ResumenScreen() {
       titulo="Confirma tu solicitud"
       subtitulo="Revisa los datos antes de confirmar"
       encabezadoFijo
+      sinTarjeta
       onVolver={volver}
     >
       {fase === 'cargando' ? (
@@ -226,7 +261,17 @@ export default function ResumenScreen() {
           {tipoNoDisponible ? (
             <View style={styles.bloque}>
               <Aviso texto="Este tipo de lavado ya no está disponible. Elige otro" />
-              <Boton texto="Elegir otro tipo de lavado" variante="secundario" onPress={() => router.replace('/reservar-lavado' as Href)} />
+              <Boton
+                texto="Elegir otro tipo de lavado"
+                variante="secundario"
+                onPress={() => {
+                  if (lavadero?.id) {
+                    router.replace(`/solicitar/detalle-lavadero?lavaderoId=${lavadero.id}` as Href);
+                  } else {
+                    router.replace('/reservar-lavado' as Href);
+                  }
+                }}
+              />
             </View>
           ) : null}
           {!tipoNoDisponible && !precioValido ? <Aviso texto="Precio no disponible. Vuelve a intentarlo en un momento" /> : null}
