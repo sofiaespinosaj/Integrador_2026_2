@@ -19,7 +19,8 @@
 -- Guardia: se detiene si las políticas actuales no son las que vimos (md5 de su definición) y reconoce si ya se aplicó.
 --   Los md5 de las políticas salen de la consulta 02 (md5_politicas, 2026-10-13) y la guardia comprueba también el md5 de es_admin().
 -- Verificación: C-verificar.sql y prueba-ejecutable.sql · Reversa: C-reversa.sql (sus CREATE POLICY salen de la consulta 02)
--- Política del conductor: usa el JOIN servicios → conductores (no es_conductor_de(), cuya definición no está versionada en el repo); ver design.md §4.
+-- Políticas del conductor: usan es_conductor_de(servicio_id) (SECURITY DEFINER, "conductor asignado al servicio", consulta 03); la guardia
+-- comprueba su md5. Así no dependen del RLS de servicios ni de conductores. Ver design.md §4.
 -- ============================================================
 begin;
 
@@ -30,9 +31,14 @@ declare
   c_md5_fotos        constant text := 'c03768cf6014846fb34891bdedce79ac';
   -- md5 (sin \r) del cuerpo de es_admin() que usan las políticas nuevas (consulta 02, funciones_base).
   c_md5_es_admin     constant text := '53517ae9c9efbcce43597762826a78ba';
+  -- md5 (sin \r) del cuerpo de es_conductor_de(uuid) que usan las políticas del conductor (consulta 03, 2026-10-14): SECURITY DEFINER,
+  -- search_path = public; equivale a «servicios s join conductores d on d.id = s.conductor_id where s.id = p_servicio and d.user_id = auth.uid()».
+  c_md5_es_conductor_de constant text := 'be693843e478020def0aafbcade19996';
   v_md5_i  text;
   v_md5_f  text;
   v_md5_ea text;
+  v_md5_ec text;
+  v_def_ec boolean;
   v_ya_i   boolean;
   v_ya_f   boolean;
 begin
@@ -49,6 +55,17 @@ begin
     from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname = 'es_admin';
   if v_md5_ea is distinct from c_md5_es_admin then
     raise exception 'es_admin() no es la definición esperada (md5 %): no se continúa', v_md5_ea;
+  end if;
+
+  -- es_conductor_de(uuid): las dos políticas del conductor dependen de él. Debe seguir siendo la misma función y SECURITY DEFINER
+  -- (si no lo fuera, volvería a depender del RLS de servicios y conductores).
+  select md5(replace(p.prosrc, E'\r', '')), p.prosecdef into v_md5_ec, v_def_ec
+    from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname = 'es_conductor_de';
+  if v_md5_ec is distinct from c_md5_es_conductor_de then
+    raise exception 'es_conductor_de() no es la definición esperada (md5 %): no se continúa', v_md5_ec;
+  end if;
+  if v_def_ec is distinct from true then
+    raise exception 'es_conductor_de() ya no es SECURITY DEFINER: no se continúa';
   end if;
 
   -- Misma fórmula que la consulta 02 (md5 de pg_policies, no de código pegado: no hay \r que quitar).
@@ -94,11 +111,7 @@ alter table public.inspeccion_fotos enable row level security;
 -- 3. Solo lectura: conductor asignado y administrador -------------------------------
 create policy conductor_asignado_ve_inspeccion on public.inspecciones
   for select to authenticated
-  using (exists (select 1
-                   from public.servicios s
-                   join public.conductores c on c.id = s.conductor_id
-                  where s.id = inspecciones.servicio_id
-                    and c.user_id = (select auth.uid())));
+  using (public.es_conductor_de(servicio_id));
 
 create policy admin_ve_inspeccion on public.inspecciones
   for select to authenticated
@@ -108,10 +121,8 @@ create policy conductor_asignado_ve_fotos on public.inspeccion_fotos
   for select to authenticated
   using (exists (select 1
                    from public.inspecciones i
-                   join public.servicios s on s.id = i.servicio_id
-                   join public.conductores c on c.id = s.conductor_id
                   where i.id = inspeccion_fotos.inspeccion_id
-                    and c.user_id = (select auth.uid())));
+                    and public.es_conductor_de(i.servicio_id)));
 
 create policy admin_ve_fotos on public.inspeccion_fotos
   for select to authenticated

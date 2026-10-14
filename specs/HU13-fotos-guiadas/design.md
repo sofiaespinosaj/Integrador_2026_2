@@ -1,6 +1,6 @@
 # HU13 — Diseño (Fase 2)
 
-Base: `diagnostico.md` (§8 y §10) y `requirements.md` (aprobado con 8 ajustes, ya incorporados). **Nada de esto está ejecutado**: las migraciones son archivos, la base y Storage compartidos no se tocan, `jpeg-js` no está instalado y no hay código de la HU13.
+Base: `diagnostico.md` (§8 y §10) y `requirements.md` (aprobado con 8 ajustes, ya incorporados). **Estado al 2026-10-14:** las migraciones **A, B y D están ejecutadas y verificadas** en la base real (`resultado-migraciones.md`; las reversas no se usaron); la **C está escrita y pendiente** (la ejecuta Sofía, de última, tras el backend y `test:hu13`); **`jpeg-js` 0.4.4 está instalado** (T17); el dominio puro (T10 a T16) está hecho; el resto del backend, la app y la calibración siguen en `tasks.md`. Base y Storage compartidos: solo las ejecuta Sofía.
 
 ## 0. Resumen
 
@@ -74,7 +74,7 @@ stateDiagram-v2
 
 Una **falla dura** (RF-19) no llega a este diagrama: se rechaza sin guardar nada. «Tomada» = `subida`; «validada» = `subida` con `aceptable` calculado.
 
-## 2. Migraciones (archivos, sin ejecutar)
+## 2. Migraciones (A, B y D ejecutadas y verificadas; C pendiente)
 
 Marcas de tiempo únicas y posteriores a `20261012000000`. En LF. Validadas con **pglast 8.5** (analizador de PostgreSQL, en un entorno temporal fuera del repositorio, **sin base**): los 16 `.sql` (migraciones, verificaciones, reversas, prueba y consultas) y **22 cuerpos PL/pgSQL** sin errores. Eso **no prueba el comportamiento ni los nombres de objetos**: lo hacen las verificaciones y la prueba ejecutable al correrlas tú.
 
@@ -87,16 +87,16 @@ Marcas de tiempo únicas y posteriores a `20261012000000`. En LF. Validadas con 
 
 Archivos de apoyo: `consultas/02-guardas-y-respaldo.sql` (solo lectura) y `sql/pendientes/prueba-ejecutable.sql`.
 
-**Consulta 02 resuelta (2026-10-13).** La guardia de **C** ya lleva los md5 reales: políticas de `inspecciones` `7b3cd77512e24c033e9d0bd6f638d7ab`, de `inspeccion_fotos` `c03768cf6014846fb34891bdedce79ac`, y el md5 (sin `\r`) del cuerpo de `es_admin()`, `53517ae9c9efbcce43597762826a78ba`, porque las políticas nuevas dependen de él. La fórmula del md5 de políticas en la guardia es **idéntica** a la de `consultas/02` (mismo orden `policyname`, mismos separadores `:` y `|`, mismo `coalesce` a cadena vacía; comprobado por comparación de texto sin espacios). `es_usuario_app()` (`230b8dad0c5dc340f8417e347e627229`) **no** es usada por B ni por C, por eso no lleva guardia. **Sigue pendiente solo la reversa de C**: necesita las sentencias `crear_politicas` de ese JSON, y el archivo `02-resultado.json` no está en el repositorio ni en la carpeta de trabajo (solo recibí los dos md5); no las invento. `C-reversa.sql` mantiene su centinela en `true` y se detiene hasta pegarlas.
+**Guardias de C resueltas (consultas 02 y 03).** La guardia de **C** lleva los md5 reales: políticas de `inspecciones` `7b3cd77512e24c033e9d0bd6f638d7ab` y de `inspeccion_fotos` `c03768cf6014846fb34891bdedce79ac` (consulta 02, 2026-10-13), y el md5 (sin `\r`) del cuerpo de las dos funciones de las que dependen las políticas nuevas: `es_admin()` `53517ae9c9efbcce43597762826a78ba` (consulta 02) y `es_conductor_de(uuid)` `be693843e478020def0aafbcade19996` (consulta 03, 2026-10-14; además se exige que siga siendo `SECURITY DEFINER`). La fórmula del md5 de políticas en la guardia es **idéntica** a la de `consultas/02` (mismo orden `policyname`, mismos separadores `:` y `|`, mismo `coalesce` a cadena vacía; comprobado por comparación de texto sin espacios). `es_usuario_app()` (`230b8dad0c5dc340f8417e347e627229`) **no** la usan ni B ni C, por eso no lleva guardia. **`C-reversa.sql` está completa (T02)**: lleva las 7 políticas originales pegadas sin modificar y su centinela está en `false`.
 
 ### 2.1 Orden de ejecución y puertas
 
-1. ✅ **Consulta 02 resuelta** (md5 incorporados). 👤 Pendiente: pasarme el arreglo `crear_politicas` del JSON para completar `C-reversa.sql` *(solo lectura; sin esto C no se ejecuta)*.
-2. 🚧 **A** → `A-verificar` (todo_ok). *Aviso 1.*
-3. 🚧 **B** → `B-verificar` y `prueba-ejecutable` (`ok_candados = true`). *Aviso 2.*
-4. 🚧 **D** → `D-verificar`. *Aviso 3.* (puede ir antes o después de B)
-5. Backend desplegado (`npm run build` + `docker restart lavacarti-backend`, **cuando tú lo digas**).
-6. 🚧 **C** (la última) → `C-verificar` y `prueba-ejecutable` otra vez (`ok_permisos = true`). *Aviso 4.* C va de última por una razón práctica: es la que cambia permisos de tablas compartidas, y nada del código existente usa esas tablas con token de usuario (verificado por búsqueda: solo `probar-flujo-hu33.mjs`, con llave de servicio).
+1. ✅ **Hecho:** consulta 02 (T01, md5 incorporados), `C-reversa.sql` completa (T02) y consulta 03 ejecutada (T04): `es_conductor_de` es `SECURITY DEFINER` y equivale a «conductor asignado», por lo que C la usa (§4).
+2. ✅ **A** ejecutada y verificada (`todo_ok = true`). *Aviso 1.*
+3. ✅ **B** ejecutada y verificada (`todo_ok = true`; `prueba-ejecutable` con `ok_candados = true`, incluida la cascada T14). *Aviso 2.*
+4. ✅ **D** ejecutada y verificada (`todo_ok = true`). *Aviso 3.*
+5. ⏳ Backend desplegado (`npm run build` + `docker restart lavacarti-backend`, **cuando tú lo digas**): pendiente.
+6. ⏳ 🚧 **C** (la última, **pendiente**) → `C-verificar` y `prueba-ejecutable` otra vez (`ok_permisos = true`). *Aviso 4.* C va de última por una razón práctica: es la que cambia permisos de tablas compartidas, y nada del código existente usa esas tablas con token de usuario (verificado por búsqueda: solo `probar-flujo-hu33.mjs`, con llave de servicio). Antes de ejecutarla se revisa su diff con Sofía.
 
 Ninguna se ejecuta sin tu confirmación; cada una se detiene sola si su guardia falla.
 
@@ -144,9 +144,9 @@ supabase-js no hace transacciones de varias sentencias; para no dejar una toma c
 | Cliente y conductor leen fotos directo; conductor inserta fotos | Solo lectura para **conductor asignado** y **administrador**. El cliente no ve nada (la HU15 abrirá su lectura). |
 | `admin_todo` (ALL: puede borrar y modificar) | `admin_ve_inspeccion` / `admin_ve_fotos`: solo `SELECT`. |
 
-Políticas nuevas: `conductor_asignado_ve_inspeccion`, `admin_ve_inspeccion`, `conductor_asignado_ve_fotos`, `admin_ve_fotos`. El «asignado» se resuelve con `servicios.conductor_id → conductores.user_id = auth.uid()`. `prueba-ejecutable.sql` (P01–P09) comprueba con tokens simulados que **un cliente y otro conductor no leen ni escriben**, que el asignado **lee pero no escribe**, que `anon` no lee y que la app no puede llamar a las funciones del backend.
+Políticas nuevas: `conductor_asignado_ve_inspeccion`, `admin_ve_inspeccion`, `conductor_asignado_ve_fotos`, `admin_ve_fotos`. El «asignado» se resuelve con **`public.es_conductor_de(servicio_id)`** (ver la decisión de abajo). `prueba-ejecutable.sql` (P01–P09) comprueba con tokens simulados que **un cliente y otro conductor no leen ni escriben**, que el asignado **lee pero no escribe**, que `anon` no lee y que la app no puede llamar a las funciones del backend.
 
-**Decisión sobre `es_conductor_de(servicio_id)`:** se **deja el JOIN** `servicios → conductores` y no se usa esa función. Motivo: su definición **no está versionada en el repositorio** (solo aparece nombrada en consultas de HU09/HU29 y un comentario de HU09 dice que, como `es_conductor_verificado`, usa `auth.uid()`); no puedo comprobar que sea `SECURITY DEFINER` ni que signifique exactamente «conductor asignado al servicio». El JOIN sí depende de que el conductor pueda leer su propio servicio y su fila de `conductores` bajo RLS (ya lo hace el panel); si eso fallara, `prueba-ejecutable.sql` lo detecta (P03/P06 darían 0 filas y `ok_permisos` sería `false`). Mejora opcional, **no bloqueante**: una consulta de solo lectura (`consultas/03`) para traer la definición de `es_conductor_de`; si es `SECURITY DEFINER` y equivale a lo que necesitamos, un cambio posterior de las dos políticas la usaría.
+**Decisión sobre `es_conductor_de(servicio_id)` (revisada tras la consulta 03):** C **usa esa función** en las dos políticas del conductor y descarta el JOIN `servicios → conductores`. La consulta 03 (2026-10-14) mostró que es **`SECURITY DEFINER`**, con `search_path = public` y md5 (sin `\r`) `be693843e478020def0aafbcade19996`, y que equivale a «conductor asignado al servicio»: `servicios s join conductores d on d.id = s.conductor_id where s.id = p_servicio and d.user_id = auth.uid()`. Al ser `SECURITY DEFINER`, las políticas **ya no dependen del RLS de `servicios` ni de `conductores`**. Políticas resultantes: `conductor_asignado_ve_inspeccion` → `using (public.es_conductor_de(servicio_id))`; `conductor_asignado_ve_fotos` → `using (exists (select 1 from public.inspecciones i where i.id = inspeccion_fotos.inspeccion_id and public.es_conductor_de(i.servicio_id)))`. El riesgo que queda es otro: depender de una **función que no está versionada en el repositorio**; se cubre con la guardia de C, que se detiene si su md5 cambia o si deja de ser `SECURITY DEFINER`, y con `C-verificar.sql`, que lo vuelve a medir. `prueba-ejecutable.sql` no cambia (P03 y P06 siguen esperando que el asignado lea).
 
 ## 5. Plantilla de ángulos (dato)
 
@@ -218,7 +218,7 @@ presentation/  inspecciones.controller.ts · dto/
 6. **Decodificar el JPEG ya limpio** con `jpeg-js` (`maxResolutionInMP: 12`, `maxMemoryUsageInMB: 160`, `useTArray`, RGBA). Si no decodifica → 422 `FOTO_ILEGIBLE`. Esto verifica que **el resultado de la limpieza siga decodificando** y que lo que se mide es lo que se guarda (una sola decodificación).
 7. **CPU y memoria:** ver §6.6 (el semáforo limita la memoria; la CPU se protege, si hace falta, con `worker_threads`).
 
-### 6.5 `jpeg-js` — informe previo a instalar (NO instalado)
+### 6.5 `jpeg-js` — informe e instalación (T17, 2026-10-14)
 
 | Dato | Valor |
 |---|---|
@@ -229,6 +229,13 @@ presentation/  inspecciones.controller.ts · dto/
 | `npm audit` | **0 vulnerabilidades** (comprobado en una carpeta temporal con `package-lock.json`, sin tocar el repositorio) |
 | Historial | La 0.4.4 es la versión posterior al bucle infinito registrado como CVE-2022-25851 y trae las opciones de límite de resolución y memoria (ambos datos de memoria: se confirman contra el aviso de seguridad y el README al instalar) |
 | Alternativa descartada | `sharp`: más rápido, pero nativo (binario por plataforma, riesgo en el Dockerfile) |
+
+**Verificado al instalar (T17, 2026-10-14), con lo que se encontró y no con lo recordado:**
+- `git diff`: `backend/package.json` **+1 línea** (`"jpeg-js": "0.4.4"`, exacta, sin `^`) y `backend/package-lock.json` **+7 líneas** (la entrada de `jpeg-js` con su `integrity` y la dependencia en la raíz); `lockfileVersion` sigue en 3 y no se tocó ningún otro paquete.
+- El `package.json` del paquete instalado: versión `0.4.4`, licencia `BSD-3-Clause`, **sin `dependencies`** y con un único script (`test`); **no declara `preinstall`, `install`, `postinstall` ni `prepare`**.
+- Su README y su código (`lib/decoder.js`) confirman las opciones **`maxResolutionInMP`** (por defecto 100) y **`maxMemoryUsageInMB`** (por defecto 512), que lanzan un error en vez de decodificar, además de `useTArray` y `formatAsRGBA`. Por eso se pasan siempre explícitas (12 y 160).
+- `npm audit` del árbol, antes y después de instalar: **6 vulnerabilidades (2 bajas, 1 moderada, 3 altas), idénticas**, todas preexistentes (`@nestjs/mau`, `external-editor`, `inquirer`, `source-map-js`, `tmp`, `undici`); **`jpeg-js` no aparece**. Sin altas ni críticas nuevas.
+- CVE-2022-25851 (bucle infinito, severidad alta, CWE-835): un resultado de búsqueda web que cita el aviso de GitHub **GHSA-xvf7-4v9q-58w6** indica afectadas `< 0.4.4` y corregida en **0.4.4** (GitLab también recomienda `>= 0.4.4`). **No pude abrir la página del aviso desde esta máquina** (sin resolución de nombres), así que no la leí directamente; lo respalda que `npm audit`, que usa esa misma base, no marca `jpeg-js` 0.4.4. Un único agregador (OpenCVE) decía «sin corrección»; contradice a los demás y al propio `npm audit`.
 
 **Riesgos y mitigación:** paquete casi sin mantenimiento → está **detrás de un puerto** (cambiarlo cuesta una clase), se usa solo con entrada ya validada (firma, tamaño, dimensiones y límites del decodificador) y se ejecuta con tope de concurrencia. Se instala **solo en su tarea** con `npx npm@11 install --save-exact jpeg-js@0.4.4`, comprobando `git diff` de `package.json` y `package-lock.json`. Las opciones `maxResolutionInMP`/`maxMemoryUsageInMB` se confirman contra su README al instalar.
 
@@ -414,12 +421,12 @@ La pantalla `inspeccion/[servicioId]` consulta el servicio: si está en `en_cami
 
 ## 14. Riesgos abiertos
 
-1. ~~Políticas actuales desconocidas~~ **Resuelto** (consulta 02): md5 incorporados en la guardia de C. **Pendiente**: el arreglo `crear_politicas` para `C-reversa.sql`.
+1. ~~Políticas actuales desconocidas~~ **Resuelto**: md5 de las políticas (consulta 02) en la guardia de C y `C-reversa.sql` completa (T01 y T02).
 2. **Cascada** (T14) depende del orden de visibilidad de PostgreSQL → se prueba en `BEGIN … ROLLBACK` antes de confiar.
 3. **Nitidez con superficies lisas** → umbrales provisionales y calibración con carros de colores lisos.
 4. **Rotación en Android** no se puede garantizar por lectura de código → prueba manual + rechazo del servidor.
 5. **`jpeg-js` casi sin mantenimiento** → puerto + límites + semáforo.
 6. **Conserva la limitación** de RF-54 (sin candado hacia `en_camino_lavadero`).
-7. **Política del conductor por JOIN** (no por `es_conductor_de`, cuya definición no está en el repo): depende del RLS de `servicios` y `conductores`; lo detecta `prueba-ejecutable.sql`.
+7. **Dependencia de funciones no versionadas** (`es_admin`, `es_conductor_de`): las políticas de C las usan. Ya **no hay riesgo de RLS ajeno** (`es_conductor_de` es `SECURITY DEFINER`); el riesgo que queda es que alguien cambie esas funciones sin que lo sepamos, y está **cubierto con su md5** en la guardia de C y en `C-verificar.sql`.
 8. **Limitador de subidas en memoria**: se reinicia con el contenedor y no se comparte entre instancias; hoy hay una sola instancia.
 9. **Servicio cancelado con inspección en curso**: queda evidencia sin dueño; decisión de retención de Credilondon.

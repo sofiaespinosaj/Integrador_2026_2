@@ -16,6 +16,12 @@ select jsonb_build_object(
   'politicas', (
     select coalesce(jsonb_agg(p.tablename || '.' || p.policyname || ':' || p.cmd order by p.tablename, p.policyname), '[]'::jsonb)
     from pg_policies p where p.schemaname = 'public' and p.tablename in ('inspecciones', 'inspeccion_fotos')),
+  'es_conductor_de', (
+    select jsonb_build_object('md5_sin_cr', md5(replace(p.prosrc, E'\r', '')), 'security_definer', p.prosecdef)
+    from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname = 'es_conductor_de'),
+  'politicas_del_conductor_usan_es_conductor_de', (
+    select coalesce(jsonb_object_agg(p.policyname, coalesce(p.qual, '') like '%es_conductor_de%'), '{}'::jsonb)
+    from pg_policies p where p.schemaname = 'public' and p.policyname in ('conductor_asignado_ve_inspeccion', 'conductor_asignado_ve_fotos')),
   'rls_activa', (
     select jsonb_object_agg(c.relname, c.relrowsecurity) from pg_class c
     where c.oid in ('public.inspecciones'::regclass, 'public.inspeccion_fotos'::regclass)),
@@ -42,6 +48,16 @@ select jsonb_build_object(
   and (select bool_and(has_table_privilege('service_role', t.oid, p))
          from (values ('public.inspecciones'::regclass), ('public.inspeccion_fotos'::regclass)) t(oid)
          cross join unnest(array['SELECT', 'INSERT', 'UPDATE', 'DELETE']) p)
+  -- es_conductor_de sigue siendo la función esperada (md5 de la consulta 03) y SECURITY DEFINER
+  and (select md5(replace(p.prosrc, E'\r', '')) = 'be693843e478020def0aafbcade19996' and p.prosecdef
+         from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname = 'es_conductor_de')
+  -- las dos políticas del conductor la usan
+  and (select count(*) = 2 from pg_policies p
+        where p.schemaname = 'public' and p.policyname in ('conductor_asignado_ve_inspeccion', 'conductor_asignado_ve_fotos')
+          and p.qual like '%es_conductor_de%')
+  and (select count(*) = 4 from pg_policies p
+        where p.schemaname = 'public' and p.tablename in ('inspecciones', 'inspeccion_fotos')
+          and p.policyname in ('admin_ve_inspeccion', 'conductor_asignado_ve_inspeccion', 'admin_ve_fotos', 'conductor_asignado_ve_fotos'))
   -- las 7 funciones de trigger de la migración B ya no son ejecutables por public, anon ni authenticated
   and not exists (select 1 from pg_proc p
                    where p.pronamespace = 'public'::regnamespace
