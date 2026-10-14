@@ -38,7 +38,19 @@ Todo lo de abajo está **sin ejecutar**. Las migraciones las corres tú, en el S
 
 **Aviso 5 — Panel del conductor (HU25/HU29).** HU13 modifica `PanelConductor.tsx` (el botón «Nueva Inspección» navega a `/inspeccion/<id>` en vez de abrir un modal), `ModuloInspeccionIA.tsx` (un subtítulo) y `PanelConductor.fuente.test.ts`. No toca `canalConductor.ts`, `usePanelConductor.ts`, `domain/conductor.ts` ni `registrarUbicacion`.
 
-**Aviso 6 — Backend.** HU13 agrega `InspeccionesModule`, lo registra en `app.module.ts` y agrega la dependencia `jpeg-js@0.4.4` (BSD-3-Clause, sin dependencias).
+**Aviso 6 — Backend (módulo de inspecciones). REDACTADO; se envía al registrar el módulo (T30).**
+
+> **HU13 agrega el módulo `InspeccionesModule` al backend y lo registra en `app.module.ts`** (una línea en `imports` y su `import`; no se modifica ningún otro archivo existente: ni el filtro global de errores, ni los guards, ni `servicios`).
+>
+> **Rutas nuevas** bajo `/servicios/:id/inspeccion` (siete): abrir/retomar, ver avance, subir una foto (multipart, tope de 5 MB), confirmar, descartar, cerrar y pedir la URL firmada de una foto. Escritura solo del conductor asignado; lectura del conductor asignado y del administrador; el cliente recibe 403. **Todas llevan `@PermitePoliticasPendientes`** (una vez iniciada la inspección, el conductor puede seguir con un documento por re-aceptar); la transición a `inspeccion_inicial` (HU09) NO lo lleva.
+>
+> **Dependencia nueva:** `jpeg-js@0.4.4` (versión exacta; BSD-3-Clause; sin dependencias propias; `npm audit` sin hallazgos suyos). Solo la importa un archivo (`validador-calidad-jpegjs.ts`).
+>
+> **Despliegue:** el análisis de las fotos corre en `worker_threads`. `nest build` emite el trabajador (`trabajador-calidad.worker.js`) junto al módulo, en `dist/`; **hay que reconstruir y reiniciar** (`npm run build` + `docker restart lavacarti-backend`) para que existan las rutas. Cada trabajador tiene un tope de memoria (256 MB): si un archivo patológico lo excede, muere ese trabajador, no el servidor. El límite de 20 subidas por minuto por conductor se lleva en memoria (se reinicia con el contenedor; hoy hay una sola instancia).
+>
+> **Base y Storage:** requiere las migraciones A, B y D ya ejecutadas (lo están) y el bucket `inspecciones-fotos`. La migración C (permisos) va **después** de desplegar.
+>
+> **Variables:** usa `SUPABASE_URL` y `SUPABASE_SERVICE_ROLE_KEY`, que ya existen; no hay variables nuevas.
 
 **Aviso 7 — Dependencia entre HU.** La HU13 **no impide** pasar a `en_camino_lavadero` sin una inspección cerrada: ese candado es de la HU15. Tampoco existe hoy el botón de la app para llegar a `en_camino_recogida`.
 
