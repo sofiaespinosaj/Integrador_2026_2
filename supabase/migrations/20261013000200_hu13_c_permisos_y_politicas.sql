@@ -13,6 +13,8 @@
 --   3. Crea solo políticas de SELECT: el conductor ASIGNADO al servicio y el administrador. El cliente no ve nada (la HU15
 --      abrirá su lectura). Toda escritura va por el backend con la llave de servicio (BYPASSRLS), que además pasa por los
 --      triggers de la migración B.
+--   4. REVOKE EXECUTE (public, anon, authenticated) sobre las 7 funciones de trigger hu13_* de la migración B, que quedaron con el
+--      permiso por defecto (mejora de cierre; no afecta a los triggers). hu13_registrar_toma y hu13_cerrar_inspeccion ya se cerraron en B.
 -- Qué NO toca: el script de la HU33 (usa la llave de servicio), service_role, servicios, conductores ni evidencias_lavado.
 -- Guardia: se detiene si las políticas actuales no son las que vimos (md5 de su definición) y reconoce si ya se aplicó.
 --   Los md5 de las políticas salen de la consulta 02 (md5_politicas, 2026-10-13) y la guardia comprueba también el md5 de es_admin().
@@ -114,5 +116,20 @@ create policy conductor_asignado_ve_fotos on public.inspeccion_fotos
 create policy admin_ve_fotos on public.inspeccion_fotos
   for select to authenticated
   using (public.es_admin());
+
+-- 4. Funciones de trigger de la migración B: nadie de la app las ejecuta a mano ------------------------------------
+-- Quedaron con el permiso por defecto (EXECUTE para PUBLIC, anon y authenticated). Es inofensivo, porque una función de
+-- trigger no se puede llamar como función normal, pero se cierra por orden. PostgreSQL NO comprueba EXECUTE cuando el trigger
+-- se dispara (solo al crearlo), así que los triggers siguen funcionando para cualquier rol. service_role conserva su permiso.
+-- hu13_registrar_toma y hu13_cerrar_inspeccion ya se cerraron en la migración B.
+revoke execute on function
+  public.hu13_inspeccion_antes_insert(),
+  public.hu13_inspeccion_antes_update(),
+  public.hu13_inspeccion_antes_delete(),
+  public.hu13_foto_antes_insert(),
+  public.hu13_foto_antes_update(),
+  public.hu13_foto_antes_delete(),
+  public.hu13_bloquear_truncate()
+from public, anon, authenticated;
 
 commit;

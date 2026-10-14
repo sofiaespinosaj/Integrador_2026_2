@@ -22,6 +22,17 @@ drop policy if exists conductor_asignado_ve_inspeccion on public.inspecciones;
 
 grant all on table public.inspecciones, public.inspeccion_fotos to anon, authenticated;
 
+-- Devuelve el permiso por defecto (EXECUTE para PUBLIC, anon y authenticated) a las 7 funciones de trigger de la migración B.
+grant execute on function
+  public.hu13_inspeccion_antes_insert(),
+  public.hu13_inspeccion_antes_update(),
+  public.hu13_inspeccion_antes_delete(),
+  public.hu13_foto_antes_insert(),
+  public.hu13_foto_antes_update(),
+  public.hu13_foto_antes_delete(),
+  public.hu13_bloquear_truncate()
+to public, anon, authenticated;
+
 drop policy if exists admin_todo on public.inspeccion_fotos;
 drop policy if exists conductor_sube_fotos on public.inspeccion_fotos;
 drop policy if exists participantes_ven_fotos on public.inspeccion_fotos;

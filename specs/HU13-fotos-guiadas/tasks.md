@@ -27,13 +27,13 @@ Rama: `feature/HU13-fotos-guiadas`. Base: `requirements.md` y `design.md` aproba
 
 ### Bloque 0b — Base de datos y Storage, primera ronda (🚧 las ejecutas tú, **antes de escribir el backend**)
 
-Motivo del orden: la cascada (T14 de la prueba ejecutable) es el mayor riesgo y el backend se escribe sobre las funciones `hu13_*` y los códigos `H1301`-`H1303`; si hubiera que rediseñar B, es mejor saberlo antes de escribir código. **Me detengo aquí** hasta que me pases los JSON. Los avisos redactados están en `avisos-equipo.md`.
+Motivo del orden: la cascada (T14 de la prueba ejecutable) es el mayor riesgo y el backend se escribe sobre las funciones `hu13_*` y los códigos `H1301`-`H1303`; si hubiera que rediseñar B, es mejor saberlo antes de escribir código. **Hecho:** resultados en `resultado-migraciones.md`. Los avisos redactados están en `avisos-equipo.md`.
 
 | ID | Tarea | Aviso previo | Verificación (JSON) | Reversa |
 |---|---|---|---|---|
-| **P1 🚧👤** | **Migración A** `20261013000000_hu13_a_esquema_inspeccion.sql` | **Aviso 1** | `A-verificar.sql` → `todo_ok = true` | `A-reversa.sql` |
-| **P2 🚧👤** | **Migración B** `20261013000100_hu13_b_candados.sql` | **Aviso 2** | `B-verificar.sql` → `todo_ok = true` · `prueba-ejecutable.sql` (BEGIN…ROLLBACK) → **`ok_candados = true`** (T01-T14, incluida la **cascada** y el **tope de intentos**) | `B-reversa.sql` |
-| **P3 🚧👤** | **Migración D** `20261013000300_hu13_d_bucket_privado.sql` (puede ir antes o después de B) | **Aviso 3** | `D-verificar.sql` → `todo_ok = true` | `D-reversa.sql` (solo si el bucket está vacío) |
+| **P1 ✅** | **Migración A** (ejecutada; `todo_ok = true`; reversa no usada) `20261013000000_hu13_a_esquema_inspeccion.sql` | **Aviso 1** | `A-verificar.sql` → `todo_ok = true` | `A-reversa.sql` |
+| **P2 ✅** | **Migración B** (ejecutada; `todo_ok = true` y `ok_candados = true`, incluida la cascada T14; reversa no usada) `20261013000100_hu13_b_candados.sql` | **Aviso 2** | `B-verificar.sql` → `todo_ok = true` · `prueba-ejecutable.sql` (BEGIN…ROLLBACK) → **`ok_candados = true`** (T01-T14, incluida la **cascada** y el **tope de intentos**) | `B-reversa.sql` |
+| **P3 ✅** | **Migración D** (ejecutada; `todo_ok = true`) `20261013000300_hu13_d_bucket_privado.sql` (puede ir antes o después de B) | **Aviso 3** | `D-verificar.sql` → `todo_ok = true` | `D-reversa.sql` (solo si el bucket está vacío) |
 
 Cada migración se detiene sola si su guardia falla. **No ejecuto ninguna.** Orden: **P1 → P2 → P3** (D puede ir antes o después de B, pero antes del backend).
 
@@ -85,7 +85,7 @@ Cada migración se detiene sola si su guardia falla. **No ejecuto ninguna.** Ord
 | ID | Tarea | Aviso previo | Verificación (JSON) | Reversa |
 |---|---|---|---|---|
 | **P4 🚧👤** | **Backend desplegado:** `npm run build` + `docker restart lavacarti-backend` **cuando tú lo digas**. | Aviso 6 | las rutas responden; sin errores de arranque | volver al `dist` anterior |
-| **P5 🚧👤** | **Migración C** `20261013000200_hu13_c_permisos_y_politicas.sql` — **la última**, con `C-reversa.sql` ya completa (T02) | **Aviso 4** (incluye: `anon` pierde **todos** los privilegios) | `C-verificar.sql` → `todo_ok = true` · `prueba-ejecutable.sql` → **`ok_permisos = true`** (cliente y otro conductor no leen ni escriben; el asignado lee pero no escribe; `anon` no lee) | `C-reversa.sql` |
+| **P5 🚧👤** | **Migración C** (ahora **incluye el `REVOKE EXECUTE` de las 7 funciones de trigger `hu13_*`**; `C-verificar` y `C-reversa` lo reflejan) `20261013000200_hu13_c_permisos_y_politicas.sql` — **la última**, con `C-reversa.sql` ya completa (T02) | **Aviso 4** (incluye: `anon` pierde **todos** los privilegios) | `C-verificar.sql` → `todo_ok = true` · `prueba-ejecutable.sql` → **`ok_permisos = true`** (cliente y otro conductor no leen ni escriben; el asignado lee pero no escribe; `anon` no lee) | `C-reversa.sql` |
 
 La migración C se detiene sola si su guardia falla. **No ejecuto ninguna.** `C-reversa.sql` ya está completa (T02). **Antes de P5:** la consulta 03 ejecutada (T04), `test:hu13` y `test:hu33` pasados con P1-P4, y el aviso 4 enviado.
 
@@ -136,9 +136,9 @@ La migración C se detiene sola si su guardia falla. **No ejecuto ninguna.** `C-
 | Puerta | Qué | Quién | Aviso |
 |---|---|---|---|
 | T01 ✅ / T02 ✅ | Políticas originales pegadas en `C-reversa.sql` | hecho | — |
-| P1 🚧 | Migración A (**antes del Bloque 1**) | 👤 | Aviso 1 |
-| P2 🚧 | Migración B + prueba ejecutable (**antes del Bloque 1**) | 👤 | Aviso 2 |
-| P3 🚧 | Migración D (**antes del Bloque 1**) | 👤 | Aviso 3 |
+| P1 ✅ | Migración A | hecho | Aviso 1 |
+| P2 ✅ | Migración B + prueba ejecutable | hecho | Aviso 2 |
+| P3 ✅ | Migración D | hecho | Aviso 3 |
 | T17 🚧 | Instalar `jpeg-js` 0.4.4 (reporte previo, versión exacta) | 👤 yo instalo tras tu OK | Aviso 6 |
 | T04 👤 | Ejecutar la consulta 03 (`es_conductor_de`) antes de P5 | 👤 | — |
 | T19 | Medir costo de decodificar (permiso antes de ejecutar) | 👤 | — |

@@ -42,4 +42,18 @@ select jsonb_build_object(
   and (select bool_and(has_table_privilege('service_role', t.oid, p))
          from (values ('public.inspecciones'::regclass), ('public.inspeccion_fotos'::regclass)) t(oid)
          cross join unnest(array['SELECT', 'INSERT', 'UPDATE', 'DELETE']) p)
+  -- las 7 funciones de trigger de la migración B ya no son ejecutables por public, anon ni authenticated
+  and not exists (select 1 from pg_proc p
+                   where p.pronamespace = 'public'::regnamespace
+                     and p.proname in ('hu13_inspeccion_antes_insert', 'hu13_inspeccion_antes_update', 'hu13_inspeccion_antes_delete',
+                                       'hu13_foto_antes_insert', 'hu13_foto_antes_update', 'hu13_foto_antes_delete',
+                                       'hu13_bloquear_truncate')
+                     and (has_function_privilege('anon', p.oid, 'execute')
+                          or has_function_privilege('authenticated', p.oid, 'execute')
+                          or exists (select 1 from aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a
+                                      where a.grantee = 0 and a.privilege_type = 'EXECUTE')))
+  -- y los triggers siguen activos
+  and (select count(*) = 8 from pg_trigger g
+        where g.tgrelid in ('public.inspecciones'::regclass, 'public.inspeccion_fotos'::regclass)
+          and g.tgname like 'hu13\_%' and g.tgenabled = 'O')
 ) as verificacion_c;
