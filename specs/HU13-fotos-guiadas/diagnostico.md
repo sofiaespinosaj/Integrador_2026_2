@@ -118,12 +118,38 @@ Solo `backend/scripts/probar-flujo-hu33.mjs` (líneas 441-444, 484-488, 613-639)
 | App · `vitest run` | **964 pasan, 3 fallan** (62 archivos, 1 con fallos) | Fallan 3 pruebas de fuente en `home/application/solicitar.fuente.test.ts` (Inicio vs. Reservar lavado), de otra HU. La cifra de 829 ya no aplica. |
 | App · `expo lint` | **9 errores y 17 advertencias** | En `perfil.tsx`, `legal/[doc].tsx`, `usePanelConductor.ts:93`, `AsignacionCard.tsx`, `ubicacionConductor.ts`, `useHomeCliente.ts`, `MapaPinFijo.tsx`, `PantallaEscanearTarjeta.tsx` y pruebas de otras HU. Ninguno es de HU13. (La cifra previa era 7 y 9.) |
 | App · `expo export --platform android` | **OK** (exit 0) | Salida en carpeta temporal fuera del repo. |
-| Backend · `tsc --noEmit` | **4 errores**, todos en `src/common/redis/redis.service.ts` | **Entorno**: `ioredis` está en `package.json` (HU08) pero **no está instalado en mi `node_modules`**. |
-| Backend · `vitest run` | **2006 pruebas pasan; 4 suites no cargan** (68 archivos) | Son `redis.service`, `asignacion.service`, `asignacion.cron` y `asignacion.controller`: mismo motivo. |
-| Backend · lint (oxlint) | **0 errores, 3 advertencias** | Igual que la línea previa. |
-| Backend · `test:e2e` | **18 de 18 archivos no cargan**, sin pruebas ejecutadas | Comprobado antes de correrlo: usa mocks y credenciales falsas (`vitest.config.e2e.ts`) y nunca llega a Supabase. Falla por `ioredis` ausente (lo importa `AppModule`). El «1 fallo previo por 429» no se pudo reproducir. |
+| Backend · `tsc --noEmit` | **0 errores** | Tras `npx npm@11 install` sin nombres de paquetes (instaló `ioredis`, ya declarado); `package.json` y `package-lock.json` **no cambiaron**. Antes: 4 errores por `ioredis` ausente. |
+| Backend · `vitest run` | **2029 pasan, 0 fallan** (68 archivos) | Antes 2006 y 4 suites sin cargar. |
+| Backend · lint (oxlint) | **0 errores, 5 advertencias** | Todas de otras HU (`supabase-vehiculos.repositorio.ts`, `didit-licencia.service.spec.ts`, `asignacion.cron.ts`…). |
+| Backend · `test:e2e` | **382 pasan, 2 fallan** (18 archivos) | Con mocks y credenciales falsas. Fallan: `auth.e2e-spec.ts` «429 en el registro número 11» (el 429 llega antes: es el «fallo previo por 429») y `servicios-crear.e2e-spec.ts` «lavaderoId → 400 por campo no permitido» (responde «El lavadero no es válido»; viene de HU06/HU07). Ninguno es de HU13. |
 
-**Pendiente tuyo:** `ioredis` ya figura en `backend/package.json`; para medir bien el backend basta un `npm install` en `backend/` (npm 11). No lo hice sin tu permiso. Con eso deberían volver a cargar los 4 errores de tsc, las 4 suites y el e2e. Las cifras son la línea base **tal como está hoy en mi entorno**.
+### Avisos para otros equipos (no se corrigen en la HU13)
+- **App, `home/application/solicitar.fuente.test.ts`**: 3 pruebas de fuente fallan en `develop` (Inicio vs. «Reservar lavado»). Cifras de la app: 964 pasan, 3 fallan.
+- **App, `expo lint`**: subió de 7 a **9 errores** (17 advertencias) por código de otras HU: `perfil.tsx`, `legal/[doc].tsx`, `usePanelConductor.ts:93`, `AsignacionCard.tsx`, entre otros.
+- **Backend e2e**: los 2 fallos de arriba (registro 429 y `lavaderoId`).
 
-## 10. Siguiente paso
-Falta el JSON de `consultas/01-tablas-existentes.sql`. Con él: actualizo este diagnóstico, rediseño el modelo (extender `inspecciones` e `inspeccion_fotos`, destino de `foto_url`, filas previas), escribo `requirements.md` (Fase 1) y me detengo.
+## 10. Adenda 2: resultado de la consulta 01 y decisiones de seguridad
+
+Las tres tablas (`inspecciones`, `inspeccion_fotos`, `evidencias_lavado`) tienen **0 filas**: se pueden alterar sin migrar datos.
+
+**A. `inspecciones` como cabecera.** Ya tiene `UNIQUE (servicio_id, tipo)` y el enum `tipo` = `inicial|final`. Se usa tal cual. **No** se reutilizan `confirmado_conductor_at` ni las columnas de IA, kilometraje y aceptación (son de HU14/15/19). Se agregan columnas propias, nulables o con default: `estado` (`en_curso|cerrada`, con CHECK, default `en_curso`), `cerrada_por`, `cerrada_at` y `version_plantilla`. Cerrar la inspección en HU13 **no** equivale a la confirmación del reporte de IA de HU15.
+
+**B. `inspeccion_fotos`.** `foto_url` es `text NOT NULL`: guardará la **ruta opaca privada** del bucket (nunca una URL), documentada con `COMMENT ON COLUMN`; no se duplica la columna. `angulo` es `varchar(50)` sin CHECK y el script de HU33 inserta `'frontal'`: el identificador de la plantilla será **`frontal`** (etiqueta «Frente») y **no se agrega CHECK**; el backend valida contra la plantilla. Se agregan con ALTER (nulables o con default): `intento`, `estado` (`subida|confirmada|reemplazada|descartada`, con CHECK), `metricas` jsonb, `aceptable`, `problemas`, `con_advertencias`, `confirmada_por`, `confirmada_at`. Índice único parcial: un solo registro vigente por (`inspeccion_id`, `angulo`), y orden de intentos.
+
+**C. Hueco de seguridad existente que la HU13 cierra.** Hoy: cliente y conductor pueden hacer UPDATE de cualquier columna de `inspecciones` (`participantes_actualizan_inspeccion`); ambos leen las fotos directo (`participantes_ven_fotos`); el conductor inserta fotos por la API saltándose la validación (`conductor_sube_fotos`); `anon` y `authenticated` tienen todos los privilegios de tabla; y `admin_todo` (ALL) permite borrar y modificar evidencia. Diseño, con la disciplina de HU09 sobre `historial_estados`:
+1. `REVOKE INSERT, UPDATE, DELETE, TRUNCATE` a `anon` y `authenticated` sobre `inspecciones` e `inspeccion_fotos`.
+2. Eliminar las políticas de escritura de `authenticated`: toda escritura va por el backend con la llave de servicio.
+3. `SELECT` solo para el conductor asignado del servicio y el administrador. **El cliente no ve nada** en esta HU; la HU15 abrirá su lectura.
+4. `admin_todo` pasa a solo `SELECT`.
+5. Un trigger de candado impide UPDATE de los campos de evidencia y DELETE de una foto confirmada **incluso con la llave de servicio**, salvo el flujo previsto: reemplazo = fila nueva con `intento + 1` y la anterior pasa a `reemplazada`.
+6. Verificación: el script de HU33 usa la llave de servicio, así que no depende de estas políticas; queda sin editar (F). Se entrega verificación (JSON con `todo_ok`, incluido que un token de cliente y uno de otro conductor **no puedan leer ni escribir**) y reversa.
+Esto cambia permisos y políticas de tablas compartidas: **puerta de aprobación y aviso al equipo**.
+
+**D. Archivos huérfanos.** El `ON DELETE CASCADE` desde `servicios` borra filas, pero **no los objetos del bucket**. Riesgo: archivos huérfanos con datos de clientes. Mitigación: una tarea de limpieza (barrido de objetos sin fila) y una nota en el README; el plazo de retención es decisión de negocio.
+
+**E. `evidencias_lavado` (HU16/HU17).** No se toca. Observación para ese equipo: su política `conductor_gestiona_evidencias` es `ALL` y permite borrar. Va en el README.
+
+**F. Script de HU33.** `probar-flujo-hu33.mjs` debe seguir funcionando **sin editarlo**: por eso todas las columnas nuevas son nulables o con default, no hay CHECK sobre `angulo` y `foto_url` sigue siendo texto.
+
+## 11. Siguiente paso
+Fase 1: `requirements.md`. Me detengo ahí hasta tu aprobación.
