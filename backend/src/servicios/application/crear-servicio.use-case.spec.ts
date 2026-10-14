@@ -7,6 +7,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import type { Reloj } from '../domain/reloj.js';
+import { MENSAJE_FUERA_DE_COBERTURA } from '../domain/cobertura-manizales.js';
 import type { ServicioGuardado, SolicitudNuevoServicio } from '../domain/servicio.js';
 import {
   IdDuplicadoError,
@@ -195,6 +196,47 @@ describe('CrearServicioUseCase', () => {
       const { repo, useCase } = preparar();
       repo.contarActivas.mockResolvedValue(2);
       expect((await useCase.execute('u-1', SOLICITUD)).creado).toBe(true);
+    });
+
+    describe('HU14 — cobertura estricta de Manizales', () => {
+      it('rechaza coordenadas fuera de Manizales (ej. Pereira) con 400 y mensaje reglamentario', async () => {
+        const { repo, useCase } = preparar();
+        const e = await fallo(
+          useCase.execute('u-1', {
+            ...SOLICITUD,
+            latitud: 4.8133,
+            longitud: -75.6961,
+          }),
+        );
+        expect(e).toBeInstanceOf(BadRequestException);
+        expect(e.message).toBe(MENSAJE_FUERA_DE_COBERTURA);
+        expect(repo.contarActivas).not.toHaveBeenCalled();
+        expect(repo.crear).not.toHaveBeenCalled();
+      });
+
+      it('rechaza coordenadas de Bogotá con 400', async () => {
+        const { repo, useCase } = preparar();
+        const e = await fallo(
+          useCase.execute('u-1', {
+            ...SOLICITUD,
+            latitud: 4.6097,
+            longitud: -74.0817,
+          }),
+        );
+        expect(e).toBeInstanceOf(BadRequestException);
+        expect(e.message).toBe(MENSAJE_FUERA_DE_COBERTURA);
+      });
+
+      it('acepta coordenadas válidas dentro de Manizales (ej. El Cable)', async () => {
+        const { repo, useCase } = preparar();
+        const resultado = await useCase.execute('u-1', {
+          ...SOLICITUD,
+          latitud: 5.056,
+          longitud: -75.489,
+        });
+        expect(resultado.creado).toBe(true);
+        expect(repo.crear).toHaveBeenCalledTimes(1);
+      });
     });
 
     it('orden: vehículo → tipo → hora → límite (el primero que falla manda)', async () => {
