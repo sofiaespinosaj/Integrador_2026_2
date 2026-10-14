@@ -18,7 +18,7 @@
 --      CASCADE el padre ya fue borrado cuando corre el DELETE del hijo, así que borrar un servicio con fotos confirmadas sigue
 --      funcionando (limpieza de test:hu13, probar-flujo-hu33.mjs); un DELETE directo sobre la foto o la inspección falla.
 --   3. Dos funciones SECURITY INVOKER, ejecutables solo por service_role, para que el backend haga en UNA transacción lo que
---      supabase-js no puede: hu13_registrar_toma (reemplazo + nueva fila + idempotencia por clave_toma) y hu13_cerrar_inspeccion
+--      supabase-js no puede: hu13_registrar_toma (reemplazo + nueva fila + idempotencia por clave_toma + tope de intentos) y hu13_cerrar_inspeccion
 --      (verifica obligatorios, descarta lo pendiente y cierra).
 -- Qué NO toca: funciones, triggers o políticas existentes. search_path = public, pg_temp en todas las funciones nuevas.
 -- Guardia: se detiene si falta la migración A. Se puede repetir (create or replace / drop trigger if exists, solo nombres hu13_*).
@@ -215,8 +215,13 @@ create trigger hu13_foto_trunc before truncate on public.inspeccion_fotos
   for each statement execute function public.hu13_bloquear_truncate();
 
 -- 4. Funciones del backend (solo service_role) -------------------------------------
--- Registra una toma: idempotente por clave_toma; marca como reemplazada la toma vigente del ángulo y crea la fila nueva con
--- intento + 1, todo en una transacción. Bloquea la fila de la inspección para serializar tomas simultáneas.
+-- Registra una toma, todo en UNA transacción y con la fila de la inspección bloqueada (FOR UPDATE), que serializa las tomas simultáneas:
+--   · idempotente por clave_toma: si la clave ya existe PARA ESTA inspección Y ESTE ángulo devuelve esa toma (repetida = true);
+--     si la clave existe pero es de otra inspección u otro ángulo → H1303 (clave_toma_no_valida);
+--   · inspección cerrada → H1301 (inspeccion_cerrada);
+--   · tope de intentos por ángulo (p_max_intentos, obligatorio; lo manda el backend, hoy 8) → H1302 (demasiados_intentos);
+--   · marca como reemplazada la toma vigente del ángulo y crea la fila nueva con intento + 1.
+-- SQLSTATE propios (H13xx) para que el backend distinga los errores sin leer mensajes.
 create or replace function public.hu13_registrar_toma(
   p_inspeccion_id uuid,
   p_angulo        text,
@@ -224,7 +229,8 @@ create or replace function public.hu13_registrar_toma(
   p_ruta          text,
   p_metricas      jsonb,
   p_aceptable     boolean,
-  p_problemas     jsonb
+  p_problemas     jsonb,
+  p_max_intentos  integer
 ) returns jsonb
  language plpgsql
  set search_path to 'public', 'pg_temp'
@@ -234,26 +240,35 @@ declare
   v_foto    public.inspeccion_fotos;
   v_intento integer;
 begin
+  if p_max_intentos is null or p_max_intentos < 1 then
+    raise exception 'p_max_intentos no es válido';
+  end if;
+
   select i.estado into v_estado from inspecciones i where i.id = p_inspeccion_id for update;
   if v_estado is null then
     raise exception 'inspeccion_no_existe' using errcode = 'P0002';
   end if;
 
-  select * into v_foto from inspeccion_fotos f
-   where f.inspeccion_id = p_inspeccion_id and f.clave_toma = p_clave_toma;
+  select * into v_foto from inspeccion_fotos f where f.clave_toma = p_clave_toma;
   if found then
+    if v_foto.inspeccion_id is distinct from p_inspeccion_id or v_foto.angulo is distinct from p_angulo then
+      raise exception 'clave_toma_no_valida' using errcode = 'H1303';
+    end if;
     return jsonb_build_object('repetida', true, 'foto', to_jsonb(v_foto));
   end if;
 
   if v_estado <> 'en_curso' then
-    raise exception 'inspeccion_cerrada' using errcode = 'P0001';
+    raise exception 'inspeccion_cerrada' using errcode = 'H1301';
+  end if;
+
+  select coalesce(max(f.intento), 0) + 1 into v_intento
+    from inspeccion_fotos f where f.inspeccion_id = p_inspeccion_id and f.angulo = p_angulo;
+  if v_intento > p_max_intentos then
+    raise exception 'demasiados_intentos' using errcode = 'H1302';
   end if;
 
   update inspeccion_fotos f set estado = 'reemplazada'
    where f.inspeccion_id = p_inspeccion_id and f.angulo = p_angulo and f.estado in ('subida', 'confirmada');
-
-  select coalesce(max(f.intento), 0) + 1 into v_intento
-    from inspeccion_fotos f where f.inspeccion_id = p_inspeccion_id and f.angulo = p_angulo;
 
   insert into inspeccion_fotos (inspeccion_id, angulo, foto_url, intento, clave_toma, metricas, aceptable, problemas)
   values (p_inspeccion_id, p_angulo, p_ruta, v_intento, p_clave_toma, p_metricas, p_aceptable, coalesce(p_problemas, '[]'::jsonb))
@@ -301,8 +316,8 @@ begin
   return jsonb_build_object('cerrada', true, 'repetida', false);
 end $function$;
 
-revoke all on function public.hu13_registrar_toma(uuid, text, uuid, text, jsonb, boolean, jsonb) from public, anon, authenticated;
-grant execute on function public.hu13_registrar_toma(uuid, text, uuid, text, jsonb, boolean, jsonb) to service_role;
+revoke all on function public.hu13_registrar_toma(uuid, text, uuid, text, jsonb, boolean, jsonb, integer) from public, anon, authenticated;
+grant execute on function public.hu13_registrar_toma(uuid, text, uuid, text, jsonb, boolean, jsonb, integer) to service_role;
 revoke all on function public.hu13_cerrar_inspeccion(uuid, uuid, text[], integer) from public, anon, authenticated;
 grant execute on function public.hu13_cerrar_inspeccion(uuid, uuid, text[], integer) to service_role;
 

@@ -95,9 +95,9 @@ begin
     -- ---- Candados (migración B) ----------------------------------------------------
     insert into inspecciones (servicio_id, tipo) values (v_serv, 'inicial') returning id into v_insp;
 
-    x := public.hu13_registrar_toma(v_insp, 'frontal', v_k1, v_insp::text || '/a.jpg', '{"nitidez":100}'::jsonb, true, '[]'::jsonb);
+    x := public.hu13_registrar_toma(v_insp, 'frontal', v_k1, v_insp::text || '/a.jpg', '{"nitidez":100}'::jsonb, true, '[]'::jsonb, 8);
     r := r || jsonb_build_object('T01_registrar', (x ->> 'repetida') = 'false' and (x -> 'foto' ->> 'intento') = '1');
-    x := public.hu13_registrar_toma(v_insp, 'frontal', v_k1, v_insp::text || '/a.jpg', '{"nitidez":100}'::jsonb, true, '[]'::jsonb);
+    x := public.hu13_registrar_toma(v_insp, 'frontal', v_k1, v_insp::text || '/a.jpg', '{"nitidez":100}'::jsonb, true, '[]'::jsonb, 8);
     select count(*) into v_n from inspeccion_fotos where inspeccion_id = v_insp;
     r := r || jsonb_build_object('T02_idempotente', (x ->> 'repetida') = 'true' and v_n = 1);
 
@@ -114,11 +114,27 @@ begin
     r := r || jsonb_build_object('T06_delete_directo_falla',
            pg_temp.intentar(format('delete from inspeccion_fotos where id = %L', v_foto), null, 'postgres') like 'bloqueado%');
 
-    x := public.hu13_registrar_toma(v_insp, 'frontal', v_k2, v_insp::text || '/b.jpg', '{"nitidez":90}'::jsonb, false, '["borrosa"]'::jsonb);
+    x := public.hu13_registrar_toma(v_insp, 'frontal', v_k2, v_insp::text || '/b.jpg', '{"nitidez":90}'::jsonb, false, '["borrosa"]'::jsonb, 8);
     select count(*) into v_n from inspeccion_fotos where inspeccion_id = v_insp and angulo = 'frontal' and estado in ('subida', 'confirmada');
     r := r || jsonb_build_object('T07_reemplazo',
            (x -> 'foto' ->> 'intento') = '2' and v_n = 1
            and (select estado from inspeccion_fotos where id = v_foto) = 'reemplazada');
+
+    -- T07b: la misma clave con OTRO ángulo no se acepta (H1303); T07c: tope de intentos (H1302) con p_max_intentos = 2
+    begin
+      perform public.hu13_registrar_toma(v_insp, 'trasera', v_k2, 'x', '{}'::jsonb, true, '[]'::jsonb, 8);
+      r := r || jsonb_build_object('T07b_clave_con_otro_angulo', false);
+    exception when others then
+      get stacked diagnostics v_state = returned_sqlstate;
+      r := r || jsonb_build_object('T07b_clave_con_otro_angulo', v_state = 'H1303');
+    end;
+    begin
+      perform public.hu13_registrar_toma(v_insp, 'frontal', gen_random_uuid(), 'x', '{}'::jsonb, true, '[]'::jsonb, 2);
+      r := r || jsonb_build_object('T07c_tope_de_intentos', false);
+    exception when others then
+      get stacked diagnostics v_state = returned_sqlstate;
+      r := r || jsonb_build_object('T07c_tope_de_intentos', v_state = 'H1302');
+    end;
 
     r := r || jsonb_build_object('T08_no_se_inserta_confirmada',
            pg_temp.intentar(format('insert into inspeccion_fotos (inspeccion_id, angulo, foto_url, estado, confirmada_por, confirmada_at) values (%L, %L, %L, %L, %L, now())',
@@ -129,7 +145,7 @@ begin
 
     update inspeccion_fotos set estado = 'confirmada', confirmada_por = v_cond_u, con_advertencias = true
      where inspeccion_id = v_insp and angulo = 'frontal' and estado = 'subida';
-    perform public.hu13_registrar_toma(v_insp, 'trasera', v_k3, v_insp::text || '/c.jpg', '{}'::jsonb, true, '[]'::jsonb);
+    perform public.hu13_registrar_toma(v_insp, 'trasera', v_k3, v_insp::text || '/c.jpg', '{}'::jsonb, true, '[]'::jsonb, 8);
     update inspeccion_fotos set estado = 'confirmada', confirmada_por = v_cond_u where inspeccion_id = v_insp and angulo = 'trasera' and estado = 'subida';
 
     -- Permisos ANTES de cerrar (hay fotos que ver). Después de la migración C todos deben salir «bloqueado» o 0 filas visibles.
@@ -156,16 +172,17 @@ begin
     r := r || jsonb_build_object('T10b_cierre_idempotente', (x ->> 'repetida') = 'true');
 
     begin
-      perform public.hu13_registrar_toma(v_insp, 'capo', gen_random_uuid(), 'x', '{}'::jsonb, true, '[]'::jsonb);
+      perform public.hu13_registrar_toma(v_insp, 'capo', gen_random_uuid(), 'x', '{}'::jsonb, true, '[]'::jsonb, 8);
       r := r || jsonb_build_object('T11_cerrada_no_admite_fotos', false);
     exception when others then
       get stacked diagnostics v_state = returned_sqlstate;
-      r := r || jsonb_build_object('T11_cerrada_no_admite_fotos', v_state = 'P0001');
+      r := r || jsonb_build_object('T11_cerrada_no_admite_fotos', v_state = 'H1301');
     end;
     r := r || jsonb_build_object('T11b_cerrada_no_se_reabre',
            pg_temp.intentar(format('update inspecciones set estado = %L, cerrada_por = null, cerrada_at = null where id = %L', 'en_curso', v_insp), null, 'postgres') like 'bloqueado%');
-    r := r || jsonb_build_object('T11c_columnas_de_ia_siguen_editables',
-           pg_temp.intentar(format('update inspecciones set observaciones_conductor = %L where id = %L', 'nota', v_insp), null, 'postgres') = 'PERMITIDO');
+    r := r || jsonb_build_object('T11c_columnas_de_ia_y_hu33_siguen_editables',
+           pg_temp.intentar(format('update inspecciones set observaciones_conductor = %L where id = %L', 'nota', v_insp), null, 'postgres') = 'PERMITIDO'
+       and pg_temp.intentar(format('update inspecciones set correcciones_cliente = null, observaciones_conductor = null where id = %L', v_insp), null, 'postgres') = 'PERMITIDO');
     r := r || jsonb_build_object('T12_delete_inspeccion_directo_falla',
            pg_temp.intentar(format('delete from inspecciones where id = %L', v_insp), null, 'postgres') like 'bloqueado%');
     r := r || jsonb_build_object('T13_truncate_falla',
@@ -179,7 +196,10 @@ begin
              not exists (select 1 from inspecciones where id = v_insp) and not exists (select 1 from inspeccion_fotos where inspeccion_id = v_insp));
     exception when others then
       get stacked diagnostics v_state = returned_sqlstate, v_det = message_text;
-      r := r || jsonb_build_object('T14_cascada_desde_servicio', case when v_state = '23503' then 'omitida: otra tabla impide borrar el servicio' else 'FALLO [' || v_state || ']: ' || left(v_det, 80) end);
+      r := r || jsonb_build_object('T14_cascada_desde_servicio',
+        case when v_det like 'Las fotos de una inspección no se borran%' or v_det like 'Una inspección no se borra%'
+             then 'FALLO [' || v_state || ']: ' || left(v_det, 80)
+             else 'omitida: lo impide algo ajeno a la HU13 [' || v_state || ']' end);
     end;
 
     raise exception 'resultado' using errcode = 'ES998', detail = r::text;
@@ -196,7 +216,7 @@ create temp table t_resultado on commit drop as select pg_temp.probar() as j;
 select jsonb_build_object(
   'resultado', j,
   'ok_candados',
-    (j ? 'T01_registrar') and (select bool_and(v::text in ('true', '"omitida: otra tabla impide borrar el servicio"'))
+    (j ? 'T01_registrar') and (select bool_and(v::text = 'true' or v::text like '"omitida:%')
        from jsonb_each(j) e(k, v) where k like 'T%'),
   'ok_permisos',
     (j ->> 'P01_cliente_lee_fotos')::bigint in (0, -1) and (j ->> 'P02_otro_conductor_lee')::bigint in (0, -1)

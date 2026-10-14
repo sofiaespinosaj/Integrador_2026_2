@@ -49,6 +49,7 @@ Existentes: `inspeccion_id`, `angulo varchar(50)`, `foto_url text NOT NULL`, `cr
 - **`angulo` no lleva CHECK**: el script de HU33 inserta `'frontal'` y el backend valida contra la plantilla. El identificador de la plantilla es `frontal` (etiqueta «Frente»).
 - Índices únicos: **uno vigente por (inspección, ángulo)** (`WHERE estado IN ('subida','confirmada')`), **(inspección, ángulo, intento)** y **`clave_toma`**.
 - **Compatibilidad con HU33:** el `INSERT` de `probar-flujo-hu33.mjs` (`inspeccion_id`, `angulo`, `foto_url`) sigue válido (todo lo demás tiene default o es nulable) y su limpieza por `DELETE` de `servicios` sigue funcionando (§3.3). El script no se edita.
+- **Anonimización de HU33:** `anonimizar_cuenta` hace `UPDATE` de `inspecciones.correcciones_cliente` y `observaciones_conductor` (migración `20261006000000_hu33_a_cuenta.sql`, líneas ~408 y ~429). Los triggers de la migración B solo protegen las columnas de la HU13, así que esos `UPDATE` siguen funcionando **también en una inspección cerrada** (lo cubre `prueba-ejecutable.sql`, T11c). `probar-flujo-hu33.mjs` solo hace `INSERT` en `inspecciones`/`inspeccion_fotos`, lecturas y el `DELETE` de `servicios` (cascada); **no hace `UPDATE` ni `DELETE` directo** sobre esas dos tablas (comprobado línea por línea), por lo que sigue funcionando sin editarlo.
 
 ### 1.3 Hora y quién
 
@@ -86,11 +87,11 @@ Marcas de tiempo únicas y posteriores a `20261012000000`. En LF. Validadas con 
 
 Archivos de apoyo: `consultas/02-guardas-y-respaldo.sql` (solo lectura) y `sql/pendientes/prueba-ejecutable.sql`.
 
-**⚠ Dato que falta y que no invento:** la guardia de **C** compara con el md5 de las políticas que existen hoy, y la **reversa de C** necesita sus definiciones exactas. Solo conozco sus **nombres** (`participantes_actualizan_inspeccion`, `participantes_ven_fotos`, `conductor_sube_fotos`, `admin_todo`, y probablemente una de lectura de la cabecera). La **consulta 02** devuelve ambos (`md5_politicas` y las sentencias `crear_politicas` ya armadas). Mientras valgan `PENDIENTE_CONSULTA_02`, **C se detiene a propósito** y `C-reversa` también. La misma consulta devuelve si `inspeccion_fotos` ya tenía `id`/PK, las cascadas reales, las columnas NOT NULL de `inspecciones` y si hay políticas de `storage.objects` abiertas.
+**Consulta 02 resuelta (2026-10-13).** La guardia de **C** ya lleva los md5 reales: políticas de `inspecciones` `7b3cd77512e24c033e9d0bd6f638d7ab`, de `inspeccion_fotos` `c03768cf6014846fb34891bdedce79ac`, y el md5 (sin `\r`) del cuerpo de `es_admin()`, `53517ae9c9efbcce43597762826a78ba`, porque las políticas nuevas dependen de él. La fórmula del md5 de políticas en la guardia es **idéntica** a la de `consultas/02` (mismo orden `policyname`, mismos separadores `:` y `|`, mismo `coalesce` a cadena vacía; comprobado por comparación de texto sin espacios). `es_usuario_app()` (`230b8dad0c5dc340f8417e347e627229`) **no** es usada por B ni por C, por eso no lleva guardia. **Sigue pendiente solo la reversa de C**: necesita las sentencias `crear_politicas` de ese JSON, y el archivo `02-resultado.json` no está en el repositorio ni en la carpeta de trabajo (solo recibí los dos md5); no las invento. `C-reversa.sql` mantiene su centinela en `true` y se detiene hasta pegarlas.
 
 ### 2.1 Orden de ejecución y puertas
 
-1. 👤 Ejecutar **`consultas/02`** y pasarme el JSON → yo completo los md5 de C y la reversa de C. *(solo lectura)*
+1. ✅ **Consulta 02 resuelta** (md5 incorporados). 👤 Pendiente: pasarme el arreglo `crear_politicas` del JSON para completar `C-reversa.sql` *(solo lectura; sin esto C no se ejecuta)*.
 2. 🚧 **A** → `A-verificar` (todo_ok). *Aviso 1.*
 3. 🚧 **B** → `B-verificar` y `prueba-ejecutable` (`ok_candados = true`). *Aviso 2.*
 4. 🚧 **D** → `D-verificar`. *Aviso 3.* (puede ir antes o después de B)
@@ -129,7 +130,7 @@ Ninguna se ejecuta sin tu confirmación; cada una se detiene sola si su guardia 
 
 supabase-js no hace transacciones de varias sentencias; para no dejar una toma confirmada marcada como reemplazada sin la nueva:
 
-- `hu13_registrar_toma(inspeccion, angulo, clave_toma, ruta, metricas, aceptable, problemas)`: bloquea la inspección (`FOR UPDATE`), devuelve la toma existente si la `clave_toma` ya está (idempotente), marca la vigente del ángulo como `reemplazada`, calcula `intento = max + 1` e inserta. Errores: `inspeccion_no_existe` (`P0002`), `inspeccion_cerrada` (`P0001`).
+- `hu13_registrar_toma(inspeccion, angulo, clave_toma, ruta, metricas, aceptable, problemas, max_intentos)`: bloquea la inspección (`FOR UPDATE`) y, en este orden: (1) si la `clave_toma` ya existe devuelve esa toma (idempotente) **solo si coinciden inspección y ángulo**; si la clave es de otra inspección u otro ángulo → `H1303`; (2) inspección cerrada → `H1301`; (3) calcula `intento = max + 1` y, si supera `max_intentos` (obligatorio; el backend manda 8), → `H1302`; (4) marca la vigente del ángulo como `reemplazada` e inserta. Los SQLSTATE `H13xx` son propios para que el backend distinga los errores sin leer mensajes; `inspeccion_no_existe` es `P0002`. La validación del máximo va **dentro** de la función, ya con la inspección bloqueada, para que dos subidas simultáneas no lo excedan.
 - `hu13_cerrar_inspeccion(inspeccion, actor, obligatorios[], version)`: verifica que cada ángulo obligatorio tenga una toma **confirmada**; si faltan devuelve `{cerrada:false, faltan:[…]}`; si no, descarta las `subida` pendientes y cierra. Repetirla sobre una cerrada es idempotente.
 
 `SECURITY INVOKER`, `search_path = public, pg_temp`, `REVOKE ALL … FROM public, anon, authenticated`, `GRANT EXECUTE … TO service_role`.
@@ -144,6 +145,8 @@ supabase-js no hace transacciones de varias sentencias; para no dejar una toma c
 | `admin_todo` (ALL: puede borrar y modificar) | `admin_ve_inspeccion` / `admin_ve_fotos`: solo `SELECT`. |
 
 Políticas nuevas: `conductor_asignado_ve_inspeccion`, `admin_ve_inspeccion`, `conductor_asignado_ve_fotos`, `admin_ve_fotos`. El «asignado» se resuelve con `servicios.conductor_id → conductores.user_id = auth.uid()`. `prueba-ejecutable.sql` (P01–P09) comprueba con tokens simulados que **un cliente y otro conductor no leen ni escriben**, que el asignado **lee pero no escribe**, que `anon` no lee y que la app no puede llamar a las funciones del backend.
+
+**Decisión sobre `es_conductor_de(servicio_id)`:** se **deja el JOIN** `servicios → conductores` y no se usa esa función. Motivo: su definición **no está versionada en el repositorio** (solo aparece nombrada en consultas de HU09/HU29 y un comentario de HU09 dice que, como `es_conductor_verificado`, usa `auth.uid()`); no puedo comprobar que sea `SECURITY DEFINER` ni que signifique exactamente «conductor asignado al servicio». El JOIN sí depende de que el conductor pueda leer su propio servicio y su fila de `conductores` bajo RLS (ya lo hace el panel); si eso fallara, `prueba-ejecutable.sql` lo detecta (P03/P06 darían 0 filas y `ok_permisos` sería `false`). Mejora opcional, **no bloqueante**: una consulta de solo lectura (`consultas/03`) para traer la definición de `es_conductor_de`; si es `SECURITY DEFINER` y equivale a lo que necesitamos, un cambio posterior de las dos políticas la usaría.
 
 ## 5. Plantilla de ángulos (dato)
 
@@ -211,9 +214,9 @@ presentation/  inspecciones.controller.ts · dto/
 2. **Tamaño:** ≤ 5 MB (también en el interceptor → 413).
 3. **Segmentos:** se recorren los marcadores hasta `SOS`. Se lee el tamaño de `SOF0/1/2`; se rechaza (422) si supera **12 MP** o 6000 px por lado, sin decodificar.
 4. **Orientación EXIF:** se lee la etiqueta `0x0112` del segmento `APP1 "Exif"` (con comprobación de límites). Si es distinta de 1 → **422 `FOTO_GIRADA`** (RF-15b).
-5. **Quitar metadatos sin recodificar:** se copian los segmentos **omitiendo `APP1` (EXIF/XMP, incluida la ubicación GPS), `APP13` (IPTC) y `COM`**; se conservan `APP0`, `APP2` (perfil de color) y los de imagen. Así el servidor no depende de la app (decisión del usuario).
-6. **Decodificar** con `jpeg-js` (`maxResolutionInMP: 12`, `maxMemoryUsageInMB: 160`, `useTArray`, RGBA).
-7. **Concurrencia:** `semaforo.ts` limita a **2 análisis simultáneos** (cola; sin pérdida). Es un tope **provisional**: antes de fijarlo se mide el costo (§6.6).
+5. **Limpiar sin recodificar:** se copian los segmentos **omitiendo `APP1` (EXIF/XMP, incluida la ubicación GPS), `APP13` (IPTC) y `COM`**; se conservan `APP0`, `APP2` (perfil de color) y los de imagen; y **se corta todo lo posterior al marcador de fin de imagen (`EOI`, `FF D9`)**, de modo que datos pegados al final del archivo no se guardan. El resultado son **exactamente los bytes que se almacenarán**. Así el servidor no depende de la app.
+6. **Decodificar el JPEG ya limpio** con `jpeg-js` (`maxResolutionInMP: 12`, `maxMemoryUsageInMB: 160`, `useTArray`, RGBA). Si no decodifica → 422 `FOTO_ILEGIBLE`. Esto verifica que **el resultado de la limpieza siga decodificando** y que lo que se mide es lo que se guarda (una sola decodificación).
+7. **CPU y memoria:** ver §6.6 (el semáforo limita la memoria; la CPU se protege, si hace falta, con `worker_threads`).
 
 ### 6.5 `jpeg-js` — informe previo a instalar (NO instalado)
 
@@ -231,7 +234,7 @@ presentation/  inspecciones.controller.ts · dto/
 
 ### 6.6 Costo de decodificar y tope de concurrencia (a medir, no supuesto)
 
-`jpeg-js` es síncrono y bloquea el hilo principal. Plan (tarea de la entrega 1, **tras instalar**): con JPEG sintéticos de 1600 y 1920 px de lado largo generados por código, medir tiempo de decodificación y de métricas (p50/p95), memoria pico y bloqueo del bucle de eventos. **Regla de decisión:** si p95 ≤ 150 ms, semáforo de 2; si 150–400 ms, semáforo de 1; si > 400 ms, se mueve el análisis a un `worker_threads` (sin dependencias). El resultado se anota en el README.
+`jpeg-js` es síncrono y **bloquea el hilo principal**: un semáforo **no protege la CPU** (solo ordena quién bloquea), protege la **memoria**. Plan (tarea de la entrega 1, **tras instalar**): con JPEG sintéticos de 1600 y 1920 px de lado largo generados por código, medir tiempo de decodificación y de métricas (p50/p95), memoria pico y bloqueo del bucle de eventos. **Regla de decisión (revisión 2):** si el **p95 > 100 ms**, el análisis va a un `worker_threads` (sin dependencias; un solo archivo de trabajador); si no, se mantiene en el hilo principal con un **semáforo de 2 solo para limitar la memoria**, y así se documenta en el README (no como protección de CPU). El resultado de la medición se anota en el README.
 
 ## 7. Contratos de los endpoints
 
@@ -242,13 +245,17 @@ Módulo nuevo `InspeccionesModule`; rutas bajo `/servicios/:id/inspeccion` (`:id
 - **Políticas pendientes (ajuste P7):** el **inicio** (transición a `inspeccion_inicial`, endpoint de HU09) sigue las reglas globales y **se bloquea** con políticas pendientes. Los endpoints de abrir/retomar, subir, confirmar, descartar y cerrar llevan **`@PermitePoliticasPendientes()`** para no dejar a medias el vehículo de un cliente; el `EstadoCuentaGuard` sigue aplicando. Lo cubre una prueba de contrato (al estilo `guards-globales.fuente.spec.ts`).
 - **Ajeno o inexistente:** conductor que no es el asignado o servicio inexistente → **404 con el mismo cuerpo** (`NO_ENCONTRADO`, «Servicio no encontrado»). El admin lee cualquiera.
 - **Estado:** escrituras exigen `servicios.estado = 'inspeccion_inicial'`; si no → 409 `ESTADO_SERVICIO_INVALIDO`.
+- **Pertenencia de la foto (revisión 2):** en `url`, `confirmar` y `descartar`, el `fotoId` debe pertenecer **a la inspección del servicio `:id`**; si es de otro servicio o no existe → **404 con el mismo cuerpo** `NO_ENCONTRADO`.
+- **Idempotencia:** confirmar una toma **ya confirmada** devuelve **200** (sin cambios). El atajo por `claveToma` devuelve la toma solo si coinciden **inspección y ángulo**; si la clave llega con otro ángulo u otra inspección → **409 `CLAVE_TOMA_NO_VALIDA`**.
+- **Errores de la base, nunca 500:** `H1301` → 409 `INSPECCION_CERRADA`; `H1302` → 409 `DEMASIADOS_INTENTOS`; `H1303` y `23505` sobre `clave_toma` (carrera entre dos inspecciones) → **409 `CLAVE_TOMA_NO_VALIDA`**; `P0002` → 404; `23505` sobre el índice de toma vigente → 409 `FOTO_NO_VIGENTE`. Cualquier otro error de la base → 503 genérico sin detalles.
+- **Límite de subidas por usuario (no por IP):** en `POST …/fotos`, máx. **20 subidas por minuto por conductor** → **429 `DEMASIADAS_SUBIDAS`** con `Retry-After`. Mecanismo en `tasks.md` (en memoria, sin dependencias).
 
 | Método y ruta | Rol | Qué hace | Éxito | Errores |
 |---|---|---|---|---|
 | `POST /servicios/:id/inspeccion` | conductor | **Abre o retoma** la inspección `inicial` (crea la cabecera si no existe; idempotente). | 200 `{ inspeccion }` | 404, 409 `ESTADO_SERVICIO_INVALIDO` |
 | `GET /servicios/:id/inspeccion` | conductor, admin | Plantilla (versión, ángulos) y **avance** por ángulo: `{ iniciada, cerrada, version, angulos:[{ id, etiqueta, instruccion, obligatorio, orientacion, silueta, estado, fotoId?, intento?, aceptable?, problemas[], conAdvertencias? }], puedeCerrar, faltan[] }`. No expone rutas de Storage. | 200 | 404 |
-| `POST /servicios/:id/inspeccion/fotos` | conductor | `multipart/form-data`: `file` (JPEG), `angulo`, `claveToma` (UUID). Valida, mide, guarda y registra. | **201** nueva · **200** repetida (misma `claveToma`): `{ foto:{ id, angulo, intento, estado, aceptable, problemas:[{codigo,texto}], repetida } }` | 400 `ANGULO_NO_VALIDO` / `CLAVE_TOMA_NO_VALIDA` / `FALTA_ARCHIVO` · 404 · 409 `ESTADO_SERVICIO_INVALIDO` / `INSPECCION_CERRADA` / `DEMASIADOS_INTENTOS` · 413 `FOTO_MUY_GRANDE` · 415 `FOTO_NO_ES_JPEG` · 422 `FOTO_ILEGIBLE` / `FOTO_FUERA_DE_LIMITES` / `FOTO_GIRADA` / `FOTO_MUY_PEQUENA` · 503 `ALMACENAMIENTO_NO_DISPONIBLE` |
-| `POST /servicios/:id/inspeccion/fotos/:fotoId/confirmar` | conductor | «Se ve clara». Si la toma tiene advertencias exige `{ aceptoAdvertencias: true }`. | 200 `{ foto }` | 404 · 409 `REQUIERE_ACEPTAR_ADVERTENCIAS` / `FOTO_NO_VIGENTE` / `INSPECCION_CERRADA` |
+| `POST /servicios/:id/inspeccion/fotos` | conductor | `multipart/form-data`: `file` (JPEG), `angulo`, `claveToma` (UUID). Valida, mide, guarda y registra. | **201** nueva · **200** repetida (misma `claveToma`): `{ foto:{ id, angulo, intento, estado, aceptable, problemas:[{codigo,texto}], repetida } }` | 400 `ANGULO_NO_VALIDO` / `CLAVE_TOMA_NO_VALIDA` / `FALTA_ARCHIVO` · 404 · 409 `ESTADO_SERVICIO_INVALIDO` / `INSPECCION_CERRADA` / `DEMASIADOS_INTENTOS` / `CLAVE_TOMA_NO_VALIDA` · 413 `FOTO_MUY_GRANDE` · 415 `FOTO_NO_ES_JPEG` · 429 `DEMASIADAS_SUBIDAS` · 422 `FOTO_ILEGIBLE` / `FOTO_FUERA_DE_LIMITES` / `FOTO_GIRADA` / `FOTO_MUY_PEQUENA` · 503 `ALMACENAMIENTO_NO_DISPONIBLE` |
+| `POST /servicios/:id/inspeccion/fotos/:fotoId/confirmar` | conductor | «Se ve clara». Si la toma tiene advertencias exige `{ aceptoAdvertencias: true }`. Confirmar una toma **ya confirmada** es idempotente (200). | 200 `{ foto }` | 404 · 409 `REQUIERE_ACEPTAR_ADVERTENCIAS` / `FOTO_NO_VIGENTE` / `INSPECCION_CERRADA` |
 | `POST /servicios/:id/inspeccion/fotos/:fotoId/descartar` | conductor | Descarta una toma **no confirmada**. | 200 | 404 · 409 `FOTO_NO_VIGENTE` / `INSPECCION_CERRADA` |
 | `POST /servicios/:id/inspeccion/cerrar` | conductor | Cierra si los **obligatorios** están confirmados; idempotente. | 200 `{ cerrada:true }` | 404 · 409 `FALTAN_OBLIGATORIOS` con `faltan:[ids]` |
 | `GET /servicios/:id/inspeccion/fotos/:fotoId/url` | conductor, admin | URL firmada de **180 s**. | 200 `{ url, expiraEnSegundos:180 }` | 404 |
@@ -257,7 +264,7 @@ Módulo nuevo `InspeccionesModule`; rutas bajo `/servicios/:id/inspeccion` (`:id
 
 **Textos de las advertencias** (en `problemas[]`): `BORROSA` «Se ve borrosa. Sostén firme el celular y repite.» · `OSCURA` «Está muy oscura. Busca más luz o enciende el flash.» · `QUEMADA` «Tiene demasiada luz o contraluz. Cambia el ángulo.» · `RESOLUCION_BAJA` «Acércate un poco o toma la foto con más resolución.» · `ORIENTACION` «Gira el celular en horizontal / vertical.» · `SIN_DETALLE` «No se distingue detalle. Acércate o muestra otra parte.»
 
-**Límites:** `FileInterceptor('file', { limits: { fileSize: 5 MB, files: 1, fields: 4, parts: 6 } })`. **Intentos:** máx. **8 por ángulo** (provisional) → 409 `DEMASIADOS_INTENTOS`, para acotar el uso de Storage. Sin `ThrottlerGuard` por IP (varios conductores comparten IP móvil); el semáforo acota la CPU.
+**Límites:** `FileInterceptor('file', { limits: { fileSize: 5 MB, files: 1, fields: 4, parts: 6 } })`. **Intentos:** máx. **8 por ángulo** (provisional), **validado dentro de `hu13_registrar_toma`** (409 `DEMASIADOS_INTENTOS`) para acotar Storage sin carreras. **Subidas por usuario:** 20 por minuto (arriba). Sin `ThrottlerGuard` por IP (varios conductores comparten IP móvil).
 
 **Logs:** solo ids (servicio, inspección, foto) y códigos de error; **nunca** rutas de Storage, nombres de archivo, placas ni el contenido. Una prueba de fuente lo exige.
 
@@ -265,11 +272,11 @@ Módulo nuevo `InspeccionesModule`; rutas bajo `/servicios/:id/inspeccion` (`:id
 
 1. Guards → rol → carga del servicio (404 si no es del conductor) → estado `inspeccion_inicial` (409) → inspección abierta y en curso (409).
 2. `angulo` válido en la plantilla (400) · `claveToma` UUID (400).
-3. **Atajo idempotente:** si ya hay una toma con esa `claveToma`, se responde con ella (200) **sin** volver a subir ni analizar.
-4. Firma, tamaño, dimensiones y orientación EXIF (§6.4) → fallas duras (415/413/422), **sin guardar nada**.
-5. Semáforo → decodificar y medir → fallas duras de resolución (422) o advertencias.
-6. Quitar APP1/APP13/COM → subir a Storage con ruta opaca → `hu13_registrar_toma`.
-7. Si la RPC falla o devuelve `repetida` (carrera), **se borra el objeto recién subido**; la base manda.
+3. **Atajo idempotente:** si ya hay una toma con esa `claveToma` **y coinciden inspección y ángulo**, se responde con ella (200) **sin** volver a subir ni analizar; si la clave llega con otro ángulo u otra inspección → 409 `CLAVE_TOMA_NO_VALIDA`.
+4. Límite de subidas por usuario (429) → firma, tamaño, dimensiones y orientación EXIF (§6.4) → fallas duras (415/413/422), **sin guardar nada**.
+5. **Limpiar** (APP1/APP13/COM, cortar tras `EOI`) → decodificar **el JPEG limpio** y medir (hilo principal o `worker_threads`, §6.6) → fallas duras de resolución (422) o advertencias.
+6. Subir a Storage **los mismos bytes limpios** con ruta opaca → `hu13_registrar_toma(…, 8)`.
+7. **Si la subida a Storage funcionó y la RPC falla o devuelve `repetida` (carrera), el backend borra el objeto recién subido** (la base manda). **Si ese borrado también falla**, registra un aviso `HUERFANO_PENDIENTE` con el id de la inspección (nunca la ruta ni nombres de archivo) para la limpieza de huérfanos (§11); el barrido encuentra el objeto por diferencia entre el bucket y las filas, así que el aviso es una alerta, no el único registro.
 8. Respuesta `{ foto }` sin rutas.
 
 ```mermaid
@@ -289,13 +296,12 @@ sequenceDiagram
         DB-->>API: toma guardada
         API-->>App: 200 { foto, repetida: true }
     else nueva
-        API->>API: firma FF D8 FF, tamaño, dimensiones SOF, orientación EXIF
+        API->>API: firma FF D8 FF, tamaño, dimensiones SOF, orientación EXIF, limpiar APP1/APP13/COM y cortar tras EOI
         API->>Cal: validar(jpeg, angulo) (semáforo)
         Cal-->>API: { aceptable, problemas, métricas } o falla dura
         alt falla dura
             API-->>App: 413/415/422 (no se guarda nada)
         else guardable
-            API->>API: quitar APP1/APP13/COM (sin recodificar)
             API->>St: subir <inspeccion>/<uuid>.jpg (llave de servicio)
             API->>DB: hu13_registrar_toma(...)
             DB-->>API: toma (intento + 1; la vigente → reemplazada)
@@ -365,6 +371,8 @@ La pantalla `inspeccion/[servicioId]` consulta el servicio: si está en `en_cami
 - **Ruta:** `<inspeccion_id>/<uuid>.jpg`: solo identificadores aleatorios, nunca placa ni nombre.
 - **URL firmada:** **180 s**, emitida bajo demanda por `GET …/fotos/:fotoId/url` solo al conductor asignado o al admin; nunca se guarda ni se registra.
 - **Huérfanos (punto D):** el `ON DELETE CASCADE` borra filas, **no objetos**. Riesgo: archivos con datos de clientes sin fila que los referencie. Mitigación: tarea de **limpieza** (script de solo-lectura que lista objetos sin fila y, con `--confirmo`, los borra) y nota en el README; el **plazo de retención** es decisión de negocio (hoy `[PLAZO]` en `legal/`, que no se toca).
+- **Servicio cancelado con inspección en curso (revisión 2):** la inspección, sus filas y sus objetos **permanecen** (cancelar no borra evidencia); la inspección en curso no se cierra sola. Entra en la **decisión de retención** de Credilondon, junto con el plazo de las fotos; consta en el README.
+- **Fallo al limpiar tras un error:** si la subida funcionó y la RPC falló, el backend borra el objeto; si el borrado falla, avisa con `HUERFANO_PENDIENTE` (§8). Hay **prueba** de ambos caminos (tarea en `tasks.md`).
 - **Espacio:** 8–24 MB por servicio (10–16 fotos × 0,8–1,5 MB); a 500 servicios/mes, ≈ 4–12 GB/mes: revisar el plan de Supabase Storage antes del piloto.
 
 ## 12. Plan de pruebas
@@ -380,6 +388,8 @@ La pantalla `inspeccion/[servicioId]` consulta el servicio: si está en `en_cami
 | **Integración** | `test:hu13` | Ver §12.1. |
 | **Manual en Expo Go** | Cada ángulo, foto borrosa, oscura, a contraluz, **vertical y horizontal en iOS y Android** (rotación), sin conexión a mitad de subida, app en segundo plano, abandonar y retomar, texto grande, ~320 dp. | Tú, en tu celular. |
 
+**Pruebas añadidas en la revisión 2:** JPEG con **datos pegados tras el EOI** (se guarda sin ellos y sigue decodificando) · foto de **otro servicio** en `url`/`confirmar`/`descartar` → 404 `NO_ENCONTRADO` · **clave con otro ángulo** → 409 `CLAVE_TOMA_NO_VALIDA` · confirmar una toma ya confirmada → 200 · mapeo de `H1301`/`H1302`/`H1303`/`23505` a 409 (nunca 500) · **tope de 8 intentos dentro de la función** (T07c en SQL) · **subida a Storage OK + RPC con error → se borra el objeto**; y si el borrado falla → `HUERFANO_PENDIENTE` sin ruta · **límite de 20 subidas por minuto por usuario** (dos usuarios no se afectan entre sí) · T11c: `anonimizar_cuenta` (HU33) sigue pudiendo actualizar texto de una inspección cerrada · T14 clasifica como «omitida» cualquier error ajeno a los triggers `hu13_*`.
+
 ### 12.1 `test:hu13` (a escribir; **no se ejecuta sin tu `--confirmo`**)
 
 `backend/scripts/probar-flujo-hu13.mjs` + `hu13-seguridad.mjs` (+ `.spec.ts`), con la **misma disciplina de `test:hu29`**: solo conoce las cuentas que **él** crea (`hu13-<corrida>-<n>@example.com`, marca `hu13_prueba`, contraseña aleatoria), con registro persistente de huérfanos y borrado solo si coinciden prefijo, dominio, marca y registro; administrador desechable con vida mínima; `--prueba-en-seco` (valida variables, tablas y funciones sin crear nada), `--limpiar`, `--confirmo`. Escribe en la base **y en Storage** compartidos: crea un servicio de prueba, lo mueve con el endpoint del admin, sube fotos sintéticas, confirma, cierra, comprueba 403/404 con un cliente y otro conductor desechables, y **limpia borrando el servicio** (lo que, de paso, ejercita la cascada) **y los objetos del bucket**. Es 🚧 puerta de aprobación. **No se ejecuta en esta fase.**
@@ -392,7 +402,7 @@ La pantalla `inspeccion/[servicioId]` consulta el servicio: si está en `en_cami
 
 **Aviso 3 — Migración D (Storage).** «Se crea el bucket privado `inspecciones-fotos` sin políticas de usuario. Quien necesite leer fotos debe hacerlo desde el backend con URL firmada. Los objetos no se borran con la cascada (riesgo de huérfanos documentado).»
 
-**Aviso 4 — Migración C (permisos, tablas compartidas).** «Se quita a `anon` y `authenticated` todo permiso de escritura sobre `inspecciones` e `inspeccion_fotos`, se eliminan las políticas de participantes y `admin_todo`, y quedan solo lecturas para el conductor asignado y el admin. **El cliente deja de leer estas tablas directo** (la HU15 abrirá su lectura por backend o por una política nueva). Si algún código usa estas tablas con un token de usuario, dejará de funcionar: no encontramos ninguno.»
+**Aviso 4 — Migración C (permisos, tablas compartidas).** «Se quita a `anon` y `authenticated` todo permiso de escritura sobre `inspecciones` e `inspeccion_fotos`, se eliminan las políticas de participantes y `admin_todo`, y quedan solo lecturas para el conductor asignado y el admin. **El cliente deja de leer estas tablas directo** (la HU15 abrirá su lectura por backend o por una política nueva). Si algún código usa estas tablas con un token de usuario, dejará de funcionar: no encontramos ninguno. **`anon` pierde todos los privilegios** (no solo los de escritura) sobre estas dos tablas.»
 
 **Aviso 5 — Panel del conductor (HU25/HU29).** «HU13 modifica `PanelConductor.tsx` (el botón «Nueva Inspección» navega a `/inspeccion/<id>` en vez de abrir un modal), `ModuloInspeccionIA.tsx` (un subtítulo) y `PanelConductor.fuente.test.ts`. No toca `canalConductor.ts`, `usePanelConductor.ts`, `domain/conductor.ts` ni `registrarUbicacion`.»
 
@@ -404,9 +414,12 @@ La pantalla `inspeccion/[servicioId]` consulta el servicio: si está en `en_cami
 
 ## 14. Riesgos abiertos
 
-1. **Políticas actuales desconocidas al detalle** → la migración C se detiene hasta tener la consulta 02.
+1. ~~Políticas actuales desconocidas~~ **Resuelto** (consulta 02): md5 incorporados en la guardia de C. **Pendiente**: el arreglo `crear_politicas` para `C-reversa.sql`.
 2. **Cascada** (T14) depende del orden de visibilidad de PostgreSQL → se prueba en `BEGIN … ROLLBACK` antes de confiar.
 3. **Nitidez con superficies lisas** → umbrales provisionales y calibración con carros de colores lisos.
 4. **Rotación en Android** no se puede garantizar por lectura de código → prueba manual + rechazo del servidor.
 5. **`jpeg-js` casi sin mantenimiento** → puerto + límites + semáforo.
 6. **Conserva la limitación** de RF-54 (sin candado hacia `en_camino_lavadero`).
+7. **Política del conductor por JOIN** (no por `es_conductor_de`, cuya definición no está en el repo): depende del RLS de `servicios` y `conductores`; lo detecta `prueba-ejecutable.sql`.
+8. **Limitador de subidas en memoria**: se reinicia con el contenedor y no se comparte entre instancias; hoy hay una sola instancia.
+9. **Servicio cancelado con inspección en curso**: queda evidencia sin dueño; decisión de retención de Credilondon.

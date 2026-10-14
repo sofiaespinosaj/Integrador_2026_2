@@ -15,17 +15,22 @@
 --      triggers de la migración B.
 -- Qué NO toca: el script de la HU33 (usa la llave de servicio), service_role, servicios, conductores ni evidencias_lavado.
 -- Guardia: se detiene si las políticas actuales no son las que vimos (md5 de su definición) y reconoce si ya se aplicó.
---   ⚠ Los dos md5 salen de la consulta 02 (md5_politicas). Mientras valgan 'PENDIENTE_CONSULTA_02' el script se detiene.
+--   Los md5 de las políticas salen de la consulta 02 (md5_politicas, 2026-10-13) y la guardia comprueba también el md5 de es_admin().
 -- Verificación: C-verificar.sql y prueba-ejecutable.sql · Reversa: C-reversa.sql (sus CREATE POLICY salen de la consulta 02)
+-- Política del conductor: usa el JOIN servicios → conductores (no es_conductor_de(), cuya definición no está versionada en el repo); ver design.md §4.
 -- ============================================================
 begin;
 
 do $$
 declare
-  c_md5_inspecciones constant text := 'PENDIENTE_CONSULTA_02';
-  c_md5_fotos        constant text := 'PENDIENTE_CONSULTA_02';
+  -- md5 de las políticas que existen hoy (consulta 02, clave md5_politicas, 2026-10-13). Misma fórmula que en la consulta 02.
+  c_md5_inspecciones constant text := '7b3cd77512e24c033e9d0bd6f638d7ab';
+  c_md5_fotos        constant text := 'c03768cf6014846fb34891bdedce79ac';
+  -- md5 (sin \r) del cuerpo de es_admin() que usan las políticas nuevas (consulta 02, funciones_base).
+  c_md5_es_admin     constant text := '53517ae9c9efbcce43597762826a78ba';
   v_md5_i  text;
   v_md5_f  text;
+  v_md5_ea text;
   v_ya_i   boolean;
   v_ya_f   boolean;
 begin
@@ -33,14 +38,18 @@ begin
                   where table_schema = 'public' and table_name = 'inspeccion_fotos' and column_name = 'clave_toma') then
     raise exception 'Ejecuta primero la migración A';
   end if;
-  if to_regprocedure('public.hu13_registrar_toma(uuid, text, uuid, text, jsonb, boolean, jsonb)') is null then
+  if to_regprocedure('public.hu13_registrar_toma(uuid, text, uuid, text, jsonb, boolean, jsonb, integer)') is null then
     raise exception 'Ejecuta primero la migración B';
   end if;
-  if to_regprocedure('public.es_admin()') is null then
-    raise exception 'No existe es_admin(): no se continúa';
+
+  -- es_admin(): las políticas nuevas dependen de él; si cambió, no se continúa.
+  select md5(replace(p.prosrc, E'\r', '')) into v_md5_ea
+    from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname = 'es_admin';
+  if v_md5_ea is distinct from c_md5_es_admin then
+    raise exception 'es_admin() no es la definición esperada (md5 %): no se continúa', v_md5_ea;
   end if;
 
-  -- Misma fórmula que la consulta 02 (md5 sin \r no aplica: son cadenas de pg_policies, no código pegado).
+  -- Misma fórmula que la consulta 02 (md5 de pg_policies, no de código pegado: no hay \r que quitar).
   select md5(coalesce(string_agg(p.policyname || ':' || p.cmd || ':' || array_to_string(p.roles, ',') || ':' ||
              coalesce(p.qual, '') || ':' || coalesce(p.with_check, ''), '|' order by p.policyname), ''))
     into v_md5_i from pg_policies p where p.schemaname = 'public' and p.tablename = 'inspecciones';
@@ -54,9 +63,6 @@ begin
   select coalesce(array_agg(p.policyname::text order by p.policyname) = array['admin_ve_fotos', 'conductor_asignado_ve_fotos'], false)
     into v_ya_f from pg_policies p where p.schemaname = 'public' and p.tablename = 'inspeccion_fotos';
 
-  if c_md5_inspecciones = 'PENDIENTE_CONSULTA_02' or c_md5_fotos = 'PENDIENTE_CONSULTA_02' then
-    raise exception 'Falta pegar los md5 de la consulta 02 (md5_politicas) en esta guardia';
-  end if;
   if not v_ya_i and v_md5_i is distinct from c_md5_inspecciones then
     raise exception 'Las políticas de inspecciones no son las esperadas (md5 %): no se continúa', v_md5_i;
   end if;

@@ -13,7 +13,7 @@ drop trigger if exists hu13_inspeccion_upd on public.inspecciones;
 drop trigger if exists hu13_inspeccion_ins on public.inspecciones;
 
 drop function if exists public.hu13_cerrar_inspeccion(uuid, uuid, text[], integer);
-drop function if exists public.hu13_registrar_toma(uuid, text, uuid, text, jsonb, boolean, jsonb);
+drop function if exists public.hu13_registrar_toma(uuid, text, uuid, text, jsonb, boolean, jsonb, integer);
 drop function if exists public.hu13_bloquear_truncate();
 drop function if exists public.hu13_foto_antes_delete();
 drop function if exists public.hu13_foto_antes_update();
