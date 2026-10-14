@@ -102,13 +102,20 @@ Cada migración se detiene sola si su guardia falla. **No ejecuto ninguna.** Ord
 
 La migración C se detiene sola si su guardia falla. **No ejecuto ninguna.** `C-reversa.sql` ya está completa (T02). **Antes de P5:** la consulta 03 ejecutada (T04), `test:hu13` y `test:hu33` pasados con P1-P4, y el aviso 4 enviado.
 
+**Secuencia para Sofía (T36), desde backend/ con el backend en :3000:**
+1. `npm run test:hu13 -- --prueba-en-seco` (solo lectura).
+2. `npm run test:hu13 -- --confirmo` (flujo completo, antes de C).
+3. `npm run test:hu33` (el script de HU33 sigue sin editarse).
+4. Ejecutar la migración C (con su diff ya revisado), luego `npm run test:hu13 -- --despues-de-c --confirmo`.
+5. `node scripts/limpiar-huerfanos-hu13.mjs` (solo lista) y, si hay, `--confirmo`.
+
 ### Bloque 6 — `test:hu13` (🚧 lo ejecutas tú con `--confirmo`)
 
 | ID | Tarea | Archivos | Verificación | Req. |
 |---|---|---|---|---|
-| **T33** | **Reglas de seguridad** del script, con la misma disciplina de `hu29-seguridad.mjs`: cuentas `hu13-<corrida>-<n>@example.com`, marca `hu13_prueba`, contraseña aleatoria, registro persistente, borrado solo si coinciden prefijo+dominio+marca+registro, admin desechable de vida mínima. | `backend/scripts/hu13-seguridad.mjs`, `.d.mts`, `.spec.ts` | pruebas unitarias sin red de cada regla de borrado | RNF-04 |
-| **T34** | **`probar-flujo-hu13.mjs`**: `--prueba-en-seco` (no crea nada: variables, tablas, funciones, bucket), `--limpiar`, `--confirmo`; crea un servicio de prueba, lo mueve con el endpoint del admin, sube JPEG sintéticos, repite, confirma con advertencias, cierra, comprueba **403/404** con cliente y otro conductor desechables, comprueba que un `DELETE` directo falla y que **borrar el servicio limpia filas y objetos**. | `backend/scripts/probar-flujo-hu13.mjs`, script en `package.json` (`test:hu13`) | `--prueba-en-seco` listo; **no lo ejecuto** | RF-07…RF-35 |
-| **T35** | **Script de limpieza de huérfanos**: lista los objetos del bucket sin fila en `inspeccion_fotos`; solo lectura por defecto, borra con `--confirmo`. | `backend/scripts/limpiar-huerfanos-hu13.mjs` + spec de su lógica | la comparación bucket-filas se prueba con listas en memoria | RF-37 |
+| **T33 ✅** | **Reglas de seguridad** del script, con la misma disciplina de `hu29-seguridad.mjs`: cuentas `hu13-<corrida>-<n>@example.com`, marca `hu13_prueba`, contraseña aleatoria, registro persistente, borrado solo si coinciden prefijo+dominio+marca+registro, admin desechable de vida mínima. | `backend/scripts/hu13-seguridad.mjs`, `.d.mts`, `.spec.ts` | pruebas unitarias sin red de cada regla de borrado | RNF-04 |
+| **T34 ✅** | **`probar-flujo-hu13.mjs`**: `--prueba-en-seco` (no crea nada: variables, tablas, funciones, bucket), `--limpiar`, `--confirmo`; crea un servicio de prueba, lo mueve con el endpoint del admin, sube JPEG sintéticos, repite, confirma con advertencias, cierra, comprueba **403/404** con cliente y otro conductor desechables, comprueba que un `DELETE` directo falla y que **borrar el servicio limpia filas y objetos**. | `backend/scripts/probar-flujo-hu13.mjs`, script en `package.json` (`test:hu13`) | `--prueba-en-seco` listo; **no lo ejecuto** | RF-07…RF-35 |
+| **T35 ✅** | **Script de limpieza de huérfanos**: lista los objetos del bucket sin fila en `inspeccion_fotos`; solo lectura por defecto, borra con `--confirmo`. | `backend/scripts/limpiar-huerfanos-hu13.mjs` + spec de su lógica | la comparación bucket-filas se prueba con listas en memoria | RF-37 |
 | **T36 🚧👤** | Tú ejecutas `npm run test:hu13 -- --prueba-en-seco` y luego `-- --confirmo` (**después de P1-P4**, y de nuevo **tras P5**). **También ejecutas `npm run test:hu33` tras P1-P4** para confirmar que el script de la HU33 sigue funcionando **sin editarlo** (inserta `inspecciones`/`inspeccion_fotos` y limpia borrando el servicio, lo que ejercita la cascada con los triggers de B). Anoto los resultados. | `specs/HU13-fotos-guiadas/resultado-test-hu13.md` | todos los casos ✔ de `test:hu13`; `test:hu33` sin fallos nuevos; «cuentas/admins/objetos desechables restantes: 0» | RF-07…RF-35, RF-41 |
 
 **Cierre de la entrega 1:** re-medición de la línea base del backend. Te lo informo y **espero tu decisión** para seguir.
