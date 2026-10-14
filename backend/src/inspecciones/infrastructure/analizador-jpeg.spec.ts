@@ -180,15 +180,25 @@ describe('analizarJpeg · tamaño y límites (RF-12, RF-13)', () => {
     expect(r.ok || r.codigo !== 'FOTO_MUY_GRANDE').toBe(true);
   });
 
-  it('rechaza 4001 × 3000 (12,003 MP) como FOTO_FUERA_DE_LIMITES y acepta 4000 × 3000 (12 MP exactos)', () => {
-    expect(analizarJpeg(jpeg({ ancho: 4001, alto: 3000 }))).toEqual({ ok: false, codigo: 'FOTO_FUERA_DE_LIMITES' });
-    expect(analizarJpeg(jpeg({ ancho: 4000, alto: 3000 })).ok).toBe(true);
+  it('borde de 6 MP: 3000 × 2000 (6 MP exactos) se acepta; 3000 × 2001 (6 MP + 3000 px) se rechaza', () => {
+    expect(analizarJpeg(jpeg({ ancho: 3000, alto: 2000 })).ok).toBe(true);
+    expect(analizarJpeg(jpeg({ ancho: 3000, alto: 2001 }))).toEqual({ ok: false, codigo: 'FOTO_FUERA_DE_LIMITES' });
   });
 
-  it('rechaza un lado de 6001 px aunque el área sea chica, y acepta 6000 × 2000', () => {
+  it('borde de 6 MP a un píxel: 2000000 × 3 acepta 6.000.000 px y 2000001 × 3 (6 MP + 3 px) se rechaza', () => {
+    // lado largo mayor que 6000: ver abajo; aquí se usa 1000 × 6000 = 6 MP y 1000 × 6000 + 1 fila
+    expect(analizarJpeg(jpeg({ ancho: 1000, alto: 6000 })).ok).toBe(true);
+    expect(analizarJpeg(jpeg({ ancho: 1001, alto: 6000 }))).toEqual({ ok: false, codigo: 'FOTO_FUERA_DE_LIMITES' });
+  });
+
+  it('12 MP (4000 × 3000) ya no se acepta', () => {
+    expect(analizarJpeg(jpeg({ ancho: 4000, alto: 3000 }))).toEqual({ ok: false, codigo: 'FOTO_FUERA_DE_LIMITES' });
+  });
+
+  it('rechaza un lado de 6001 px aunque el área sea chica, y acepta 6000 × 1000', () => {
     expect(analizarJpeg(jpeg({ ancho: 6001, alto: 100 }))).toEqual({ ok: false, codigo: 'FOTO_FUERA_DE_LIMITES' });
     expect(analizarJpeg(jpeg({ ancho: 100, alto: 6001 }))).toEqual({ ok: false, codigo: 'FOTO_FUERA_DE_LIMITES' });
-    expect(analizarJpeg(jpeg({ ancho: 6000, alto: 2000 })).ok).toBe(true);
+    expect(analizarJpeg(jpeg({ ancho: 6000, alto: 1000 })).ok).toBe(true);
   });
 
   it('un 65535 × 65535 declarado se rechaza SIN decodificar (el área se calcula con números, sin desbordar)', () => {

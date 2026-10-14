@@ -30,9 +30,12 @@ export const UMBRALES_CALIDAD = Object.freeze({
 });
 
 // Límites del ARCHIVO (RF-11 a RF-13): el tamaño también se fija en el interceptor de subida.
+// maxMegapixeles es UN solo valor: lo usan (a) el analizador, que rechaza por la cabecera antes de decodificar, y (b) el
+// decodificador (maxResolutionInMP). El tope de memoria del trabajador (LIMITES_TRABAJADOR) sale de maxMemoriaMB, que con 6 MP
+// medidos (T27b: ruido 3000x2000, memoria externa pico ~100 MB, RSS ~320-360 MB) deja margen; 8 MP ya excedía los 160 MB.
 export const LIMITES_ARCHIVO = Object.freeze({
   maxBytes: 5 * 1024 * 1024,
-  maxMegapixeles: 12,
+  maxMegapixeles: 6,
   maxLado: 6000,
   maxMemoriaMB: 160,
 });

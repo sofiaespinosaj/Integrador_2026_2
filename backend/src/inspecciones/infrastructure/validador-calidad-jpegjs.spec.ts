@@ -174,7 +174,7 @@ describe('ValidadorCalidadJpegJs · metadatos y limpieza con JPEG reales (RF-14,
 describe('ValidadorCalidadJpegJs · el decodificador (inyectado) y sus límites', () => {
   const real = (jpegData: Buffer) => jpeg.decode(jpegData, { useTArray: true, formatAsRGBA: true });
 
-  it('decodifica con los límites del diseño: 12 MP y 160 MB, en RGBA y como Uint8Array', async () => {
+  it('decodifica con los límites del diseño: 6 MP y 160 MB, en RGBA y como Uint8Array', async () => {
     const llamadas: unknown[][] = [];
     const validador = new ValidadorCalidadJpegJs((datos, opciones) => {
       llamadas.push([datos, opciones]);
@@ -182,7 +182,7 @@ describe('ValidadorCalidadJpegJs · el decodificador (inyectado) y sus límites'
     });
     await validador.validar(nitida, 'apaisada');
     expect(llamadas).toHaveLength(1);
-    expect(llamadas[0][1]).toEqual({ useTArray: true, formatAsRGBA: true, maxResolutionInMP: 12, maxMemoryUsageInMB: 160 });
+    expect(llamadas[0][1]).toEqual({ useTArray: true, formatAsRGBA: true, maxResolutionInMP: 6, maxMemoryUsageInMB: 160 });
   });
 
   it('decodifica el JPEG YA LIMPIO, no el original', async () => {

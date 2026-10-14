@@ -49,10 +49,10 @@ describe('umbrales de calidad (HU13)', () => {
     expect(UMBRALES_CALIDAD.sinDetalleMax).toBeLessThan(UMBRALES_CALIDAD.nitidezMin);
   });
 
-  it('límites del archivo: 5 MB, 12 MP, 6000 px por lado, 160 MB de decodificación', () => {
+  it('límites del archivo: 5 MB, 6 MP, 6000 px por lado, 160 MB de decodificación', () => {
     expect(LIMITES_ARCHIVO).toEqual({
       maxBytes: 5 * 1024 * 1024,
-      maxMegapixeles: 12,
+      maxMegapixeles: 6,
       maxLado: 6000,
       maxMemoriaMB: 160,
     });
