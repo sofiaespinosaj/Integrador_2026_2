@@ -1,8 +1,9 @@
 import { fileURLToPath } from 'node:url';
-import { Worker } from 'node:worker_threads';
+import { Worker, type ResourceLimits } from 'node:worker_threads';
 import type { OnModuleDestroy } from '@nestjs/common';
 import { ValidadorCalidadImagen, type ResultadoValidacion } from '../application/validador-calidad-imagen.js';
 import type { Orientacion } from '../domain/plantilla-angulos.js';
+import { LIMITES_TRABAJADOR } from '../domain/umbrales-calidad.js';
 
 // HU13 · T20 — Validador de calidad que ejecuta el análisis en `worker_threads` (regla del diseño §6.6: el p95 medido en T19 fue de
 // 122 a 273 ms, muy por encima de 100 ms). Decodificar con jpeg-js es síncrono: en el hilo principal frenaría todas las demás
@@ -34,6 +35,8 @@ export interface OpcionesPool {
   tamano?: number;
   // Tiempo máximo de un análisis antes de terminar al trabajador. Por defecto 20 s (T19: el peor caso ronda 0,3 s).
   tiempoMaximoMs?: number;
+  // Memoria máxima de cada trabajador (resourceLimits). Por defecto LIMITES_TRABAJADOR: si un análisis la excede, muere ESE trabajador.
+  limitesRecursos?: ResourceLimits;
   // Ruta del archivo del trabajador (JavaScript). Por defecto el compilado junto a este archivo.
   rutaTrabajador?: string;
   // Solo para pruebas.
@@ -75,7 +78,8 @@ export class ValidadorCalidadEnTrabajador extends ValidadorCalidadImagen impleme
     if (!Number.isInteger(this.tamano) || this.tamano < 1) throw new Error('El tamaño del pool no es válido');
     if (!Number.isFinite(this.tiempoMaximoMs) || this.tiempoMaximoMs <= 0) throw new Error('El tiempo máximo no es válido');
     const ruta = opciones.rutaTrabajador ?? fileURLToPath(new URL('./trabajador-calidad.worker.js', import.meta.url));
-    this.crearTrabajador = opciones.crearTrabajador ?? (() => new Worker(ruta) as unknown as TrabajadorLike);
+    const limites: ResourceLimits = { ...(opciones.limitesRecursos ?? LIMITES_TRABAJADOR) };
+    this.crearTrabajador = opciones.crearTrabajador ?? (() => new Worker(ruta, { resourceLimits: limites }) as unknown as TrabajadorLike);
   }
 
   validar(jpeg: Buffer, orientacion: Orientacion): Promise<ResultadoValidacion> {

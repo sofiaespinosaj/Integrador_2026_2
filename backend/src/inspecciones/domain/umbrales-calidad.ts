@@ -37,6 +37,16 @@ export const LIMITES_ARCHIVO = Object.freeze({
   maxMemoriaMB: 160,
 });
 
+// Recursos de CADA trabajador de calidad (worker_threads, resourceLimits): un JPEG patológico que dispare la memoria de un trabajador
+// lo mata a él y no al proceso principal. El montículo permite el límite de memoria del decodificador MÁS un margen de 96 MB para el
+// código y los objetos pequeños; los búferes grandes del decodificador (typed arrays) viven fuera del montículo y los acota el propio
+// decodificador con maxMemoriaMB.
+export const LIMITES_TRABAJADOR = Object.freeze({
+  maxOldGenerationSizeMb: LIMITES_ARCHIVO.maxMemoriaMB + 96,
+  maxYoungGenerationSizeMb: 48,
+  stackSizeMb: 4,
+});
+
 // Límites operativos de la inspección.
 export const LIMITES_INSPECCION = Object.freeze({
   // Tomas por ángulo; se valida DENTRO de hu13_registrar_toma (p_max_intentos).
