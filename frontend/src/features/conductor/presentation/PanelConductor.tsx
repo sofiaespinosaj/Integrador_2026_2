@@ -13,6 +13,7 @@ import { ModuloInspeccionIA } from './ModuloInspeccionIA';
 import { ModalProximamente } from './ModalProximamente';
 import { useAsignaciones } from '../application/useAsignaciones';
 import { AsignacionCard } from './AsignacionCard';
+import { destinoDeInspeccion, MENSAJE_SIN_SERVICIO_PARA_INSPECCIONAR } from '@/features/inspeccion/domain/acceso';
 
 export function PanelConductor() {
   const insets = useSafeAreaInsets();
@@ -214,12 +215,12 @@ export function PanelConductor() {
 
           {/* Módulo de Inspección & Reportes de IA */}
           <ModuloInspeccionIA
-            onPressInspeccion={() =>
-              abrirModal(
-                'Inspección de Vehículo',
-                'Próximamente se implementará: Captura fotográfica guiada de 6 ángulos con verificación de IA (HU18).',
-              )
-            }
+            onPressInspeccion={() => {
+              // HU13: abre la inspección guiada del servicio activo (en camino a recoger o en inspección inicial).
+              const destino = destinoDeInspeccion(servicioActivo);
+              if (destino) router.push(destino);
+              else abrirModal('Inspección de Vehículo', MENSAJE_SIN_SERVICIO_PARA_INSPECCIONAR);
+            }}
             onPressReportes={() =>
               abrirModal(
                 'Reportes de IA',
