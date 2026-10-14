@@ -76,6 +76,33 @@ export default function DireccionScreen() {
     };
   }, []);
 
+  // Calibración manual del Pin Drop estilo Rappi en el mapa interactivo
+  const manejarCoordenadasMapa = useCallback(
+    (coords: { latitud: number; longitud: number }) => {
+      actualizar({ coordenadas: coords });
+
+      const dentro = estaEnZonaCoberturaManizales(coords.latitud, coords.longitud);
+      setFueraDeCobertura(!dentro);
+
+      // Geocodificación inversa con debounce para actualizar la dirección legible al soltar el pin
+      if (timerInversaRef.current) clearTimeout(timerInversaRef.current);
+      timerInversaRef.current = setTimeout(async () => {
+        setCalibrandoPin(true);
+        try {
+          const resultado = await geocodificarInversaMapbox(coords.latitud, coords.longitud);
+          if (resultado.direccion && !resultado.direccion.startsWith('Ubicación (')) {
+            actualizar({ direccion: resultado.direccion });
+          }
+        } catch {
+          // Si falla la geocodificación inversa, se conservan las coordenadas
+        } finally {
+          setCalibrandoPin(false);
+        }
+      }, 400);
+    },
+    [actualizar],
+  );
+
   if (!seleccion) return null;
 
   const volver = () => (router.canGoBack() ? router.back() : router.replace('/reservar-lavado' as Href));
@@ -111,33 +138,6 @@ export default function DireccionScreen() {
     );
   };
 
-  // Calibración manual del Pin Drop estilo Rappi en el mapa interactivo
-  const manejarCoordenadasMapa = useCallback(
-    (coords: { latitud: number; longitud: number }) => {
-      actualizar({ coordenadas: coords });
-
-      const dentro = estaEnZonaCoberturaManizales(coords.latitud, coords.longitud);
-      setFueraDeCobertura(!dentro);
-
-      // Geocodificación inversa con debounce para actualizar la dirección legible al soltar el pin
-      if (timerInversaRef.current) clearTimeout(timerInversaRef.current);
-      timerInversaRef.current = setTimeout(async () => {
-        setCalibrandoPin(true);
-        try {
-          const resultado = await geocodificarInversaMapbox(coords.latitud, coords.longitud);
-          if (resultado.direccion && !resultado.direccion.startsWith('Ubicación (')) {
-            actualizar({ direccion: resultado.direccion });
-          }
-        } catch {
-          // Si falla la geocodificación inversa, se conservan las coordenadas
-        } finally {
-          setCalibrandoPin(false);
-        }
-      }, 400);
-    },
-    [actualizar],
-  );
-
   // Lectura GPS única solicitada por el usuario
   const usarUbicacion = async () => {
     if (lecturaEnCurso.current) return;
@@ -158,7 +158,7 @@ export default function DireccionScreen() {
         if (resultado.direccion && !resultado.direccion.startsWith('Ubicación (')) {
           actualizar({ direccion: resultado.direccion });
         }
-      } catch {}
+      } catch { }
     } catch (error) {
       setErrorUbicacion(aErrorUbicacion(error));
     } finally {
