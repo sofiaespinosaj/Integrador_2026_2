@@ -1,0 +1,48 @@
+// HU13 — UMBRALES de calidad de imagen y límites del archivo, en UN solo lugar (RF-17). Ningún otro archivo del módulo puede
+// escribir estos números (lo vigila modulo-inspecciones.fuente.spec.ts).
+//
+// ⚠ PROVISIONALES: salen del diseño, no de fotos reales. Se calibran en la entrega 3 con ~30 fotos buenas y malas que aporta la
+// titular (fuera del repositorio), incluidos carros de colores lisos. Hasta entonces UMBRALES_PROVISIONALES es true.
+export const UMBRALES_PROVISIONALES = true;
+
+export const UMBRALES_CALIDAD = Object.freeze({
+  // Nitidez: la varianza del Laplaciano depende de la resolución, por eso se mide sobre un TAMAÑO DE TRABAJO fijo (lado largo, px)
+  // y por zonas: teselas cuadradas de `tesela` px; la métrica es un percentil alto de las varianzas de las teselas (no una sola
+  // varianza global), para que un capó liso bien enfocado no salga «borroso». Por debajo de `nitidezMin` la toma se marca borrosa.
+  tamanoTrabajo: 1024,
+  tesela: 64,
+  percentilNitidez: 95,
+  nitidezMin: 60,
+  // Exposición (sobre el gris de trabajo, 0-255): fracción de píxeles muy oscuros y muy claros que se tolera.
+  luminanciaOscura: 20,
+  maxOscuros: 0.4,
+  luminanciaClara: 235,
+  maxClaros: 0.25,
+  // Resolución (lado largo de la imagen subida, px): por debajo de `ladoLargoAdvertencia` es advertencia; por debajo de
+  // `ladoLargoMinimo`, falla dura.
+  ladoLargoAdvertencia: 1280,
+  ladoLargoMinimo: 800,
+  // Orientación: según la orientación esperada del ángulo (plantilla). «apaisada» exige ancho/alto ≥ este valor; «vertical»,
+  // alto/ancho ≥ este valor; «cualquiera» no se evalúa.
+  ratioOrientacion: 1.1,
+  // «Sin detalle»: si la mayor varianza de las teselas no llega a este valor no hay nada que enfocar (superficie lisa o tapada).
+  sinDetalleMax: 1,
+});
+
+// Límites del ARCHIVO (RF-11 a RF-13): el tamaño también se fija en el interceptor de subida.
+export const LIMITES_ARCHIVO = Object.freeze({
+  maxBytes: 5 * 1024 * 1024,
+  maxMegapixeles: 12,
+  maxLado: 6000,
+  maxMemoriaMB: 160,
+});
+
+// Límites operativos de la inspección.
+export const LIMITES_INSPECCION = Object.freeze({
+  // Tomas por ángulo; se valida DENTRO de hu13_registrar_toma (p_max_intentos).
+  maxIntentosPorAngulo: 8,
+  // Subidas por conductor (no por IP) y por minuto (RF-55).
+  subidasPorMinuto: 20,
+  // Vigencia de la URL firmada de una foto (RF-35).
+  vigenciaUrlSegundos: 180,
+});
