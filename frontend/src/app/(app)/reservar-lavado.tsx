@@ -83,7 +83,7 @@ export default function ReservarLavadoScreen() {
 
   // Misma pantalla de la app (safe area incluida), con la barra superior fija y flecha para volver.
   return (
-    <FondoLavado titulo="Reservar lavado" subtitulo="Elige tu vehículo y el tipo de lavado" encabezadoFijo onVolver={volver}>
+    <FondoLavado titulo="Reservar lavado" subtitulo="Elige tu vehículo y el tipo de lavado" encabezadoFijo sinTarjeta onVolver={volver}>
       {fase === 'cargando' ? (
         <View style={styles.centro}>
           <ActivityIndicator size="large" color={colores.azulMedio} />
@@ -97,55 +97,76 @@ export default function ReservarLavadoScreen() {
         <>
           {modo === 'express' ? (
             <View style={styles.bannerModoExpress}>
-              <MaterialCommunityIcons name="lightning-bolt" size={20} color="#0284C7" />
+              <View style={styles.iconoPillExpress}>
+                <MaterialCommunityIcons name="lightning-bolt" size={18} color="#0284C7" />
+              </View>
               <Text style={styles.bannerModoTextoExpress}>
-                Modo Express: Selecciona tu vehículo y tipo de lavado. Asignaremos el lavadero aliado más cercano automáticamente.
+                <Text style={styles.bannerTextoFuerte}>Lavado Express: </Text>
+                Asignaremos automáticamente el lavadero aliado más cercano a tu dirección.
               </Text>
             </View>
           ) : (
             <View style={styles.bannerModoManual}>
-              <MaterialCommunityIcons name="storefront-outline" size={20} color={colores.azul} />
+              <View style={styles.iconoPillManual}>
+                <MaterialCommunityIcons name="storefront-outline" size={18} color={colores.azul} />
+              </View>
               <Text style={styles.bannerModoTextoManual}>
-                Modo Personalizado: Selecciona tu vehículo y tipo de lavado. En el próximo paso podrás escoger tu lavadero favorito.
+                <Text style={styles.bannerTextoFuerte}>Modo Personalizado: </Text>
+                En el siguiente paso podrás escoger tu lavadero favorito.
               </Text>
             </View>
           )}
 
-          <Text style={styles.seccion}>1. Selecciona tu vehículo</Text>
+          {/* Sección 1: Selección de Vehículo */}
+          <View style={styles.filaTituloPaso}>
+            <View style={styles.circuloPaso}>
+              <Text style={styles.numeroPaso}>1</Text>
+            </View>
+            <Text style={styles.tituloSeccion}>Selecciona tu vehículo</Text>
+          </View>
+
           {vehiculos.length === 0 ? (
             <View style={styles.vacio}>
               <Aviso tipo="info" texto="Aún no tienes vehículos registrados" />
               <Boton texto="Registrar vehículo" onPress={() => router.push('/escanear-tarjeta' as never)} />
             </View>
           ) : (
-            <VehicleSelector vehiculos={vehiculos} vehiculoSeleccionado={vehiculoElegido} onSelect={elegirVehiculo} />
+            <View style={styles.contenedorSelector}>
+              <VehicleSelector vehiculos={vehiculos} vehiculoSeleccionado={vehiculoElegido} onSelect={elegirVehiculo} />
+            </View>
           )}
 
-          <Text style={styles.seccion}>2. Elige el tipo de lavado</Text>
+          {/* Sección 2: Elige el tipo de lavado */}
+          <View style={styles.filaTituloPaso}>
+            <View style={styles.circuloPaso}>
+              <Text style={styles.numeroPaso}>2</Text>
+            </View>
+            <Text style={styles.tituloSeccion}>Elige el tipo de lavado</Text>
+          </View>
+
           {tipos.length === 0 ? (
             <View style={styles.vacio}>
               <Aviso tipo="info" texto="Por ahora no hay tipos de lavado disponibles" />
               <Boton texto="Reintentar" variante="secundario" onPress={reintentar} />
             </View>
           ) : (
-            tipos.map((tipo) => (
-              <WashTypeCard key={tipo.id} tipo={tipo} selected={tipoElegido?.id === tipo.id} onSelect={elegirTipo} />
-            ))
+            <View style={styles.contenedorTipos}>
+              {tipos.map((tipo) => (
+                <WashTypeCard key={tipo.id} tipo={tipo} selected={tipoElegido?.id === tipo.id} onSelect={elegirTipo} />
+              ))}
+            </View>
           )}
 
-          {tipoElegido && vehiculoElegido ? (
-            <View style={styles.resumen}>
-              <Text style={styles.resumenTitulo}>Resumen</Text>
-              <Text style={styles.resumenTexto} numberOfLines={2} ellipsizeMode="tail">{tipoElegido.nombre}</Text>
-              <Text style={styles.resumenPrecio}>{formatearCop(tipoElegido.precioBase)}</Text>
-              <Text style={styles.resumenTexto} numberOfLines={2} ellipsizeMode="tail">
-                {construirSeleccion(tipoElegido, vehiculoElegido).resumen.vehiculoEtiqueta}
-              </Text>
-            </View>
-          ) : null}
-
           <View style={styles.pie}>
-            <Boton texto="Continuar" onPress={continuar} deshabilitado={!tipoElegido || !vehiculoElegido} />
+            <Boton
+              texto={
+                tipoElegido
+                  ? `Continuar · ${formatearCop(tipoElegido.precioBase)}`
+                  : 'Continuar'
+              }
+              onPress={continuar}
+              deshabilitado={!tipoElegido || !vehiculoElegido}
+            />
           </View>
 
           {/* Espacio para que la barra de pestañas y los botones flotantes no tapen el último botón. */}
@@ -158,53 +179,95 @@ export default function ReservarLavadoScreen() {
 
 const styles = StyleSheet.create({
   centro: { paddingVertical: 32, alignItems: 'center' },
-  seccion: { ...tipografia.seccion, color: colores.texto, marginTop: 10, marginBottom: 15 },
   vacio: { marginBottom: 20 },
-  resumen: {
-    backgroundColor: colores.espuma,
-    borderRadius: radio.campo,
-    padding: 16,
-    marginTop: 4,
-    borderWidth: 1,
-    borderColor: colores.borde,
+  filaTituloPaso: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    marginTop: 12,
+    marginBottom: 10,
   },
-  resumenTitulo: { ...tipografia.etiqueta, color: colores.textoSuave, marginBottom: 6 },
-  resumenTexto: { ...tipografia.cuerpo, color: colores.texto },
-  resumenPrecio: { ...tipografia.seccion, color: colores.azulProfundo, marginVertical: 2 },
-  pie: { marginTop: 20 },
+  circuloPaso: {
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+    backgroundColor: colores.azul,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  numeroPaso: {
+    color: colores.blanco,
+    fontSize: 14,
+    fontWeight: '800',
+  },
+  tituloSeccion: {
+    ...tipografia.seccion,
+    color: colores.texto,
+    fontSize: 16,
+    fontWeight: '700',
+  },
+  contenedorSelector: {
+    marginBottom: 16,
+  },
+  contenedorTipos: {
+    marginBottom: 12,
+  },
+  pie: { marginTop: 16 },
   espacioInferior: { height: 72 },
   bannerModoExpress: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
-    backgroundColor: '#E0F2FE',
-    borderWidth: 1,
+    backgroundColor: '#F0F9FF',
+    borderWidth: 1.5,
     borderColor: '#BAE6FD',
-    borderRadius: radio.campo,
-    padding: 12,
-    marginBottom: 10,
+    borderRadius: 14,
+    padding: 14,
+    marginBottom: 14,
+  },
+  iconoPillExpress: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: '#E0F2FE',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   bannerModoTextoExpress: {
     ...tipografia.detalle,
     color: '#0369A1',
     flex: 1,
     lineHeight: 18,
+    fontSize: 13,
+  },
+  bannerTextoFuerte: {
+    fontWeight: '700',
+    color: '#075985',
   },
   bannerModoManual: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
+    backgroundColor: '#F8FAFC',
+    borderWidth: 1.5,
+    borderColor: '#E2E8F0',
+    borderRadius: 14,
+    padding: 14,
+    marginBottom: 14,
+  },
+  iconoPillManual: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
     backgroundColor: colores.espuma,
-    borderWidth: 1,
-    borderColor: colores.borde,
-    borderRadius: radio.campo,
-    padding: 12,
-    marginBottom: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   bannerModoTextoManual: {
     ...tipografia.detalle,
     color: colores.azulProfundo,
     flex: 1,
     lineHeight: 18,
+    fontSize: 13,
   },
 });

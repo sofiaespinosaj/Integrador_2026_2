@@ -91,6 +91,7 @@ export default function FechaHoraScreen() {
       titulo="Fecha y hora"
       subtitulo="Elige cuándo recogemos tu vehículo"
       encabezadoFijo
+      sinTarjeta
       onVolver={volver}
     >
       {fase === 'cargando' ? (

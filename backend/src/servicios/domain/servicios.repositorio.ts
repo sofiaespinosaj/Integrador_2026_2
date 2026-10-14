@@ -21,6 +21,13 @@ export class TipoLavadoNoDisponibleError extends Error {
   }
 }
 
+// El lavadero especificado no existe o no se encuentra en estado activo.
+export class LavaderoNoDisponibleError extends Error {
+  constructor() {
+    super('El lavadero seleccionado no está disponible');
+  }
+}
+
 // Puerto de salida de la HU06: lee y escribe `servicios` con la llave de servicio (el cliente nunca
 // escribe con su token). Los errores traen solo el código de la base, nunca datos de la persona.
 export abstract class ServiciosRepositorio {
@@ -29,6 +36,7 @@ export abstract class ServiciosRepositorio {
   abstract vehiculoEsDelCliente(vehiculoId: string, clienteId: string): Promise<boolean>;
   abstract tipoLavadoActivo(tipoLavadoId: string): Promise<boolean>;
   abstract contarActivas(clienteId: string): Promise<number>;
+  lavaderoActivo?(lavaderoId: string): Promise<boolean>;
   // Lanza IdDuplicadoError o TipoLavadoNoDisponibleError; cualquier otro fallo es un Error genérico.
   abstract crear(datos: DatosNuevoServicio): Promise<ServicioGuardado>;
   // Lista del cliente: activos por hora de recogida ascendente; historial del más reciente al más antiguo.

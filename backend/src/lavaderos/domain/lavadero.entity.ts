@@ -9,5 +9,16 @@ export interface Lavadero {
   telefono: string | null;
   horarios: string | null;
   estado: EstadoLavadero;
+  fotoUrl: string | null;
+  visibleEnCatalogo: boolean;
   createdAt: Date;
+}
+
+export interface TipoLavadoEstablecimiento {
+  id: string;
+  nombre: string;
+  descripcion: string;
+  precioBase: number;
+  duracionMinutos: number;
+  lavaderoId: string;
 }

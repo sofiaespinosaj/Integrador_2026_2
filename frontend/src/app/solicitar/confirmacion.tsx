@@ -1,9 +1,11 @@
+import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useFocusEffect, useRouter, type Href } from 'expo-router';
 import { useCallback, useRef } from 'react';
-import { BackHandler, StyleSheet, View } from 'react-native';
+import { BackHandler, StyleSheet, Text, View } from 'react-native';
 import { Aviso } from '@/core/ui/Aviso';
 import { Boton } from '@/core/ui/Boton';
 import { FondoLavado } from '@/core/ui/FondoLavado';
+import { colores, tipografia } from '@/core/ui/tema';
 import { useLavaderoAsignado } from '@/features/lavaderos/application/LavaderoAsignadoContext';
 import { useSeleccionLavado } from '@/features/servicios/application/SeleccionLavadoContext';
 import { useSolicitud } from '@/features/servicios/application/SolicitudContext';
@@ -18,7 +20,7 @@ export default function ConfirmacionScreen() {
   const router = useRouter();
   const { servicioCreado, utcOffsetMinutos, limpiar: limpiarSolicitud } = useSolicitud();
   const { seleccion, limpiar: limpiarSeleccion } = useSeleccionLavado();
-  const { limpiar: limpiarLavadero } = useLavaderoAsignado();
+  const { lavadero, limpiar: limpiarLavadero } = useLavaderoAsignado();
   const saliendo = useRef(false);
 
   const volverAlInicio = useCallback(() => {
@@ -58,6 +60,12 @@ export default function ConfirmacionScreen() {
     { etiqueta: 'Precio', valor: formatearCop(servicioCreado.precio) },
   ];
   if (seleccion) filas.push({ etiqueta: 'Vehículo', valor: seleccion.resumen.vehiculoEtiqueta });
+  if (lavadero) {
+    filas.push({ etiqueta: 'Lavadero asignado', valor: lavadero.nombre });
+    if (lavadero.direccion) {
+      filas.push({ etiqueta: 'Dirección del lavadero', valor: lavadero.direccion });
+    }
+  }
   filas.push(
     { etiqueta: 'Dirección de recogida', valor: servicioCreado.direccion },
     { etiqueta: 'Fecha y hora', valor: formatearFechaHora(servicioCreado.fechaHoraRecogida, desfase) },
@@ -67,16 +75,77 @@ export default function ConfirmacionScreen() {
   }
 
   return (
-    <FondoLavado titulo="Solicitud creada" subtitulo="Tu solicitud quedó registrada" encabezadoFijo>
+    <FondoLavado titulo="Solicitud confirmada" subtitulo="" encabezadoFijo sinTarjeta>
+      {/* Banner Hero de éxito */}
+      <View style={styles.heroExito}>
+        <View style={styles.circuloExito}>
+          <MaterialCommunityIcons name="check-circle" size={44} color="#059669" />
+        </View>
+        <Text style={styles.tituloExito}>¡Solicitud confirmada!</Text>
+        <Text style={styles.subtituloExito}>
+          Tu lavado ha sido programado con éxito en la plataforma.
+        </Text>
+      </View>
+
       <View style={styles.aviso}>
         <Aviso tipo="info" texto="Aún no hay un conductor asignado; te avisaremos cuando lo haya" />
       </View>
+
       <ResumenSolicitud filas={filas} nota="El vehículo se devolverá en la misma dirección." />
-      <Boton texto="Volver al inicio" onPress={volverAlInicio} />
+
+      <View style={styles.botonContenedor}>
+        <Boton texto="Volver al inicio" onPress={volverAlInicio} />
+      </View>
     </FondoLavado>
   );
 }
 
 const styles = StyleSheet.create({
-  aviso: { marginBottom: 4 },
+  heroExito: {
+    alignItems: 'center',
+    backgroundColor: colores.blanco,
+    borderRadius: 20,
+    paddingVertical: 20,
+    paddingHorizontal: 16,
+    marginBottom: 16,
+    borderWidth: 1.5,
+    borderColor: '#E2E8F0',
+    shadowColor: '#0F172A',
+    shadowOpacity: 0.05,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 2,
+  },
+  circuloExito: {
+    width: 68,
+    height: 68,
+    borderRadius: 34,
+    backgroundColor: '#ECFDF5',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 10,
+    borderWidth: 2,
+    borderColor: '#A7F3D0',
+  },
+  tituloExito: {
+    ...tipografia.seccion,
+    fontSize: 20,
+    fontWeight: '800',
+    color: colores.texto,
+    marginBottom: 4,
+  },
+  subtituloExito: {
+    ...tipografia.cuerpo,
+    fontSize: 13,
+    color: colores.textoSuave,
+    textAlign: 'center',
+    lineHeight: 18,
+  },
+  aviso: {
+    marginBottom: 12,
+  },
+  botonContenedor: {
+    marginTop: 4,
+    marginBottom: 24,
+  },
 });
