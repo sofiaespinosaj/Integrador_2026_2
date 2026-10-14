@@ -171,9 +171,9 @@ export default function DireccionScreen() {
     if (!puedeContinuar) return;
     setErrorAsignacion(null);
 
-    // Flujo 1: el usuario elige del catálogo completo
+    // Flujo 1: el usuario ya eligió su lavadero aliado en el paso previo (HU37)
     if (modo === 'manual') {
-      router.push('/solicitar/lavadero' as Href);
+      router.push('/solicitar/fecha-hora' as Href);
       return;
     }
 
@@ -202,6 +202,7 @@ export default function DireccionScreen() {
       titulo="Dirección de recogida"
       subtitulo="Dinos dónde recogemos tu vehículo"
       encabezadoFijo
+      sinTarjeta
       scrollEnabled={scrollHabilitado}
       onVolver={volver}
     >

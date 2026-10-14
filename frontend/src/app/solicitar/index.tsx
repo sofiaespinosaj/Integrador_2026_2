@@ -10,7 +10,7 @@ export default function ModalidadServicioScreen() {
   const volver = () => (router.canGoBack() ? router.back() : router.replace('/'));
 
   const irAManual = () => {
-    router.push('/reservar-lavado?modo=manual' as Href);
+    router.push('/solicitar/lavadero' as Href);
   };
 
   const irAExpress = () => {
@@ -22,6 +22,7 @@ export default function ModalidadServicioScreen() {
       titulo="Modalidad de servicio"
       subtitulo="¿Cómo deseas programar tu lavado?"
       encabezadoFijo
+      sinTarjeta
       onVolver={volver}
     >
       <View style={styles.contenedor}>

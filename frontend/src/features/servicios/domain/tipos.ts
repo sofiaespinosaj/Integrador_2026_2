@@ -3,6 +3,7 @@ export interface TipoLavado {
   nombre: string;
   descripcion: string | null;
   precioBase: number;
+  duracionMinutos?: number;
 }
 
 // Datos mínimos de un vehículo del cliente para elegirlo (GET /servicios/vehiculos).

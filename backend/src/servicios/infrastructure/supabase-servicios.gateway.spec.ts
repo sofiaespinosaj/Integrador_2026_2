@@ -38,7 +38,7 @@ describe('SupabaseServiciosGateway.getTiposLavado', () => {
     const q = consultaSimulada({ data: [], error: null });
     await gateway.getTiposLavado('t');
     expect(q.from).toHaveBeenCalledWith('tipos_lavado');
-    expect(q.select).toHaveBeenCalledWith('id, nombre, descripcion, precio_base');
+    expect(q.select).toHaveBeenCalledWith('id, nombre, descripcion, precio_base, lavadero_id, duracion_minutos');
     expect(q.eq).toHaveBeenCalledWith('activo', true);
     expect(q.order).toHaveBeenCalledWith('precio_base', { ascending: true });
   });
@@ -46,14 +46,14 @@ describe('SupabaseServiciosGateway.getTiposLavado', () => {
   it('mapea precio_base a precioBase como número', async () => {
     consultaSimulada({
       data: [
-        { id: 'a', nombre: 'Estándar', descripcion: 'texto', precio_base: 45000 },
-        { id: 'b', nombre: '10/10', descripcion: null, precio_base: '90000.00' },
+        { id: 'a', nombre: 'Estándar', descripcion: 'texto', precio_base: 45000, duracion_minutos: 40 },
+        { id: 'b', nombre: '10/10', descripcion: null, precio_base: '90000.00', duracion_minutos: 60 },
       ],
       error: null,
     });
     expect(await gateway.getTiposLavado('t')).toEqual([
-      { id: 'a', nombre: 'Estándar', descripcion: 'texto', precioBase: 45000 },
-      { id: 'b', nombre: '10/10', descripcion: null, precioBase: 90000 },
+      { id: 'a', nombre: 'Estándar', descripcion: 'texto', precioBase: 45000, duracionMinutos: 40 },
+      { id: 'b', nombre: '10/10', descripcion: null, precioBase: 90000, duracionMinutos: 60 },
     ]);
   });
 
