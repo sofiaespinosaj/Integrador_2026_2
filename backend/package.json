@@ -39,6 +39,7 @@
     "class-validator": "^0.15.1",
     "ioredis": "^6.0.0",
     "jose": "^6.2.12",
+    "jpeg-js": "0.4.4",
     "mjml": "^5.4.1",
     "nodemailer": "^10.1.0",
     "reflect-metadata": "^0.2.2",
