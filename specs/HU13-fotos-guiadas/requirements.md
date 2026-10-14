@@ -63,13 +63,13 @@ Base: `diagnostico.md` (adendas §8 y §10). Estado de cada requisito: **Falta**
 | Caso | Condición provisional | Tipo | Texto al conductor | `aceptable` |
 |---|---|---|---|---|
 | Nítida y bien expuesta | nitidez ≥ 60 (percentil 95 provisional de las varianzas por tesela, tamaño de trabajo 1024 px); oscuros ≤ 40 %; claros ≤ 25 %; lado largo ≥ 1280 px; orientación acorde con el ángulo | — | (sin problemas) | true |
-| Borrosa (también con textura y con un borde nítido aislado) | nitidez < 60 | Advertencia | «Se ve borrosa. Sostén firme el celular y repite.» | false |
+| Borrosa (también con textura) | nitidez < 60 (incluye una imagen cuyo detalle nítido ocupa menos del 5 % de las teselas: limitación conocida, a revisar en la calibración) | Advertencia | «Se ve borrosa. Sostén firme el celular y repite.» | false |
 | Oscura | píxeles con luminancia < 20 en > 40 % | Advertencia | «Está muy oscura. Busca más luz o enciende el flash.» | false |
 | Quemada (contraluz) | píxeles con luminancia > 235 en > 25 % | Advertencia | «Tiene demasiada luz o contraluz. Cambia el ángulo.» | false |
 | Pequeña | **lado largo** entre 800 y 1279 px | Advertencia | «Acércate un poco o toma la foto con más resolución.» | false |
 | Muy pequeña | **lado largo** < 800 px | **Falla dura** | «La foto es muy pequeña. Vuelve a tomarla.» | false |
 | Orientación incorrecta | según la **orientación esperada del ángulo**: `apaisada` y ancho/alto < 1,1; `vertical` y ancho/alto > 1/1,1; `cualquiera` nunca falla | Advertencia | «Gira el celular en horizontal.» o «Gira el celular en vertical.» | false |
-| Superficie lisa nítida (capó blanco o negro bien enfocado) | pocas teselas con borde; el percentil alto sigue superando el umbral por un borde, un reflejo o un emblema | — | (no debe marcarse borrosa) | true |
+| Superficie lisa nítida o con un borde nítido aislado (capó bien enfocado) | pocas teselas con borde; el percentil alto sigue superando el umbral por un borde, un reflejo o un emblema | — | (no debe marcarse borrosa) | true |
 | Sin detalle (superficie lisa y sin ningún borde, o tapada) | máxima varianza de teselas < 1 (sin nada que enfocar) | Advertencia | «No se distingue detalle. Acércate o muestra otra parte.» | false |
 | Orientación EXIF presente (≠ normal) | etiqueta de orientación ≠ 1 en el JPEG | **Falla dura** (422) | «La foto llegó girada. Vuelve a tomarla.» | false |
 | Archivo corrupto | no decodifica | **Falla dura** | «No pudimos leer la foto. Vuelve a tomarla.» | false |
