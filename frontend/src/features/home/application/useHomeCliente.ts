@@ -11,6 +11,7 @@ import { useServicioEnVivo } from '@/features/trazabilidad/application/useServic
 import { servicioDestacado } from '../domain/destacado';
 import { iniciales, saludo } from '../domain/saludo';
 import { elegirServicioActivo } from '../domain/servicioActivo';
+import { decidirSolicitud } from '../domain/solicitar';
 import { resolverVehiculoSeleccionado } from '../domain/vehiculo';
 import { useSeccion } from './useSeccion';
 
@@ -65,13 +66,23 @@ export function useHomeCliente() {
   const listaTipos = useMemo(() => catalogo.estado.datos ?? [], [catalogo.estado.datos]);
   const seleccionado = resolverVehiculoSeleccionado(listaVehiculos, vehiculoElegidoId);
 
-  // «Solicitar servicio»: Inicia el Flujo Express.
+  // «Solicitar servicio»: hace lo mismo que «Reservar lavado» (decidirSolicitud usa sus mismas reglas). Se guarda
+  // la selección con los IDs y se sigue a la dirección de recogida; sin vehículo se avisa y se lleva a registrar uno.
+  // No hay otra pre-comprobación: el máximo de servicios activos lo valida el servidor al crear el servicio.
   const solicitar = useCallback(
     (tipo: TipoLavado) => {
-      limpiarLavadero();
-      router.push(`/reservar-lavado?modo=express&tipoLavadoId=${tipo.id}` as Href);
+      const decision = decidirSolicitud(tipo, seleccionado);
+      if (decision.tipo === 'continuar') {
+        limpiarLavadero();
+        guardar(decision.seleccion);
+        router.push('/solicitar/direccion' as Href);
+      } else if (decision.tipo === 'sinVehiculo') {
+        Alert.alert('Agrega tu vehículo', 'Primero agrega tu vehículo para solicitar un lavado.', [
+          { text: 'Continuar', onPress: () => router.push('/escanear-tarjeta' as never) },
+        ]);
+      }
     },
-    [limpiarLavadero, router],
+    [seleccionado, guardar, limpiarLavadero, router],
   );
 
   return {
