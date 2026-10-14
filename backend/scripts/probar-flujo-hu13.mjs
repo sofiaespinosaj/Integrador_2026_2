@@ -239,6 +239,10 @@ async function limpiarTodo() {
     inspecciones: rastro.inspecciones,
   };
   await limpiarConjunto(conjunto);
+  // Segunda pasada sobre Storage: si una petición quedó en vuelo en el backend (por ejemplo, por un tiempo de espera del script),
+  // pudo subir un objeto DESPUÉS del primer barrido. Se espera un momento y se vuelven a barrer SOLO las carpetas anotadas.
+  await pausa(4000);
+  await borrarObjetos(new Set(), conjunto.inspecciones);
   const sinBorrar = [];
   for (const cuenta of rastro.users) {
     try {
@@ -457,7 +461,7 @@ const cerrarInspeccion = (token, servicioId) => http_('POST', `/servicios/${serv
 const urlFoto = (token, servicioId, fotoId) => http_('GET', `/servicios/${servicioId}/inspeccion/fotos/${fotoId}/url`, { token });
 
 // Subida multipart (file, angulo, claveToma).
-async function subirFoto(token, servicioId, { bytes, angulo, claveToma, tipo = 'image/jpeg' }) {
+async function subirFoto(token, servicioId, { bytes, angulo, claveToma, tipo = 'image/jpeg', esperaMs = 60_000 }) {
   const form = new FormData();
   form.append('angulo', angulo);
   form.append('claveToma', claveToma);
@@ -466,7 +470,7 @@ async function subirFoto(token, servicioId, { bytes, angulo, claveToma, tipo = '
     method: 'POST',
     headers: token ? { Authorization: `Bearer ${token}` } : {},
     body: form,
-    signal: AbortSignal.timeout(60_000),
+    signal: AbortSignal.timeout(esperaMs),
   });
   let body = null;
   try {
@@ -708,11 +712,15 @@ async function escenarioFlujo() {
   titulo('Cupo de subidas por conductor');
   // El análisis tarda unos segundos por foto, así que en serie nunca se llegaría a 20 en un minuto: se manda una RÁFAGA concurrente
   // de 26 envíos (3 ángulos opcionales × 8 intentos = 24 admitidos, más 2 que dan DEMASIADOS_INTENTOS). El cupo se mide al llegar.
-  const rafaga = fotoNitida(semillaFoto++);
+  // Foto pequeña (degradado, unos KB): lo que se mide es el CUPO, no el peso; así 26 envíos concurrentes no saturan la subida.
+  // allSettled: un envío que se pase de tiempo no tumba la corrida, y SIEMPRE se espera a que todos terminen antes de limpiar
+  // (si no, el backend seguiría subiendo objetos mientras el script borra).
+  const rafaga = fotoBorrosa(semillaFoto++);
   const pool = [...OPCIONALES];
-  const respuestas = await Promise.all(
-    Array.from({ length: 26 }, (_, i) => subirFoto(D.token, S, { bytes: rafaga, angulo: pool[i % pool.length], claveToma: nuevaClave() })),
+  const resultadosRafaga = await Promise.allSettled(
+    Array.from({ length: 26 }, (_, i) => subirFoto(D.token, S, { bytes: rafaga, angulo: pool[i % pool.length], claveToma: nuevaClave(), esperaMs: 180_000 })),
   );
+  const respuestas = resultadosRafaga.map((r) => (r.status === 'fulfilled' ? r.value : { status: 'sin respuesta', body: null, retryAfter: null }));
   const recibido429 = respuestas.find((r) => r.status === 429) ?? null;
   nota(`Ráfaga de 26 envíos → ${JSON.stringify(respuestas.reduce((acc, r) => ({ ...acc, [r.status]: (acc[r.status] ?? 0) + 1 }), {}))}`);
   prueba('pasado el cupo (20 por minuto) → 429 DEMASIADAS_SUBIDAS con Retry-After', recibido429?.body?.code === 'DEMASIADAS_SUBIDAS' && Number(recibido429?.retryAfter) > 0, recibido429 ? `espera ${recibido429.retryAfter} s` : 'no llegó al 429');
