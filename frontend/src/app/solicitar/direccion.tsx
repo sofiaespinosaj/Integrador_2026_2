@@ -1,6 +1,6 @@
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useRouter, useLocalSearchParams, type Href } from 'expo-router';
-import { useRef, useState } from 'react';
+import { useCallback, useRef, useState, useEffect } from 'react';
 import { Linking, StyleSheet, Text, View } from 'react-native';
 import { Aviso } from '@/core/ui/Aviso';
 import { Boton } from '@/core/ui/Boton';
@@ -11,7 +11,6 @@ import { useSolicitud } from '@/features/servicios/application/SolicitudContext'
 import { useExigirSeleccion } from '@/features/servicios/application/useExigirSeleccion';
 import { useLavaderoAsignado } from '@/features/lavaderos/application/LavaderoAsignadoContext';
 import { asignarLavadero } from '@/features/lavaderos/infrastructure/lavaderos.api';
-import { buscarCoordenadasNominatim } from '@/features/servicios/infrastructure/geocoding';
 import {
   contadorIndicaciones,
   LIMITES_PROVISIONALES,
@@ -19,16 +18,25 @@ import {
   validarIndicaciones,
 } from '@/features/servicios/domain/validaciones';
 import {
+  estaEnZonaCoberturaManizales,
+  MENSAJE_FUERA_DE_COBERTURA,
+} from '@/features/servicios/domain/cobertura';
+import {
+  geocodificarInversaMapbox,
+  type SugerenciaDireccion,
+} from '@/features/servicios/infrastructure/mapbox-geocoding';
+import {
   aErrorUbicacion,
   pedirUbicacionUnaVez,
   type ErrorUbicacion,
 } from '@/features/servicios/infrastructure/ubicacion';
+import { BuscadorDireccionTypeahead } from '@/features/servicios/presentation/BuscadorDireccionTypeahead';
 import { MapaPinFijo, type MapaPinFijoRef } from '@/features/servicios/presentation/MapaPinFijo';
 import { mensajeDeError } from '@/core/api/client';
 
 const AVISO_UBICACION = 'Mueve el mapa para ubicar el pin en el punto exacto de recogida';
 
-// Paso 1 de la solicitud (HU06): dirección, ubicación de recogida e indicaciones de acceso.
+// Paso 1 de la solicitud (HU14 & HU06): autocompletado con Mapbox, calibración con Pin Drop y cobertura en Manizales.
 export default function DireccionScreen() {
   const router = useRouter();
   const seleccion = useExigirSeleccion();
@@ -43,66 +51,114 @@ export default function DireccionScreen() {
   const [asignando, setAsignando] = useState(false);
   const [errorAsignacion, setErrorAsignacion] = useState<string | null>(null);
   const [scrollHabilitado, setScrollHabilitado] = useState(true);
-  const [buscandoGeocoding, setBuscandoGeocoding] = useState(false);
-  const [feedbackGeocoding, setFeedbackGeocoding] = useState<{
-    tipo: 'info' | 'error';
-    mensaje: string;
-  } | null>(null);
-  const lecturaEnCurso = useRef(false);
+  const [fueraDeCobertura, setFueraDeCobertura] = useState(false);
+  const [calibrandoPin, setCalibrandoPin] = useState(false);
 
-  if (!seleccion) return null; // useExigirSeleccion ya lleva a elegir tipo de lavado y vehículo
+  const lecturaEnCurso = useRef(false);
+  const timerInversaRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  // Evaluar cobertura cada vez que cambien las coordenadas
+  useEffect(() => {
+    if (datos.coordenadas) {
+      const dentro = estaEnZonaCoberturaManizales(
+        datos.coordenadas.latitud,
+        datos.coordenadas.longitud,
+      );
+      setFueraDeCobertura(!dentro);
+    } else {
+      setFueraDeCobertura(false);
+    }
+  }, [datos.coordenadas]);
+
+  useEffect(() => {
+    return () => {
+      if (timerInversaRef.current) clearTimeout(timerInversaRef.current);
+    };
+  }, []);
+
+  if (!seleccion) return null;
 
   const volver = () => (router.canGoBack() ? router.back() : router.replace('/reservar-lavado' as Href));
 
   const direccionLarga = datos.direccion.trim().length > LIMITES_PROVISIONALES.direccion.max;
   const errorDireccion = direccionTocada || direccionLarga ? validarDireccion(datos.direccion) : null;
   const errorIndicaciones = validarIndicaciones(datos.indicaciones);
-  const puedeContinuar =
-    validarDireccion(datos.direccion) === null && errorIndicaciones === null && datos.coordenadas !== null && !asignando;
 
-  // Busca coordenadas mediante Nominatim con normalización y discriminación de calidad
-  const buscarDireccionEnMapa = async (texto?: string) => {
-    const dir = (texto ?? datos.direccion).trim();
-    if (!dir || dir.length < 3) return;
-    setBuscandoGeocoding(true);
-    setFeedbackGeocoding(null);
-    try {
-      const res = await buscarCoordenadasNominatim(dir);
-      if (res.coordenadas && (res.calidad === 'exacta' || res.calidad === 'aproximada')) {
-        actualizar({ coordenadas: res.coordenadas });
-        mapaRef.current?.moverA(res.coordenadas.latitud, res.coordenadas.longitud);
-        setFeedbackGeocoding({
-          tipo: 'info',
-          mensaje: res.mensaje,
-        });
-      } else {
-        // En caso de no encontrar la vía/número, NO se mueve el mapa ni se sobreescriben las coordenadas
-        setFeedbackGeocoding({
-          tipo: 'error',
-          mensaje: res.mensaje,
-        });
-      }
-    } catch {
-      setFeedbackGeocoding({
-        tipo: 'error',
-        mensaje: 'No fue posible conectar con el servicio de búsqueda de mapas. Por favor, ubica el pin manualmente.',
-      });
-    } finally {
-      setBuscandoGeocoding(false);
-    }
+  const puedeContinuar =
+    validarDireccion(datos.direccion) === null &&
+    errorIndicaciones === null &&
+    datos.coordenadas !== null &&
+    !fueraDeCobertura &&
+    !asignando;
+
+  // Selección desde el autocompletado Mapbox Typeahead
+  const manejarSeleccionSugerencia = (sugerencia: SugerenciaDireccion) => {
+    setDireccionTocada(true);
+    actualizar({
+      direccion: sugerencia.textoPrincipal,
+      coordenadas: sugerencia.coordenadas,
+    });
+
+    const dentro = estaEnZonaCoberturaManizales(
+      sugerencia.coordenadas.latitud,
+      sugerencia.coordenadas.longitud,
+    );
+    setFueraDeCobertura(!dentro);
+
+    mapaRef.current?.moverA(
+      sugerencia.coordenadas.latitud,
+      sugerencia.coordenadas.longitud,
+    );
   };
 
-  // Una sola lectura de la ubicación, por acción de la persona (sin seguimiento).
+  // Calibración manual del Pin Drop estilo Rappi en el mapa interactivo
+  const manejarCoordenadasMapa = useCallback(
+    (coords: { latitud: number; longitud: number }) => {
+      actualizar({ coordenadas: coords });
+
+      const dentro = estaEnZonaCoberturaManizales(coords.latitud, coords.longitud);
+      setFueraDeCobertura(!dentro);
+
+      // Geocodificación inversa con debounce para actualizar la dirección legible al soltar el pin
+      if (timerInversaRef.current) clearTimeout(timerInversaRef.current);
+      timerInversaRef.current = setTimeout(async () => {
+        setCalibrandoPin(true);
+        try {
+          const resultado = await geocodificarInversaMapbox(coords.latitud, coords.longitud);
+          if (resultado.direccion && !resultado.direccion.startsWith('Ubicación (')) {
+            actualizar({ direccion: resultado.direccion });
+          }
+        } catch {
+          // Si falla la geocodificación inversa, se conservan las coordenadas
+        } finally {
+          setCalibrandoPin(false);
+        }
+      }, 400);
+    },
+    [actualizar],
+  );
+
+  // Lectura GPS única solicitada por el usuario
   const usarUbicacion = async () => {
     if (lecturaEnCurso.current) return;
     lecturaEnCurso.current = true;
     setCargandoUbicacion(true);
     setErrorUbicacion(null);
-    setFeedbackGeocoding(null);
     try {
       const coords = await pedirUbicacionUnaVez();
       actualizar({ coordenadas: coords });
       mapaRef.current?.moverA(coords.latitud, coords.longitud);
+
+      const dentro = estaEnZonaCoberturaManizales(coords.latitud, coords.longitud);
+      setFueraDeCobertura(!dentro);
+
+      // Geocodificar para rellenar la dirección con la placa/calle más cercana
+      try {
+        const resultado = await geocodificarInversaMapbox(coords.latitud, coords.longitud);
+        if (resultado.direccion && !resultado.direccion.startsWith('Ubicación (')) {
+          actualizar({ direccion: resultado.direccion });
+        }
+      } catch {}
     } catch (error) {
       setErrorUbicacion(aErrorUbicacion(error));
     } finally {
@@ -153,43 +209,31 @@ export default function DireccionScreen() {
         {seleccion.resumen.tipoNombre} · {seleccion.resumen.vehiculoEtiqueta}
       </Text>
 
-      <CampoTexto
-        etiqueta="Dirección"
-        icono="map-marker-outline"
-        lineas={2}
-        value={datos.direccion}
-        onChangeText={(texto) => {
+      {/* Buscador Typeahead con Mapbox y debouncing >= 300ms (HU14) */}
+      <BuscadorDireccionTypeahead
+        valor={datos.direccion}
+        onChangeTexto={(texto) => {
           actualizar({ direccion: texto });
-          if (feedbackGeocoding) setFeedbackGeocoding(null);
-        }}
-        onBlur={() => {
           setDireccionTocada(true);
-          void buscarDireccionEnMapa();
         }}
-        placeholder="Ej.: Cra 23 # 45-12, torre 2"
-        autoCapitalize="sentences"
+        onSeleccionarSugerencia={manejarSeleccionSugerencia}
+        proximidad={datos.coordenadas ?? undefined}
         ayuda={errorDireccion ?? undefined}
         ayudaError={errorDireccion !== null}
+        placeholder="Ej.: Calle 57C # 10C - 20"
       />
 
-      <View style={styles.botonBuscarContainer}>
-        <Boton
-          texto={buscandoGeocoding ? 'Buscando en mapa...' : 'Buscar dirección en mapa'}
-          variante="secundario"
-          icono="magnify"
-          onPress={() => void buscarDireccionEnMapa()}
-          cargando={buscandoGeocoding}
-          deshabilitado={datos.direccion.trim().length < 3 || buscandoGeocoding}
-        />
-      </View>
-
-      {feedbackGeocoding ? (
-        <Aviso tipo={feedbackGeocoding.tipo} texto={feedbackGeocoding.mensaje} />
+      {/* Alerta estricta de fuera de cobertura en Manizales (Regla Crítica) */}
+      {fueraDeCobertura ? (
+        <View style={styles.alertaCoberturaContainer}>
+          <Aviso tipo="error" texto={MENSAJE_FUERA_DE_COBERTURA} />
+        </View>
       ) : null}
 
       <Text style={styles.seccion}>Punto de recogida</Text>
       <Aviso tipo="info" texto={AVISO_UBICACION} />
-      
+
+      {/* Mapa interactivo con Pin Drop calibrable en el centro */}
       <View
         style={styles.mapaContenedor}
         onTouchStart={() => setScrollHabilitado(false)}
@@ -198,17 +242,22 @@ export default function DireccionScreen() {
       >
         <MapaPinFijo
           ref={mapaRef}
-          onCoordenadas={(c) => actualizar({ coordenadas: c })}
+          onCoordenadas={manejarCoordenadasMapa}
           latitudInicial={datos.coordenadas?.latitud}
           longitudInicial={datos.coordenadas?.longitud}
         />
       </View>
 
+      {calibrandoPin ? (
+        <Text style={styles.textoCalibrando}>Afinando dirección con el pin...</Text>
+      ) : null}
+
       {errorUbicacion ? <Aviso texto={errorUbicacion.message} /> : null}
-      {datos.coordenadas ? (
+
+      {datos.coordenadas && !fueraDeCobertura ? (
         <View style={styles.guardada}>
           <MaterialCommunityIcons name="check-circle" size={20} color={colores.azulMedio} />
-          <Text style={styles.guardadaTexto}>Ubicación marcada en el mapa</Text>
+          <Text style={styles.guardadaTexto}>Punto de recogida confirmado en Manizales</Text>
         </View>
       ) : null}
 
@@ -219,9 +268,15 @@ export default function DireccionScreen() {
         onPress={() => void usarUbicacion()}
         cargando={cargandoUbicacion}
       />
+
       {errorUbicacion?.codigo === 'no_puede_preguntar' ? (
         <View style={styles.separado}>
-          <Boton texto="Abrir ajustes" variante="secundario" icono="cog-outline" onPress={() => void Linking.openSettings()} />
+          <Boton
+            texto="Abrir ajustes"
+            variante="secundario"
+            icono="cog-outline"
+            onPress={() => void Linking.openSettings()}
+          />
         </View>
       ) : null}
 
@@ -245,11 +300,11 @@ export default function DireccionScreen() {
         </View>
       ) : null}
 
-      <Boton 
-        texto="Continuar" 
-        onPress={() => void continuar()} 
+      <Boton
+        texto="Continuar"
+        onPress={() => void continuar()}
         deshabilitado={!puedeContinuar}
-        cargando={asignando} 
+        cargando={asignando}
       />
     </FondoLavado>
   );
@@ -257,11 +312,17 @@ export default function DireccionScreen() {
 
 const styles = StyleSheet.create({
   contexto: { ...tipografia.detalle, color: colores.textoSuave, marginBottom: 16 },
-  botonBuscarContainer: { marginTop: 8, marginBottom: 16 },
   seccion: { ...tipografia.seccion, color: colores.texto, marginTop: 4, marginBottom: 12 },
   mapaContenedor: { height: 300, marginBottom: 12 },
   guardada: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 12 },
   guardadaTexto: { ...tipografia.etiqueta, color: colores.azulProfundo, flexShrink: 1 },
   separado: { marginTop: 12 },
   indicaciones: { marginTop: 20 },
+  alertaCoberturaContainer: { marginBottom: 12 },
+  textoCalibrando: {
+    ...tipografia.ayuda,
+    color: colores.textoSuave,
+    textAlign: 'center',
+    marginBottom: 8,
+  },
 });

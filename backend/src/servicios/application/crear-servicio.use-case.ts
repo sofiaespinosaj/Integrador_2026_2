@@ -9,6 +9,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { REGLAS_SOLICITUD, esHoraRecogidaValida } from '../domain/reglas-solicitud.js';
+import { validarCoberturaManizales } from '../domain/cobertura-manizales.js';
 import { Reloj } from '../domain/reloj.js';
 import type { ServicioCreado, ServicioGuardado, SolicitudNuevoServicio } from '../domain/servicio.js';
 import {
@@ -74,6 +75,9 @@ export class CrearServicioUseCase {
     if (!esHoraRecogidaValida(new Date(solicitud.fechaHoraRecogida), this.reloj.ahora())) {
       throw new BadRequestException(MSG_HORA);
     }
+    // HU14: Validación estricta de cobertura en Manizales
+    validarCoberturaManizales(solicitud.latitud, solicitud.longitud);
+
     const activas = await this.repositorio.contarActivas(cliente.id);
     if (activas >= REGLAS_SOLICITUD.maxActivas) {
       throw new ConflictException(
