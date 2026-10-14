@@ -1,6 +1,6 @@
 import { autorizarAcceso, type Decision } from '../domain/reglas-captura.js';
 import { ErrorInspeccion } from './errores-inspeccion.js';
-import type { InspeccionesRepositorio, ServicioParaInspeccion } from './inspecciones.repositorio.js';
+import type { InspeccionesRepositorio, InspeccionRegistro, ServicioParaInspeccion, TomaRegistro } from './inspecciones.repositorio.js';
 
 // HU13 — Ayudantes compartidos por los casos de uso de la inspección.
 
@@ -28,4 +28,18 @@ export async function cargarServicioAutorizado(
 // Convierte una decisión de las reglas puras en el error HTTP correspondiente.
 export function exigir(decision: Decision): void {
   if (!decision.permitido) throw new ErrorInspeccion(decision.codigo);
+}
+
+// La toma `fotoId` debe pertenecer a la inspección DEL SERVICIO de la URL. Si no existe, no hay inspección o es de otro servicio
+// (aunque el conductor sea el mismo) → el MISMO 404 que un servicio inexistente (RF-56): no se revela qué existe.
+export async function cargarTomaDelServicio(
+  repositorio: InspeccionesRepositorio,
+  servicioId: string,
+  fotoId: string,
+): Promise<{ inspeccion: InspeccionRegistro; toma: TomaRegistro }> {
+  const inspeccion = await repositorio.obtenerInspeccion(servicioId);
+  if (!inspeccion) throw new ErrorInspeccion('NO_ENCONTRADO');
+  const toma = await repositorio.obtenerToma(fotoId);
+  if (!toma || toma.inspeccionId !== inspeccion.id) throw new ErrorInspeccion('NO_ENCONTRADO');
+  return { inspeccion, toma };
 }
