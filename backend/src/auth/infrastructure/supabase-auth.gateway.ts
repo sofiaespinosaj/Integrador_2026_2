@@ -55,7 +55,8 @@ export class SupabaseAuthGateway extends AuthGateway {
 
   async deleteUser(userId: string) {
     const { error } = await this.admin.auth.admin.deleteUser(userId);
-    if (error) throw traducirError(error);
+    // Repetir el borrado (HU33, RF-35) no es un error: el usuario ya no existe.
+    if (error && !(isAuthError(error) && error.code === 'user_not_found')) throw traducirError(error);
   }
 
   async signIn(email: string, password: string) {
@@ -128,14 +129,20 @@ export class SupabaseAuthGateway extends AuthGateway {
 
     // 3. Almacenar en la tabla respectiva según el rol
     if (rol === 'conductor') {
+      const { data: conductorExistente } = await this.admin
+        .from('conductores')
+        .select('id, licencia_conduccion, estado_verificacion, estado_disponibilidad')
+        .eq('user_id', user.id)
+        .maybeSingle();
+
       const payloadCompleto = {
         user_id: user.id,
         nombre: perfil.names.trim(),
         apellido: perfil.lastNames.trim(),
         cedula: docNormalizado,
-        licencia_conduccion: docNormalizado,
-        estado_verificacion: 'pendiente',
-        estado_disponibilidad: 'disponible',
+        licencia_conduccion: conductorExistente?.licencia_conduccion ?? null,
+        estado_verificacion: conductorExistente?.estado_verificacion ?? 'sin_registrar',
+        estado_disponibilidad: conductorExistente?.estado_disponibilidad ?? 'bloqueado',
         fecha_nacimiento: perfil.birthDate?.trim() || null,
         fecha_expedicion: perfil.expeditionDate?.trim() || null,
         lugar_expedicion: perfil.expeditionPlace?.trim() || null,
@@ -155,9 +162,9 @@ export class SupabaseAuthGateway extends AuthGateway {
             nombre: perfil.names.trim(),
             apellido: perfil.lastNames.trim(),
             cedula: docNormalizado,
-            licencia_conduccion: docNormalizado,
-            estado_verificacion: 'pendiente',
-            estado_disponibilidad: 'disponible',
+            licencia_conduccion: conductorExistente?.licencia_conduccion ?? null,
+            estado_verificacion: conductorExistente?.estado_verificacion ?? 'sin_registrar',
+            estado_disponibilidad: conductorExistente?.estado_disponibilidad ?? 'bloqueado',
           },
           { onConflict: 'user_id' },
         );
@@ -225,16 +232,50 @@ export class SupabaseAuthGateway extends AuthGateway {
 
   async getPerfil(userId: string, rol: Rol): Promise<PerfilGuardado | null> {
     if (rol === 'admin') return null;
+    const texto = (v: unknown) => (typeof v === 'string' && v !== '' ? v : undefined);
+
+    if (rol === 'conductor') {
+      const { data, error } = await this.admin
+        .from('conductores')
+        .select(
+          'nombre, apellido, cedula, fecha_nacimiento, tipo_sangre, fecha_expedicion, lugar_expedicion, sexo, rostro_verificado, licencia_conduccion, vencimiento_licencia, foto_licencia_url, estado_verificacion, estado_disponibilidad',
+        )
+        .eq('user_id', userId)
+        .maybeSingle();
+
+      if (error) throw new Error(`No se pudo leer el perfil (${error.code})`);
+      if (!data) return null;
+
+      const d = data as Record<string, any>;
+      return {
+        identidadVerificada: d.rostro_verificado === true,
+        names: texto(d.nombre),
+        lastNames: texto(d.apellido),
+        documentNumber: texto(d.cedula),
+        birthDate: texto(d.fecha_nacimiento),
+        bloodType: texto(d.tipo_sangre),
+        expeditionDate: texto(d.fecha_expedicion),
+        expeditionPlace: texto(d.lugar_expedicion),
+        gender: texto(d.sexo),
+        numeroLicencia: texto(d.licencia_conduccion),
+        vencimientoLicencia: texto(d.vencimiento_licencia),
+        fotoLicenciaUrl: texto(d.foto_licencia_url),
+        estadoVerificacion: texto(d.estado_verificacion),
+        estadoDisponibilidad: texto(d.estado_disponibilidad),
+      };
+    }
+
     const { data, error } = await this.admin
-      .from(rol === 'conductor' ? 'conductores' : 'clientes')
+      .from('clientes')
       .select(
         'nombre, apellido, cedula, fecha_nacimiento, tipo_sangre, fecha_expedicion, lugar_expedicion, sexo, rostro_verificado',
       )
       .eq('user_id', userId)
       .maybeSingle();
+
     if (error) throw new Error(`No se pudo leer el perfil (${error.code})`);
     if (!data) return null;
-    const texto = (v: unknown) => (typeof v === 'string' && v !== '' ? v : undefined);
+
     return {
       identidadVerificada: data.rostro_verificado === true,
       names: texto(data.nombre),

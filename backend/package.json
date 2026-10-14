@@ -21,7 +21,11 @@
     "test:debug": "vitest --inspect-brk --no-file-parallelism",
     "test:e2e": "vitest run --config ./vitest.config.e2e.ts",
     "legal:sync": "node scripts/legal-sync.ts",
-    "test:rls": "node scripts/probar-rls-hu32.mjs"
+    "test:rls": "node scripts/probar-rls-hu32.mjs && node scripts/probar-rls-hu05.mjs && node scripts/probar-rls-hu06.mjs && node scripts/probar-rls-hu28.mjs",
+    "test:hu28": "node scripts/probar-flujo-hu28.mjs",
+    "test:hu33": "node scripts/probar-flujo-hu33.mjs",
+    "test:hu09": "node scripts/probar-flujo-hu09.mjs",
+    "test:hu29": "node scripts/probar-flujo-hu29.mjs"
   },
   "dependencies": {
     "@nestjs/common": "^12.0.1",
@@ -33,9 +37,13 @@
     "@supabase/supabase-js": "^2.117.1",
     "class-transformer": "^0.5.1",
     "class-validator": "^0.15.1",
+    "ioredis": "^6.0.0",
     "jose": "^6.2.12",
+    "mjml": "^5.4.1",
+    "nodemailer": "^10.1.0",
     "reflect-metadata": "^0.2.2",
-    "rxjs": "^7.8.1"
+    "rxjs": "^7.8.1",
+    "twilio": "^6.1.2"
   },
   "devDependencies": {
     "@nestjs/cli": "^12.0.0",
@@ -43,8 +51,10 @@
     "@nestjs/schematics": "^12.0.0",
     "@nestjs/testing": "^12.0.1",
     "@types/express": "^5.0.0",
+    "@types/mjml": "^5.0.0",
     "@types/multer": "^2.2.0",
     "@types/node": "^24.0.0",
+    "@types/nodemailer": "^8.0.2",
     "@types/supertest": "^7.0.0",
     "@vitest/coverage-v8": "^4.1.2",
     "oxlint": "^1.58.0",

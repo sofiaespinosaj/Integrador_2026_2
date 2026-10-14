@@ -1,0 +1,75 @@
+import { useRouter, type Href } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
+import { RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { colores } from '@/core/ui/tema';
+import { useHomeCliente } from '../application/useHomeCliente';
+import { BannerSuperior } from './BannerSuperior';
+import { CarruselServicios } from './CarruselServicios';
+import { EncabezadoHome } from './EncabezadoHome';
+import { ANCHO_MAXIMO, MARGEN_LATERAL } from './medidas';
+import { SelectorVehiculo } from './SelectorVehiculo';
+
+// Pantalla de inicio del cliente (HU36). Está hecha de secciones independientes, cada una con su carga, su error y su
+// «Reintentar»: encabezado, banner superior, selector de vehículo y carrusel de servicios. Todo dato sale de datos
+// reales; lo que no tiene fuente (conductor, ETA, rastreo, contador de notificaciones, ubicaciones guardadas) son
+// espacios opcionales que no se pintan mientras no lleguen (ver «Puntos de extensión» en el README de la HU).
+export function HomeCliente() {
+  const router = useRouter();
+  const insets = useSafeAreaInsets();
+  const home = useHomeCliente();
+
+  return (
+    <View style={styles.raiz}>
+      <StatusBar style="dark" />
+      <ScrollView
+        contentContainerStyle={styles.contenido}
+        refreshControl={<RefreshControl refreshing={home.refrescando} onRefresh={() => void home.refrescar()} colors={[colores.azul]} tintColor={colores.azul} />}
+      >
+        <View style={styles.columna}>
+          <EncabezadoHome
+            saludo={home.saludo}
+            iniciales={home.iniciales}
+            onCampana={() => router.push('/notificaciones' as Href)}
+            onAvatar={() => router.navigate('/perfil' as Href)}
+          />
+
+          <View style={[styles.cuerpo, { paddingBottom: insets.bottom + 24 }]}>
+            <BannerSuperior
+              estado={home.servicios.estado}
+              onReintentar={() => void home.servicios.reintentar()}
+              onSolicitar={() => router.push('/solicitar' as Href)}
+              onAbrirServicio={(id) => router.push(`/servicios/${encodeURIComponent(id)}` as Href)}
+              onVerActivos={() => router.push('/servicios' as Href)}
+            />
+
+            <SelectorVehiculo
+              estado={home.vehiculos.estado}
+              onReintentar={() => void home.vehiculos.reintentar()}
+              seleccionado={home.vehiculos.seleccionado}
+              onElegir={home.vehiculos.elegir}
+              onAgregar={() => router.push('/escanear-tarjeta' as never)}
+            />
+
+            <CarruselServicios
+              estado={home.catalogo.estado}
+              onReintentar={() => void home.catalogo.reintentar()}
+              destacadoId={home.catalogo.destacado?.id ?? null}
+              solicitarDeshabilitado={home.solicitarDeshabilitado}
+              onSolicitar={home.solicitar}
+              onVerTodos={() => router.push('/solicitar' as Href)}
+            />
+          </View>
+        </View>
+      </ScrollView>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  raiz: { flex: 1, backgroundColor: colores.fondo },
+  contenido: { flexGrow: 1 },
+  // En pantallas anchas el contenido se centra con un ancho máximo.
+  columna: { width: '100%', maxWidth: ANCHO_MAXIMO, alignSelf: 'center' },
+  cuerpo: { paddingHorizontal: MARGEN_LATERAL, paddingTop: 16, gap: 20 },
+});

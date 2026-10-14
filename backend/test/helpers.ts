@@ -1,5 +1,5 @@
 import type { INestApplication } from '@nestjs/common';
-import { Test } from '@nestjs/testing';
+import { Test, type TestingModuleBuilder } from '@nestjs/testing';
 import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT, type CryptoKey } from 'jose';
 import { AppModule } from '../src/app.module.js';
 import { AuthGateway } from '../src/auth/application/auth.gateway.js';
@@ -9,6 +9,10 @@ import type { Rol } from '../src/auth/domain/rol.js';
 import { JwksTokenVerifier } from '../src/auth/infrastructure/jwks-token-verifier.js';
 import { AceptacionesRepository } from '../src/legal/application/aceptaciones.repository.js';
 import { DocumentosRepository } from '../src/legal/application/documentos.repository.js';
+import { CuentaRepository } from '../src/cuenta/application/cuenta.repository.js';
+import { EstadoCuentaRepository } from '../src/cuenta/application/estado-cuenta.repository.js';
+import { PurgarEliminadasService } from '../src/cuenta/application/purgar-eliminadas.service.js';
+import { ReintentarDiditService } from '../src/cuenta/application/reintentar-didit.service.js';
 import { RetencionBiometricosService } from '../src/retencion/application/retencion-biometricos.service.js';
 import type { Aceptacion, Documento, DocumentoConContenido, TipoDocumento } from '../src/legal/domain/documento.js';
 
@@ -117,13 +121,39 @@ export const ACEPTO_TODO: Aceptacion[] = VIGENTES.map((d) => ({
   aceptadoAt: '2026-10-01T00:00:00.000Z',
 }));
 
+// Estado de la cuenta (HU33): por omisión sin fila, es decir, cuenta activa.
+export const estadoCuentaVacio = () => ({ estadoDe: vi.fn().mockResolvedValue(null) });
+
+// CuentaRepository de HU33 sin comportamiento: cada prueba de la HU33 pasa el suyo.
+export const cuentaRepoFalso = (): Record<string, unknown> => ({
+  iniciarEliminacion: vi.fn().mockResolvedValue(undefined),
+  sesionesPendientes: vi.fn().mockResolvedValue([]),
+  confirmarSesionDidit: vi.fn().mockResolvedValue(undefined),
+  falloDidit: vi.fn().mockResolvedValue(undefined),
+  anonimizar: vi.fn().mockResolvedValue(undefined),
+  cerrarEliminacion: vi.fn().mockResolvedValue(undefined),
+  marcarFallida: vi.fn().mockResolvedValue(undefined),
+  diditPendiente: vi.fn().mockResolvedValue(false),
+  revocarBiometria: vi.fn().mockResolvedValue(undefined),
+  registrarReaceptacion: vi.fn().mockResolvedValue(true),
+  reactivarCuenta: vi.fn().mockResolvedValue(undefined),
+  solicitudesConDiditPendiente: vi.fn().mockResolvedValue([]),
+  purgarEliminadas: vi.fn().mockResolvedValue(0),
+  listarSolicitudes: vi.fn().mockResolvedValue([]),
+});
+
 // AppModule real (pipes, filtro, guards, throttler) con el gateway y el verificador sustituidos.
 export async function crearApp(
   gateway: GatewayFalso,
   jwks: ReturnType<typeof createLocalJWKSet>,
   legal: ReposLegalFalsos = reposLegalFalsos(),
+  // Para que cada prueba sustituya proveedores propios (por ejemplo, los de HU05).
+  sobrescribir: (builder: TestingModuleBuilder) => TestingModuleBuilder = (builder) => builder,
+  // Por omisión, ninguna cuenta tiene fila en estado_cuenta (= activa) y no hay solicitudes (HU33).
+  estadoCuentaFalso: { estadoDe: ReturnType<typeof vi.fn> } = estadoCuentaVacio(),
+  cuentaFalsa: Record<string, unknown> = cuentaRepoFalso(),
 ) {
-  const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
+  const base = Test.createTestingModule({ imports: [AppModule] })
     .overrideProvider(AuthGateway)
     .useValue(gateway)
     .overrideProvider(TokenVerifier)
@@ -135,7 +165,16 @@ export async function crearApp(
     // La retención corre al arrancar; en las pruebas e2e no hay Supabase real.
     .overrideProvider(RetencionBiometricosService)
     .useValue({ ejecutar: vi.fn().mockResolvedValue({ procesadas: 0, completas: 0, conError: 0 }) })
-    .compile();
+    // HU33: sin fila = cuenta activa; el mantenimiento de la cuenta (reintento de Didit y purga) corre al arrancar.
+    .overrideProvider(EstadoCuentaRepository)
+    .useValue(estadoCuentaFalso)
+    .overrideProvider(CuentaRepository)
+    .useValue(cuentaFalsa)
+    .overrideProvider(ReintentarDiditService)
+    .useValue({ ejecutar: vi.fn().mockResolvedValue({ solicitudes: 0, confirmadas: 0, conError: 0 }) })
+    .overrideProvider(PurgarEliminadasService)
+    .useValue({ ejecutar: vi.fn().mockResolvedValue({ purgadas: 0 }) });
+  const moduleRef = await sobrescribir(base).compile();
   const app: INestApplication = moduleRef.createNestApplication({ logger: false });
   await app.init();
   return app;

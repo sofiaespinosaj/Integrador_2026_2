@@ -1,7 +1,10 @@
-import { Stack } from 'expo-router';
+ import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { useEffect } from 'react';
 import { AuthProvider, useAuth } from '@/features/auth/application/AuthContext';
+import { SeleccionLavadoProvider } from '@/features/servicios/application/SeleccionLavadoContext';
+import { SolicitudProvider } from '@/features/servicios/application/SolicitudContext';
+import { LavaderoAsignadoProvider } from '@/features/lavaderos/application/LavaderoAsignadoContext';
 
 // El splash se mantiene hasta saber si hay sesión.
 void SplashScreen.preventAutoHideAsync();
@@ -20,6 +23,12 @@ function Navegacion() {
         <Stack.Screen name="login" />
         <Stack.Screen name="registro" />
       </Stack.Protected>
+      <Stack.Protected guard={estado === 'eliminacionPendiente'}>
+        <Stack.Screen name="eliminacion-pendiente" />
+      </Stack.Protected>
+      <Stack.Protected guard={estado === 'cuentaDesactivada'}>
+        <Stack.Screen name="cuenta-desactivada" />
+      </Stack.Protected>
       <Stack.Protected guard={estado === 'sinRol'}>
         <Stack.Screen name="completar-registro" />
       </Stack.Protected>
@@ -34,6 +43,16 @@ function Navegacion() {
       </Stack.Protected>
       <Stack.Protected guard={estado === 'conSesion'}>
         <Stack.Screen name="(app)" />
+        <Stack.Screen name="escanear-tarjeta" />
+        <Stack.Screen name="conductor/registrar-licencia" />
+        <Stack.Screen name="solicitar" />
+        <Stack.Screen name="notificaciones" />
+      </Stack.Protected>
+      {/* «Eliminar mi cuenta» (HU33): solo con el perfil creado (conSesion, que es donde está el enlace en Mi perfil) y desde la pantalla de cuenta desactivada,
+          que también ofrece eliminarla.
+          Va después de las pantallas propias de cada estado: al cambiar de estado, la app abre la primera pantalla permitida. */}
+      <Stack.Protected guard={estado === 'conSesion' || estado === 'cuentaDesactivada'}>
+        <Stack.Screen name="cuenta" />
       </Stack.Protected>
       {/* Los documentos se pueden leer en cualquier estado con conexión (también desde el perfil).
           Va de último: al cambiar de estado, la app abre la primera pantalla permitida, y el visor
@@ -48,7 +67,13 @@ function Navegacion() {
 export default function RootLayout() {
   return (
     <AuthProvider>
-      <Navegacion />
+      <LavaderoAsignadoProvider>
+        <SeleccionLavadoProvider>
+          <SolicitudProvider>
+            <Navegacion />
+          </SolicitudProvider>
+        </SeleccionLavadoProvider>
+      </LavaderoAsignadoProvider>
     </AuthProvider>
   );
 }

@@ -6,6 +6,7 @@ import type { AuthUser, RolRegistrable, Sesion } from '@/features/auth/domain/ti
 import { iniciarSesionConGoogle } from '@/features/auth/infrastructure/google';
 import { tokenStorage } from '@/features/auth/infrastructure/tokenStorage';
 import { estadoDe, type Estado } from '@/features/auth/domain/estado';
+import { mensajeCuentaEliminada } from '@/features/cuenta/domain/cuenta';
 
 export type { Estado };
 
@@ -26,6 +27,8 @@ interface AuthContextValue {
   updateProfile: (datos: DatosPerfil) => Promise<void>;
   refrescarUsuario: () => Promise<void>;
   logout: () => Promise<void>;
+  // La cuenta se eliminó (HU33): cierra la sesión local con el aviso, SIN llamar a /auth/logout (la cuenta ya no existe).
+  cuentaEliminada: (diditPendiente: boolean) => Promise<void>;
   reintentar: () => void;
 }
 
@@ -113,6 +116,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         await authApi.logout().catch(() => {});
         await cerrarLocal(null);
       },
+      cuentaEliminada: (diditPendiente) => cerrarLocal(mensajeCuentaEliminada(diditPendiente)),
       reintentar: () => {
         setEstado('cargando');
         void iniciar();

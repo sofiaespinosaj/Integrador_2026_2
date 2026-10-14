@@ -1,0 +1,263 @@
+import React from 'react';
+import { StyleSheet, View, ScrollView } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { router } from 'expo-router';
+import { colores } from '@/core/ui/tema';
+import { usePanelConductor } from '../application/usePanelConductor';
+import { EncabezadoConductor } from './EncabezadoConductor';
+import { BarraDisponibilidad } from './BarraDisponibilidad';
+import { TarjetasMetricas } from './TarjetasMetricas';
+import { MapaDemandaConductor } from './MapaDemandaConductor';
+import { ModuloServiciosAsignados } from './ModuloServiciosAsignados';
+import { ModuloInspeccionIA } from './ModuloInspeccionIA';
+import { ModalProximamente } from './ModalProximamente';
+import { useAsignaciones } from '../application/useAsignaciones';
+import { AsignacionCard } from './AsignacionCard';
+
+export function PanelConductor() {
+  const insets = useSafeAreaInsets();
+  const {
+    user,
+    infoLicencia,
+    enLinea,
+    gpsActivo,
+    ubicacion,
+    servicioActivo,
+    servicioEnCurso,
+    conductorId,
+    cargarServicioActivo,
+    actualizandoDisponibilidad,
+    cambiarDisponibilidad,
+    modalVisible,
+    modalContenido,
+    abrirModal,
+    cerrarModal,
+  } = usePanelConductor();
+
+  const {
+    ofertas,
+    aceptar: aceptarOferta,
+    rechazar: rechazarOferta,
+    cargando: cargandoOfertas,
+  } = useAsignaciones(conductorId);
+
+  const destinoMapa =
+    servicioActivo && servicioActivo.latitud_recogida && servicioActivo.longitud_recogida
+      ? {
+          latitud: servicioActivo.latitud_recogida,
+          longitud: servicioActivo.longitud_recogida,
+          titulo: 'Recogida de vehículo',
+          tipo: 'recogida' as const,
+        }
+      : null;
+
+  const manejarPressLicencia = () => {
+    if (infoLicencia.estado === 'sin_registrar') {
+      router.push({
+        pathname: '/(app)/perfil',
+        params: { seccion: 'licencia' },
+      });
+      return;
+    }
+    abrirModal(
+      `Estado: ${infoLicencia.etiqueta}`,
+      infoLicencia.descripcion,
+    );
+  };
+
+  const manejarCambioDisponibilidad = () => {
+    if (enLinea) {
+      if (servicioEnCurso) {
+        abrirModal(
+          'Servicio en curso',
+          'Tienes un servicio activo asignado. Por seguridad y trazabilidad del cliente, no puedes pausar tu disponibilidad ni desactivar el GPS hasta entregar el vehículo.',
+        );
+        return;
+      }
+      cambiarDisponibilidad();
+      return;
+    }
+
+    if (infoLicencia.estado === 'sin_registrar') {
+      abrirModal(
+        'Licencia no registrada',
+        'Aún no has registrado tu licencia de conducción. Para poder ponerte en línea y recibir solicitudes de servicios en LavaCarTi, primero debes escanear y validar tu licencia física oficial.',
+      );
+      return;
+    }
+
+    if (infoLicencia.estado === 'en_revision') {
+      abrirModal(
+        'Licencia en revisión',
+        'Tu licencia de conducción se encuentra en proceso de validación ante el RUNT y consulta de antecedentes. Podrás ponerte en línea una vez sea aprobada por el sistema.',
+      );
+      return;
+    }
+
+    if (infoLicencia.estado === 'rechazado') {
+      abrirModal(
+        'Licencia no aprobada',
+        'Tu licencia de conducción presentó inconsistencias durante la validación oficial. Por favor realiza un nuevo escaneo con fotos nítidas en tu perfil para poder habilitar tu disponibilidad.',
+      );
+      return;
+    }
+
+    cambiarDisponibilidad();
+  };
+
+  const nombreConductor = user?.names || '';
+
+  return (
+    <View style={styles.raiz}>
+      {/* Encabezado fijo con marca, campana, avatar y saludo prominente */}
+      <EncabezadoConductor
+        infoLicencia={infoLicencia}
+        nombreConductor={nombreConductor}
+        onPressLicencia={manejarPressLicencia}
+        onPressNotificaciones={() =>
+          abrirModal('Notificaciones', 'No tienes notificaciones pendientes en este momento.')
+        }
+      />
+
+      <ScrollView
+        style={styles.scroll}
+        contentContainerStyle={[styles.contenido, { paddingBottom: insets.bottom + 32 }]}
+        showsVerticalScrollIndicator={false}
+      >
+        <View style={styles.columna}>
+          {/* Ofertas de Asignación en Tiempo Real (HU08) */}
+          {ofertas.map((oferta) => (
+            <AsignacionCard
+              key={oferta.servicioId}
+              oferta={oferta}
+              cargando={cargandoOfertas[oferta.servicioId]}
+              onAceptar={async (id) => {
+                const res = await aceptarOferta(id);
+                if (res.ok) {
+                  void cargarServicioActivo();
+                  abrirModal(
+                    '¡Servicio Asignado!',
+                    'Has sido asignado a este servicio. Dirígete al punto de recogida para atender al cliente.',
+                  );
+                } else if (res.mensajeError) {
+                  abrirModal('Asignación no completada', res.mensajeError);
+                }
+              }}
+              onRechazar={async (id) => {
+                await rechazarOferta(id);
+              }}
+            />
+          ))}
+
+          {/* Barra de estado y disponibilidad (Bloqueada si licencia no aprobada) */}
+          <BarraDisponibilidad
+            enLinea={enLinea}
+            bloqueado={infoLicencia.estado !== 'aprobado'}
+            gpsActivo={gpsActivo}
+            servicioEnCurso={servicioEnCurso}
+            actualizando={actualizandoDisponibilidad}
+            onCambiarDisponibilidad={manejarCambioDisponibilidad}
+            onPressGps={() => {
+              if (gpsActivo) {
+                abrirModal(
+                  'Transmisión GPS Activa',
+                  servicioEnCurso
+                    ? 'Tu posición se transmite en tiempo real durante todo el traslado del vehículo hacia el lavadero y de regreso al cliente.'
+                    : 'GPS activo y transmitiendo posición. Estás en línea listo para recibir asignaciones cercanas.',
+                );
+              } else {
+                abrirModal(
+                  'Transmisión GPS Inactiva',
+                  'El GPS se activará automáticamente al pulsar «Ponerme en línea» una vez tu licencia de conducción sea aprobada.',
+                );
+              }
+            }}
+          />
+
+          {/* Métricas rápidas del día (Hoy $0 COP, 0 Servicios completados - Rating eliminado) */}
+          <TarjetasMetricas
+            gananciasHoy="$0 COP"
+            serviciosCompletados={0}
+          />
+
+          {/* Mapa interactivo y visualizador de demanda */}
+          <MapaDemandaConductor
+            gpsActivo={gpsActivo}
+            ubicacion={ubicacion}
+            destino={destinoMapa}
+            onAccionTrafico={() =>
+              abrirModal(
+                'Estado del Tráfico',
+                'Tráfico fluido en tu cuadrante actual. No se reportan congestiones severas en la ruta.',
+              )
+            }
+          />
+
+          {/* Sección de Servicios Asignados (Muestra servicio activo si existe o estado vacío) */}
+          <ModuloServiciosAsignados
+            servicioActivo={servicioActivo}
+            onPressServicio={() => {
+              if (servicioActivo) {
+                abrirModal(
+                  `Servicio #${servicioActivo.id.slice(0, 8).toUpperCase()}`,
+                  `Estado actual: ${servicioActivo.estado.replace(/_/g, ' ')}\nDirección de recogida: ${servicioActivo.direccion_recogida}\nDirección de entrega: ${servicioActivo.direccion_entrega}`,
+                );
+              }
+            }}
+            onPressFiltros={() =>
+              abrirModal(
+                'Filtros de Servicios',
+                'Próximamente se implementará: Filtros automáticos por zona y tipo de vehículo.',
+              )
+            }
+          />
+
+          {/* Módulo de Inspección & Reportes de IA */}
+          <ModuloInspeccionIA
+            onPressInspeccion={() =>
+              abrirModal(
+                'Inspección de Vehículo',
+                'Próximamente se implementará: Captura fotográfica guiada de 6 ángulos con verificación de IA (HU18).',
+              )
+            }
+            onPressReportes={() =>
+              abrirModal(
+                'Reportes de IA',
+                'Próximamente se implementará: Consulta de reportes comparativos y detección de daños por IA (HU19).',
+              )
+            }
+          />
+        </View>
+      </ScrollView>
+
+      {/* Modal informativo reutilizable */}
+      <ModalProximamente
+        visible={modalVisible}
+        titulo={modalContenido?.titulo}
+        descripcion={modalContenido?.descripcion}
+        onCerrar={cerrarModal}
+      />
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  raiz: {
+    flex: 1,
+    backgroundColor: colores.fondo,
+  },
+  scroll: {
+    flex: 1,
+  },
+  contenido: {
+    flexGrow: 1,
+  },
+  columna: {
+    width: '100%',
+    maxWidth: 560,
+    alignSelf: 'center',
+    paddingHorizontal: 16,
+    paddingTop: 16,
+    gap: 20,
+  },
+});

@@ -1,5 +1,12 @@
-import { BadRequestException, Injectable, InternalServerErrorException, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  InternalServerErrorException,
+  NotFoundException,
+} from '@nestjs/common';
 import type { Rol, RolRegistrable } from '../../auth/domain/rol.js';
+import { CODIGO_VERSION_NO_VIGENTE } from '../domain/codigos.js';
 import {
   ACEPTABLES_POR_ROL,
   DOCUMENTOS_REGISTRO,
@@ -29,6 +36,8 @@ export interface EstadoAceptacion {
   versionVigente: string;
   // null si nunca aceptó ninguna versión de ese documento.
   versionAceptada: string | null;
+  // Fecha y hora en que aceptó la versión VIGENTE (HU28); null si no la aceptó (aunque haya aceptado una anterior).
+  aceptadoAt: string | null;
 }
 
 export interface DocumentoPendiente {
@@ -52,14 +61,35 @@ export class AceptacionesService {
   async estado(userId: string, rol: Rol, tipo: TipoDocumento): Promise<EstadoAceptacion> {
     const aceptable = this.validarTipo(rol, tipo);
     const vigente = await this.vigente(aceptable);
-    const versionAceptada = versionAceptadaDe(await this.aceptaciones.deUsuario(userId), aceptable, vigente);
-    return { aceptada: versionAceptada === vigente.version, versionVigente: vigente.version, versionAceptada };
+    const aceptadas = await this.aceptaciones.deUsuario(userId);
+    const versionAceptada = versionAceptadaDe(aceptadas, aceptable, vigente);
+    const delVigente = aceptadas.find((a) => a.tipo === aceptable && a.version === vigente.version);
+    return {
+      aceptada: versionAceptada === vigente.version,
+      versionVigente: vigente.version,
+      versionAceptada,
+      aceptadoAt: delVigente?.aceptadoAt ?? null,
+    };
   }
 
   // POST /aceptaciones: la versión la pone el servidor (RF-31) y aceptar dos veces no duplica (RF-33).
-  async aceptar(accessToken: string, userId: string, rol: Rol, tipo: TipoDocumento): Promise<Aceptacion> {
+  // `version` (opcional, HU28) es la que la persona vio: si viene y ya no es la vigente, 409 y no se registra nada;
+  // sin ella se registra la vigente, como siempre.
+  async aceptar(
+    accessToken: string,
+    userId: string,
+    rol: Rol,
+    tipo: TipoDocumento,
+    version?: string,
+  ): Promise<Aceptacion> {
     const aceptable = this.validarTipo(rol, tipo);
     const vigente = await this.vigente(aceptable);
+    if (version !== undefined && version !== vigente.version) {
+      throw new ConflictException({
+        message: 'La versión que viste ya no es la vigente. Léela de nuevo y acéptala',
+        code: CODIGO_VERSION_NO_VIGENTE,
+      });
+    }
     const aceptacion = await this.aceptaciones.registrar(accessToken, userId, aceptable, vigente.version);
     this.cachePendientes.delete(userId);
     return aceptacion;

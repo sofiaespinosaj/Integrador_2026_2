@@ -1,4 +1,49 @@
 services:
+  # Base de Datos en Memoria y Colas para RUNT
+  redis:
+    image: redis:7-alpine
+    container_name: lavacarti-redis
+    ports:
+      - "127.0.0.1:6379:6379"
+    volumes:
+      - redis_data:/data
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  # Microservicio de Automatización RUNT con Playwright, EasyOCR y Workers
+  runt-service:
+    build:
+      context: ./runt_service
+      dockerfile: Dockerfile
+    container_name: lavacarti-runt-service
+    ports:
+      - "8001:8001"
+    environment:
+      - PORT=8001
+      - REDIS_URL=redis://redis:6379/0
+      - NUM_WORKERS=10          # Configurable entre 5 y 10 trabajadores
+      - JOB_TIMEOUT_SEC=120
+      - DISPLAY=:99             # Servidor gráfico virtual Xvfb
+    env_file:
+      - ./backend/.env
+    shm_size: '2gb'             # Memoria compartida para Chromium visual en Docker
+    depends_on:
+      redis:
+        condition: service_healthy
+    volumes:
+      - ./runt_service:/app
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8001/health"]
+      interval: 15s
+      timeout: 5s
+      start_period: 40s
+      retries: 3
+
   # Microservicio de OCR en Python con PaddleOCR
   ocr-service:
     build:
@@ -7,6 +52,8 @@ services:
     container_name: lavacarti-ocr-service
     ports:
       - "8000:8000"
+    volumes:
+      - ./ocr_service:/app
     restart: unless-stopped
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
@@ -26,10 +73,19 @@ services:
     environment:
       - PORT=3000
       - OCR_SERVICE_URL=http://ocr-service:8000
+      - RUNT_SERVICE_URL=http://runt-service:8001
     env_file:
       - ./backend/.env
     depends_on:
       ocr-service:
         condition: service_started
+      runt-service:
+        condition: service_started
+    volumes:
+      - ./backend/dist:/app/dist
     restart: unless-stopped
+
+volumes:
+  redis_data:
+
 

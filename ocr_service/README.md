@@ -1,9 +1,11 @@
-# Microservicio de OCR (Extracción de Cédula Colombiana)
+# Microservicio de OCR (Extracción de Tarjeta de Propiedad Vehicular)
 
-Servicio basado en **Python**, **FastAPI** y **PaddleOCR** diseñado para procesar imágenes de cédulas de ciudadanía colombianas (formato clásico amarillo y formato digital en policarbonato) y extraer de forma estructurada:
-- Nombres
-- Apellidos
-- Número de Cédula / NUIP
+Servicio basado en **Python**, **FastAPI** y **PaddleOCR** diseñado para procesar imágenes de Tarjetas de Propiedad Vehicular (Licencia de Tránsito) colombianas y extraer de forma estructurada los 24 campos técnicos del vehículo:
+- Placa, Marca, Línea, Modelo, Color, Cilindraje.
+- Clase de Vehículo, Tipo de Carrocería, Combustible, Servicio.
+- Número de Motor, VIN, Chasis, Licencia de Tránsito.
+- Capacidad de Pasajeros, Capacidad de Carga, Número de Ejes, Puertas, Potencia (HP).
+- Propietario, Cédula del Propietario, Autoridad de Tránsito, Fechas y Limitación a la Propiedad.
 
 ---
 
@@ -60,68 +62,21 @@ Una vez levantado el servicio, accede en tu navegador a:
 
 ---
 
-## 📡 Endpoints
+## 📡 Endpoints Principales
 
 ### `GET /health`
 Verifica que el servicio esté operativo.
 
-**Respuesta:**
-```json
-{
-  "status": "healthy",
-  "service": "ocr_service",
-  "version": "1.0.0"
-}
-```
+### `POST /api/v1/extract-tarjeta`
+Recibe una imagen (frente o reverso) y el parámetro opcional `lado` (`frente`, `reverso` o `auto`).
 
-### `POST /api/v1/extract-id`
-Recibe un archivo de imagen (`multipart/form-data`) con campo `file`.
-
-**Respuesta Exitosa:**
-```json
-{
-  "success": true,
-  "message": "Datos de la cédula extraídos exitosamente.",
-  "data": {
-    "document_number": "1032456789",
-    "names": "JUAN CARLOS",
-    "last_names": "PEREZ GOMEZ",
-    "document_type": "YELLOW_CLASSIC",
-    "confidence": 0.965
-  },
-  "raw_text": ["REPUBLICA DE COLOMBIA", "IDENTIFICACION PERSONAL", "CEDULA DE CIUDADANIA", "..."]
-}
-```
-
----
-
-## 🧪 Pruebas Automatizadas y Dataset de Cédulas (Paso 6)
-
-El microservicio incluye un set sintético realista de **15 variantes de cédulas colombianas** (óptimas, baja luz, sobreexpuestas, rotadas, con hologramas y desenfoque) y un test suite que valida la mitigación de errores comunes de OCR (confusión de '8' con 'B', '0' con 'O', '1' con 'I' o 'l', '5' con 'S', y exclusión de fechas):
-
-### 1. Generar o regenerar el dataset de 15 imágenes:
-```bash
-python tests/generate_test_dataset.py
-```
-
-### 2. Ejecutar la suite de pruebas:
-```bash
-python -m pytest tests/test_id_parser.py -v
-```
+### `POST /api/v1/extract-tarjeta/completa`
+Recibe simultáneamente ambas imágenes (`frente` y `reverso`) y devuelve la unificación consolidada de los 24 campos técnicos del vehículo.
 
 ---
 
 ## 🐳 Despliegue con Docker
 
-### Construir la imagen Docker:
 ```bash
-docker build -t ocr-colombian-id-service:latest .
+docker compose up -d ocr-service
 ```
-
-### Correr el contenedor:
-```bash
-docker run -d --name ocr-service -p 8000:8000 ocr-colombian-id-service:latest
-```
-
-El servicio estará disponible en `http://localhost:8000/health`.
-
