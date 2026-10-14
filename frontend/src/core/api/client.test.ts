@@ -54,7 +54,7 @@ const servidorFalso: AxiosAdapter = async (config) => {
 // Las instancias de client.ts copian axios.defaults al crearse: se configura antes de importarlo.
 axios.defaults.adapter = servidorFalso;
 process.env.EXPO_PUBLIC_API_URL = 'http://api.test';
-const { api, alExpirarSesion, alRenovarSesion, SesionExpirada } = await import('@/core/api/client');
+const { api, alExpirarSesion, SesionExpirada } = await import('@/core/api/client');
 const { tokenStorage } = await import('@/features/auth/infrastructure/tokenStorage');
 
 describe('cliente HTTP', () => {
@@ -97,49 +97,5 @@ describe('cliente HTTP', () => {
   it('un 401 del login no intenta renovar', async () => {
     await expect(api.post('/auth/login', {})).rejects.toMatchObject({ response: { status: 401 } });
     expect(llamadasRefresh).toBe(0);
-  });
-
-  describe('alRenovarSesion', () => {
-    it('avisa a cada oyente con el access token nuevo, una vez por renovación', async () => {
-      const a = vi.fn();
-      const b = vi.fn();
-      const quitarA = alRenovarSesion(a);
-      const quitarB = alRenovarSesion(b);
-      await Promise.all([api.get('/me'), api.get('/me')]);
-      expect(a).toHaveBeenCalledTimes(1);
-      expect(a).toHaveBeenCalledWith('nuevo');
-      expect(b).toHaveBeenCalledWith('nuevo');
-      quitarA();
-      quitarB();
-    });
-
-    it('quitar el oyente lo deja de avisar', async () => {
-      const a = vi.fn();
-      alRenovarSesion(a)();
-      await api.get('/me');
-      expect(a).not.toHaveBeenCalled();
-    });
-
-    it('un oyente que lanza no rompe la renovación ni a los demás', async () => {
-      const malo = vi.fn(() => {
-        throw new Error('falla');
-      });
-      const bueno = vi.fn();
-      const quitarMalo = alRenovarSesion(malo);
-      const quitarBueno = alRenovarSesion(bueno);
-      await expect(api.get('/me')).resolves.toMatchObject({ status: 200 });
-      expect(bueno).toHaveBeenCalledWith('nuevo');
-      quitarMalo();
-      quitarBueno();
-    });
-
-    it('si la renovación falla no avisa a nadie', async () => {
-      guardado.refresh = 'revocado';
-      const a = vi.fn();
-      const quitar = alRenovarSesion(a);
-      await Promise.allSettled([api.get('/me')]);
-      expect(a).not.toHaveBeenCalled();
-      quitar();
-    });
   });
 });

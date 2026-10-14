@@ -1,4 +1,3 @@
-import type { EstadoCuentaVisible } from '../../cuenta/domain/estado-cuenta.js';
 import type { TipoAceptable } from '../../legal/domain/documento.js';
 import type { Rol } from './rol.js';
 
@@ -20,11 +19,6 @@ export interface PerfilIdentidad {
   expeditionDate?: string;
   expeditionPlace?: string;
   gender?: string;
-  numeroLicencia?: string;
-  vencimientoLicencia?: string;
-  fotoLicenciaUrl?: string;
-  estadoVerificacion?: string;
-  estadoDisponibilidad?: string;
 }
 
 // Perfil guardado de la persona; null en el gateway si aún no tiene fila en clientes/conductores.
@@ -40,8 +34,6 @@ export interface UsuarioSesion extends AuthUser, PerfilIdentidad {
   identidadVerificada: boolean;
   // Documentos del registro sin la versión vigente aceptada (RF-12).
   politicasPendientes: TipoAceptable[];
-  // Estado de la cuenta (HU33): `desactivada` (biometría revocada) o `eliminando` (eliminación a medias) cambian lo que ve la app.
-  estadoCuenta: EstadoCuentaVisible;
 }
 
 // Tokens del proveedor de autenticación, antes de agregar el perfil.

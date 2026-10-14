@@ -34,7 +34,7 @@ describe('parsearDocumento', () => {
       terminos: '2.0',
       privacidad: '2.0',
       terminos_conductor: '1.0',
-      aviso: '1.2',
+      aviso: '1.0',
       biometria: '1.0',
       antecedentes: '1.0',
       servicio: '1.0',

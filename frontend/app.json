@@ -40,12 +40,6 @@
         {
           "cameraPermission": "LavaCarTi necesita acceder a tu cámara para escanear tu documento de identidad."
         }
-      ],
-      [
-        "expo-location",
-        {
-          "locationWhenInUsePermission": "LavaCarTi usa tu ubicación una sola vez, cuando lo pides, para marcar el punto de recogida de tu servicio. No la seguimos ni la usamos en segundo plano."
-        }
       ]
     ],
     "experiments": {

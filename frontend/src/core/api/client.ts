@@ -19,15 +19,6 @@ export class SesionExpirada extends Error {
 
 let enCurso: Promise<Sesion> | null = null;
 
-// Quienes necesitan el access token nuevo apenas se renueva (por ejemplo, el canal en vivo de la HU09).
-const alRenovar = new Set<(accessToken: string) => void>();
-export function alRenovarSesion(callback: (accessToken: string) => void): () => void {
-  alRenovar.add(callback);
-  return () => {
-    alRenovar.delete(callback);
-  };
-}
-
 // Única función que renueva la sesión en toda la App (D-14). Quien llame mientras hay una
 // renovación en curso recibe la misma promesa, así el refresh token nunca se usa dos veces.
 // Solo guarda los tokens nuevos: no borra nada ni cambia el estado; eso lo decide quien llama.
@@ -39,14 +30,6 @@ export function refrescarSesion(): Promise<Sesion> {
       try {
         const { data } = await sinInterceptores.post<Sesion>('/auth/refresh', { refreshToken });
         await tokenStorage.set(data.accessToken, data.refreshToken);
-        // Un oyente que falle no debe romper la renovación.
-        for (const callback of alRenovar) {
-          try {
-            callback(data.accessToken);
-          } catch {
-            /* se ignora a propósito */
-          }
-        }
         return data;
       } catch (error) {
         if (isAxiosError(error) && error.response?.status === 401) throw new SesionExpirada();

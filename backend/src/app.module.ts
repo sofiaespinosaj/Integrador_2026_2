@@ -6,17 +6,10 @@ import { ThrottlerModule } from '@nestjs/throttler';
 import { AuthModule } from './auth/auth.module.js';
 import { OCRModule } from './ocr/ocr.module.js';
 import { DiditModule } from './didit/didit.module.js';
-import { CuentaModule } from './cuenta/cuenta.module.js';
-import { EstadoCuentaModule } from './cuenta/estado-cuenta.module.js';
-import { EstadoCuentaGuard } from './cuenta/presentation/estado-cuenta.guard.js';
 import { LegalModule } from './legal/legal.module.js';
 import { RetencionModule } from './retencion/retencion.module.js';
-import { VehiculosModule } from './vehiculos/vehiculos.module.js';
 import { PoliticasGuard } from './legal/presentation/politicas.guard.js';
 import { RequiereAceptacionGuard } from './legal/presentation/requiere-aceptacion.guard.js';
-import { ServiciosModule } from './servicios/servicios.module.js';
-import { LavaderosModule } from './lavaderos/lavaderos.module.js';
-import { VerificacionesModule } from './verificaciones/verificaciones.module.js';
 import { JwtAuthGuard } from './auth/presentation/guards/jwt-auth.guard.js';
 import { RolesGuard } from './auth/presentation/guards/roles.guard.js';
 import { HttpExceptionFilter } from './common/http-exception.filter.js';
@@ -36,9 +29,6 @@ import { validateEnv } from './config/env.validation.js';
       throttlers: [
         { name: 'login', ttl: 15 * 60_000, limit: 5 },
         { name: 'registro', ttl: 60 * 60_000, limit: 10 },
-        { name: 'didit_session', ttl: 15 * 60_000, limit: 5 },
-        { name: 'simit_consultar', ttl: 15 * 60_000, limit: 5 },
-        { name: 'runt_consultar', ttl: 15 * 60_000, limit: 5 },
       ],
       errorMessage: 'Demasiados intentos. Intenta de nuevo en unos minutos',
     }),
@@ -49,22 +39,13 @@ import { validateEnv } from './config/env.validation.js';
     DiditModule,
     LegalModule,
     RetencionModule,
-    VehiculosModule,
-    ServiciosModule,
-    LavaderosModule,
-    VerificacionesModule,
-    // HU33: estado de la cuenta (lo lee el guard global) y eliminación de cuenta.
-    EstadoCuentaModule,
-    CuentaModule,
   ],
   providers: [
     // Registrados aquí (no en main.ts) para que también apliquen en las pruebas e2e.
     { provide: APP_PIPE, useFactory: crearValidationPipe },
     { provide: APP_FILTER, useClass: HttpExceptionFilter },
-    // Guards globales, en este orden: primero el token, después el estado de la cuenta (HU33: 401 si fue eliminada,
-    // 503 si no se puede leer), luego el rol (D-8), la re-aceptación y @RequiereAceptacion (HU32).
+    // Guards globales, en este orden: primero el token, después el rol (D-8) la re-aceptación y @RequiereAceptacion (HU32).
     { provide: APP_GUARD, useClass: JwtAuthGuard },
-    { provide: APP_GUARD, useClass: EstadoCuentaGuard },
     { provide: APP_GUARD, useClass: RolesGuard },
     { provide: APP_GUARD, useClass: PoliticasGuard },
     { provide: APP_GUARD, useClass: RequiereAceptacionGuard },

@@ -1,9 +1,6 @@
-import { ConflictException, Injectable, InternalServerErrorException, Logger, UnauthorizedException } from '@nestjs/common';
+import { ConflictException, Injectable, InternalServerErrorException, Logger } from '@nestjs/common';
 import type { AuthUser, Sesion, SesionAuth, UsuarioSesion } from '../domain/auth-user.js';
 import type { TipoDocumento } from '../../legal/domain/documento.js';
-import { EstadoCuentaRepository } from '../../cuenta/application/estado-cuenta.repository.js';
-import { MSG_SESION_EXPIRADA } from '../../cuenta/domain/codigos.js';
-import type { EstadoCuentaVisible } from '../../cuenta/domain/estado-cuenta.js';
 import { AceptacionesService } from '../../legal/application/aceptaciones.service.js';
 import type { RolRegistrable } from '../domain/rol.js';
 import { AuthGateway, type PerfilUsuario } from './auth.gateway.js';
@@ -15,7 +12,6 @@ export class AuthService {
   constructor(
     private readonly gateway: AuthGateway,
     private readonly aceptaciones: AceptacionesService,
-    private readonly estados: EstadoCuentaRepository,
   ) {}
 
   // design.md §3.1: validar aceptaciones → crear usuario con rol → iniciar sesión → registrar aceptaciones.
@@ -34,13 +30,7 @@ export class AuthService {
       // Cuenta nueva: sin perfil todavía y con las versiones vigentes recién aceptadas.
       return {
         ...sesion,
-        user: {
-          ...sesion.user,
-          profileCompleted: false,
-          identidadVerificada: false,
-          politicasPendientes: [],
-          estadoCuenta: 'activa',
-        },
+        user: { ...sesion.user, profileCompleted: false, identidadVerificada: false, politicasPendientes: [] },
       };
     } catch (error) {
       this.logger.error(`Registro incompleto del usuario ${id}: ${describir(error)}`);
@@ -85,11 +75,9 @@ export class AuthService {
 
   // Usuario de la sesión y de /me: perfil e identidad desde clientes/conductores (DD-8, RF-26)
   // y documentos por re-aceptar (RF-12). Sin rol no hay perfil ni documentos del registro.
-  // `estadoLeido`: ya lo leyó el guard en la petición; si no, se lee aquí (login y renovación).
-  async usuarioDeSesion(user: AuthUser, estadoLeido?: EstadoCuentaVisible): Promise<UsuarioSesion> {
-    const estadoCuenta = estadoLeido ?? (await this.estadoDeCuenta(user.id));
+  async usuarioDeSesion(user: AuthUser): Promise<UsuarioSesion> {
     if (!user.role) {
-      return { ...user, profileCompleted: false, identidadVerificada: false, politicasPendientes: [], estadoCuenta };
+      return { ...user, profileCompleted: false, identidadVerificada: false, politicasPendientes: [] };
     }
     const [perfil, pendientes] = await Promise.all([
       this.gateway.getPerfil(user.id, user.role),
@@ -102,16 +90,7 @@ export class AuthService {
       profileCompleted: perfil !== null,
       identidadVerificada,
       politicasPendientes: pendientes.map((p) => p.tipo),
-      estadoCuenta,
     };
-  }
-
-  // Sin fila = `activa`. Una cuenta `eliminada` no tiene sesión (401). Un error de lectura se propaga (falla cerrado).
-  private async estadoDeCuenta(userId: string): Promise<EstadoCuentaVisible> {
-    const fila = await this.estados.estadoDe(userId);
-    const estado = fila?.estado ?? 'activa';
-    if (estado === 'eliminada') throw new UnauthorizedException(MSG_SESION_EXPIRADA);
-    return estado;
   }
 
   private async conPerfil(sesion: SesionAuth): Promise<Sesion> {

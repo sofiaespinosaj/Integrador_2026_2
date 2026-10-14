@@ -10,12 +10,6 @@ class Rutas {
 
   @RequiereAceptacion('biometria')
   biometrica() {}
-
-  @RequiereAceptacion('servicio')
-  solicitarServicio() {}
-
-  @RequiereAceptacion('terminos')
-  sinMensajePropio() {}
 }
 
 @RequiereAceptacion('biometria')
@@ -53,55 +47,5 @@ describe('RequiereAceptacionGuard', () => {
   it('con la autorización vigente pasa', async () => {
     aceptoVigente.mockResolvedValue(true);
     await expect(guard.canActivate(con(Rutas, 'biometrica'))).resolves.toBe(true);
-  });
-
-  describe('política de servicio (HU28)', () => {
-    const cuerpoDe = async (metodo: string) => {
-      try {
-        await guard.canActivate(con(Rutas, metodo));
-      } catch (e) {
-        expect(e).toBeInstanceOf(ForbiddenException);
-        return (e as ForbiddenException).getResponse();
-      }
-      throw new Error('Se esperaba un 403');
-    };
-
-    it('sin la aceptación vigente → 403 con el mensaje y el código POLITICA_SERVICIO_PENDIENTE', async () => {
-      expect(await cuerpoDe('solicitarServicio')).toEqual({
-        message: 'Debes aceptar la política de servicio y cancelación',
-        code: 'POLITICA_SERVICIO_PENDIENTE',
-      });
-      expect(aceptoVigente).toHaveBeenCalledWith('u1', 'servicio');
-    });
-
-    it('la autorización biométrica conserva su mensaje y NO lleva código (su cuerpo no cambia)', async () => {
-      const cuerpo = (await cuerpoDe('biometrica')) as Record<string, unknown>;
-      expect(cuerpo.message).toBe('Debes autorizar el tratamiento de tus datos biométricos antes de verificar tu identidad');
-      expect(cuerpo).not.toHaveProperty('code');
-    });
-
-    it('un tipo sin mensaje propio conserva el genérico y sin código', async () => {
-      const cuerpo = (await cuerpoDe('sinMensajePropio')) as Record<string, unknown>;
-      expect(cuerpo.message).toBe('Debes aceptar este documento para continuar');
-      expect(cuerpo).not.toHaveProperty('code');
-    });
-
-    it('con la versión vigente aceptada pasa', async () => {
-      aceptoVigente.mockResolvedValue(true);
-      await expect(guard.canActivate(con(Rutas, 'solicitarServicio'))).resolves.toBe(true);
-    });
-
-    it('con una versión anterior aceptada (la vigente no) → 403: aceptoVigente solo cuenta la vigente', async () => {
-      // AceptacionesService.aceptoVigente devuelve falso si la versión aceptada no es la vigente.
-      aceptoVigente.mockResolvedValue(false);
-      await expect(guard.canActivate(con(Rutas, 'solicitarServicio'))).rejects.toThrow(
-        'Debes aceptar la política de servicio y cancelación',
-      );
-    });
-
-    it('sin versión vigente del documento → 403 igual (aceptoVigente devuelve falso)', async () => {
-      aceptoVigente.mockResolvedValue(false);
-      expect(await cuerpoDe('solicitarServicio')).toMatchObject({ code: 'POLITICA_SERVICIO_PENDIENTE' });
-    });
   });
 });

@@ -9,7 +9,6 @@ import { CompleteRegistrationDto } from './dto/complete-registration.dto.js';
 import { LoginDto } from './dto/login.dto.js';
 import { RefreshDto } from './dto/refresh.dto.js';
 import { RegisterDto } from './dto/register.dto.js';
-import { PermiteCuenta } from '../../cuenta/presentation/decorators/permite-cuenta.decorator.js';
 import { PermitePoliticasPendientes } from '../../legal/presentation/decorators/permite-politicas-pendientes.decorator.js';
 import { UpdateProfileDto } from './dto/update-profile.dto.js';
 
@@ -46,7 +45,6 @@ export class AuthController {
 
   @Post('logout')
   @PermitePoliticasPendientes()
-  @PermiteCuenta('desactivada', 'eliminando')
   @HttpCode(HttpStatus.NO_CONTENT)
   @AllowWithoutRole()
   logout(@Req() req: RequestAutenticada): Promise<void> {

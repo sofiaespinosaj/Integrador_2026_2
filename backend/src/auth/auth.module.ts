@@ -4,7 +4,6 @@ import { createRemoteJWKSet } from 'jose';
 import { AuthGateway } from './application/auth.gateway.js';
 import { AuthService } from './application/auth.service.js';
 import { TokenVerifier } from './application/token-verifier.js';
-import { EstadoCuentaModule } from '../cuenta/estado-cuenta.module.js';
 import { LegalModule } from '../legal/legal.module.js';
 import { JwksTokenVerifier } from './infrastructure/jwks-token-verifier.js';
 import { SupabaseAuthGateway } from './infrastructure/supabase-auth.gateway.js';
@@ -13,7 +12,7 @@ import { AuthController } from './presentation/auth.controller.js';
 import { MeController } from './presentation/me.controller.js';
 
 @Module({
-  imports: [LegalModule, EstadoCuentaModule],
+  imports: [LegalModule],
   controllers: [AuthController, MeController, AdminController],
   providers: [
     AuthService,
@@ -28,7 +27,6 @@ import { MeController } from './presentation/me.controller.js';
       },
     },
   ],
-  // AuthGateway: lo usa CuentaModule para borrar el usuario de Auth (HU33).
-  exports: [TokenVerifier, AuthGateway],
+  exports: [TokenVerifier],
 })
 export class AuthModule {}
