@@ -45,6 +45,7 @@ function Navegacion() {
         <Stack.Screen name="(app)" />
         <Stack.Screen name="escanear-tarjeta" />
         <Stack.Screen name="conductor/registrar-licencia" />
+        <Stack.Screen name="inspeccion/[servicioId]" />
         <Stack.Screen name="solicitar" />
         <Stack.Screen name="notificaciones" />
       </Stack.Protected>

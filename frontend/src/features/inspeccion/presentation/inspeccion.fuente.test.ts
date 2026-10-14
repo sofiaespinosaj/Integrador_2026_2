@@ -1,0 +1,200 @@
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import { SILUETAS } from '../domain/tipos';
+
+// HU13 · T44–T49 · RF-44…RF-48. No hay librería de pruebas de componentes: este contrato lee el código de las pantallas de la
+// inspección y fija las reglas de interfaz que no deben romperse por descuido (tema, tipografía, reloj, objetivos táctiles,
+// textos, doble toque, cámara).
+const leer = (relativa: string) => readFileSync(new URL(relativa, import.meta.url), 'utf8');
+const sinComentarios = (codigo: string) => codigo.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '').replace(/\s\/\/.*$/gm, '');
+
+const PANTALLAS = [
+  ['SiluetaAngulo', './SiluetaAngulo.tsx'],
+  ['ListaAngulos', './ListaAngulos.tsx'],
+  ['CapturaAngulo', './CapturaAngulo.tsx'],
+  ['RevisionToma', './RevisionToma.tsx'],
+  ['ResumenInspeccion', './ResumenInspeccion.tsx'],
+  ['ruta /inspeccion/[servicioId]', '../../../app/inspeccion/[servicioId].tsx'],
+] as const;
+
+describe.each(PANTALLAS)('%s: reglas de interfaz', (_nombre, ruta) => {
+  const codigo = sinComentarios(leer(ruta));
+
+  it('colores y tipografía salen del tema: ningún hexadecimal ni fontSize escrito a mano', () => {
+    expect(codigo).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
+    expect(codigo).not.toMatch(/fontSize\s*:/);
+    expect(codigo).not.toMatch(/rgba?\(/);
+  });
+
+  it('no usa el reloj del teléfono: las horas las pone el servidor', () => {
+    expect(codigo).not.toMatch(/Date\.now\s*\(|new\s+Date\s*\(|Date\.parse\s*\(/);
+  });
+
+  it('no escribe nada en la consola ni en logs (una foto o una ruta podrían filtrarse)', () => {
+    expect(codigo).not.toMatch(/console\.(log|warn|error|info)\s*\(/);
+  });
+
+  it('no deja pasar valores técnicos a pantalla', () => {
+    expect(codigo).not.toMatch(/\{\s*(String\()?(error|e|err)\.(stack|name)\b/);
+    expect(codigo).not.toMatch(/JSON\.stringify\s*\(/);
+  });
+
+  it('no muestra el rol de la persona', () => {
+    expect(codigo).not.toMatch(/user\??\.role|\.role\b/);
+  });
+});
+
+describe('SiluetaAngulo', () => {
+  const codigo = sinComentarios(leer('./SiluetaAngulo.tsx'));
+
+  it('dibuja cada una de las 8 siluetas de la plantilla con vistas de React Native (sin react-native-svg)', () => {
+    for (const s of SILUETAS) expect(codigo, s).toContain(`'${s}'`);
+    expect(codigo).not.toMatch(/react-native-svg/);
+    expect(codigo).toContain("from '@/core/ui/tema'");
+    expect(codigo).toContain('colores.');
+  });
+
+  it('es solo una guía: no recibe eventos táctiles', () => {
+    expect(codigo).toContain('pointerEvents="none"');
+  });
+});
+
+describe('ListaAngulos', () => {
+  const codigo = sinComentarios(leer('./ListaAngulos.tsx'));
+
+  it('los textos salen del dominio (avance, título e intento), sin cifras escritas a mano', () => {
+    expect(codigo).toContain('etiquetaAvance');
+    expect(codigo).toContain('tituloAngulo');
+    expect(codigo).toContain('resumenDeAvance');
+    expect(codigo).toContain('textoAdvertencias');
+  });
+
+  it('cada fila es un botón accesible de al menos 44 dp', () => {
+    expect(codigo).toMatch(/minHeight:\s*(44|48|56|64)/);
+    expect(codigo).toContain('accessibilityRole="button"');
+    expect(codigo).toContain('accessibilityLabel');
+  });
+
+  it('usa tipografia del tema y marca los obligatorios', () => {
+    expect(codigo).toContain('tipografia.');
+    expect(codigo).toContain('obligatorio');
+  });
+});
+
+describe('CapturaAngulo', () => {
+  const codigo = sinComentarios(leer('./CapturaAngulo.tsx'));
+
+  it('usa expo-camera y captura con las opciones del módulo (skipProcessing:false, sin EXIF)', () => {
+    expect(codigo).toContain("from 'expo-camera'");
+    expect(codigo).toContain('OPCIONES_CAPTURA');
+    expect(codigo).not.toMatch(/skipProcessing:\s*true/);
+  });
+
+  it('pide permiso de cámara y explica qué pasa si se niega', () => {
+    expect(codigo).toContain('useCameraPermissions');
+    expect(codigo).toContain('Permitir cámara');
+  });
+
+  it('protege contra el doble toque con una referencia y deshabilita el obturador mientras sube', () => {
+    expect(codigo).toMatch(/capturando\s*=\s*useRef/);
+    expect(codigo).toMatch(/if\s*\(capturando\.current\)\s*return/);
+  });
+
+  it('muestra preparando, subiendo con el número de intento, error con «Reintentar» y «Tomar otra»', () => {
+    expect(codigo).toContain('ActivityIndicator');
+    expect(codigo).toContain('Reintentar');
+    expect(codigo).toContain('Tomar otra');
+    expect(codigo).toContain("fase === 'subiendo'");
+    expect(codigo).toContain("fase === 'error'");
+  });
+
+  it('muestra la silueta y la instrucción del ángulo', () => {
+    expect(codigo).toContain('<SiluetaAngulo');
+    expect(codigo).toContain('angulo.instruccion');
+  });
+
+  it('respeta el área segura', () => {
+    expect(codigo).toContain('useSafeAreaInsets');
+  });
+});
+
+describe('RevisionToma', () => {
+  const codigo = sinComentarios(leer('./RevisionToma.tsx'));
+
+  it('confirmar con avisos exige la aceptación explícita y la manda como true', () => {
+    expect(codigo).toContain('textoAdvertencias');
+    expect(codigo).toContain('Usar de todas formas');
+    expect(codigo).toMatch(/inspeccionApi\.confirmar\(\s*servicioId,\s*toma\.id,\s*(aceptar|conAdvertencias|true)/);
+  });
+
+  it('ofrece «Se ve clara» y «Repetir foto», y «Repetir» es lo primero que alcanza el lector de pantalla', () => {
+    expect(codigo).toContain('Se ve clara');
+    expect(codigo).toContain('Repetir foto');
+    expect(codigo.indexOf('Repetir foto')).toBeLessThan(codigo.indexOf('Se ve clara'));
+  });
+
+  it('muestra la foto local o, si se retoma, la URL firmada (nunca una ruta de Storage)', () => {
+    expect(codigo).toContain('inspeccionApi.url(');
+    expect(codigo).not.toMatch(/foto_url|inspecciones-fotos/);
+  });
+
+  it('protege contra el doble toque', () => {
+    expect(codigo).toMatch(/enviando\s*=\s*useRef/);
+    expect(codigo).toMatch(/if\s*\(enviando\.current\)\s*return/);
+  });
+});
+
+describe('ResumenInspeccion', () => {
+  const codigo = sinComentarios(leer('./ResumenInspeccion.tsx'));
+
+  it('cierra con inspeccionApi.cerrar y muestra los ángulos que faltan por su nombre', () => {
+    expect(codigo).toContain('inspeccionApi.cerrar(');
+    expect(codigo).toContain('faltan');
+    expect(codigo).toContain('tituloAngulo');
+  });
+
+  it('el botón de cerrar solo está activo con puedeCerrar y no se puede pulsar dos veces', () => {
+    expect(codigo).toContain('puedeCerrar');
+    expect(codigo).toMatch(/enviando\s*=\s*useRef/);
+  });
+
+  it('avisa con honestidad que cerrar no equivale a que el cliente acepte el reporte', () => {
+    expect(codigo).toMatch(/cliente/i);
+  });
+});
+
+describe('ruta /inspeccion/[servicioId]', () => {
+  const codigo = sinComentarios(leer('../../../app/inspeccion/[servicioId].tsx'));
+
+  it('usa los hooks de la inspección y las pantallas', () => {
+    expect(codigo).toContain('useInspeccion(');
+    expect(codigo).toContain('useSubirToma(');
+    for (const p of ['<ListaAngulos', '<CapturaAngulo', '<RevisionToma', '<ResumenInspeccion']) expect(codigo, p).toContain(p);
+  });
+
+  it('ofrece «Iniciar inspección» (transición de HU09) solo si el servicio está en en_camino_recogida', () => {
+    expect(codigo).toContain('Iniciar inspección');
+    expect(codigo).toContain("'en_camino_recogida'");
+    expect(codigo).toContain('inspeccionApi.iniciar(');
+  });
+
+  it('tiene estado de carga y de error con «Reintentar»', () => {
+    expect(codigo).toContain('ActivityIndicator');
+    expect(codigo).toContain('Reintentar');
+    expect(codigo).toContain("estado === 'error'");
+  });
+
+  it('el botón de atrás del sistema vuelve a la lista antes de salir de la inspección', () => {
+    expect(codigo).toContain('BackHandler');
+  });
+});
+
+describe('registro de la ruta (cambio mínimo a _layout.tsx)', () => {
+  const layout = sinComentarios(leer('../../../app/_layout.tsx'));
+
+  it('la ruta de la inspección vive dentro de la guarda de «conSesion»', () => {
+    const guarda = /<Stack\.Protected guard=\{estado === 'conSesion'\}>([\s\S]*?)<\/Stack\.Protected>/.exec(layout);
+    expect(guarda).not.toBeNull();
+    expect(guarda![1]).toContain('name="inspeccion/[servicioId]"');
+  });
+});
