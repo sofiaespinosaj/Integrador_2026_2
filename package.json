@@ -1,9 +1,6 @@
 {
   "dependencies": {
-    "@expo/cli": "^57.0.27"
-  },
-  "devDependencies": {
-    "@types/react": "~19.2.4",
-    "typescript": "~6.0.3"
+    "@expo/cli": "^57.0.27",
+    "expo": "^57.0.26"
   }
 }

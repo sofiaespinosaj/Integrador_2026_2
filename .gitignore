@@ -4,10 +4,6 @@
 .env.*.local
 !.env.example
 
-# ==== Grabaciones y Evidencias Locales ====
-recordings/
-*.webm
-
 # ==== Node.js ====
 node_modules/
 npm-debug.log*

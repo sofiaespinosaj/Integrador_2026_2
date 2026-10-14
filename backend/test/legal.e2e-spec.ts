@@ -47,14 +47,14 @@ describe('HU32 legal y aceptaciones (e2e)', () => {
       const auth = await bearer('cliente');
 
       const antes = await http().get('/aceptaciones/estado?tipo=servicio').set('Authorization', auth).expect(200);
-      expect(antes.body).toEqual({ aceptada: false, versionVigente: '1.0', versionAceptada: null, aceptadoAt: null });
+      expect(antes.body).toEqual({ aceptada: false, versionVigente: '1.0', versionAceptada: null });
 
       const aceptar = await http().post('/aceptaciones').set('Authorization', auth).send({ tipo: 'servicio' }).expect(201);
       expect(aceptar.body).toEqual({ tipo: 'servicio', version: '1.0', aceptadoAt: '2026-10-01T15:04:05.000Z' });
       expect(repos.aceptaciones.registrar).toHaveBeenCalledWith(expect.any(String), 'user-1', 'servicio', '1.0');
 
       const despues = await http().get('/aceptaciones/estado?tipo=servicio').set('Authorization', auth).expect(200);
-      expect(despues.body).toEqual({ aceptada: true, versionVigente: '1.0', versionAceptada: '1.0', aceptadoAt: '2026-10-01T15:04:05.000Z' });
+      expect(despues.body).toEqual({ aceptada: true, versionVigente: '1.0', versionAceptada: '1.0' });
     });
 
     it('aceptar dos veces no duplica (RF-33)', async () => {
@@ -62,55 +62,6 @@ describe('HU32 legal y aceptaciones (e2e)', () => {
       await http().post('/aceptaciones').set('Authorization', auth).send({ tipo: 'servicio' }).expect(201);
       await http().post('/aceptaciones').set('Authorization', auth).send({ tipo: 'servicio' }).expect(201);
       expect(repos.filas.get('user-1')).toHaveLength(1);
-    });
-  });
-
-  describe('POST /aceptaciones con la versión que la persona vio (HU28, RF-27 y RF-28)', () => {
-    const aceptar = async (cuerpo: object) =>
-      http().post('/aceptaciones').set('Authorization', await bearer('cliente')).send(cuerpo);
-
-    it('con la versión vigente → 201 y se registra la vigente', async () => {
-      const res = await aceptar({ tipo: 'servicio', version: '1.0' });
-      expect(res.status).toBe(201);
-      expect(res.body).toEqual({ tipo: 'servicio', version: '1.0', aceptadoAt: '2026-10-01T15:04:05.000Z' });
-      expect(repos.aceptaciones.registrar).toHaveBeenCalledWith(expect.any(String), 'user-1', 'servicio', '1.0');
-    });
-
-    it('con una versión que NO es la vigente → 409 con el cuerpo exacto y sin fila nueva', async () => {
-      const res = await aceptar({ tipo: 'servicio', version: '0.9' });
-      expect(res.status).toBe(409);
-      expect(res.body).toEqual({
-        statusCode: 409,
-        message: 'La versión que viste ya no es la vigente. Léela de nuevo y acéptala',
-        code: 'VERSION_NO_VIGENTE',
-      });
-      expect(repos.aceptaciones.registrar).not.toHaveBeenCalled();
-      expect(repos.filas.get('user-1') ?? []).toHaveLength(0);
-    });
-
-    it.each(['servicio', 'terminos', 'privacidad'] as const)(
-      'SIN versión (los flujos de siempre) → 201 y registra la vigente de %s, igual que antes',
-      async (tipo) => {
-        const vigente = VIGENTES.find((d) => d.tipo === tipo)!.version;
-        const res = await aceptar({ tipo });
-        expect(res.status).toBe(201);
-        expect(res.body).toEqual({ tipo, version: vigente, aceptadoAt: '2026-10-01T15:04:05.000Z' });
-        expect(repos.aceptaciones.registrar).toHaveBeenCalledWith(expect.any(String), 'user-1', tipo, vigente);
-      },
-    );
-
-    it('la re-aceptación de varios documentos (como aceptar-politicas.tsx), sin versión, sigue igual', async () => {
-      for (const tipo of ['terminos', 'privacidad'] as const) {
-        await aceptar({ tipo }).then((r) => expect(r.status).toBe(201));
-      }
-      const pendientes = await http().get('/aceptaciones/pendientes').set('Authorization', await bearer('cliente')).expect(200);
-      expect(pendientes.body).toEqual([]);
-    });
-
-    it('un tipo que no aplica al rol sigue dando 400, con o sin versión', async () => {
-      const res = await aceptar({ tipo: 'terminos_conductor', version: '1.0' });
-      expect(res.status).toBe(400);
-      expect(res.body).toEqual({ statusCode: 400, message: 'Ese documento no aplica para tu cuenta' });
     });
   });
 
@@ -135,18 +86,11 @@ describe('HU32 legal y aceptaciones (e2e)', () => {
       ['aviso, que no se acepta', { tipo: 'aviso' }, 'Ese documento no aplica para tu cuenta'],
       ['tipo inexistente', { tipo: 'nada' }, 'El tipo de documento no existe'],
       ['sin tipo', {}, 'El tipo de documento no existe'],
-      // HU28: `version` ahora es un campo permitido pero opcional; con formato inválido sigue siendo 400.
-      ['versión con formato inválido', { tipo: 'servicio', version: '1 0;' }, 'La versión no es válida'],
-      ['versión que no es texto', { tipo: 'servicio', version: 9 }, 'La versión no es válida'],
+      ['versión en el cuerpo', { tipo: 'servicio', version: '9.9' }, 'El campo "version" no está permitido'],
     ])('POST 400 con %s, sin registrar nada', async (_caso, cuerpo, mensaje) => {
       const res = await http().post('/aceptaciones').set('Authorization', await bearer('cliente')).send(cuerpo).expect(400);
       expect(res.body).toEqual({ statusCode: 400, message: mensaje });
       expect(repos.aceptaciones.registrar).not.toHaveBeenCalled();
-    });
-
-    it('GET estado sigue sin aceptar un `version` en la consulta (campo no permitido)', async () => {
-      const res = await http().get('/aceptaciones/estado?tipo=servicio&version=1.0').set('Authorization', await bearer('cliente')).expect(400);
-      expect(res.body).toEqual({ statusCode: 400, message: 'El campo "version" no está permitido' });
     });
 
     it('GET estado 400 con un tipo de otro rol', async () => {

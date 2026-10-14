@@ -1,4 +1,4 @@
-import { BadRequestException, ConflictException, InternalServerErrorException, NotFoundException } from '@nestjs/common';
+import { BadRequestException, InternalServerErrorException, NotFoundException } from '@nestjs/common';
 import type { Aceptacion, Documento, TipoDocumento } from '../domain/documento.js';
 import type { AceptacionesRepository } from './aceptaciones.repository.js';
 import { AceptacionesService } from './aceptaciones.service.js';
@@ -56,17 +56,15 @@ describe('AceptacionesService', () => {
         aceptada: false,
         versionVigente: '1.0',
         versionAceptada: null,
-        aceptadoAt: null,
       });
     });
 
     it('aceptó la vigente: aceptada true', async () => {
-      const { service } = servicioCon([acepto('servicio', '1.0', '2026-10-05T15:04:05.000Z')]);
+      const { service } = servicioCon([acepto('servicio', '1.0')]);
       await expect(service.estado('u1', 'cliente', 'servicio')).resolves.toEqual({
         aceptada: true,
         versionVigente: '1.0',
         versionAceptada: '1.0',
-        aceptadoAt: '2026-10-05T15:04:05.000Z',
       });
     });
 
@@ -80,24 +78,7 @@ describe('AceptacionesService', () => {
         aceptada: false,
         versionVigente: '2.0',
         versionAceptada: '1.5',
-        // Solo cuenta la fecha de la versión vigente: aceptó la 1.5, no la 2.0.
-        aceptadoAt: null,
       });
-    });
-
-    it('aceptadoAt es el de la versión vigente aunque haya aceptado antes una anterior', async () => {
-      const { service } = servicioCon([
-        acepto('terminos', '1.5', '2026-05-01T00:00:00Z'),
-        acepto('terminos', '2.0', '2026-10-01T09:00:00Z'),
-      ]);
-      const estado = await service.estado('u1', 'cliente', 'terminos');
-      expect(estado.aceptada).toBe(true);
-      expect(estado.aceptadoAt).toBe('2026-10-01T09:00:00Z');
-    });
-
-    it('aceptadoAt no toma la fecha de otro tipo de documento', async () => {
-      const { service } = servicioCon([acepto('privacidad', '2.0', '2026-10-01T09:00:00Z')]);
-      expect((await service.estado('u1', 'cliente', 'servicio')).aceptadoAt).toBeNull();
     });
 
     it.each([
@@ -148,56 +129,6 @@ describe('AceptacionesService', () => {
       const { service, aceptaciones } = servicioCon();
       await expect(service.aceptar('token', 'u1', 'conductor', 'biometria')).rejects.toThrow(NotFoundException);
       expect(aceptaciones.registrar).not.toHaveBeenCalled();
-    });
-
-    describe('con la versión que la persona vio (opcional, HU28 RF-27 y RF-28)', () => {
-      it('sin versión (undefined o ausente): registra la vigente, como siempre (los flujos que no la envían no cambian)', async () => {
-        for (const llamada of [
-          (svc: AceptacionesService) => svc.aceptar('token', 'u1', 'cliente', 'servicio'),
-          (svc: AceptacionesService) => svc.aceptar('token', 'u1', 'cliente', 'servicio', undefined),
-        ]) {
-          const { service, aceptaciones } = servicioCon();
-          await llamada(service);
-          expect(aceptaciones.registrar).toHaveBeenCalledWith('token', 'u1', 'servicio', '1.0');
-        }
-      });
-
-      it('con la versión vigente: registra (siempre la vigente que decide el servidor)', async () => {
-        const { service, aceptaciones } = servicioCon();
-        await expect(service.aceptar('token', 'u1', 'cliente', 'servicio', '1.0')).resolves.toEqual(
-          acepto('servicio', '1.0', '2026-09-30T12:00:00Z'),
-        );
-        expect(aceptaciones.registrar).toHaveBeenCalledWith('token', 'u1', 'servicio', '1.0');
-      });
-
-      it('con una versión distinta de la vigente: 409 con código y NO registra nada', async () => {
-        const { service, aceptaciones } = servicioCon();
-        const intento = service.aceptar('token', 'u1', 'cliente', 'servicio', '0.9');
-        await expect(intento).rejects.toThrow(ConflictException);
-        await expect(intento).rejects.toMatchObject({
-          response: {
-            message: 'La versión que viste ya no es la vigente. Léela de nuevo y acéptala',
-            code: 'VERSION_NO_VIGENTE',
-          },
-        });
-        expect(aceptaciones.registrar).not.toHaveBeenCalled();
-      });
-
-      it('el 409 no invalida la caché de pendientes de la persona (no se registró nada)', async () => {
-        const { service, aceptaciones } = servicioCon();
-        await service.tiposPendientes('u1', 'cliente');
-        await service.aceptar('token', 'u1', 'cliente', 'servicio', '0.9').catch(() => undefined);
-        await service.tiposPendientes('u1', 'cliente');
-        expect(aceptaciones.deUsuario).toHaveBeenCalledTimes(1);
-      });
-
-      it('un tipo que no aplica al rol sigue siendo 400, con o sin versión', async () => {
-        const { service, aceptaciones } = servicioCon();
-        await expect(service.aceptar('token', 'u1', 'cliente', 'terminos_conductor', '1.0')).rejects.toThrow(
-          BadRequestException,
-        );
-        expect(aceptaciones.registrar).not.toHaveBeenCalled();
-      });
     });
   });
 

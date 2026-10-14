@@ -13,28 +13,6 @@ const usuario = (cambios: Partial<AuthUser>): AuthUser => ({
 });
 
 describe('estadoDe (HU32, design.md §6.2)', () => {
-  describe('eliminación a medias (HU33)', () => {
-    it('estadoCuenta = eliminando gana sobre todo lo demás, incluso sin rol o con documentos pendientes', () => {
-      expect(estadoDe(usuario({ estadoCuenta: 'eliminando' }))).toBe('eliminacionPendiente');
-      expect(estadoDe(usuario({ estadoCuenta: 'eliminando', role: null }))).toBe('eliminacionPendiente');
-      expect(
-        estadoDe(usuario({ estadoCuenta: 'eliminando', politicasPendientes: ['terminos'], identidadVerificada: false })),
-      ).toBe('eliminacionPendiente');
-    });
-
-    it('activa o sin el campo (servidor anterior) no cambian el flujo de siempre', () => {
-      expect(estadoDe(usuario({ estadoCuenta: 'activa' }))).toBe('conSesion');
-      expect(estadoDe(usuario({}))).toBe('conSesion');
-    });
-
-    it('desactivada (revocó la autorización biométrica) → pantalla de cuenta desactivada, antes que «sin verificar»', () => {
-      // Al revocar, la identidad queda sin verificar: debe ver «Tu cuenta está desactivada», no «Verifica tu identidad».
-      expect(estadoDe(usuario({ estadoCuenta: 'desactivada', identidadVerificada: false }))).toBe('cuentaDesactivada');
-      expect(estadoDe(usuario({ estadoCuenta: 'desactivada', politicasPendientes: ['privacidad'] }))).toBe('cuentaDesactivada');
-      expect(estadoDe(usuario({ estadoCuenta: 'desactivada', role: 'conductor', identidadVerificada: false }))).toBe('cuentaDesactivada');
-    });
-  });
-
   it('sin rol → completar registro, aunque falte todo lo demás', () => {
     expect(estadoDe(usuario({ role: null, identidadVerificada: false, politicasPendientes: ['terminos'] }))).toBe('sinRol');
   });

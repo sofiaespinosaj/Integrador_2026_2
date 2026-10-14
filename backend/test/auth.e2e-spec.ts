@@ -18,7 +18,7 @@ import {
   type ReposLegalFalsos,
 } from './helpers.js';
 
-const SESION_AL_DIA = { ...SESION, user: { ...SESION.user, profileCompleted: false, identidadVerificada: false, politicasPendientes: [], estadoCuenta: 'activa' } };
+const SESION_AL_DIA = { ...SESION, user: { ...SESION.user, profileCompleted: false, identidadVerificada: false, politicasPendientes: [] } };
 
 const REGISTRO = {
   email: 'Nuevo@Correo.co ',
@@ -214,7 +214,7 @@ describe('HU01 auth (e2e)', () => {
         .send(COMPLETAR)
         .expect(200);
       expect(res.body).toEqual({
-        user: { id: 'user-1', email: 'user-1@e2e.test', role: 'conductor', profileCompleted: false, identidadVerificada: false, politicasPendientes: [], estadoCuenta: 'activa' },
+        user: { id: 'user-1', email: 'user-1@e2e.test', role: 'conductor', profileCompleted: false, identidadVerificada: false, politicasPendientes: [] },
       });
       expect(legal.aceptaciones.registrar.mock.calls.map(([, , tipo, version]) => `${tipo} ${version}`)).toEqual([
         'terminos_conductor 1.0',
@@ -266,7 +266,6 @@ describe('HU01 auth (e2e)', () => {
         profileCompleted: false,
         identidadVerificada: false,
         politicasPendientes: [],
-        estadoCuenta: 'activa',
       });
     });
 

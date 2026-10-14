@@ -1,6 +1,5 @@
 import { Body, Controller, HttpCode, HttpStatus, Post } from '@nestjs/common';
 import { CurrentUser } from '../../auth/presentation/decorators/current-user.decorator.js';
-import { ExigeReaceptacionBiometrica, PermiteCuenta } from '../../cuenta/presentation/decorators/permite-cuenta.decorator.js';
 import type { AuthUser } from '../../auth/domain/auth-user.js';
 import { RequiereAceptacion } from '../../legal/presentation/decorators/requiere-aceptacion.decorator.js';
 import { DiditService } from '../application/didit.service.js';
@@ -16,10 +15,6 @@ export class VerifyStatusRequestBody {
 // Antes de cualquier llamada a Didit, la autorización biométrica vigente (RF-16, DD-5).
 @Controller('didit')
 @RequiereAceptacion('biometria')
-// Una cuenta desactivada puede verificar su identidad, pero solo después de aceptar de nuevo la autorización biométrica
-// (HU33, RF-72 y RF-74). Las rutas de licencia (/didit/licencia) NO se permiten.
-@PermiteCuenta('desactivada')
-@ExigeReaceptacionBiometrica()
 export class DiditController {
   constructor(private readonly diditService: DiditService) {}
 
