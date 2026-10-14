@@ -172,6 +172,10 @@ Aclaraciones: el 404 solo aplica a un conductor; un rol que no es conductor ni a
 | RF-52 | **HU09**: sin cambios a la matriz ni a `cambiar_estado_servicio`. **HU25/HU29**: cambios mínimos al panel (`PanelConductor.tsx`, `ModuloInspeccionIA.tsx`, `PanelConductor.fuente.test.ts`), a avisar al responsable. **HU33**: `probar-flujo-hu33.mjs` sigue pasando sin editarlo. **HU15/HU18**: consumirán `inspecciones`/`inspeccion_fotos` sin cambiar el modelo. | Falta |
 | RF-53 | `evidencias_lavado` (HU16/HU17) **no se toca**; se anota en el README que su política `conductor_gestiona_evidencias` es `ALL` y permite borrar. | Falta |
 | RF-54 | **Limitación conocida y documentada:** la HU13 **no impide** pasar a `en_camino_lavadero` sin una inspección cerrada. Ese candado (reporte aceptado por el cliente) es de la **HU15**. Debe constar en este documento, en `design.md` y en el README. | Falta |
+| RF-55 | **Límite de subidas por usuario (no por IP):** un conductor podrá subir como máximo **20 fotos por minuto**; el exceso responde **429 `DEMASIADAS_SUBIDAS`** con `Retry-After`. Además, el **máximo de 8 intentos por ángulo** se valida dentro de la función de la base (409 `DEMASIADOS_INTENTOS`). | Falta |
+| RF-56 | **Pertenencia y errores:** el `fotoId` de `url`, `confirmar` y `descartar` debe pertenecer a la inspección del servicio `:id` (si no, **404 `NO_ENCONTRADO`** con el mismo cuerpo); una `claveToma` que llega con otro ángulo u otra inspección responde **409 `CLAVE_TOMA_NO_VALIDA`**; confirmar una toma ya confirmada es **idempotente (200)**; ningún error de la base (incluido `23505`) responde 500. | Falta |
+| RF-57 | **Metadatos:** además de quitar `APP1`, `APP13` y `COM`, el servidor **corta todo lo posterior al marcador `EOI`** y comprueba que el JPEG resultante sigue decodificando; lo que se guarda son exactamente esos bytes. | Falta |
+| RF-58 | **Compensación de Storage:** si la subida a Storage funciona y el registro en la base falla, el backend **borra el objeto**; si el borrado falla, **avisa** (`HUERFANO_PENDIENTE`, sin rutas) para la limpieza de huérfanos. | Falta |
 
 ## 13. Requisitos no funcionales
 
