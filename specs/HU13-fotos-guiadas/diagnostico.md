@@ -66,7 +66,7 @@ Nada de código ni de base de datos se tocó. Lo marcado **[por confirmar]** dep
 - **B) App**: `expo-image-manipulator` **no entrega píxeles** (solo redimensiona/recorta), así que tampoco permite medir nitidez sin otra dependencia. Descartada.
 - **Recomiendo A con `jpeg-js`** (pura JS, sin binarios, compatible con Docker actual; trabaja a ~1024 px tras reducir, suficiente para Laplaciano y exposición). Necesito tu autorización para instalarla con npm 11. Sin ella, solo podría validar tamaño/resolución leyendo la cabecera.
 
-**P4 — Decisión 3, evidencia inalterable.** Tablas `inspecciones` (cabecera: servicio, tipo, estado `en_curso|cerrada`, cerrada_por, cerrada_at) y `inspeccion_fotos` (servicio, tipo, ángulo, intento, ruta opaca, métricas jsonb, aceptable, problemas, estado `subida|confirmada|descartada`, confirmada_por/at, `con_advertencias`, `created_at` del servidor). Un trigger impide `UPDATE` de campos de evidencia y `DELETE` una vez `confirmada`; el reemplazo es una **nueva fila con `intento + 1`** y la anterior queda `reemplazada`. Cliente sin acceso, admin lectura, escritura solo por backend (service role) con RLS que además deja al conductor asignado leer lo suyo.
+**P4 — Decisión 3, evidencia inalterable. ⚠ SUPERADA por la Adenda §8.A (las tablas ya existen; se extienden, no se crean).** Tablas `inspecciones` (cabecera: servicio, tipo, estado `en_curso|cerrada`, cerrada_por, cerrada_at) y `inspeccion_fotos` (servicio, tipo, ángulo, intento, ruta opaca, métricas jsonb, aceptable, problemas, estado `subida|confirmada|descartada`, confirmada_por/at, `con_advertencias`, `created_at` del servidor). Un trigger impide `UPDATE` de campos de evidencia y `DELETE` una vez `confirmada`; el reemplazo es una **nueva fila con `intento + 1`** y la anterior queda `reemplazada`. Cliente sin acceso, admin lectura, escritura solo por backend (service role) con RLS que además deja al conductor asignado leer lo suyo.
 
 **P5 — Decisión 5, confirmar con advertencias.** Recomiendo **sí**, con confirmación explícita y registro (`con_advertencias = true` + lista de problemas), porque a veces el entorno impide mejor foto. Para fallas **duras** (archivo corrupto, no imagen, resolución muy baja) **no** se permite confirmar.
 
@@ -82,10 +82,48 @@ Nada de código ni de base de datos se tocó. Lo marcado **[por confirmar]** dep
 
 **P11 — Estimación de espacio (decisión 12).** 10–16 fotos × 0,8–1,5 MB (JPEG a 1600 px, calidad 0,8) ≈ **8–24 MB por servicio**. A 500 servicios/mes ≈ 4–12 GB/mes. Revisar el plan de Supabase Storage antes del piloto.
 
-## 8. Lo que necesito de ti para seguir
+## 8. Adenda (aprobación del diagnóstico y resultado de la consulta 00)
 
-1. Ejecutar `consultas/00-diagnostico.sql` y pegar el JSON.
-2. Responder P1, P3 (¿autorizas `jpeg-js` con `npx npm@11 install`?), P5, P7 y P10; las demás las tomo como recomendadas salvo que digas lo contrario.
-3. Confirmar si quiero que **mida la línea base** (tsc, pruebas y lint) ahora: no ejecuté nada por tu regla de no correr nada sin preguntarte.
+### A. Las tablas ya existen en la base
+La consulta 00 mostró `inspecciones` (tipo enum, kilometraje_ia, reporte_ia, nivel_confianza, requiere_revision_humana, observaciones_conductor, kilometraje_confirmado, confirmado_conductor_at, correcciones_cliente, aceptado_cliente_at, porcentaje_coincidencia), `inspeccion_fotos` (inspeccion_id, angulo, foto_url, created_at) y `evidencias_lavado`. Reglas: **no se crean tablas con esos nombres** y **no se tocan** las columnas de IA/kilometraje (HU14/15/19). El modelo se rediseña **extendiendo** de forma compatible hacia atrás cuando llegue el resultado de `consultas/01-tablas-existentes.sql`. **Pendiente: el JSON de esa consulta.**
 
-**Me detengo aquí, sin crear `requirements.md`, hasta tu aprobación.**
+### B. Uso actual de esas tablas en el repositorio
+Solo `backend/scripts/probar-flujo-hu33.mjs` (líneas 441-444, 484-488, 613-639): inserta `inspecciones` (`servicio_id`, `tipo: 'inicial'`, `reporte_ia`, `observaciones_conductor`, `correcciones_cliente`), `inspeccion_fotos` (`inspeccion_id`, `angulo: 'frontal'`, `foto_url`) y `evidencias_lavado`, y verifica que la anonimización (HU33) borra el **texto libre** del cliente/conductor y **conserva el reporte y las fotos**. Además, el borrado en cascada desde `servicios` (línea 145). Las specs de HU33 (`design.md`, `diagnostico.md`) las citan para anonimización. **Ningún código de backend ni de app las usa.** Consecuencias: `angulo` ya se escribe como `'frontal'` (hay que decidir si el identificador estable de la plantilla es `frontal` o `frente`; depende de si la consulta 01 muestra un CHECK) y todo `ALTER` debe dejar ese script funcionando (columnas nuevas nulables o con default).
+
+### C. Cómo se llega a `en_camino_recogida`
+**La app tampoco tiene ese botón**: no hay ninguna llamada a `/servicios/:id/transicion` en `frontend/src`; los estados solo se muestran. En el backend `en_camino_recogida` solo aparece en la matriz, en las reglas de cancelación (HU29) y en `didit-licencia.service.ts`. Conforme a lo acordado: **no se construye** ese botón en la HU13; para las pruebas manuales el servicio se mueve con el endpoint del admin. La HU13 solo agrega «Iniciar inspección» (`en_camino_recogida → inspeccion_inicial`), que queda inalcanzable desde la app hasta que otra HU entregue el paso previo; **se avisa al equipo**.
+
+### D. Decisiones registradas
+- **P1** sí (solo el último paso; ver C). **P2** obligatorios: frente, trasera, 2 laterales, capó, tablero y 4 ruedas; opcionales: asientos, baúl y habitáculo (lista final de Credilondon).
+- **P3** sí a `jpeg-js`, y **antes de instalar** reporto licencia, última publicación y `npm audit`; versión exacta; límites de resolución y memoria del decodificador; solo JPEG con firma `FF D8 FF` comprobada a mano (sin declarar `file-type`); medir el costo en el hilo principal con fotos de 1600–1920 px y proponer tope de concurrencia; instalar con `npx npm@11 install` solo en la tarea correspondiente.
+- **P5** sí, salvo fallas duras. **P6** de acuerdo.
+- **P7 (ajustado)**: las políticas pendientes bloquean solo el **inicio** de la inspección (la transición, que ya sigue las reglas globales). Captura, confirmación y cierre de una inspección ya iniciada llevan `@PermitePoliticasPendientes()` para no dejar el vehículo de un cliente a medias; el `EstadoCuentaGuard` sigue aplicando. Con prueba de contrato y la razón documentada.
+- **P8 (reforzado)**: la app quita el EXIF y además el **servidor elimina los segmentos APP1/EXIF** recorriendo los segmentos del JPEG, sin recodificar; prueba con un JPEG sintético que traiga EXIF con GPS.
+- **P9** tres entregas. **P10** siluetas con vistas de React Native, sin dependencias.
+- **Storage**: el backend sube con la llave de servicio; bucket nuevo privado **sin políticas de subida para usuarios**; lectura por URL firmada de vida corta emitida por el backend; tope de **5 MB** y de campos en el interceptor.
+- **Modal «Nueva Inspección»**: texto fiel (captura guiada con revisión de calidad; sin prometer IA entrenada).
+
+### E. Archivos de otras HU que se tocarían (para avisar)
+- `frontend/src/features/conductor/presentation/PanelConductor.tsx` (HU25): reemplazar el modal «Próximamente… (HU18)» por la navegación a la inspección.
+- `frontend/src/features/conductor/presentation/ModuloInspeccionIA.tsx` (HU25): subtítulo «Captura guiada con IA» → texto fiel.
+- `frontend/src/features/conductor/presentation/PanelConductor.fuente.test.ts` (HU25): ajustar lo que exige.
+- Posible: `usePanelConductor.ts` / `domain/conductor.ts` (HU25/HU29) solo si hace falta exponer el servicio activo en `inspeccion_inicial`; se evitará si basta con un módulo nuevo.
+- Base: ningún cambio a funciones o triggers existentes; solo `ALTER` de `inspecciones` e `inspeccion_fotos` (cambio de esquema: **puerta y aviso al equipo**) y un bucket nuevo.
+
+## 9. Línea base medida (rama `feature/HU13-fotos-guiadas` = `develop` en 33b0b70, 13-oct-2026)
+
+| Medición | Resultado | Nota |
+|---|---|---|
+| App · `tsc --noEmit` | **0 errores** | |
+| App · `vitest run` | **964 pasan, 3 fallan** (62 archivos, 1 con fallos) | Fallan 3 pruebas de fuente en `home/application/solicitar.fuente.test.ts` (Inicio vs. Reservar lavado), de otra HU. La cifra de 829 ya no aplica. |
+| App · `expo lint` | **9 errores y 17 advertencias** | En `perfil.tsx`, `legal/[doc].tsx`, `usePanelConductor.ts:93`, `AsignacionCard.tsx`, `ubicacionConductor.ts`, `useHomeCliente.ts`, `MapaPinFijo.tsx`, `PantallaEscanearTarjeta.tsx` y pruebas de otras HU. Ninguno es de HU13. (La cifra previa era 7 y 9.) |
+| App · `expo export --platform android` | **OK** (exit 0) | Salida en carpeta temporal fuera del repo. |
+| Backend · `tsc --noEmit` | **4 errores**, todos en `src/common/redis/redis.service.ts` | **Entorno**: `ioredis` está en `package.json` (HU08) pero **no está instalado en mi `node_modules`**. |
+| Backend · `vitest run` | **2006 pruebas pasan; 4 suites no cargan** (68 archivos) | Son `redis.service`, `asignacion.service`, `asignacion.cron` y `asignacion.controller`: mismo motivo. |
+| Backend · lint (oxlint) | **0 errores, 3 advertencias** | Igual que la línea previa. |
+| Backend · `test:e2e` | **18 de 18 archivos no cargan**, sin pruebas ejecutadas | Comprobado antes de correrlo: usa mocks y credenciales falsas (`vitest.config.e2e.ts`) y nunca llega a Supabase. Falla por `ioredis` ausente (lo importa `AppModule`). El «1 fallo previo por 429» no se pudo reproducir. |
+
+**Pendiente tuyo:** `ioredis` ya figura en `backend/package.json`; para medir bien el backend basta un `npm install` en `backend/` (npm 11). No lo hice sin tu permiso. Con eso deberían volver a cargar los 4 errores de tsc, las 4 suites y el e2e. Las cifras son la línea base **tal como está hoy en mi entorno**.
+
+## 10. Siguiente paso
+Falta el JSON de `consultas/01-tablas-existentes.sql`. Con él: actualizo este diagnóstico, rediseño el modelo (extender `inspecciones` e `inspeccion_fotos`, destino de `foto_url`, filas previas), escribo `requirements.md` (Fase 1) y me detengo.
