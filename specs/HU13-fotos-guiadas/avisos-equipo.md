@@ -1,0 +1,47 @@
+# HU13 — Avisos al equipo y guía de la primera ronda (P1, P2, P3)
+
+Todo lo de abajo está **sin ejecutar**. Las migraciones las corres tú, en el SQL Editor de Supabase. Cada una se detiene sola si su guardia falla, y trae su verificación (un JSON con `todo_ok`) y su reversa.
+
+## Primera ronda: orden y qué pegarme
+
+| Paso | Qué ejecutas | Archivo | Esperas | Me pasas |
+|---|---|---|---|---|
+| **P1** | Migración A (esquema) | `supabase/migrations/20261013000000_hu13_a_esquema_inspeccion.sql` | termina sin error | — |
+| | Verificación A | `specs/HU13-fotos-guiadas/sql/pendientes/A-verificar.sql` | `"todo_ok": true` | el JSON |
+| **P2** | Migración B (candados y funciones) | `supabase/migrations/20261013000100_hu13_b_candados.sql` | termina sin error | — |
+| | Verificación B | `sql/pendientes/B-verificar.sql` | `"todo_ok": true` | el JSON |
+| | **Prueba ejecutable** (BEGIN … ROLLBACK, no deja nada) | `sql/pendientes/prueba-ejecutable.sql` | `"ok_candados": true` | el JSON **completo** (todas las claves `T01`… y `P01`…) |
+| **P3** | Migración D (bucket privado) | `supabase/migrations/20261013000300_hu13_d_bucket_privado.sql` | termina sin error | — |
+| | Verificación D | `sql/pendientes/D-verificar.sql` | `"todo_ok": true` | el JSON |
+
+- **No ejecutes la migración C** (`…000200_…`): va de última (P5).
+- `prueba-ejecutable.sql`: si tu editor solo muestra el resultado de la última sentencia, ejecuta desde `BEGIN` hasta el `SELECT` final **sin** el `ROLLBACK` y después ejecuta `ROLLBACK` (instrucciones en su cabecera). Usa un servicio, dos conductores y un cliente que ya existen, solo lee sus ids dentro de la función y no los devuelve.
+- **Lo que mira en particular la prueba:** `T14_cascada_desde_servicio` debe ser `true`. Si sale `"omitida: …"` (algo ajeno a la HU13 impide borrar el servicio de prueba) o `"FALLO …"`, avísame antes de seguir: es el mayor riesgo del diseño. Las claves `P01`-`P09` **antes de C** muestran el hueco actual (por ejemplo, el cliente lee fotos); es lo esperado y es el contraste.
+- Si cualquier paso falla, **no sigas**: pásame el mensaje. Las reversas son `A-reversa.sql`, `B-reversa.sql` y `D-reversa.sql` (en ese orden inverso: D, B, A).
+- Orden: A → B (D en cualquier momento antes del backend).
+
+## Aviso 1 — Migración A (cambio de esquema)
+
+> HU13 extiende `inspecciones` (columnas nuevas `estado`, `cerrada_por`, `cerrada_at`, `version_plantilla`) e `inspeccion_fotos` (`id` si faltaba, `intento`, `estado`, `clave_toma`, `metricas`, `aceptable`, `problemas`, `con_advertencias`, `confirmada_por`, `confirmada_at`) con columnas nulables o con valor por defecto, más índices únicos (una sola toma vigente por ángulo, intentos y `clave_toma`). No toca las columnas de IA, kilometraje ni aceptación (HU14/15/19). `foto_url` pasa a guardar una **ruta privada** del bucket, no una URL. Las tablas tienen 0 filas. El script de la HU33 sigue funcionando sin editarlo.
+
+## Aviso 2 — Migración B (triggers y funciones)
+
+> HU13 agrega triggers que impiden editar o borrar fotos confirmadas y modificar una inspección cerrada **también con la llave de servicio**, y bloquea `TRUNCATE` en esas dos tablas. El borrado de un servicio sigue funcionando por cascada (se permite borrar una foto o una inspección solo cuando su padre ya no existe). Quien después escriba en `inspecciones` (HU15/HU19) puede seguir actualizando sus columnas de IA y kilometraje aunque la inspección esté cerrada, y `anonimizar_cuenta` (HU33) puede seguir limpiando `correcciones_cliente` y `observaciones_conductor`; nadie puede cambiar `estado`, `cerrada_*` ni `version_plantilla` de una inspección cerrada. Se agregan dos funciones solo para el backend (`hu13_registrar_toma`, `hu13_cerrar_inspeccion`), sin permiso para `anon` ni `authenticated`.
+
+## Aviso 3 — Migración D (Storage)
+
+> Se crea el bucket privado `inspecciones-fotos` (5 MB, solo `image/jpeg`) **sin políticas de usuario**. Quien necesite leer fotos debe hacerlo desde el backend con URL firmada de corta vida. Los objetos del bucket **no se borran** con el `ON DELETE CASCADE` de `servicios` (riesgo de objetos huérfanos, documentado; la retención es decisión de negocio).
+
+## Avisos de las etapas siguientes (para cuando lleguen)
+
+**Aviso 4 — Migración C (permisos, tablas compartidas).** Se quita a `anon` y a `authenticated` todo permiso de escritura sobre `inspecciones` e `inspeccion_fotos`, y **`anon` pierde todos los privilegios** sobre ellas. Se eliminan las 7 políticas actuales (`admin_todo` ×2, `conductor_sube_fotos`, `participantes_ven_fotos`, `conductor_crea_inspeccion`, `participantes_actualizan_inspeccion`, `participantes_ven_inspecciones`) y quedan solo lecturas para el conductor asignado y el administrador. **El cliente deja de leer estas tablas directo** (la HU15 abrirá su lectura por backend o con una política nueva). Si algún código usa estas tablas con un token de usuario dejará de funcionar; no encontramos ninguno (solo `probar-flujo-hu33.mjs`, con llave de servicio).
+
+**Aviso 5 — Panel del conductor (HU25/HU29).** HU13 modifica `PanelConductor.tsx` (el botón «Nueva Inspección» navega a `/inspeccion/<id>` en vez de abrir un modal), `ModuloInspeccionIA.tsx` (un subtítulo) y `PanelConductor.fuente.test.ts`. No toca `canalConductor.ts`, `usePanelConductor.ts`, `domain/conductor.ts` ni `registrarUbicacion`.
+
+**Aviso 6 — Backend.** HU13 agrega `InspeccionesModule`, lo registra en `app.module.ts` y agrega la dependencia `jpeg-js@0.4.4` (BSD-3-Clause, sin dependencias).
+
+**Aviso 7 — Dependencia entre HU.** La HU13 **no impide** pasar a `en_camino_lavadero` sin una inspección cerrada: ese candado es de la HU15. Tampoco existe hoy el botón de la app para llegar a `en_camino_recogida`.
+
+**Aviso 8 — `evidencias_lavado` (HU16/HU17).** Observación, sin cambios: su política `conductor_gestiona_evidencias` es `ALL` y permite al conductor borrar evidencias.
+
+**Aviso 9 — Otras HU (ajenas a la HU13, ya medidas).** En `develop`, 3 pruebas de la app fallan en `home/application/solicitar.fuente.test.ts`; `expo lint` subió de 7 a 9 errores por código de otras HU (`perfil.tsx`, `legal/[doc].tsx`, `usePanelConductor.ts:93`, `AsignacionCard.tsx`…); y 2 pruebas e2e del backend fallan (registro número 11 con 429 y `lavaderoId`).

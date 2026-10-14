@@ -20,10 +20,22 @@ Rama: `feature/HU13-fotos-guiadas`. Base: `requirements.md` y `design.md` aproba
 | ID | Tarea | Archivos | Verificación | Req. |
 |---|---|---|---|---|
 | **T00 ✅** | Fases 0 a 2: diagnóstico, requisitos, diseño, consultas 00-02, migraciones A-D escritas, verificaciones, reversas y `prueba-ejecutable.sql`. | `specs/HU13-fotos-guiadas/**`, `supabase/migrations/20261013*` | pglast: 16 archivos y 22 cuerpos PL/pgSQL sin errores | — |
-| **T01 👤** | Pasarme el arreglo **`crear_politicas`** del JSON de la consulta 02 (el archivo `02-resultado.json` no está en el repo). Es lo único que bloquea la reversa de C. | — | — | RF-41 |
-| **T02** | Completar `C-reversa.sql` con esas sentencias **tal cual** y poner el centinela en `false`. | `sql/pendientes/C-reversa.sql` | pglast sin errores; el centinela ya no es `true` | RF-41 |
-| **T03** | *(opcional, no bloquea)* `consultas/03-es-conductor-de.sql`: definición, `SECURITY DEFINER` y `search_path` de `es_conductor_de`. | `consultas/03-es-conductor-de.sql` | pglast | RF-40 |
-| **T04 👤** | *(opcional)* Ejecutar la 03 y pasarme el JSON; si la función equivale a «conductor asignado» y es `SECURITY DEFINER`, se evalúa cambiar las dos políticas del conductor antes de ejecutar C. | — | — | RF-40 |
+| **T01 ✅** | Arreglo **`crear_politicas`** del JSON de la consulta 02: recibido (7 sentencias). | — | — | RF-41 |
+| **T02 ✅** | `C-reversa.sql` completada con las **7 sentencias pegadas sin modificar** (más un `drop policy if exists` por nombre antes de recrearlas), centinela en `false`. Commit `439fb30`. | `sql/pendientes/C-reversa.sql` | pglast sin errores; las 7 sentencias coinciden con la referencia en nombre, tabla, comando, permisiva y roles, y el texto pegado es idéntico byte a byte | RF-41 |
+| **T03 ✅** | `consultas/03-es-conductor-de.sql` (solo lectura): definición, `SECURITY DEFINER`, `search_path`, `auth.uid()`, privilegios y md5 de `es_conductor_de` y `es_participante` (más `es_cliente_de` y `es_admin`), y las políticas de `SELECT` de `servicios` y `conductores`. **Obligatoria antes de P5.** | `consultas/03-es-conductor-de.sql` | pglast sin errores | RF-40 |
+| **T04 👤** | **Ejecutar la 03 antes de P5** y pasarme el JSON. Si `es_conductor_de` es `SECURITY DEFINER` y equivale a «conductor asignado al servicio», **propongo** cambiar las dos políticas del conductor de C para usarla (en vez del JOIN, que depende del RLS de `servicios` y `conductores`), con el md5 de la función en la guarda de C, y **ajusto `C-verificar.sql`**; si no, el JOIN se queda y se documenta. Ese cambio se te muestra **antes** de P5. | `20261013000200_*.sql`, `C-verificar.sql` (solo si aplica) | revisión tuya | RF-40 |
+
+### Bloque 0b — Base de datos y Storage, primera ronda (🚧 las ejecutas tú, **antes de escribir el backend**)
+
+Motivo del orden: la cascada (T14 de la prueba ejecutable) es el mayor riesgo y el backend se escribe sobre las funciones `hu13_*` y los códigos `H1301`-`H1303`; si hubiera que rediseñar B, es mejor saberlo antes de escribir código. **Me detengo aquí** hasta que me pases los JSON. Los avisos redactados están en `avisos-equipo.md`.
+
+| ID | Tarea | Aviso previo | Verificación (JSON) | Reversa |
+|---|---|---|---|---|
+| **P1 🚧👤** | **Migración A** `20261013000000_hu13_a_esquema_inspeccion.sql` | **Aviso 1** | `A-verificar.sql` → `todo_ok = true` | `A-reversa.sql` |
+| **P2 🚧👤** | **Migración B** `20261013000100_hu13_b_candados.sql` | **Aviso 2** | `B-verificar.sql` → `todo_ok = true` · `prueba-ejecutable.sql` (BEGIN…ROLLBACK) → **`ok_candados = true`** (T01-T14, incluida la **cascada** y el **tope de intentos**) | `B-reversa.sql` |
+| **P3 🚧👤** | **Migración D** `20261013000300_hu13_d_bucket_privado.sql` (puede ir antes o después de B) | **Aviso 3** | `D-verificar.sql` → `todo_ok = true` | `D-reversa.sql` (solo si el bucket está vacío) |
+
+Cada migración se detiene sola si su guardia falla. **No ejecuto ninguna.** Orden: **P1 → P2 → P3** (D puede ir antes o después de B, pero antes del backend).
 
 ### Bloque 1 — Dominio puro (sin base y sin dependencias nuevas)
 
@@ -68,17 +80,14 @@ Rama: `feature/HU13-fotos-guiadas`. Base: `requirements.md` y `design.md` aproba
 | **T31** | **e2e con mocks** (credenciales falsas, como los existentes): cliente → **403**; otro conductor y servicio inexistente → **404 idéntico**; admin sin escritura → **403**; anónimo → 401; `EstadoCuentaGuard`; **foto de otro servicio → 404**; límites 413/415; 429 por usuario. | `backend/test/inspecciones.e2e-spec.ts` | `npm run test:e2e` sin nuevos fallos (los 2 ajenos se mantienen) | RF-07, RF-09, RF-35 |
 | **T32** | **Medir la línea base del backend** tras los bloques 0-4. | — | tsc, vitest, oxlint, e2e no peores que la línea base | RNF-05 |
 
-### Bloque 5 — Base de datos y Storage (🚧 todo esto lo ejecutas tú, en este orden)
+### Bloque 5 — Backend desplegado y permisos (🚧 los ejecutas tú)
 
 | ID | Tarea | Aviso previo | Verificación (JSON) | Reversa |
 |---|---|---|---|---|
-| **P1 🚧👤** | **Migración A** `20261013000000_hu13_a_esquema_inspeccion.sql` | **Aviso 1** | `A-verificar.sql` → `todo_ok = true` | `A-reversa.sql` |
-| **P2 🚧👤** | **Migración B** `20261013000100_hu13_b_candados.sql` | **Aviso 2** | `B-verificar.sql` → `todo_ok = true` · `prueba-ejecutable.sql` (BEGIN…ROLLBACK) → **`ok_candados = true`** (T01-T14, incluida la **cascada** y el **tope de intentos**) | `B-reversa.sql` |
-| **P3 🚧👤** | **Migración D** `20261013000300_hu13_d_bucket_privado.sql` (puede ir antes o después de B) | **Aviso 3** | `D-verificar.sql` → `todo_ok = true` | `D-reversa.sql` (solo si el bucket está vacío) |
 | **P4 🚧👤** | **Backend desplegado:** `npm run build` + `docker restart lavacarti-backend` **cuando tú lo digas**. | Aviso 6 | las rutas responden; sin errores de arranque | volver al `dist` anterior |
 | **P5 🚧👤** | **Migración C** `20261013000200_hu13_c_permisos_y_politicas.sql` — **la última**, con `C-reversa.sql` ya completa (T02) | **Aviso 4** (incluye: `anon` pierde **todos** los privilegios) | `C-verificar.sql` → `todo_ok = true` · `prueba-ejecutable.sql` → **`ok_permisos = true`** (cliente y otro conductor no leen ni escriben; el asignado lee pero no escribe; `anon` no lee) | `C-reversa.sql` |
 
-Cada migración se detiene sola si su guardia falla. **No ejecuto ninguna.** Antes de P5 verifico que `C-reversa.sql` no tiene el centinela en `true`.
+La migración C se detiene sola si su guardia falla. **No ejecuto ninguna.** `C-reversa.sql` ya está completa (T02). **Antes de P5:** la consulta 03 ejecutada (T04), `test:hu13` y `test:hu33` pasados con P1-P4, y el aviso 4 enviado.
 
 ### Bloque 6 — `test:hu13` (🚧 lo ejecutas tú con `--confirmo`)
 
@@ -87,7 +96,7 @@ Cada migración se detiene sola si su guardia falla. **No ejecuto ninguna.** Ant
 | **T33** | **Reglas de seguridad** del script, con la misma disciplina de `hu29-seguridad.mjs`: cuentas `hu13-<corrida>-<n>@example.com`, marca `hu13_prueba`, contraseña aleatoria, registro persistente, borrado solo si coinciden prefijo+dominio+marca+registro, admin desechable de vida mínima. | `backend/scripts/hu13-seguridad.mjs`, `.d.mts`, `.spec.ts` | pruebas unitarias sin red de cada regla de borrado | RNF-04 |
 | **T34** | **`probar-flujo-hu13.mjs`**: `--prueba-en-seco` (no crea nada: variables, tablas, funciones, bucket), `--limpiar`, `--confirmo`; crea un servicio de prueba, lo mueve con el endpoint del admin, sube JPEG sintéticos, repite, confirma con advertencias, cierra, comprueba **403/404** con cliente y otro conductor desechables, comprueba que un `DELETE` directo falla y que **borrar el servicio limpia filas y objetos**. | `backend/scripts/probar-flujo-hu13.mjs`, script en `package.json` (`test:hu13`) | `--prueba-en-seco` listo; **no lo ejecuto** | RF-07…RF-35 |
 | **T35** | **Script de limpieza de huérfanos**: lista los objetos del bucket sin fila en `inspeccion_fotos`; solo lectura por defecto, borra con `--confirmo`. | `backend/scripts/limpiar-huerfanos-hu13.mjs` + spec de su lógica | la comparación bucket-filas se prueba con listas en memoria | RF-37 |
-| **T36 🚧👤** | Tú ejecutas `npm run test:hu13 -- --prueba-en-seco` y luego `-- --confirmo` (**después de P1-P4**, y de nuevo **tras P5**). Anoto el resultado. | `specs/HU13-fotos-guiadas/resultado-test-hu13.md` | todos los casos ✔ y «cuentas/admins/objetos desechables restantes: 0» | RF-07…RF-35 |
+| **T36 🚧👤** | Tú ejecutas `npm run test:hu13 -- --prueba-en-seco` y luego `-- --confirmo` (**después de P1-P4**, y de nuevo **tras P5**). **También ejecutas `npm run test:hu33` tras P1-P4** para confirmar que el script de la HU33 sigue funcionando **sin editarlo** (inserta `inspecciones`/`inspeccion_fotos` y limpia borrando el servicio, lo que ejercita la cascada con los triggers de B). Anoto los resultados. | `specs/HU13-fotos-guiadas/resultado-test-hu13.md` | todos los casos ✔ de `test:hu13`; `test:hu33` sin fallos nuevos; «cuentas/admins/objetos desechables restantes: 0» | RF-07…RF-35, RF-41 |
 
 **Cierre de la entrega 1:** re-medición de la línea base del backend. Te lo informo y **espero tu decisión** para seguir.
 
@@ -97,6 +106,7 @@ Cada migración se detiene sola si su guardia falla. **No ejecuto ninguna.** Ant
 |---|---|---|---|---|
 | **T40** | **Dominio de la app:** tipos de la respuesta, estados de una toma, textos de avance, formateo **sin `NaN`/`undefined`/`null`**. | `frontend/src/features/inspeccion/domain/*.ts` + tests | tabla de estados → etiqueta y color de token; entradas vacías no producen texto vacío raro | RF-43, RF-47 |
 | **T41** | **Cliente HTTP** `inspeccionApi.ts`: `multipart`, `claveToma`, mapeo de códigos a mensajes en español. | `infrastructure/inspeccionApi.ts` + spec | cada `codigo` del backend tiene mensaje; 429 muestra la espera | RF-46 |
+| **T41a 🚧** | **Confirmar las dependencias de la cámara y del manipulador.** Verificado en `frontend/package.json`: **`expo-camera ~57.0.5`, `expo-image-manipulator ~57.0.20`, `expo-image-picker ~57.0.20` y `expo-crypto` ya están declaradas** y presentes en `node_modules` (las usan HU02 y HU03). **No hace falta instalar nada.** Si al llegar aquí faltara alguna, se instala con `npx expo install <paquete>` (versión del SDK) **solo con tu aprobación**, con `git diff` de `package.json` y del lockfile **y** el mismo reporte que con `jpeg-js` (licencia, mantenimiento, `npm audit`). | — (solo lectura de `frontend/package.json`) | `git diff --stat` de `frontend/package.json` y del lockfile vacío | RNF-02, RNF-03 |
 | **T42** | **Compresión y rotación** (`prepararFoto`): `skipProcessing: false` en la captura, `manipulateAsync` a **lado largo ~1600 px**, JPEG calidad ~0,8 (sin EXIF). | `infrastructure/prepararFoto.ts` + spec (módulo simulado) | llama a `manipulateAsync` con redimensión por **lado largo** y formato JPEG; la captura usa `skipProcessing: false` | RF-15, RF-15b |
 | **T43** | **Hooks** `useInspeccion` y `useSubirToma`: `claveToma = Crypto.randomUUID()` (`expo-crypto`) **reutilizada en cada reintento** de esa toma; hasta 3 intentos con espera creciente **solo** ante red/5xx; la foto comprimida queda en memoria (sobrevive al segundo plano). | `application/*.ts` + specs | un reintento no cambia la clave; un 4xx no reintenta | RF-30, RF-46 |
 | **T44** | **`SiluetaAngulo`** con vistas de React Native (frente, trasera, lateral, capó, rueda, tablero, interior, baúl). Sin `react-native-svg`. | `presentation/SiluetaAngulo.tsx` | prueba de **fuente**: sin hexadecimales, solo tokens de `core/ui/tema.ts` | RF-44, RF-47 |
@@ -125,16 +135,18 @@ Cada migración se detiene sola si su guardia falla. **No ejecuto ninguna.** Ant
 
 | Puerta | Qué | Quién | Aviso |
 |---|---|---|---|
-| T01 | Pasarme `crear_politicas` | 👤 | — |
+| T01 ✅ / T02 ✅ | Políticas originales pegadas en `C-reversa.sql` | hecho | — |
+| P1 🚧 | Migración A (**antes del Bloque 1**) | 👤 | Aviso 1 |
+| P2 🚧 | Migración B + prueba ejecutable (**antes del Bloque 1**) | 👤 | Aviso 2 |
+| P3 🚧 | Migración D (**antes del Bloque 1**) | 👤 | Aviso 3 |
 | T17 🚧 | Instalar `jpeg-js` 0.4.4 (reporte previo, versión exacta) | 👤 yo instalo tras tu OK | Aviso 6 |
+| T04 👤 | Ejecutar la consulta 03 (`es_conductor_de`) antes de P5 | 👤 | — |
 | T19 | Medir costo de decodificar (permiso antes de ejecutar) | 👤 | — |
 | T30 🚧 | Registrar el módulo en `app.module.ts` | yo, con tu OK | Aviso 6 |
-| P1 🚧 | Migración A | 👤 | Aviso 1 |
-| P2 🚧 | Migración B + prueba ejecutable | 👤 | Aviso 2 |
-| P3 🚧 | Migración D | 👤 | Aviso 3 |
 | P4 🚧 | Backend desplegado | 👤 | Aviso 6 |
-| T36 🚧 | `test:hu13 --confirmo` (antes y después de C) | 👤 | — |
+| T36 🚧 | `test:hu13 --confirmo` y `test:hu33` (tras P1-P4; `test:hu13` de nuevo tras P5) | 👤 | — |
 | P5 🚧 | Migración C (la última) | 👤 | Aviso 4 |
+| T41a 🚧 | Confirmar dependencias de cámara/manipulador (ya están; no se instala nada) | yo, con tu OK si faltara algo | — |
 | T50 🚧 | Cambios al panel de HU25/HU29 | yo, con tu OK | Aviso 5 |
 | T52 👤 | Prueba manual en el celular (incluida la rotación en Android) | 👤 | — |
 | T61 👤 | ~30 fotos reales fuera del repo | 👤 | — |
