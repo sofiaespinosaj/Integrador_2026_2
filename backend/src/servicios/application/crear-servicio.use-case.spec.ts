@@ -249,6 +249,15 @@ describe('CrearServicioUseCase', () => {
       expect((repo.crear.mock.calls[0][0] as { indicacionesAcceso: unknown }).indicacionesAcceso).toBeNull();
     });
 
+    it('con lavaderoId transmite lavaderoId al repositorio', async () => {
+      const { repo, useCase } = preparar();
+      const conLavadero = { ...SOLICITUD, lavaderoId: 'a1b2c3d4-e5f6-4a5b-8c7d-9e0f1a2b3c4d' };
+      await useCase.execute('u-1', conLavadero);
+      expect((repo.crear.mock.calls[0][0] as { lavaderoId: unknown }).lavaderoId).toBe(
+        'a1b2c3d4-e5f6-4a5b-8c7d-9e0f1a2b3c4d',
+      );
+    });
+
     it('clave duplicada del mismo cliente (dos envíos a la vez) → 200 con ese servicio', async () => {
       const { repo, useCase } = preparar();
       repo.crear.mockRejectedValue(new IdDuplicadoError());

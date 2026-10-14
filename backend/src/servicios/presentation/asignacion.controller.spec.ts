@@ -27,6 +27,7 @@ describe('AsignacionController', () => {
       revertirWinner: vi.fn(),
       limpiar: vi.fn(),
       rechazarOferta: vi.fn(),
+      notificarClienteConductorAsignado: vi.fn().mockResolvedValue(undefined),
     } as unknown as AsignacionService;
 
     broadcast = {
@@ -168,6 +169,46 @@ describe('AsignacionController', () => {
       nuevoEstado: 'conductor_asignado',
       conductorId,
     });
+
+    // HU10: se dispara el correo al cliente (asíncrono)
+    await new Promise((r) => setImmediate(r));
+    expect(asignacionService.notificarClienteConductorAsignado).toHaveBeenCalledWith(servicioId, conductorId);
+  });
+
+  it('HU10: si el envío del correo falla, la respuesta al conductor sigue siendo exitosa', async () => {
+    (controller as unknown as { admin: unknown }).admin = {
+      from: vi.fn().mockImplementation((table: string) => {
+        if (table === 'conductores') {
+          return {
+            select: vi.fn().mockReturnValue({
+              eq: vi.fn().mockReturnValue({
+                maybeSingle: vi.fn().mockResolvedValue({ data: { id: conductorId } }),
+              }),
+            }),
+          };
+        }
+        return {
+          update: vi.fn().mockReturnValue({
+            eq: vi.fn().mockReturnValue({
+              eq: vi.fn().mockReturnValue({
+                select: vi.fn().mockResolvedValue({
+                  data: [{ id: servicioId, estado: 'conductor_asignado', conductor_id: conductorId }],
+                  error: null,
+                }),
+              }),
+            }),
+          }),
+        };
+      }),
+    };
+
+    vi.mocked(asignacionService.tryAcquireWinner).mockResolvedValue(true);
+    vi.mocked(asignacionService.notificarClienteConductorAsignado).mockRejectedValue(new Error('SMTP caído'));
+
+    const respuesta = await controller.aceptar(mockUser, servicioId);
+    await new Promise((r) => setImmediate(r));
+
+    expect(respuesta).toMatchObject({ ok: true, estado: 'conductor_asignado' });
   });
 
   it('rechazar invoca rechazarOferta en AsignacionService y devuelve ok', async () => {

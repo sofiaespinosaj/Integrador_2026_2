@@ -41,9 +41,11 @@ import { AsignacionBroadcastGateway } from './application/asignacion-broadcast.g
 import { SupabaseAsignacionBroadcastGateway } from './infrastructure/supabase-asignacion-broadcast.gateway.js';
 import { AsignacionCron } from './infrastructure/asignacion.cron.js';
 import { AsignacionController } from './presentation/asignacion.controller.js';
+// HU10: correo al cliente con conductor asignado (reutiliza TwilioNotificationService).
+import { VerificacionesModule } from '../verificaciones/verificaciones.module.js';
 
 @Module({
-  imports: [ConfigModule],
+  imports: [ConfigModule, VerificacionesModule],
   controllers: [ServiciosController, CancelacionServicioController, TransicionServicioController, AdminTrazabilidadController, AsignacionController],
   providers: [
     {
