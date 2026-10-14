@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { Logger } from '@nestjs/common';
 import { buscarAngulo } from '../domain/plantilla-angulos.js';
 import { FALLAS_DURAS } from '../domain/problemas.js';
 import { puedeCapturar, puedeSubirToma } from '../domain/reglas-captura.js';
@@ -6,7 +7,7 @@ import { LIMITES_INSPECCION } from '../domain/umbrales-calidad.js';
 import type { LimitadorSubidas } from '../infrastructure/limitador-subidas.js';
 import { cargarServicioAutorizado, exigir, type Actor } from './acceso.js';
 import { AlmacenFotos } from './almacen-fotos.js';
-import { ErrorInspeccion, fallaDuraAError } from './errores-inspeccion.js';
+import { ErrorInspeccion, fallaDuraAError, traducirErrorBase } from './errores-inspeccion.js';
 import { InspeccionesRepositorio } from './inspecciones.repositorio.js';
 import { ValidadorCalidadImagen, type ResultadoValidacion } from './validador-calidad-imagen.js';
 import { vistaToma, type VistaToma } from './vista-inspeccion.js';
@@ -20,7 +21,9 @@ import { vistaToma, type VistaToma } from './vista-inspeccion.js';
 //  5. tope de tomas por ángulo (409) y cupo de subidas por usuario (429), ANTES del análisis, que es lo caro;
 //  6. análisis de calidad: una falla dura no guarda NADA (ni objeto ni fila ni la cabecera);
 //  7. se sube a Storage la versión LIMPIA (sin EXIF/GPS y sin datos pegados) con una ruta opaca y se registra en la base.
-// La compensación cuando Storage funcionó y la base falló es la T24.
+//  8. COMPENSACIÓN (T24): si Storage funcionó y la base falló —o ya tenía esa toma por una carrera— se BORRA el objeto recién subido;
+//     si ni el borrado se puede, se avisa con HUERFANO_PENDIENTE (solo el id de la inspección, nunca la ruta) para la limpieza de
+//     huérfanos. La base manda: un objeto sin fila no es evidencia.
 
 // UUID versiones 1 a 8 (la app genera uno v4 con expo-crypto).
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -47,6 +50,7 @@ export class SubirTomaUseCase {
     private readonly limitador: LimitadorSubidas,
     // Identificador aleatorio del objeto en Storage (nunca la placa ni el ángulo).
     private readonly generarId: () => string = randomUUID,
+    private readonly logger: Pick<Logger, 'warn'> = new Logger(SubirTomaUseCase.name),
   ) {}
 
   async execute(entrada: EntradaSubirToma): Promise<ResultadoSubirToma> {
@@ -83,17 +87,34 @@ export class SubirTomaUseCase {
     const ruta = `${inspeccion.id}/${this.generarId()}.jpg`;
     await this.almacen.subir(ruta, validacion.limpio);
 
-    const { repetida, toma } = await this.repositorio.registrarToma({
-      inspeccionId: inspeccion.id,
-      angulo,
-      claveToma,
-      ruta,
-      metricas: validacion.metricas ? { ...validacion.metricas } : null,
-      aceptable: validacion.aceptable,
-      problemas: validacion.problemas.map((p) => ({ codigo: p.codigo, texto: p.texto })),
-      maxIntentos: LIMITES_INSPECCION.maxIntentosPorAngulo,
-    });
-    return { foto: vistaToma(toma, repetida), nueva: !repetida };
+    let registro: Awaited<ReturnType<InspeccionesRepositorio['registrarToma']>>;
+    try {
+      registro = await this.repositorio.registrarToma({
+        inspeccionId: inspeccion.id,
+        angulo,
+        claveToma,
+        ruta,
+        metricas: validacion.metricas ? { ...validacion.metricas } : null,
+        aceptable: validacion.aceptable,
+        problemas: validacion.problemas.map((p) => ({ codigo: p.codigo, texto: p.texto })),
+        maxIntentos: LIMITES_INSPECCION.maxIntentosPorAngulo,
+      });
+    } catch (error) {
+      await this.limpiarObjeto(inspeccion.id, ruta);
+      throw traducirErrorBase(error);
+    }
+    // Repetida = otra petición con la misma clave se adelantó: la base ya tiene SU objeto; el que acabamos de subir sobra.
+    if (registro.repetida) await this.limpiarObjeto(inspeccion.id, ruta);
+    return { foto: vistaToma(registro.toma, registro.repetida), nueva: !registro.repetida };
+  }
+
+  // Borra un objeto que quedó sin fila. Nunca lanza: si el borrado falla, avisa SIN la ruta ni el nombre del archivo.
+  private async limpiarObjeto(inspeccionId: string, ruta: string): Promise<void> {
+    try {
+      await this.almacen.borrar(ruta);
+    } catch {
+      this.logger.warn(`HUERFANO_PENDIENTE inspeccion=${inspeccionId}`);
+    }
   }
 
   // Un fallo del propio validador (por ejemplo, el trabajador de calidad se cayó) es un 503 sin detalles; un archivo malo NO lanza:
