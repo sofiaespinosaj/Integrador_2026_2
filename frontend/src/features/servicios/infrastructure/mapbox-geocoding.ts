@@ -28,6 +28,32 @@ export interface ResultadoGeocodificacionInversa {
  * Normaliza abreviaturas comunes y estructuras de direcciones colombianas
  * (ej. Cra -> Carrera, Cl -> Calle, C, Bis, etc.).
  */
+/**
+ * Da formato estándar colombiano a una dirección insertando el símbolo '#' si no lo tiene.
+ * Ej: 'Calle 57c 10c-8' -> 'Calle 57c # 10c-8', 'Carrera 23 45-12' -> 'Carrera 23 # 45-12'.
+ */
+export function formatearDireccionColombiana(texto: string): string {
+  const res = texto.trim();
+  if (!res || res.includes('#')) return res;
+
+  // Detectar Vía + Num (+ letras opcionales) + Espacio + Placa (ej. 'Calle 57C 10C-8')
+  const patron = /^((?:Calle|Carrera|Avenida|Diagonal|Transversal)\s+\d+[a-zA-Z]?)\s+(\d+[a-zA-Z]?(?:[-–\s]+\d+)?)/i;
+  const match = res.match(patron);
+  if (match) {
+    const resto = res.substring(match[0].length);
+    return `${match[1]} # ${match[2]}${resto}`;
+  }
+
+  return res;
+}
+
+/**
+ * Normaliza una dirección colombiana para enviar una consulta óptima a Mapbox:
+ * - Limpia complementos de propiedad horizontal (torre, apto, bloque, etc.).
+ * - Expande abreviaturas comunes (Cra -> Carrera, Cl -> Calle, etc.).
+ * - Elimina el símbolo '#' o 'No.' (Mapbox indexa las placas como números directos sin '#').
+ * - Normaliza ceros a la izquierda en la placa secundaria (ej. -08 -> -8).
+ */
 export function normalizarNomenclaturaColombiana(direccion: string): string {
   let limpia = direccion.trim();
 
@@ -49,6 +75,13 @@ export function normalizarNomenclaturaColombiana(direccion: string): string {
       .replace(/^(?:diag|dg)\.?\s*/i, 'Diagonal ')
       .replace(/^(?:trans|tv)\.?\s*/i, 'Transversal ');
   }
+
+  // 3. Reemplazar conectores de placa (#, No., No, N°, etc.) por espacio
+  // Mapbox indexa las direcciones como 'Calle 57C 10C-8' sin el símbolo '#'
+  limpia = limpia.replace(/[#№]|(?:\b(?:no|num|nro)\.?\s*)/gi, ' ');
+
+  // 4. Normalizar ceros a la izquierda en la placa secundaria (ej. -08 -> -8, - 02 -> - 2)
+  limpia = limpia.replace(/(-\s*)0+(\d+)/g, '$1$2');
 
   return limpia.replace(/\s+/g, ' ').trim();
 }
@@ -110,17 +143,22 @@ export async function buscarSugerenciasMapbox(
     const longitud = feat.center[0];
     const estaEnManizales = estaEnZonaCoberturaManizales(latitud, longitud);
 
-    // Formatear texto principal y contexto secundario
-    const textoPrincipal = feat.text_es || feat.text || feat.place_name_es || feat.place_name;
     const lugarCompleto = feat.place_name_es || feat.place_name || '';
+    const partesLugar = lugarCompleto.split(',');
+    const direccionBase = partesLugar[0]?.trim() || '';
 
-    // Si el texto principal es parte del lugar completo, extraer el resto como secundario
-    let textoSecundario = '';
-    if (lugarCompleto.startsWith(textoPrincipal)) {
-      textoSecundario = lugarCompleto.substring(textoPrincipal.length).replace(/^[,\s]+/, '');
+    // Formatear texto principal con la placa y el numeral colombiano (#)
+    let textoPrincipal = '';
+    if (feat.address) {
+      const nombreVia = feat.text_es || feat.text || direccionBase;
+      textoPrincipal = `${nombreVia} # ${feat.address}`;
     } else {
-      textoSecundario = feat.context?.map((c: any) => c.text).join(', ') || '';
+      textoPrincipal = formatearDireccionColombiana(direccionBase);
     }
+
+    // Texto secundario: barrio, ciudad y departamento (sin repetir la dirección)
+    const textoSecundario = partesLugar.slice(1).join(',').trim() ||
+      feat.context?.map((c: any) => c.text).join(', ') || '';
 
     return {
       id: feat.id,
@@ -132,6 +170,7 @@ export async function buscarSugerenciasMapbox(
     };
   });
 }
+
 
 /**
  * Geocodificación Inversa: Convierte coordenadas (latitud, longitud) obtenidas al mover el pin
@@ -170,11 +209,16 @@ export async function geocodificarInversaMapbox(
       };
     }
 
-    const direccion = feature.place_name_es || feature.place_name || feature.text || '';
+    const direccionCruda = feature.place_name_es || feature.place_name || feature.text || '';
+    const primeraParte = direccionCruda.split(',')[0]?.trim() || direccionCruda;
+    const direccionFormateada = feature.address
+      ? `${feature.text_es || feature.text || primeraParte} # ${feature.address}`
+      : formatearDireccionColombiana(primeraParte);
+
     const barrio = feature.context?.find((c: any) => c.id.startsWith('neighborhood') || c.id.startsWith('locality'))?.text;
 
     return {
-      direccion: direccion.split(',')[0]?.trim() || direccion,
+      direccion: direccionFormateada,
       barrio,
       estaEnManizales,
       coordenadas: { latitud, longitud },
