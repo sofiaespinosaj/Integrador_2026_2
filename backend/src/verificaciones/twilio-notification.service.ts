@@ -32,6 +32,50 @@ export interface EmailMessagePayload {
   text: string;
 }
 
+/**
+ * HU10 – Datos del correo de confirmación al cliente cuando un conductor acepta el servicio.
+ * Privacidad por diseño: el tipo NO admite cédula, dirección personal del conductor ni UUIDs internos.
+ */
+export interface NotificacionConductorAsignadoPayload {
+  cliente: {
+    nombre: string;
+    email: string;
+  };
+  conductor: {
+    nombreCompleto: string;
+    calificacion: number | null;
+  };
+  vehiculo: {
+    placa: string;
+    marca: string | null;
+    linea: string | null;
+    color: string | null;
+  };
+  servicio: {
+    direccionRecogida: string;
+    /** Fecha legible, ya formateada en hora de Colombia. */
+    fecha: string;
+    /** Hora legible, ya formateada en hora de Colombia. */
+    hora: string;
+    /** Precio formateado en COP (ej. "$ 45.000"). */
+    precioTotal: string;
+  };
+  lavadero: {
+    nombre: string;
+    direccion: string | null;
+  } | null;
+}
+
+/** Escapa caracteres HTML para evitar inyección en la plantilla. */
+function escaparHtml(valor: string | number | null | undefined): string {
+  return String(valor ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
 @Injectable()
 export class TwilioNotificationService {
   private readonly logger = new Logger(TwilioNotificationService.name);
@@ -245,6 +289,100 @@ export class TwilioNotificationService {
   }
 
   /**
+   * HU10 – Plantilla de confirmación al cliente: conductor asignado.
+   * HTML responsive con estilos inline (compatible con Gmail/Outlook) y todos los valores escapados.
+   */
+  generarPlantillaConductorAsignado(p: NotificacionConductorAsignadoPayload): EmailMessagePayload {
+    const subject = '¡Tu conductor Lavacarti ha sido asignado!';
+    const vehiculoTexto = [p.vehiculo.marca, p.vehiculo.linea].filter(Boolean).join(' ') || 'Vehículo';
+    const calificacionTexto =
+      p.conductor.calificacion !== null && Number.isFinite(p.conductor.calificacion)
+        ? `⭐ ${p.conductor.calificacion.toFixed(1)} / 5.0`
+        : 'Conductor nuevo · sin calificaciones aún';
+    const lavaderoNombre = p.lavadero?.nombre ?? 'Por confirmar';
+    const lavaderoDireccion = p.lavadero?.direccion ?? '';
+
+    const text =
+      `Hola ${p.cliente.nombre},\n\n` +
+      `¡Buenas noticias! Un conductor aceptó tu servicio de lavado.\n\n` +
+      `CONDUCTOR\n- Nombre: ${p.conductor.nombreCompleto}\n- Calificación: ${calificacionTexto}\n\n` +
+      `TU VEHÍCULO\n- Placa: ${p.vehiculo.placa}\n- ${vehiculoTexto}${p.vehiculo.color ? ` · ${p.vehiculo.color}` : ''}\n\n` +
+      `RECOGIDA\n- Fecha: ${p.servicio.fecha}\n- Hora: ${p.servicio.hora}\n- Dirección: ${p.servicio.direccionRecogida}\n\n` +
+      `LAVADERO ASIGNADO\n- ${lavaderoNombre}${lavaderoDireccion ? ` (${lavaderoDireccion})` : ''}\n\n` +
+      `RESUMEN DEL PAGO\n- Total del servicio: ${p.servicio.precioTotal}\n\n` +
+      `Puedes seguir el estado de tu servicio en tiempo real desde la app.\n\nEquipo Lavacarti Colombia.`;
+
+    const e = escaparHtml;
+    const seccion = (titulo: string, contenido: string) => `
+      <tr><td style="padding: 0 24px 18px 24px;">
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px;">
+          <tr><td style="padding: 16px 18px;">
+            <p style="margin: 0 0 10px 0; font-size: 12px; font-weight: bold; letter-spacing: 1px; text-transform: uppercase; color: #2563eb;">${titulo}</p>
+            ${contenido}
+          </td></tr>
+        </table>
+      </td></tr>`;
+    const fila = (etiqueta: string, valor: string) =>
+      `<p style="margin: 4px 0; font-size: 14px; color: #1e293b;"><span style="color: #64748b;">${etiqueta}:</span> <strong>${valor}</strong></p>`;
+
+    const html = `
+      <div style="margin: 0; padding: 20px 10px; background-color: #eef2ff; font-family: Arial, Helvetica, sans-serif;">
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width: 600px; margin: 0 auto; background-color: #ffffff; border-radius: 12px; overflow: hidden; border: 1px solid #bfdbfe;">
+          <tr><td style="background: linear-gradient(135deg, #1d4ed8, #2563eb); background-color: #1d4ed8; padding: 28px 24px; text-align: center;">
+            <h1 style="margin: 0; color: #ffffff; font-size: 22px;">¡Tu conductor va en camino!</h1>
+            <p style="margin: 8px 0 0 0; color: #dbeafe; font-size: 14px;">Tu servicio de lavado fue aceptado</p>
+          </td></tr>
+          <tr><td style="padding: 24px 24px 12px 24px; color: #1e293b; font-size: 15px; line-height: 1.6;">
+            <p style="margin: 0;">Hola <strong>${e(p.cliente.nombre)}</strong>,</p>
+            <p style="margin: 8px 0 0 0;">Un conductor verificado aceptó tu solicitud. Este es el resumen de tu servicio:</p>
+          </td></tr>
+          ${seccion(
+            'Información del conductor',
+            `<table role="presentation" cellpadding="0" cellspacing="0"><tr>
+              <td style="vertical-align: middle; padding-right: 14px;">
+                <div style="width: 52px; height: 52px; border-radius: 50%; background-color: #dbeafe; text-align: center; line-height: 52px; font-size: 26px;">🧑‍✈️</div>
+              </td>
+              <td style="vertical-align: middle;">
+                <p style="margin: 0; font-size: 16px; font-weight: bold; color: #0f172a;">${e(p.conductor.nombreCompleto)}</p>
+                <p style="margin: 2px 0 0 0; font-size: 13px; color: #475569;">${e(calificacionTexto)}</p>
+              </td>
+            </tr></table>`,
+          )}
+          ${seccion(
+            'Tu vehículo',
+            `<p style="margin: 0 0 8px 0;"><span style="display: inline-block; padding: 6px 14px; background-color: #facc15; color: #111827; border: 2px solid #111827; border-radius: 6px; font-weight: bold; font-size: 16px; letter-spacing: 2px;">${e(p.vehiculo.placa)}</span></p>` +
+              fila('Vehículo', e(vehiculoTexto)) +
+              (p.vehiculo.color ? fila('Color', e(p.vehiculo.color)) : ''),
+          )}
+          ${seccion(
+            'Detalles de la recogida',
+            fila('Fecha', e(p.servicio.fecha)) +
+              fila('Hora', e(p.servicio.hora)) +
+              fila('Dirección', e(p.servicio.direccionRecogida)),
+          )}
+          ${seccion(
+            'Lavadero asignado',
+            fila('Nombre', e(lavaderoNombre)) + (lavaderoDireccion ? fila('Ubicación', e(lavaderoDireccion)) : ''),
+          )}
+          ${seccion(
+            'Resumen del pago',
+            `<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
+              <td style="font-size: 14px; color: #64748b;">Total del servicio</td>
+              <td style="text-align: right; font-size: 20px; font-weight: bold; color: #1d4ed8;">${e(p.servicio.precioTotal)}</td>
+            </tr></table>`,
+          )}
+          <tr><td style="padding: 6px 24px 24px 24px; font-size: 13px; color: #64748b; line-height: 1.5;">
+            <p style="margin: 0;">Puedes seguir el estado de tu servicio en tiempo real desde la app de Lavacarti.</p>
+            <p style="margin: 14px 0 0 0;">Atentamente,<br><strong style="color: #1e293b;">Equipo Lavacarti Colombia</strong></p>
+          </td></tr>
+        </table>
+      </div>
+    `;
+
+    return { to: p.cliente.email, from: this.fromEmail, subject, text, html };
+  }
+
+  /**
    * Envía un mensaje vía Twilio o registra la simulación según el canal configurado.
    */
   async enviarEmail(payload: EmailMessagePayload): Promise<boolean> {
@@ -385,6 +523,18 @@ export class TwilioNotificationService {
    */
   async notificarAdminAlerta(alerta: AlertaAdminPayload): Promise<boolean> {
     const plantilla = this.generarPlantillaAlertaAdmin(alerta);
+    return this.enviarEmail(plantilla);
+  }
+
+  /**
+   * HU10 – Notifica al cliente que un conductor aceptó su servicio.
+   */
+  async notificarClienteConductorAsignado(payload: NotificacionConductorAsignadoPayload): Promise<boolean> {
+    if (!payload.cliente.email) {
+      this.logger.warn('[HU10] El cliente no tiene email registrado; no se envía la confirmación.');
+      return false;
+    }
+    const plantilla = this.generarPlantillaConductorAsignado(payload);
     return this.enviarEmail(plantilla);
   }
 }

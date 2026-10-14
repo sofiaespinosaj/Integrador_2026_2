@@ -144,6 +144,17 @@ export class AsignacionController {
 
     this.logger.log(`Servicio ${servicioId} exitosamente asignado a conductor ${conductorId}`);
 
+    // HU10: correo de confirmación al cliente. Disparo asíncrono desacoplado (sin await):
+    // no retrasa ni hace fallar la respuesta HTTP al conductor si el envío falla.
+    void Promise.resolve()
+      .then(() => this.asignacionService.notificarClienteConductorAsignado(servicioId, conductorId))
+      .catch((err: unknown) => {
+        this.logger.error(
+          `[HU10] Error enviando correo al cliente para servicio ${servicioId}: ${(err as Error)?.message}`,
+          (err as Error)?.stack,
+        );
+      });
+
     return {
       ok: true,
       resultado: 'asignado',

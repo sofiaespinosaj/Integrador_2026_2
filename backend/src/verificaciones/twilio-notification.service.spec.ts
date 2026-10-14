@@ -86,4 +86,70 @@ describe('TwilioNotificationService', () => {
       }),
     );
   });
+
+  describe('HU10 – conductor asignado', () => {
+    const payloadBase = {
+      cliente: { nombre: 'Laura', email: 'laura@example.com' },
+      conductor: { nombreCompleto: 'Carlos Pérez', calificacion: 4.8 },
+      vehiculo: { placa: 'ABC123', marca: 'Mazda', linea: 'CX-5', color: 'Rojo' },
+      servicio: {
+        direccionRecogida: 'Calle 10 # 20-30',
+        fecha: 'martes, 13 de octubre de 2026',
+        hora: '3:30 p. m.',
+        precioTotal: '$ 45.000',
+      },
+      lavadero: { nombre: 'Lavadero Central', direccion: 'Cra 7 # 45-10' },
+    };
+
+    it('genera la plantilla con todas las secciones requeridas', () => {
+      const { to, subject, html, text } = service.generarPlantillaConductorAsignado(payloadBase);
+      expect(to).toBe('laura@example.com');
+      expect(subject).toContain('conductor');
+      for (const valor of [
+        'Carlos Pérez', '4.8', 'ABC123', 'Mazda CX-5', 'Rojo', 'Calle 10 # 20-30',
+        '3:30 p. m.', 'Lavadero Central', 'Cra 7 # 45-10', '$ 45.000',
+      ]) {
+        expect(html).toContain(valor);
+        expect(text).toContain(valor);
+      }
+    });
+
+    it('no expone UUIDs, cédula ni datos sensibles', () => {
+      const { html, text } = service.generarPlantillaConductorAsignado(payloadBase);
+      const uuid = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
+      expect(html).not.toMatch(uuid);
+      expect(text).not.toMatch(uuid);
+      expect(html.toLowerCase()).not.toMatch(/c[ée]dula|documento/);
+    });
+
+    it('escapa HTML de los datos dinámicos', () => {
+      const { html } = service.generarPlantillaConductorAsignado({
+        ...payloadBase,
+        cliente: { nombre: '<script>x</script>', email: 'laura@example.com' },
+      });
+      expect(html).not.toContain('<script>');
+      expect(html).toContain('&lt;script&gt;');
+    });
+
+    it('muestra texto alterno cuando no hay calificación ni lavadero', () => {
+      const { html } = service.generarPlantillaConductorAsignado({
+        ...payloadBase,
+        conductor: { nombreCompleto: 'Carlos Pérez', calificacion: null },
+        lavadero: null,
+      });
+      expect(html).toContain('sin calificaciones');
+      expect(html).toContain('Por confirmar');
+    });
+
+    it('notificarClienteConductorAsignado envía el correo y omite si no hay email', async () => {
+      const spySend = vi.spyOn(service as any, 'enviarEmail').mockResolvedValue(true);
+      expect(await service.notificarClienteConductorAsignado(payloadBase)).toBe(true);
+      expect(spySend).toHaveBeenCalledTimes(1);
+
+      spySend.mockClear();
+      const sinEmail = { ...payloadBase, cliente: { nombre: 'Laura', email: '' } };
+      expect(await service.notificarClienteConductorAsignado(sinEmail)).toBe(false);
+      expect(spySend).not.toHaveBeenCalled();
+    });
+  });
 });
