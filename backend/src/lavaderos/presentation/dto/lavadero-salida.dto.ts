@@ -4,20 +4,23 @@ export class LavaderoSalidaDto {
   id: string;
   nombre: string;
   direccion: string | null;
+  latitud: number | null;
+  longitud: number | null;
   telefono: string | null;
   horarios: string | null;
   estado: EstadoLavadero;
+  fotoUrl: string | null;
 
   constructor(lavadero: Lavadero) {
     this.id = lavadero.id;
     this.nombre = lavadero.nombre;
     this.direccion = lavadero.direccion;
-    // Omitimos la latitud y longitud por seguridad si así lo deseamos,
-    // pero como el frontend las usa para geocoding opcional podríamos dejarlas.
-    // El requerimiento (filtra datos sensibles) de momento solo excluye logs internos.
+    this.latitud = lavadero.latitud;
+    this.longitud = lavadero.longitud;
     this.telefono = lavadero.telefono;
     this.horarios = lavadero.horarios;
     this.estado = lavadero.estado;
+    this.fotoUrl = lavadero.fotoUrl;
   }
 
   static fromEntity(lavadero: Lavadero): LavaderoSalidaDto {

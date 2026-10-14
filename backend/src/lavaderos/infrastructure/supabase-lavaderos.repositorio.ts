@@ -1,7 +1,7 @@
 import { Injectable, InternalServerErrorException, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { createClient } from '@supabase/supabase-js';
-import type { Lavadero } from '../domain/lavadero.entity.js';
+import type { Lavadero, TipoLavadoEstablecimiento } from '../domain/lavadero.entity.js';
 import { LavaderosRepositorio } from '../domain/lavaderos.gateway.js';
 
 @Injectable()
@@ -32,7 +32,7 @@ export class SupabaseLavaderosRepositorio extends LavaderosRepositorio {
     const userClient = this.createAuthClient(token);
     const { data, error } = await userClient
       .from('lavaderos')
-      .select('*')
+      .select('id, nombre, direccion, latitud, longitud, telefono, horarios, estado, foto_url, visible_en_catalogo, created_at')
       .eq('estado', 'activo');
 
     if (error) {
@@ -40,24 +40,29 @@ export class SupabaseLavaderosRepositorio extends LavaderosRepositorio {
       throw new InternalServerErrorException('Error al consultar el catálogo de lavaderos.');
     }
 
-    return (data || []).map((row) => ({
-      id: row.id,
-      nombre: row.nombre,
-      direccion: row.direccion,
-      latitud: row.latitud ? Number(row.latitud) : null,
-      longitud: row.longitud ? Number(row.longitud) : null,
-      telefono: row.telefono,
-      horarios: row.horarios,
-      estado: row.estado,
-      createdAt: new Date(row.created_at),
-    }));
+    // Filtra lavaderos visibles en el catálogo (excluyendo los que tengan visible_en_catalogo = false)
+    return (data || [])
+      .filter((row) => row.visible_en_catalogo !== false)
+      .map((row) => ({
+        id: row.id,
+        nombre: row.nombre,
+        direccion: row.direccion,
+        latitud: row.latitud ? Number(row.latitud) : null,
+        longitud: row.longitud ? Number(row.longitud) : null,
+        telefono: row.telefono,
+        horarios: row.horarios,
+        estado: row.estado,
+        fotoUrl: row.foto_url ?? null,
+        visibleEnCatalogo: row.visible_en_catalogo ?? true,
+        createdAt: new Date(row.created_at),
+      }));
   }
 
   async obtenerPorId(id: string, token: string): Promise<Lavadero | null> {
     const userClient = this.createAuthClient(token);
     const { data, error } = await userClient
       .from('lavaderos')
-      .select('*')
+      .select('id, nombre, direccion, latitud, longitud, telefono, horarios, estado, foto_url, visible_en_catalogo, created_at')
       .eq('id', id)
       .maybeSingle();
 
@@ -77,7 +82,33 @@ export class SupabaseLavaderosRepositorio extends LavaderosRepositorio {
       telefono: data.telefono,
       horarios: data.horarios,
       estado: data.estado,
+      fotoUrl: data.foto_url ?? null,
+      visibleEnCatalogo: data.visible_en_catalogo ?? true,
       createdAt: new Date(data.created_at),
     };
+  }
+
+  async listarTiposPorLavadero(lavaderoId: string, token: string): Promise<TipoLavadoEstablecimiento[]> {
+    const userClient = this.createAuthClient(token);
+    const { data, error } = await userClient
+      .from('tipos_lavado')
+      .select('id, nombre, descripcion, precio_base, duracion_minutos, lavadero_id')
+      .eq('lavadero_id', lavaderoId)
+      .eq('activo', true)
+      .order('precio_base', { ascending: true });
+
+    if (error) {
+      this.logger.error(`Error consultando tipos de lavado para lavadero ${lavaderoId}: ${error.message}`);
+      throw new InternalServerErrorException('Error al consultar los paquetes del lavadero.');
+    }
+
+    return (data || []).map((row) => ({
+      id: row.id,
+      nombre: row.nombre,
+      descripcion: row.descripcion ?? '',
+      precioBase: Number(row.precio_base),
+      duracionMinutos: Number(row.duracion_minutos ?? 45),
+      lavaderoId: row.lavadero_id,
+    }));
   }
 }

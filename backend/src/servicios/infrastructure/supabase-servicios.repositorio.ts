@@ -12,6 +12,7 @@ import type {
 } from '../domain/servicio.js';
 import {
   IdDuplicadoError,
+  LavaderoNoDisponibleError,
   ServiciosRepositorio,
   TipoLavadoNoDisponibleError,
 } from '../domain/servicios.repositorio.js';
@@ -27,6 +28,7 @@ const COLUMNAS_DETALLE =
   'indicaciones_acceso, precio, created_at, tipos_lavado(nombre), vehiculos(placa, marca, linea)';
 
 const POSTGRES_CLAVE_DUPLICADA = '23505';
+const POSTGRES_LLAVE_FORANEA = '23503';
 const POSTGRES_EXCEPCION_DE_TRIGGER = 'P0001';
 
 interface FilaServicio {
@@ -66,6 +68,7 @@ export interface FilaDetalle {
 interface ErrorPostgrest {
   code?: string;
   message?: string;
+  details?: string;
 }
 
 // Convierte la fila tal como la entrega la base a la respuesta de la API (camelCase, precio número,
@@ -170,6 +173,17 @@ export class SupabaseServiciosRepositorio extends ServiciosRepositorio {
     return data !== null;
   }
 
+  async lavaderoActivo(lavaderoId: string): Promise<boolean> {
+    const { data, error } = await this.admin
+      .from('lavaderos')
+      .select('id')
+      .eq('id', lavaderoId)
+      .eq('estado', 'activo')
+      .maybeSingle();
+    if (error) this.fallar('comprobar el lavadero', error);
+    return data !== null;
+  }
+
   async contarActivas(clienteId: string): Promise<number> {
     const { count, error } = await this.admin
       .from('servicios')
@@ -204,6 +218,14 @@ export class SupabaseServiciosRepositorio extends ServiciosRepositorio {
     if (error) {
       const e = error as ErrorPostgrest;
       if (e.code === POSTGRES_CLAVE_DUPLICADA) throw new IdDuplicadoError();
+      if (e.code === POSTGRES_LLAVE_FORANEA) {
+        if (e.message?.includes('lavaderos') || e.details?.includes('lavaderos') || e.message?.includes('lavadero_id')) {
+          throw new LavaderoNoDisponibleError();
+        }
+        if (e.message?.includes('tipos_lavado') || e.details?.includes('tipos_lavado')) {
+          throw new TipoLavadoNoDisponibleError();
+        }
+      }
       // El trigger de precio lanza un RAISE EXCEPTION (P0001) si el tipo no existe o no está activo.
       if (e.code === POSTGRES_EXCEPCION_DE_TRIGGER && e.message?.includes('tipo de lavado')) {
         throw new TipoLavadoNoDisponibleError();

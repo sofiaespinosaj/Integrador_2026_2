@@ -33,24 +33,45 @@ export class SupabaseServiciosGateway extends ServiciosGateway {
   }
 
   // Con el token del usuario: RLS decide qué filas se pueden leer (HU05, design.md DD-4).
+  // Solo se devuelven los tipos globales (lavadero_id es nulo) para no contaminar el Flujo Express con paquetes específicos de lavaderos.
   async getTiposLavado(accessToken: string): Promise<TipoLavado[]> {
-    const { data, error } = await this.nuevoCliente(accessToken)
+    const cliente = this.nuevoCliente(accessToken);
+    const { data, error } = await cliente
       .from('tipos_lavado')
-      .select('id, nombre, descripcion, precio_base')
+      .select('id, nombre, descripcion, precio_base, lavadero_id, duracion_minutos')
       .eq('activo', true)
       .order('precio_base', { ascending: true });
 
     if (error) {
-      // El detalle va al log; al cliente solo un mensaje fijo (sin datos de la base).
-      this.logger.error(`No se pudo leer tipos_lavado (código ${error.code ?? 'desconocido'})`);
-      throw new InternalServerErrorException('No pudimos cargar los tipos de lavado. Intenta de nuevo');
+      // Fallback en caso de que alguna columna aún no exista en la base
+      const fallback = await cliente
+        .from('tipos_lavado')
+        .select('id, nombre, descripcion, precio_base')
+        .eq('activo', true)
+        .order('precio_base', { ascending: true });
+
+      if (fallback.error) {
+        this.logger.error(`No se pudo leer tipos_lavado (código ${fallback.error.code ?? 'desconocido'})`);
+        throw new InternalServerErrorException('No pudimos cargar los tipos de lavado. Intenta de nuevo');
+      }
+
+      return ((fallback.data ?? []) as FilaTipoLavado[]).map((fila) => ({
+        id: fila.id,
+        nombre: fila.nombre,
+        descripcion: fila.descripcion,
+        precioBase: Number(fila.precio_base),
+        duracionMinutos: 45,
+      }));
     }
 
-    return ((data ?? []) as FilaTipoLavado[]).map((fila) => ({
-      id: fila.id,
-      nombre: fila.nombre,
-      descripcion: fila.descripcion,
-      precioBase: Number(fila.precio_base),
-    }));
+    return ((data ?? []) as Array<FilaTipoLavado & { lavadero_id?: string | null; duracion_minutos?: number | null }>)
+      .filter((fila) => !fila.lavadero_id)
+      .map((fila) => ({
+        id: fila.id,
+        nombre: fila.nombre,
+        descripcion: fila.descripcion,
+        precioBase: Number(fila.precio_base),
+        duracionMinutos: fila.duracion_minutos ? Number(fila.duracion_minutos) : 45,
+      }));
   }
 }
