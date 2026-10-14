@@ -104,7 +104,7 @@ export class InspeccionesRepositorioMemoria extends InspeccionesRepositorio {
 
     for (const t of delAngulo) if (t.estado === 'subida' || t.estado === 'confirmada') t.estado = 'reemplazada';
     const toma: TomaRegistro = {
-      id: `toma-${++this.secuencia}`,
+      id: `00000000-0000-4000-8000-${String(++this.secuencia).padStart(12, "0")}`,
       inspeccionId: entrada.inspeccionId,
       angulo: entrada.angulo,
       intento,
