@@ -99,7 +99,14 @@ export interface ServicioActivoConductorDetalle {
   latitud_entrega: number;
   longitud_entrega: number;
   fecha_hora_recogida: string;
+  indicaciones_acceso?: string | null;
   created_at: string;
+  precio?: number;
+  lavadero_id?: string | null;
+  vehiculos?: { placa?: string; marca?: string; linea?: string } | { placa?: string; marca?: string; linea?: string }[] | null;
+  tipos_lavado?: { nombre?: string } | { nombre?: string }[] | null;
+  clientes?: { nombre?: string; apellido?: string } | { nombre?: string; apellido?: string }[] | null;
+  lavaderos?: { nombre?: string; direccion?: string } | { nombre?: string; direccion?: string }[] | null;
 }
 
 export interface ServicioActivoConductorResponse {
