@@ -75,6 +75,13 @@ describe('ListaAngulos', () => {
     expect(codigo).toContain('accessibilityLabel');
   });
 
+  it('una foto ya confirmada se ve «hecha» y no es tocable: repetirla es un botón aparte', () => {
+    expect(codigo).toContain('estaHecha');
+    expect(codigo).toContain('Repetir');
+    expect(codigo).toContain('onRepetir');
+    expect(codigo).toMatch(/if \(hecha\) \{[\s\S]*?<View key=\{angulo\.id\}/);
+  });
+
   it('usa tipografia del tema y marca los obligatorios', () => {
     expect(codigo).toContain('tipografia.');
     expect(codigo).toContain('obligatorio');
@@ -182,6 +189,11 @@ describe('ruta /inspeccion/[servicioId]', () => {
     expect(codigo).toContain('ActivityIndicator');
     expect(codigo).toContain('Reintentar');
     expect(codigo).toContain("estado === 'error'");
+  });
+
+  it('los botones ocupan todo el ancho (no se encogen al texto): el contenido centrado va en un bloque estirado', () => {
+    expect(codigo).toContain("bloque: { alignSelf: 'stretch'");
+    expect(codigo.match(/<View style=\{styles\.bloque\}>/g)?.length).toBeGreaterThanOrEqual(2);
   });
 
   it('el botón de atrás del sistema vuelve a la lista antes de salir de la inspección', () => {

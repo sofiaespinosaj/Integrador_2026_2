@@ -94,6 +94,14 @@ export default function InspeccionScreen() {
     setPantalla(toma ? 'revision' : 'captura');
   };
 
+  // Repetir una foto ya confirmada: deliberado (botón «Repetir»); la nueva toma reemplaza a la anterior.
+  const repetirConfirmada = (a: AnguloVista) => {
+    subida.reiniciar();
+    setAnguloId(a.id);
+    setRetomada(null);
+    setPantalla('captura');
+  };
+
   // ---- Carga y error
   if (carga.estado === 'cargando' && !carga.vista) {
     return (
@@ -106,9 +114,11 @@ export default function InspeccionScreen() {
   if (carga.estado === 'error' && !carga.vista) {
     return (
       <View style={[styles.centrado, { paddingTop: insets.top + 16 }]}>
-        <Aviso tipo="error" texto={carga.error ?? 'No pudimos cargar la inspección.'} />
-        <Boton texto="Reintentar" onPress={() => void carga.recargar()} icono="reload" />
-        <Boton texto="Volver" variante="secundario" onPress={() => router.back()} />
+        <View style={styles.bloque}>
+          <Aviso tipo="error" texto={carga.error ?? 'No pudimos cargar la inspección.'} />
+          <Boton texto="Reintentar" onPress={() => void carga.recargar()} icono="reload" />
+          <Boton texto="Volver" variante="secundario" onPress={() => router.back()} />
+        </View>
       </View>
     );
   }
@@ -120,13 +130,15 @@ export default function InspeccionScreen() {
   if (puedeIniciar) {
     return (
       <View style={[styles.centrado, { paddingTop: insets.top + 16, paddingBottom: insets.bottom + 16 }]}>
-        <Text style={styles.titulo}>Inspección inicial</Text>
-        <Text style={styles.ayuda}>
-          Cuando estés junto al vehículo, inicia la inspección: tomarás fotos guiadas de cada ángulo antes de moverlo.
-        </Text>
-        {errorInicio ? <Aviso tipo="error" texto={errorInicio} /> : null}
-        <Boton texto="Iniciar inspección" onPress={() => void iniciar()} cargando={iniciando} icono="clipboard-check-outline" />
-        <Boton texto="Volver" variante="secundario" onPress={() => router.back()} />
+        <View style={styles.bloque}>
+          <Text style={styles.titulo}>Inspección inicial</Text>
+          <Text style={styles.ayuda}>
+            Cuando estés junto al vehículo, inicia la inspección: tomarás fotos guiadas de cada ángulo antes de moverlo.
+          </Text>
+          {errorInicio ? <Aviso tipo="error" texto={errorInicio} /> : null}
+          <Boton texto="Iniciar inspección" onPress={() => void iniciar()} cargando={iniciando} icono="clipboard-check-outline" />
+          <Boton texto="Volver" variante="secundario" onPress={() => router.back()} />
+        </View>
       </View>
     );
   }
@@ -196,7 +208,7 @@ export default function InspeccionScreen() {
         <Aviso tipo="info" texto="El servicio ya no está en inspección inicial: solo puedes consultar las fotos." />
       ) : null}
 
-      <ListaAngulos vista={vista} soloLectura={carga.soloLectura} onElegir={elegir} />
+      <ListaAngulos vista={vista} soloLectura={carga.soloLectura} onElegir={elegir} onRepetir={repetirConfirmada} />
 
       <ResumenInspeccion
         servicioId={id}
@@ -216,6 +228,8 @@ const styles = StyleSheet.create({
   pantalla: { flex: 1, backgroundColor: colores.fondo },
   contenido: { paddingHorizontal: 20, gap: 14 },
   centrado: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 16, padding: 24, backgroundColor: colores.fondo },
+  // Ocupa todo el ancho: los botones no se encogen al texto y no se cortan.
+  bloque: { alignSelf: 'stretch', gap: 16 },
   titulo: { ...tipografia.seccion, color: colores.texto },
   ayuda: { ...tipografia.cuerpo, color: colores.textoSuave },
 });

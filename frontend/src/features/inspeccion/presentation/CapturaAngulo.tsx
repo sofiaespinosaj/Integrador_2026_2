@@ -60,10 +60,12 @@ export function CapturaAngulo({ angulo, estado, onCapturada, onReintentar, onTom
     return (
       <View style={[styles.centrado, { paddingTop: insets.top + 16, paddingBottom: insets.bottom + 16 }]}>
         <MaterialCommunityIcons name="camera-off" size={52} color={colores.textoSuave} />
-        <Text style={styles.titulo}>Necesitamos la cámara</Text>
-        <Text style={styles.cuerpo}>Sin acceso a la cámara no se puede fotografiar el vehículo. Las fotos solo se usan para documentar su estado.</Text>
-        <Boton texto="Permitir cámara" onPress={() => void pedirPermiso()} icono="camera" />
-        <Boton texto="Volver a la lista" variante="secundario" onPress={onVolver} />
+        <View style={styles.bloque}>
+          <Text style={styles.titulo}>Necesitamos la cámara</Text>
+          <Text style={styles.cuerpo}>Sin acceso a la cámara no se puede fotografiar el vehículo. Las fotos solo se usan para documentar su estado.</Text>
+          <Boton texto="Permitir cámara" onPress={() => void pedirPermiso()} icono="camera" />
+          <Boton texto="Volver a la lista" variante="secundario" onPress={onVolver} />
+        </View>
       </View>
     );
   }
@@ -129,8 +131,10 @@ export function CapturaAngulo({ angulo, estado, onCapturada, onReintentar, onTom
             <>
               <MaterialCommunityIcons name="alert-circle" size={44} color={colores.blanco} />
               <Text style={styles.cortinaTexto}>{estado.error?.mensaje ?? 'No pudimos subir la foto.'}</Text>
-              {estado.error?.reintentable ? <Boton texto="Reintentar" onPress={onReintentar} icono="reload" /> : null}
-              <Boton texto="Tomar otra" variante="secundario" onPress={onTomarOtra} icono="camera" />
+              <View style={styles.bloque}>
+                {estado.error?.reintentable ? <Boton texto="Reintentar" onPress={onReintentar} icono="reload" /> : null}
+                <Boton texto="Tomar otra" variante="secundario" onPress={onTomarOtra} icono="camera" />
+              </View>
             </>
           )}
         </View>
@@ -142,6 +146,7 @@ export function CapturaAngulo({ angulo, estado, onCapturada, onReintentar, onTom
 const styles = StyleSheet.create({
   pantalla: { flex: 1, backgroundColor: colores.texto },
   centrado: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 16, padding: 24, backgroundColor: colores.fondo },
+  bloque: { alignSelf: 'stretch', gap: 16 },
   titulo: { ...tipografia.seccion, color: colores.texto, textAlign: 'center' },
   cuerpo: { ...tipografia.cuerpo, color: colores.textoSuave, textAlign: 'center' },
   encabezado: { position: 'absolute', top: 0, left: 0, right: 0, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 12, paddingBottom: 12, backgroundColor: colores.texto },
