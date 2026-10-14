@@ -1,5 +1,5 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { PLANTILLA_ANGULOS } from './domain/plantilla-angulos.js';
 
 // HU13 · Prueba de CONTRATO DE FUENTE (al estilo de las de HU28/HU29): lee el código del módulo y comprueba reglas de diseño.
@@ -55,5 +55,34 @@ describe('contrato de fuente del módulo de inspecciones (HU13)', () => {
         expect(m[2], `${f.ruta}: ${m[0]}`).not.toMatch(/ruta|path|originalname|filename|nombreArchivo|buffer|\.jpg/i);
       }
     }
+  });
+
+  // HU13 · T17/T18 · RNF-02: la única dependencia nueva del backend es jpeg-js, con versión EXACTA, y solo la conoce un archivo.
+  describe('dependencia jpeg-js', () => {
+    const backend = resolve(__dirname, '..', '..');
+    const paquete = JSON.parse(readFileSync(join(backend, 'package.json'), 'utf8')) as { dependencies: Record<string, string> };
+    const candado = JSON.parse(readFileSync(join(backend, 'package-lock.json'), 'utf8')) as {
+      packages: Record<string, { version?: string; dependencies?: Record<string, string>; license?: string }>;
+    };
+
+    it('está declarada con versión exacta 0.4.4, sin ^ ni ~', () => {
+      expect(paquete.dependencies['jpeg-js']).toBe('0.4.4');
+    });
+
+    it('el lockfile fija la misma versión, con licencia BSD-3-Clause y sin dependencias propias', () => {
+      expect(candado.packages['node_modules/jpeg-js'].version).toBe('0.4.4');
+      expect(candado.packages['node_modules/jpeg-js'].license).toBe('BSD-3-Clause');
+      expect(candado.packages['node_modules/jpeg-js'].dependencies).toBeUndefined();
+      expect(candado.packages[''].dependencies?.['jpeg-js']).toBe('0.4.4');
+    });
+
+    it('solo infrastructure/validador-calidad-jpegjs.ts lo importa en el código de producción del backend', () => {
+      const src = resolve(__dirname, '..');
+      const quienes = archivos(src)
+        .filter((r) => r.endsWith('.ts') && !r.endsWith('.spec.ts') && !r.replaceAll('\\', '/').includes('/inspecciones/testing/'))
+        .filter((r) => /from\s+['"]jpeg-js['"]/.test(readFileSync(r, 'utf8')))
+        .map((r) => r.slice(src.length + 1).replaceAll('\\', '/'));
+      expect(quienes).toEqual(['inspecciones/infrastructure/validador-calidad-jpegjs.ts']);
+    });
   });
 });
