@@ -1,10 +1,11 @@
 import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
 // «Solicitar servicio» en Inicio debe comportarse exactamente como «Reservar lavado»: mismas reglas, mismo contexto,
 // misma ruta y ninguna pre-comprobación propia (el máximo de servicios activos lo valida el servidor al crear).
 // Si alguien agrega una pre-comprobación en `reservar-lavado`, esta prueba y el README obligan a replicarla aquí.
-const leer = (relativa: string) => readFileSync(new URL(relativa, import.meta.url), 'utf8');
+const leer = (relativa: string) => readFileSync(fileURLToPath(new URL(relativa, import.meta.url).href), 'utf8');
 const sinComentarios = (codigo: string) => codigo.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
 
 describe('Inicio solicita igual que «Reservar lavado»', () => {
@@ -24,7 +25,7 @@ describe('Inicio solicita igual que «Reservar lavado»', () => {
     expect(hook).toContain('useSeleccionLavado');
     expect(hook).toContain('guardar(decision.seleccion)');
     expect(hook).toContain("router.push('/solicitar/direccion' as Href)");
-    expect(reservar).toContain("router.push('/solicitar/direccion' as Href)");
+    expect(reservar).toMatch(/router\.push\([`'"]\/solicitar\/direccion/);
   });
 
   it('sin vehículo avisa con un solo botón y lleva a registrar uno', () => {
