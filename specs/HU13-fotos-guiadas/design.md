@@ -243,6 +243,25 @@ presentation/  inspecciones.controller.ts · dto/
 
 `jpeg-js` es síncrono y **bloquea el hilo principal**: un semáforo **no protege la CPU** (solo ordena quién bloquea), protege la **memoria**. Plan (tarea de la entrega 1, **tras instalar**): con JPEG sintéticos de 1600 y 1920 px de lado largo generados por código, medir tiempo de decodificación y de métricas (p50/p95), memoria pico y bloqueo del bucle de eventos. **Regla de decisión (revisión 2):** si el **p95 > 100 ms**, el análisis va a un `worker_threads` (sin dependencias; un solo archivo de trabajador); si no, se mantiene en el hilo principal con un **semáforo de 2 solo para limitar la memoria**, y así se documenta en el README (no como protección de CPU). El resultado de la medición se anota en el README.
 
+**Resultado de la medición (T19, 2026-10-14).** Script `backend/scripts/medir-decodificacion-hu13.mjs`, solo CPU local (sin red, base ni archivos), sobre JPEG **sintéticos** (calidad 0,8) del tamaño que sube la app, 30 iteraciones por caso tras 3 de calentamiento. Equipo de medición: **Intel Core i5-10300H @ 2,50 GHz (8 hilos), 17 GB de RAM, Windows x64, Node v22.19.0**. «Total» = analizar + decodificar + métricas. «Bucle» = mayor retraso del bucle de eventos al validar de punta a punta (`monitorEventLoopDelay`).
+
+| Tamaño | Contenido | JPEG KB | Decodificar p50 / p95 | Métricas p50 / p95 | **Total p50 / p95 / máx (ms)** | Bucle máx | RSS pico |
+|---|---|---:|---:|---:|---:|---:|---:|
+| 1600 × 900 | ruido (peor caso) | 795 | 139,1 / 164,1 | 28,5 / 38,4 | 171,6 / **191,7** / 279,3 | 186,5 ms | 211 MB |
+| 1600 × 900 | suave | 156 | 93,0 / 108,5 | 27,9 / 30,0 | 124,8 / **139,5** / 142,4 | 174,9 ms | 231 MB |
+| 1600 × 900 | lisa con detalle | 44 | 76,8 / 90,5 | 28,0 / 32,1 | 108,4 / **122,0** / 154,5 | 115,0 ms | 213 MB |
+| 1600 × 1200 | ruido | 1055 | 187,0 / 220,6 | 33,4 / 43,3 | 222,4 / **273,0** / 276,2 | 232,4 ms | 199 MB |
+| 1600 × 1200 | suave | 206 | 130,3 / 163,5 | 33,6 / 47,4 | 164,1 / **208,6** / 280,1 | 177,5 ms | 256 MB |
+| 1600 × 1200 | lisa con detalle | 57 | 113,5 / 136,3 | 33,3 / 43,0 | 146,6 / **170,6** / 221,2 | 149,9 ms | 256 MB |
+| 1920 × 1080 | ruido | 1140 | 198,9 / 208,9 | 30,0 / 30,8 | 230,3 / **240,6** / 240,8 | 238,4 ms | 298 MB |
+| 1920 × 1080 | suave | 223 | 137,2 / 142,5 | 30,4 / 31,6 | 167,5 / **172,4** / 173,3 | 173,1 ms | 278 MB |
+| 1920 × 1080 | lisa con detalle | 65 | 120,1 / 124,6 | 30,2 / 31,0 | 150,7 / **154,7** / 166,7 | 153,1 ms | 262 MB |
+
+**Lectura.** El análisis cuesta entre ~108 y ~230 ms (p50) y entre **122 y 273 ms (p95)**; la decodificación es ~80 % de ese tiempo (`jpeg-js` es JavaScript puro). Mientras corre, el hilo principal queda **bloqueado de 115 a 238 ms**, es decir, ninguna otra petición del servidor avanza. Incluso el caso más barato (carrocería lisa, 44 KB) supera los 100 ms. Las cifras son de una portátil i5 de 2020; el servidor real puede ser más lento.
+
+**Regla aplicada: p95 > 100 ms → `worker_threads`** (peor p95 medido: **273 ms**, 1600 × 1200, ruido). El análisis **no** corre en el hilo principal; se descarta el semáforo como protección (no protegía la CPU). El tamaño del *pool* de trabajadores (**2**) acota a la vez la CPU en paralelo y la memoria: cada análisis llega a ~100-300 MB de RSS en esta medición. Implementación en T20 (`ValidadorCalidadEnTrabajador`).
+
+
 ## 7. Contratos de los endpoints
 
 Módulo nuevo `InspeccionesModule`; rutas bajo `/servicios/:id/inspeccion` (`:id` = servicio). **Todas** pasan por los guards globales (sesión, `EstadoCuentaGuard`, roles, políticas). Cuerpo de error: el de Nest con `message` en español y un `codigo` estable.
