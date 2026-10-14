@@ -511,15 +511,28 @@ function fotoNitida(semilla, ancho = 1280, alto = 720) {
   });
   return jpeg.encode({ data: datos, width: ancho, height: alto }, 80).data;
 }
-// Borrosa: ruido a baja resolución ampliado (casi sin bordes) con un poco de variación.
+// «Borrosa»: sin bordes ni textura fina, solo variaciones suaves (interpolación bilineal de una malla gruesa) más un ruido muy
+// leve. Es lo que ve el análisis en una foto desenfocada o movida: ninguna zona con detalle enfocado.
 function fotoBorrosa(semilla, ancho = 1280, alto = 720) {
   const rnd = aleatorio(semilla);
   const celda = 160;
-  const valores = Array.from({ length: Math.ceil(ancho / celda) * Math.ceil(alto / celda) }, () => 60 + Math.floor(rnd() * 120));
-  const columnas = Math.ceil(ancho / celda);
+  const columnas = Math.ceil(ancho / celda) + 1;
+  const filas = Math.ceil(alto / celda) + 1;
+  const malla = Array.from({ length: columnas * filas }, () => 70 + Math.floor(rnd() * 110));
   const datos = rgba(ancho, alto, (x, y) => {
-    const v = valores[Math.floor(y / celda) * columnas + Math.floor(x / celda)];
-    return [v, v, v];
+    const gx = x / celda;
+    const gy = y / celda;
+    const x0 = Math.floor(gx);
+    const y0 = Math.floor(gy);
+    const fx = gx - x0;
+    const fy = gy - y0;
+    const v00 = malla[y0 * columnas + x0];
+    const v10 = malla[y0 * columnas + x0 + 1];
+    const v01 = malla[(y0 + 1) * columnas + x0];
+    const v11 = malla[(y0 + 1) * columnas + x0 + 1];
+    const v = v00 * (1 - fx) * (1 - fy) + v10 * fx * (1 - fy) + v01 * (1 - fx) * fy + v11 * fx * fy + (rnd() - 0.5) * 3;
+    const c = Math.max(0, Math.min(255, Math.round(v)));
+    return [c, c, c];
   });
   return jpeg.encode({ data: datos, width: ancho, height: alto }, 80).data;
 }
@@ -662,7 +675,7 @@ async function escenarioFlujo() {
   const borrosa = await subirFoto(D.token, S, { bytes: fotoBorrosa(semillaFoto++), angulo: 'capo', claveToma: nuevaClave() });
   const fotoCapo = borrosa.body?.foto?.id;
   const codigosBorrosa = (borrosa.body?.foto?.problemas ?? []).map((p) => p.codigo);
-  prueba('una foto borrosa se guarda con advertencia (201, aceptable = false)', borrosa.status === 201 && borrosa.body?.foto?.aceptable === false, `HTTP ${borrosa.status} problemas=${codigosBorrosa.join(',') || 'ninguno'}`);
+  prueba('una foto borrosa se guarda con advertencia (201, aceptable = false, BORROSA o SIN_DETALLE)', borrosa.status === 201 && borrosa.body?.foto?.aceptable === false && codigosBorrosa.some((c) => c === 'BORROSA' || c === 'SIN_DETALLE'), `HTTP ${borrosa.status} problemas=${codigosBorrosa.join(',') || 'ninguno'}`);
   if (fotoCapo) {
     const sinAceptar = await confirmarFoto(D.token, S, fotoCapo, {});
     prueba('confirmarla SIN aceptación explícita → 409 REQUIERE_ACEPTAR_ADVERTENCIAS', sinAceptar.status === 409 && sinAceptar.body?.code === 'REQUIERE_ACEPTAR_ADVERTENCIAS', `HTTP ${sinAceptar.status}`);
@@ -693,12 +706,15 @@ async function escenarioFlujo() {
 
   // ---- Cupo de subidas por usuario (429) antes de cerrar
   titulo('Cupo de subidas por conductor');
-  let recibido429 = null;
+  // El análisis tarda unos segundos por foto, así que en serie nunca se llegaría a 20 en un minuto: se manda una RÁFAGA concurrente
+  // de 26 envíos (3 ángulos opcionales × 8 intentos = 24 admitidos, más 2 que dan DEMASIADOS_INTENTOS). El cupo se mide al llegar.
+  const rafaga = fotoNitida(semillaFoto++);
   const pool = [...OPCIONALES];
-  for (let i = 0; i < 30 && !recibido429; i++) {
-    const r = await subirFoto(D.token, S, { bytes: fotoNitida(semillaFoto++), angulo: pool[i % pool.length], claveToma: nuevaClave() });
-    if (r.status === 429) recibido429 = r;
-  }
+  const respuestas = await Promise.all(
+    Array.from({ length: 26 }, (_, i) => subirFoto(D.token, S, { bytes: rafaga, angulo: pool[i % pool.length], claveToma: nuevaClave() })),
+  );
+  const recibido429 = respuestas.find((r) => r.status === 429) ?? null;
+  nota(`Ráfaga de 26 envíos → ${JSON.stringify(respuestas.reduce((acc, r) => ({ ...acc, [r.status]: (acc[r.status] ?? 0) + 1 }), {}))}`);
   prueba('pasado el cupo (20 por minuto) → 429 DEMASIADAS_SUBIDAS con Retry-After', recibido429?.body?.code === 'DEMASIADAS_SUBIDAS' && Number(recibido429?.retryAfter) > 0, recibido429 ? `espera ${recibido429.retryAfter} s` : 'no llegó al 429');
 
   // ---- Cierre
@@ -708,11 +724,18 @@ async function escenarioFlujo() {
   // Los obligatorios que faltan se cargan directo por la base con la función del backend (el cupo de subidas ya se agotó a propósito).
   const vista = await verInspeccion(D.token, S);
   const pendientes = (vista.body?.angulos ?? []).filter((a) => a.obligatorio && a.estado !== 'confirmada' && a.estado !== 'con_advertencia').map((a) => a.id);
+  const objetoDeRelleno = fotoNitida(semillaFoto++); // una sola foto para todos los rellenos (cada objeto va a su propia ruta)
   for (const angulo of pendientes) {
     const clave = nuevaClave();
     const ruta = `${insp.id}/${randomUUID()}.jpg`;
-    const { error: eSubida } = await admin.storage.from(BUCKET).upload(ruta, fotoNitida(semillaFoto++), { contentType: 'image/jpeg', upsert: false });
-    if (eSubida) throw new Error(`No se pudo subir el objeto de prueba (${eSubida.message})`);
+    let eSubida = null;
+    for (let intento = 1; intento <= 3; intento++) {
+      ({ error: eSubida } = await admin.storage.from(BUCKET).upload(ruta, objetoDeRelleno, { contentType: 'image/jpeg', upsert: false }));
+      if (!eSubida) break;
+      nota(`⚠ subida directa de ${angulo}, intento ${intento}/3 falló: ${eSubida.message} (${eSubida.originalError?.cause?.code ?? eSubida.cause?.code ?? 'sin código de red'})`);
+      await pausa(1500 * intento);
+    }
+    if (eSubida) throw new Error(`No se pudo subir el objeto de prueba (${eSubida.message}; ${eSubida.originalError?.cause?.code ?? 'sin código de red'})`);
     const { data, error } = await admin.rpc('hu13_registrar_toma', {
       p_inspeccion_id: insp.id, p_angulo: angulo, p_clave_toma: clave, p_ruta: ruta, p_metricas: null, p_aceptable: true, p_problemas: [], p_max_intentos: 8,
     });
