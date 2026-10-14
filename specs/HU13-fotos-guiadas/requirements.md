@@ -15,8 +15,8 @@ Base: `diagnostico.md` (adendas §8 y §10). Estado de cada requisito: **Falta**
 
 | ID | Requisito (EARS) | Estado |
 |---|---|---|
-| RF-01 | La plantilla de ángulos **será un dato** versionado (identificador estable, etiqueta en español, instrucción corta, obligatorio/opcional, silueta, orden), no condicionales dispersos. | Falta |
-| RF-02 | La plantilla inicial **incluirá** 13 ángulos con estos identificadores: `frontal` («Frente»), `trasera`, `lateral_izquierdo`, `lateral_derecho`, `capo`, `tablero`, `rueda_delantera_izquierda`, `rueda_delantera_derecha`, `rueda_trasera_izquierda`, `rueda_trasera_derecha` (**obligatorios**: 10) y `asientos`, `baul`, `habitaculo` (**opcionales**: 3). Total 13. La lista final es decisión de Credilondon. | Falta |
+| RF-01 | La plantilla de ángulos **será un dato** versionado (identificador estable, etiqueta en español, instrucción corta, obligatorio/opcional, silueta, orden y **orientación esperada: `apaisada`, `vertical` o `cualquiera`**), no condicionales dispersos. La orientación se evalúa por ángulo; **no existe una regla global de relación de aspecto**. | Falta |
+| RF-02 | La plantilla inicial **incluirá** 13 ángulos con estos identificadores: `frontal` («Frente»), `trasera`, `lateral_izquierdo`, `lateral_derecho`, `capo`, `tablero`, `rueda_delantera_izquierda`, `rueda_delantera_derecha`, `rueda_trasera_izquierda`, `rueda_trasera_derecha` (**obligatorios**: 10) y `asientos`, `baul`, `habitaculo` (**opcionales**: 3). Orientación esperada propuesta: `apaisada` en frente, trasera, laterales, capó, tablero y habitáculo; `cualquiera` en ruedas, asientos y baúl. La lista y las orientaciones finales son decisión de Credilondon. | Falta |
 | RF-03 | Cada ángulo **será aplicable** a `inicial` y `final` (la HU18 reutiliza la misma plantilla). El identificador del ángulo y el tipo de inspección **formarán parte del modelo** desde ya. | Falta |
 | RF-04 | La plantilla **tendrá un número de versión** que se guardará en la inspección (`version_plantilla`), para que cambios futuros no reinterpreten inspecciones viejas. | Falta |
 | RF-05 | El backend **validará** el identificador del ángulo contra la plantilla. **No habrá CHECK en la base** sobre `angulo`. Un ángulo desconocido responde 400. | Falta |
@@ -45,34 +45,38 @@ Base: `diagnostico.md` (adendas §8 y §10). Estado de cada requisito: **Falta**
 | RF-12 | El tamaño máximo **será 5 MB** y el número de campos del formulario **estará acotado**, fijados en el interceptor de subida. Excederlo → 413. | Falta |
 | RF-13 | **Si** el archivo no se puede decodificar o supera los límites de resolución/memoria del decodificador, **entonces** el sistema lo **rechazará** (422) sin guardarlo. | Falta |
 | RF-14 | **Antes de guardar**, el servidor **eliminará** los segmentos APP1/EXIF del JPEG recorriendo sus segmentos, **sin recodificar**, para no depender de la app. | Falta |
-| RF-15 | La app **comprimirá** la foto (JPEG, ancho máx. ~1600 px) y **quitará** el EXIF antes de subir. | Parcial (`expo-image-manipulator` ya instalado y usado en HU03) |
+| RF-15 | La app **comprimirá** la foto (JPEG, lado largo máx. ~1600 px) y **quitará** el EXIF antes de subir. | Parcial (`expo-image-manipulator` ya instalado y usado en HU03) |
+| RF-15b | La app **aplicará la rotación a los píxeles** antes de subir (captura con `skipProcessing: false` y re-codificación con `manipulateAsync`), de modo que el JPEG llegue **sin etiqueta de orientación EXIF** y con los píxeles en el sentido correcto. El servidor **mide los píxeles tal cual llegan**. **Si** el JPEG trae una orientación EXIF distinta de «normal» (≠ 1), **entonces** el servidor lo **rechazará** (422, falla dura «La foto llegó girada. Vuelve a tomarla.»), porque quitar la etiqueta sin girar los píxeles dejaría la foto mal orientada para siempre. Verificado en el código: `expo-image-manipulator` en iOS corrige la orientación (`ImageFixOrientationTransformer`); en Android su código no la trata explícitamente, por lo que se confirma con prueba manual en celular y con la defensa del servidor. | Falta |
 
 ## 4. Calidad de imagen (métricas clásicas)
 
 | ID | Requisito (EARS) | Estado |
 |---|---|---|
-| RF-16 | El backend **medirá** por toma: **nitidez** (varianza del Laplaciano sobre gris reducido), **exposición** (% de píxeles muy oscuros y muy claros), **resolución** (lado largo y corto) y **orientación/relación de aspecto**. | Falta |
+| RF-16 | El backend **medirá** por toma: **nitidez**, **exposición** (% de píxeles muy oscuros y muy claros), **resolución** (lado largo y corto) y **orientación** (relación ancho/alto frente a la orientación esperada del ángulo). La nitidez se mide sobre una imagen en gris reducida a un **tamaño de trabajo fijo** (lado largo 1024 px, porque la varianza del Laplaciano depende de la resolución) y **por zonas**: se divide en teselas, se calcula la varianza del Laplaciano de cada una y la métrica es un **percentil alto** de esas varianzas (no una sola varianza global), para que un capó liso blanco o negro bien enfocado no se marque como borroso. | Falta |
 | RF-17 | Los umbrales **vivirán en un solo lugar** (configuración del módulo de calidad) y serán **provisionales** hasta calibrar con ~30 fotos reales aportadas por la titular (fuera del repositorio). | Falta |
 | RF-18 | El resultado **será** `{ aceptable: boolean, problemas: string[] }` con textos en español claros. Las métricas se **guardan** en `metricas` (jsonb). | Falta |
-| RF-19 | Habrá **fallas duras** (no confirmables): archivo no JPEG, corrupto, o resolución muy baja. Las demás son **advertencias** (confirmables con registro). | Falta |
+| RF-19 | Habrá **fallas duras**: archivo no JPEG, corrupto o fuera de los límites del decodificador, demasiado grande, JPEG con orientación EXIF ≠ normal o resolución muy baja. Una falla dura **se rechaza sin guardar nada** (ni fila ni objeto) y el conductor debe repetir. Las demás son **advertencias**: la toma se guarda con `aceptable = false` y se puede confirmar con registro. | Falta |
 | RF-20 | El decodificador **no se ejecutará sin tope** de concurrencia si la medición lo requiere (se define tras medir el costo con fotos de 1600–1920 px). | Falta |
 
 **Tabla de casos de calidad** (valores **provisionales**, se calibrarán; «px» = lado largo/corto de la imagen subida):
 
 | Caso | Condición provisional | Tipo | Texto al conductor | `aceptable` |
 |---|---|---|---|---|
-| Nítida y bien expuesta | varianza Laplaciano ≥ 60; oscuros ≤ 40 %; claros ≤ 25 %; ≥ 1280×720; apaisada | — | (sin problemas) | true |
-| Borrosa | varianza Laplaciano < 60 | Advertencia | «Se ve borrosa. Sostén firme el celular y repite.» | false |
+| Nítida y bien expuesta | nitidez ≥ 60 (percentil 95 provisional de las varianzas por tesela, tamaño de trabajo 1024 px); oscuros ≤ 40 %; claros ≤ 25 %; lado largo ≥ 1280 px; orientación acorde con el ángulo | — | (sin problemas) | true |
+| Borrosa (también con textura y con un borde nítido aislado) | nitidez < 60 | Advertencia | «Se ve borrosa. Sostén firme el celular y repite.» | false |
 | Oscura | píxeles con luminancia < 20 en > 40 % | Advertencia | «Está muy oscura. Busca más luz o enciende el flash.» | false |
 | Quemada (contraluz) | píxeles con luminancia > 235 en > 25 % | Advertencia | «Tiene demasiada luz o contraluz. Cambia el ángulo.» | false |
-| Pequeña | lado largo entre 800 y 1279 px | Advertencia | «Acércate un poco o toma la foto con más resolución.» | false |
-| Muy pequeña | lado largo < 800 px | **Falla dura** | «La foto es muy pequeña. Vuelve a tomarla.» | false |
-| Orientación incorrecta | relación ancho/alto < 1,2 (vertical) en ángulos de vehículo | Advertencia | «Gira el celular en horizontal.» | false |
+| Pequeña | **lado largo** entre 800 y 1279 px | Advertencia | «Acércate un poco o toma la foto con más resolución.» | false |
+| Muy pequeña | **lado largo** < 800 px | **Falla dura** | «La foto es muy pequeña. Vuelve a tomarla.» | false |
+| Orientación incorrecta | según la **orientación esperada del ángulo**: `apaisada` y ancho/alto < 1,1; `vertical` y ancho/alto > 1/1,1; `cualquiera` nunca falla | Advertencia | «Gira el celular en horizontal.» o «Gira el celular en vertical.» | false |
+| Superficie lisa nítida (capó blanco o negro bien enfocado) | pocas teselas con borde; el percentil alto sigue superando el umbral por un borde, un reflejo o un emblema | — | (no debe marcarse borrosa) | true |
+| Sin detalle (superficie lisa y sin ningún borde, o tapada) | máxima varianza de teselas < 1 (sin nada que enfocar) | Advertencia | «No se distingue detalle. Acércate o muestra otra parte.» | false |
+| Orientación EXIF presente (≠ normal) | etiqueta de orientación ≠ 1 en el JPEG | **Falla dura** (422) | «La foto llegó girada. Vuelve a tomarla.» | false |
 | Archivo corrupto | no decodifica | **Falla dura** | «No pudimos leer la foto. Vuelve a tomarla.» | false |
 | No es imagen | firma ≠ `FF D8 FF` | **Falla dura** (415) | «El archivo no es una foto válida.» | false |
 | Demasiado grande | > 5 MB | **Falla dura** (413) | «La foto pesa demasiado. Vuelve a tomarla.» | false |
 
-Pruebas de **bordes** de cada umbral (justo debajo, igual y justo encima) con imágenes sintéticas generadas por código; **sin fotos reales en el repositorio**.
+Pruebas de **bordes** de cada umbral (justo debajo, igual y justo encima) con imágenes sintéticas generadas por código; **sin fotos reales en el repositorio**. Las pruebas de nitidez incluyen **superficie lisa nítida** (no debe marcarse borrosa), **borrosa con textura** (debe marcarse) y **borde nítido aislado** sobre fondo liso. Una prueba con un **JPEG sintético con orientación EXIF y GPS** comprueba que se rechaza si la orientación es ≠ 1 y que, con orientación normal, se guarda sin el segmento EXIF. En la **calibración** con las fotos de la titular se incluirán carros de **colores lisos**.
 
 ## 5. Confirmación humana y cierre
 
@@ -80,8 +84,8 @@ Pruebas de **bordes** de cada umbral (justo debajo, igual y justo encima) con im
 |---|---|---|
 | RF-21 | **Cuando** una toma sea aceptable, el conductor podrá **confirmarla** («Se ve clara»); se guardan `confirmada_por` y `confirmada_at` (hora del servidor). | Falta |
 | RF-22 | **Cuando** una toma tenga advertencias (no fallas duras), el conductor podrá confirmarla **solo con confirmación explícita**; se guarda `con_advertencias = true` y los `problemas`. | Falta |
-| RF-23 | **Si** la toma tiene falla dura, **entonces** el sistema **rechazará** confirmarla y exigirá repetir. | Falta |
-| RF-24 | El conductor podrá **repetir** una toma no confirmada: se crea una **nueva fila** con `intento + 1` y la anterior pasa a `reemplazada`; o puede **descartarla** antes de confirmar. | Falta |
+| RF-23 | **Si** la toma tiene falla dura, **entonces** el sistema **no la guardará** (RF-19), por lo que nunca habrá una foto con falla dura que confirmar. | Falta |
+| RF-24 | Mientras la inspección esté **en curso**, el conductor podrá **repetir** la toma de un ángulo, esté confirmada o no: se crea una **nueva fila** con `intento + 1` y la vigente pasa a `reemplazada` (el historial se conserva). Una toma no confirmada también puede **descartarse**. Al cerrar, las tomas subidas sin confirmar pasan a `descartada`. | Falta |
 | RF-25 | **Cuando** todos los ángulos obligatorios estén confirmados, el conductor podrá **cerrar** la inspección: `estado = cerrada`, `cerrada_por`, `cerrada_at` (servidor). Con obligatorios pendientes → 409 con la lista de los que faltan. | Falta |
 | RF-26 | Una inspección **cerrada** no admite más fotos ni reemplazos. **Reabrir** solo con intervención del administrador (fuera de esta HU). | Falta |
 | RF-27 | El cierre de la HU13 **no equivale** a la confirmación del reporte de IA (HU15); **no se reutilizan** `confirmado_conductor_at`, `aceptado_cliente_at` ni columnas de IA/kilometraje. | Falta |
@@ -95,9 +99,9 @@ Pruebas de **bordes** de cada umbral (justo debajo, igual y justo encima) con im
 
 | ID | Requisito (EARS) | Estado |
 |---|---|---|
-| RF-28 | Una foto **confirmada** no podrá modificarse (campos de evidencia) ni borrarse, **ni siquiera con la llave de servicio**; solo cambiará a `reemplazada` por el flujo previsto. Lo garantiza un **trigger** en la base. | Falta |
+| RF-28 | Una foto **confirmada** no podrá modificarse (campos de evidencia) ni borrarse, **ni siquiera con la llave de servicio**; solo cambiará a `reemplazada` por el flujo previsto. Lo garantiza un **trigger** en la base. **El candado no rompe el `ON DELETE CASCADE`**: borrar un servicio (o una inspección) con fotos confirmadas debe seguir funcionando (limpieza de `test:hu13`, `probar-flujo-hu33.mjs` y futuras limpiezas); un `DELETE` directo sobre una foto o una inspección sí falla. También queda bloqueado el `TRUNCATE`. | Falta |
 | RF-29 | Habrá **un único registro vigente** por (`inspeccion_id`, `angulo`) (índice único parcial) con intentos ordenados. | Falta |
-| RF-30 | Reintentar la misma subida (misma clave servicio + tipo + ángulo + intento) **no duplicará** la toma: responde el resultado ya guardado. | Falta |
+| RF-30 | Cada toma llevará una **clave generada por la app (UUID)**, guardada con **restricción única** (`inspeccion_fotos.clave_toma`). Reintentar la misma subida con la misma clave **no duplica** la toma y responde el resultado ya guardado; una clave nueva es una toma nueva. | Falta |
 | RF-31 | La hora de cada foto, confirmación y cierre **la pone el servidor**; la app no usa el reloj del teléfono en estas pantallas. | Falta |
 | RF-32 | Retomar tras abandonar a mitad **reanudará** desde el avance guardado, sin duplicar tomas. | Falta |
 
@@ -131,15 +135,15 @@ Pruebas de **bordes** de cada umbral (justo debajo, igual y justo encima) con im
 | | Confirmar | 409 | ✔ (falla dura → 422) | 409 | 409 |
 | | Cerrar | 409 | ✔ si obligatorios completos; si no 409 | 409 | 409 |
 | | Borrar | ✘ (sin ruta; sin permiso en la base) | descartar solo **no confirmada** | ✘ | ✘ |
-| **Otro conductor** | Cualquiera | 404 | 404 | 404 | 404 |
-| **Cliente (dueño u otro)** | Cualquiera | 404 | 404 | 404 | 404 (la HU15 abrirá su lectura) |
-| **Administrador** | Subir / confirmar / cerrar / borrar | ✘ (403 por rol) | ✘ | ✘ | ✘ |
+| **Otro conductor** o servicio inexistente | Cualquiera | 404 (mismo cuerpo) | 404 | 404 | 404 |
+| **Cliente (dueño u otro)** | Cualquiera | **403 por rol** (`RolesGuard`) | 403 | 403 | 403 (la HU15 abrirá su lectura) |
+| **Administrador** | Subir / confirmar / cerrar / borrar | **403** (sin permiso de escritura) | 403 | 403 | 403 |
 | | Listar / ver | ✔ (solo lectura) | ✔ | ✔ | ✔ |
 | **Anónimo** | Cualquiera | 401 | 401 | 401 | 401 |
 | **Acceso directo a la base** (token de usuario) | INSERT/UPDATE/DELETE | ✘ | ✘ | ✘ | ✘ |
 | | SELECT | solo conductor asignado y admin | idem | idem | idem |
 
-Aclaraciones: «cuenta eliminada o desactivada» → aplica el `EstadoCuentaGuard`. «Descartar» solo cambia el estado de una toma **no confirmada** a `descartada`; no borra la fila.
+Aclaraciones: el 404 solo aplica a un conductor; un rol que no es conductor ni admin recibe 403 antes de llegar al caso de uso, y el admin sin permiso de escritura también 403. «cuenta eliminada o desactivada» → aplica el `EstadoCuentaGuard`. «Descartar» solo cambia el estado de una toma **no confirmada** a `descartada`; no borra la fila.
 
 ## 10. Pantalla del conductor
 
@@ -167,6 +171,7 @@ Aclaraciones: «cuenta eliminada o desactivada» → aplica el `EstadoCuentaGuar
 |---|---|---|
 | RF-52 | **HU09**: sin cambios a la matriz ni a `cambiar_estado_servicio`. **HU25/HU29**: cambios mínimos al panel (`PanelConductor.tsx`, `ModuloInspeccionIA.tsx`, `PanelConductor.fuente.test.ts`), a avisar al responsable. **HU33**: `probar-flujo-hu33.mjs` sigue pasando sin editarlo. **HU15/HU18**: consumirán `inspecciones`/`inspeccion_fotos` sin cambiar el modelo. | Falta |
 | RF-53 | `evidencias_lavado` (HU16/HU17) **no se toca**; se anota en el README que su política `conductor_gestiona_evidencias` es `ALL` y permite borrar. | Falta |
+| RF-54 | **Limitación conocida y documentada:** la HU13 **no impide** pasar a `en_camino_lavadero` sin una inspección cerrada. Ese candado (reporte aceptado por el cliente) es de la **HU15**. Debe constar en este documento, en `design.md` y en el README. | Falta |
 
 ## 13. Requisitos no funcionales
 
