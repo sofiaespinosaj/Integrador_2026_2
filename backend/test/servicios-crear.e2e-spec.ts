@@ -249,7 +249,7 @@ describe('HU06 POST /servicios (e2e)', () => {
       expect(mem.estado.servicios.size).toBe(0);
     });
 
-    it.each(['monto', 'descuento', 'estado', 'clienteId', 'conductorId', 'lavaderoId', 'direccionEntrega'])(
+    it.each(['monto', 'descuento', 'estado', 'clienteId', 'conductorId', 'direccionEntrega'])(
       '%s → 400 por campo no permitido',
       async (campo) => {
         const res = await enviar(cuerpo({ [campo]: 'x' }));
@@ -265,6 +265,7 @@ describe('HU06 POST /servicios (e2e)', () => {
       ['id inválido', { id: 'abc' }, 'El identificador de la solicitud no es válido'],
       ['tipo de lavado inválido', { tipoLavadoId: 'abc' }, 'El tipo de lavado no es válido'],
       ['vehículo inválido', { vehiculoId: 'abc' }, 'El vehículo no es válido'],
+      ['lavadero inválido', { lavaderoId: 'abc' }, 'El lavadero no es válido'],
       ['dirección vacía', { direccion: '   ' }, 'La dirección es obligatoria'],
       ['dirección corta', { direccion: 'Cra1' }, 'La dirección debe tener entre 5 y 200 caracteres'],
       ['dirección larga', { direccion: 'a'.repeat(201) }, 'La dirección debe tener entre 5 y 200 caracteres'],

@@ -2,6 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import twilio from 'twilio';
 import * as nodemailer from 'nodemailer';
+import mjml2html from 'mjml';
 
 export interface DestinatarioConductor {
   conductorId: string;
@@ -30,6 +31,50 @@ export interface EmailMessagePayload {
   subject: string;
   html: string;
   text: string;
+}
+
+/**
+ * HU10 – Datos del correo de confirmación al cliente cuando un conductor acepta el servicio.
+ * Privacidad por diseño: el tipo NO admite cédula, dirección personal del conductor ni UUIDs internos.
+ */
+export interface NotificacionConductorAsignadoPayload {
+  cliente: {
+    nombre: string;
+    email: string;
+  };
+  conductor: {
+    nombreCompleto: string;
+    calificacion: number | null;
+  };
+  vehiculo: {
+    placa: string;
+    marca: string | null;
+    linea: string | null;
+    color: string | null;
+  };
+  servicio: {
+    direccionRecogida: string;
+    /** Fecha legible, ya formateada en hora de Colombia. */
+    fecha: string;
+    /** Hora legible, ya formateada en hora de Colombia. */
+    hora: string;
+    /** Precio formateado en COP (ej. "$ 45.000"). */
+    precioTotal: string;
+  };
+  lavadero: {
+    nombre: string;
+    direccion: string | null;
+  } | null;
+}
+
+/** Escapa caracteres HTML para evitar inyección en la plantilla. */
+function escaparHtml(valor: string | number | null | undefined): string {
+  return String(valor ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 }
 
 @Injectable()
@@ -245,6 +290,149 @@ export class TwilioNotificationService {
   }
 
   /**
+   * HU10 – Plantilla de confirmación al cliente: conductor asignado.
+   * Compila marcado responsivo MJML a HTML compatible con los clientes de correo (Gmail, Outlook, Apple Mail).
+   */
+  async generarPlantillaConductorAsignado(p: NotificacionConductorAsignadoPayload): Promise<EmailMessagePayload> {
+    const subject = '¡Tu conductor Lavacarti ha sido asignado!';
+    const vehiculoTexto = [p.vehiculo.marca, p.vehiculo.linea].filter(Boolean).join(' ') || 'Vehículo';
+    const calificacionTexto =
+      p.conductor.calificacion !== null && Number.isFinite(p.conductor.calificacion)
+        ? `⭐ ${p.conductor.calificacion.toFixed(1)} / 5.0`
+        : 'Conductor nuevo · sin calificaciones aún';
+    const lavaderoNombre = p.lavadero?.nombre ?? 'Por confirmar';
+    const lavaderoDireccion = p.lavadero?.direccion ?? '';
+
+    const text =
+      `Hola ${p.cliente.nombre},\n\n` +
+      `¡Buenas noticias! Un conductor aceptó tu servicio de lavado.\n\n` +
+      `CONDUCTOR\n- Nombre: ${p.conductor.nombreCompleto}\n- Calificación: ${calificacionTexto}\n\n` +
+      `TU VEHÍCULO\n- Placa: ${p.vehiculo.placa}\n- ${vehiculoTexto}${p.vehiculo.color ? ` · ${p.vehiculo.color}` : ''}\n\n` +
+      `RECOGIDA\n- Fecha: ${p.servicio.fecha}\n- Hora: ${p.servicio.hora}\n- Dirección: ${p.servicio.direccionRecogida}\n\n` +
+      `LAVADERO ASIGNADO\n- ${lavaderoNombre}${lavaderoDireccion ? ` (${lavaderoDireccion})` : ''}\n\n` +
+      `RESUMEN DEL PAGO\n- Total del servicio: ${p.servicio.precioTotal}\n\n` +
+      `Puedes seguir el estado de tu servicio en tiempo real desde la app.\n\nEquipo Lavacarti Colombia.`;
+
+    const e = escaparHtml;
+
+    const mjmlString = `
+      <mjml>
+        <mj-head>
+          <mj-title>${subject}</mj-title>
+          <mj-font name="Roboto" href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&amp;display=swap" />
+          <mj-attributes>
+            <mj-all font-family="Roboto, Arial, Helvetica, sans-serif" />
+            <mj-text font-size="14px" color="#1e293b" line-height="1.5" />
+          </mj-attributes>
+        </mj-head>
+        <mj-body background-color="#eef2ff">
+          <mj-section background-color="#1d4ed8" padding="28px 24px" border-radius="12px 12px 0 0">
+            <mj-column>
+              <mj-text align="center" color="#ffffff" font-size="22px" font-weight="700">¡Tu conductor va en camino!</mj-text>
+              <mj-text align="center" color="#dbeafe" font-size="14px" padding-top="6px">Tu servicio de lavado fue aceptado</mj-text>
+            </mj-column>
+          </mj-section>
+
+          <mj-section background-color="#ffffff" padding="24px 24px 12px 24px">
+            <mj-column>
+              <mj-text font-size="15px">Hola <strong>${e(p.cliente.nombre)}</strong>,</mj-text>
+              <mj-text font-size="15px" padding-top="8px">Un conductor verificado aceptó tu solicitud. Este es el resumen de tu servicio:</mj-text>
+            </mj-column>
+          </mj-section>
+
+          <!-- Información del conductor -->
+          <mj-section background-color="#ffffff" padding="0 24px 14px 24px">
+            <mj-column background-color="#f8fafc" border="1px solid #e2e8f0" border-radius="10px" padding="16px 18px">
+              <mj-text font-size="12px" font-weight="700" letter-spacing="1px" text-transform="uppercase" color="#2563eb" padding-bottom="8px">
+                Información del conductor
+              </mj-text>
+              <mj-text font-size="16px" font-weight="700" color="#0f172a">
+                🧑‍✈️ ${e(p.conductor.nombreCompleto)}
+              </mj-text>
+              <mj-text font-size="13px" color="#475569" padding-top="4px">
+                ${e(calificacionTexto)}
+              </mj-text>
+            </mj-column>
+          </mj-section>
+
+          <!-- Tu vehículo -->
+          <mj-section background-color="#ffffff" padding="0 24px 14px 24px">
+            <mj-column background-color="#f8fafc" border="1px solid #e2e8f0" border-radius="10px" padding="16px 18px">
+              <mj-text font-size="12px" font-weight="700" letter-spacing="1px" text-transform="uppercase" color="#2563eb" padding-bottom="10px">
+                Tu vehículo
+              </mj-text>
+              <mj-text padding-bottom="8px">
+                <span style="display: inline-block; padding: 6px 14px; background-color: #facc15; color: #111827; border: 2px solid #111827; border-radius: 6px; font-weight: bold; font-size: 16px; letter-spacing: 2px;">${e(p.vehiculo.placa)}</span>
+              </mj-text>
+              <mj-text padding-top="4px">
+                <span style="color: #64748b;">Vehículo:</span> <strong>${e(vehiculoTexto)}</strong>
+              </mj-text>
+              ${p.vehiculo.color ? `<mj-text padding-top="4px"><span style="color: #64748b;">Color:</span> <strong>${e(p.vehiculo.color)}</strong></mj-text>` : ''}
+            </mj-column>
+          </mj-section>
+
+          <!-- Detalles de la recogida -->
+          <mj-section background-color="#ffffff" padding="0 24px 14px 24px">
+            <mj-column background-color="#f8fafc" border="1px solid #e2e8f0" border-radius="10px" padding="16px 18px">
+              <mj-text font-size="12px" font-weight="700" letter-spacing="1px" text-transform="uppercase" color="#2563eb" padding-bottom="8px">
+                Detalles de la recogida
+              </mj-text>
+              <mj-text><span style="color: #64748b;">Fecha:</span> <strong>${e(p.servicio.fecha)}</strong></mj-text>
+              <mj-text padding-top="4px"><span style="color: #64748b;">Hora:</span> <strong>${e(p.servicio.hora)}</strong></mj-text>
+              <mj-text padding-top="4px"><span style="color: #64748b;">Dirección:</span> <strong>${e(p.servicio.direccionRecogida)}</strong></mj-text>
+            </mj-column>
+          </mj-section>
+
+          <!-- Lavadero asignado -->
+          <mj-section background-color="#ffffff" padding="0 24px 14px 24px">
+            <mj-column background-color="#f8fafc" border="1px solid #e2e8f0" border-radius="10px" padding="16px 18px">
+              <mj-text font-size="12px" font-weight="700" letter-spacing="1px" text-transform="uppercase" color="#2563eb" padding-bottom="8px">
+                Lavadero asignado
+              </mj-text>
+              <mj-text><span style="color: #64748b;">Nombre:</span> <strong>${e(lavaderoNombre)}</strong></mj-text>
+              ${lavaderoDireccion ? `<mj-text padding-top="4px"><span style="color: #64748b;">Ubicación:</span> <strong>${e(lavaderoDireccion)}</strong></mj-text>` : ''}
+            </mj-column>
+          </mj-section>
+
+          <!-- Resumen del pago -->
+          <mj-section background-color="#ffffff" padding="0 24px 14px 24px">
+            <mj-column background-color="#f8fafc" border="1px solid #e2e8f0" border-radius="10px" padding="16px 18px">
+              <mj-text font-size="12px" font-weight="700" letter-spacing="1px" text-transform="uppercase" color="#2563eb" padding-bottom="8px">
+                Resumen del pago
+              </mj-text>
+              <mj-table padding="0">
+                <tr>
+                  <td style="font-size: 14px; color: #64748b; padding: 4px 0;">Total del servicio</td>
+                  <td style="text-align: right; font-size: 20px; font-weight: bold; color: #1d4ed8; padding: 4px 0;">${e(p.servicio.precioTotal)}</td>
+                </tr>
+              </mj-table>
+            </mj-column>
+          </mj-section>
+
+          <!-- Footer -->
+          <mj-section background-color="#ffffff" padding="6px 24px 24px 24px" border-radius="0 0 12px 12px">
+            <mj-column>
+              <mj-text font-size="13px" color="#64748b">
+                Puedes seguir el estado de tu servicio en tiempo real desde la app de Lavacarti.
+              </mj-text>
+              <mj-text font-size="13px" color="#64748b" padding-top="14px">
+                Atentamente,<br /><strong style="color: #1e293b;">Equipo Lavacarti Colombia</strong>
+              </mj-text>
+            </mj-column>
+          </mj-section>
+        </mj-body>
+      </mjml>
+    `;
+
+    const { html, errors } = await mjml2html(mjmlString);
+    if (errors && errors.length > 0) {
+      this.logger.warn(`[MJML] Advertencias de compilación: ${JSON.stringify(errors)}`);
+    }
+
+    return { to: p.cliente.email, from: this.fromEmail, subject, text, html };
+  }
+
+  /**
    * Envía un mensaje vía Twilio o registra la simulación según el canal configurado.
    */
   async enviarEmail(payload: EmailMessagePayload): Promise<boolean> {
@@ -387,4 +575,17 @@ export class TwilioNotificationService {
     const plantilla = this.generarPlantillaAlertaAdmin(alerta);
     return this.enviarEmail(plantilla);
   }
+
+  /**
+   * HU10 – Notifica al cliente que un conductor aceptó su servicio.
+   */
+  async notificarClienteConductorAsignado(payload: NotificacionConductorAsignadoPayload): Promise<boolean> {
+    if (!payload.cliente.email) {
+      this.logger.warn('[HU10] El cliente no tiene email registrado; no se envía la confirmación.');
+      return false;
+    }
+    const plantilla = await this.generarPlantillaConductorAsignado(payload);
+    return this.enviarEmail(plantilla);
+  }
 }
+
