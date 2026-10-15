@@ -7,7 +7,7 @@ import type { AnguloVista, EstadoAvance, VistaInspeccion } from '../domain/tipos
 
 // HU13 · T45 — Lista de ángulos con su avance (RF-43): pendiente / por confirmar / confirmada / confirmada con avisos.
 //  · pendiente y por confirmar: fila activa (abre la cámara o la revisión);
-//  · confirmada o con avisos: fila «HECHA» (apagada, con su marca) para que el conductor vea de un vistazo que esa foto ya se tomó;
+//  · confirmada o con avisos: fila «HECHA» (azul, con su marca) para que el conductor vea de un vistazo que esa foto ya se aprobó;
 //    no se abre por error: repetirla es una acción deliberada con su propio botón «Repetir» (RF-24).
 // Los obligatorios van marcados y los opcionales se rotulan «(opcional)». Objetivos táctiles de al menos 44 dp.
 interface Props {
@@ -46,7 +46,7 @@ export function ListaAngulos({ vista, soloLectura, onElegir, onRepetir }: Props)
         const avisos = textoAdvertencias(angulo.problemas);
         const intento = textoIntento(angulo.intento);
         const hecha = estaHecha(angulo);
-        const color = angulo.estado === 'confirmada' ? colores.azul : angulo.estado === 'con_advertencia' ? colores.error : colores.textoSuave;
+        const color = hecha ? colores.blanco : colores.textoSuave;
         const titulo = tituloAngulo(angulo);
         const etiqueta = etiquetaAvance(angulo.estado);
 
@@ -55,12 +55,12 @@ export function ListaAngulos({ vista, soloLectura, onElegir, onRepetir }: Props)
             <MaterialCommunityIcons name={ICONOS[angulo.estado] ?? ICONOS.pendiente} size={28} color={color} />
             <View style={styles.textos}>
               <Text style={[styles.titulo, hecha && styles.tituloHecha]}>{titulo}</Text>
-              <Text style={[styles.estado, { color }]}>
+              <Text style={[styles.estado, hecha ? styles.estadoHecha : { color }]}>
                 {etiqueta}
                 {intento ? ` · ${intento}` : ''}
               </Text>
               {avisos.map((aviso) => (
-                <Text key={aviso} style={styles.aviso}>
+                <Text key={aviso} style={[styles.aviso, hecha && styles.avisoHecha]}>
                   {aviso}
                 </Text>
               ))}
@@ -68,7 +68,7 @@ export function ListaAngulos({ vista, soloLectura, onElegir, onRepetir }: Props)
           </>
         );
 
-        // Foto ya confirmada: fila apagada y NO tocable; «Repetir» es un botón aparte.
+        // Foto ya confirmada: fila azul (aprobada) y NO tocable; «Repetir» es un botón aparte.
         if (hecha) {
           return (
             <View key={angulo.id} style={[styles.fila, styles.filaHecha]} accessible accessibilityLabel={`${titulo}. ${etiqueta}`}>
@@ -125,12 +125,14 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     paddingHorizontal: 14,
   },
-  filaHecha: { backgroundColor: colores.espuma, borderColor: colores.espuma },
+  filaHecha: { backgroundColor: colores.azul, borderColor: colores.azul },
   presionada: { opacity: 0.85 },
   soloLectura: { opacity: 0.9 },
   textos: { flex: 1, gap: 2 },
   titulo: { ...tipografia.cuerpoFuerte, color: colores.texto },
-  tituloHecha: { color: colores.textoSuave },
+  tituloHecha: { color: colores.blanco },
+  estadoHecha: { color: colores.espuma },
+  avisoHecha: { color: colores.espuma },
   estado: { ...tipografia.detalle },
   aviso: { ...tipografia.ayuda, color: colores.error },
   repetir: {

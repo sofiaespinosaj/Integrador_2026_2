@@ -75,6 +75,10 @@ describe('ListaAngulos', () => {
     expect(codigo).toContain('accessibilityLabel');
   });
 
+  it('una foto confirmada se pinta de azul (el tema) con texto claro', () => {
+    expect(codigo).toMatch(/filaHecha:\s*\{[^}]*backgroundColor:\s*colores\.azul\b/);
+  });
+
   it('una foto ya confirmada se ve «hecha» y no es tocable: repetirla es un botón aparte', () => {
     expect(codigo).toContain('estaHecha');
     expect(codigo).toContain('Repetir');
@@ -134,6 +138,11 @@ describe('RevisionToma', () => {
     expect(codigo).toMatch(/inspeccionApi\.confirmar\(\s*servicioId,\s*toma\.id,\s*(aceptar|conAdvertencias|true)/);
   });
 
+  it('usa el encabezado azul de la app (FondoLavado) y vuelve con la flecha', () => {
+    expect(codigo).toContain('<FondoLavado');
+    expect(codigo).toContain('onVolver=');
+  });
+
   it('ofrece «Se ve clara» y «Repetir foto», y «Repetir» es lo primero que alcanza el lector de pantalla', () => {
     expect(codigo).toContain('Se ve clara');
     expect(codigo).toContain('Repetir foto');
@@ -154,10 +163,10 @@ describe('RevisionToma', () => {
 describe('ResumenInspeccion', () => {
   const codigo = sinComentarios(leer('./ResumenInspeccion.tsx'));
 
-  it('cierra con inspeccionApi.cerrar y muestra los ángulos que faltan por su nombre', () => {
+  it('cierra con inspeccionApi.cerrar y no repite la lista de ángulos que faltan (la lista ya los marca)', () => {
     expect(codigo).toContain('inspeccionApi.cerrar(');
-    expect(codigo).toContain('faltan');
-    expect(codigo).toContain('tituloAngulo');
+    expect(codigo).not.toContain('Faltan por confirmar');
+    expect(codigo).not.toContain('faltan');
   });
 
   it('el botón de cerrar solo está activo con puedeCerrar y no se puede pulsar dos veces', () => {

@@ -1,9 +1,10 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, BackHandler, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, BackHandler, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Aviso } from '@/core/ui/Aviso';
 import { Boton } from '@/core/ui/Boton';
+import { FondoLavado } from '@/core/ui/FondoLavado';
 import { colores, tipografia } from '@/core/ui/tema';
 import { useInspeccion } from '@/features/inspeccion/application/useInspeccion';
 import { useSubirToma } from '@/features/inspeccion/application/useSubirToma';
@@ -197,12 +198,14 @@ export default function InspeccionScreen() {
 
   // ---- Lista de ángulos y resumen
   return (
-    <ScrollView style={styles.pantalla} contentContainerStyle={[styles.contenido, { paddingTop: insets.top + 12, paddingBottom: insets.bottom + 24 }]}>
-      <Text style={styles.titulo}>Inspección inicial</Text>
-      <Text style={styles.ayuda}>
-        Toma una foto de cada ángulo antes de mover el vehículo. Revisaremos la calidad y tú confirmas que se ven claras.
-      </Text>
-
+    <FondoLavado
+      titulo="Inspección inicial"
+      subtitulo="Toma una foto de cada ángulo antes de mover el vehículo. Revisaremos la calidad y tú confirmas que se ven claras."
+      encabezadoFijo
+      sinTarjeta
+      onVolver={() => router.back()}
+    >
+      <View style={styles.pila}>
       {carga.error ? <Aviso tipo="error" texto={carga.error} /> : null}
       {carga.soloLectura && !vista.cerrada ? (
         <Aviso tipo="info" texto="El servicio ya no está en inspección inicial: solo puedes consultar las fotos." />
@@ -213,23 +216,25 @@ export default function InspeccionScreen() {
       <ResumenInspeccion
         servicioId={id}
         vista={vista}
-        onElegir={elegir}
         onCerrada={() => {
           void carga.recargar();
         }}
       />
 
-      <Boton texto="Salir" variante="secundario" onPress={() => router.back()} />
-    </ScrollView>
+      <View style={styles.pie}>
+        <Boton texto="Salir" variante="secundario" onPress={() => router.back()} />
+      </View>
+      </View>
+    </FondoLavado>
   );
 }
 
 const styles = StyleSheet.create({
-  pantalla: { flex: 1, backgroundColor: colores.fondo },
-  contenido: { paddingHorizontal: 20, gap: 14 },
   centrado: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 16, padding: 24, backgroundColor: colores.fondo },
   // Ocupa todo el ancho: los botones no se encogen al texto y no se cortan.
   bloque: { alignSelf: 'stretch', gap: 16 },
+  pila: { gap: 14 },
+  pie: { marginTop: 4 },
   titulo: { ...tipografia.seccion, color: colores.texto },
   ayuda: { ...tipografia.cuerpo, color: colores.textoSuave },
 });

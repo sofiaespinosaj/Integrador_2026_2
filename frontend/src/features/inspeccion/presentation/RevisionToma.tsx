@@ -1,9 +1,9 @@
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Image, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { ActivityIndicator, Image, StyleSheet, Text, View } from 'react-native';
 import { Aviso } from '@/core/ui/Aviso';
 import { Boton } from '@/core/ui/Boton';
+import { FondoLavado } from '@/core/ui/FondoLavado';
 import { colores, radio, tipografia } from '@/core/ui/tema';
 import { ErrorInspeccionApp } from '../domain/errores';
 import { textoAdvertencias, textoIntento, tituloAngulo } from '../domain/inspeccion';
@@ -25,7 +25,6 @@ interface Props {
 }
 
 export function RevisionToma({ servicioId, angulo, toma, uriLocal, onConfirmada, onRepetir, onVolver }: Props) {
-  const insets = useSafeAreaInsets();
   const [uriRemota, setUriRemota] = useState<string | null>(null);
   const [errorFoto, setErrorFoto] = useState<string | null>(null);
   const [enviandoUi, setEnviandoUi] = useState(false);
@@ -65,37 +64,50 @@ export function RevisionToma({ servicioId, angulo, toma, uriLocal, onConfirmada,
   };
 
   const fuente = uriLocal ?? uriRemota;
+  const titulo = tituloAngulo(angulo);
 
   return (
-    <ScrollView style={styles.pantalla} contentContainerStyle={[styles.contenido, { paddingTop: insets.top + 12, paddingBottom: insets.bottom + 24 }]}>
-      <Text style={styles.titulo}>{tituloAngulo(angulo)}</Text>
-      {intento !== '' && <Text style={styles.ayuda}>{intento}</Text>}
-
-      <View style={styles.marco}>
-        {fuente ? (
-          <Image source={{ uri: fuente }} style={styles.foto} resizeMode="contain" accessibilityLabel={`Foto de ${tituloAngulo(angulo)}`} />
-        ) : errorFoto ? (
-          <Text style={styles.errorFoto}>{errorFoto}</Text>
-        ) : (
-          <ActivityIndicator size="large" color={colores.azul} />
-        )}
+    <FondoLavado titulo={titulo} subtitulo="" encabezadoFijo sinTarjeta onVolver={enviandoUi ? undefined : onVolver}>
+      <View style={styles.tarjetaFoto}>
+        <View style={styles.marco}>
+          {fuente ? (
+            <Image source={{ uri: fuente }} style={styles.foto} resizeMode="contain" accessibilityLabel={`Foto de ${titulo}`} />
+          ) : errorFoto ? (
+            <Text style={styles.errorFoto}>{errorFoto}</Text>
+          ) : (
+            <ActivityIndicator size="large" color={colores.azul} />
+          )}
+          {intento !== '' && (
+            <View style={styles.chipIntento}>
+              <MaterialCommunityIcons name="camera-outline" size={14} color={colores.azul} />
+              <Text style={styles.chipTexto}>{intento}</Text>
+            </View>
+          )}
+        </View>
       </View>
 
       {conAvisos ? (
-        <View style={styles.avisos}>
-          <View style={styles.avisosTitulo}>
+        <View style={styles.estadoAviso}>
+          <View style={styles.estadoTitulo}>
             <MaterialCommunityIcons name="alert-circle" size={22} color={colores.error} />
-            <Text style={styles.avisosEncabezado}>La foto tiene avisos</Text>
+            <Text style={styles.estadoAvisoTitulo}>Revisa esta foto</Text>
           </View>
           {avisos.map((a) => (
-            <Text key={a} style={styles.avisoTexto}>
-              {a}
-            </Text>
+            <View key={a} style={styles.filaAviso}>
+              <MaterialCommunityIcons name="circle-small" size={22} color={colores.error} />
+              <Text style={styles.avisoTexto}>{a}</Text>
+            </View>
           ))}
           <Text style={styles.ayuda}>Lo mejor es repetirla. Si no se puede (por la luz o el lugar), puedes usarla; quedará registrado.</Text>
         </View>
       ) : (
-        <Text style={styles.ayuda}>Revisa que el vehículo se vea completo y nítido.</Text>
+        <View style={styles.estadoBien}>
+          <View style={styles.estadoTitulo}>
+            <MaterialCommunityIcons name="check-circle" size={22} color={colores.azul} />
+            <Text style={styles.estadoBienTitulo}>La foto pasó la revisión</Text>
+          </View>
+          <Text style={styles.ayuda}>Confirma que el vehículo se ve completo y nítido.</Text>
+        </View>
       )}
 
       {errorAccion ? <Aviso tipo="error" texto={errorAccion} /> : null}
@@ -107,23 +119,45 @@ export function RevisionToma({ servicioId, angulo, toma, uriLocal, onConfirmada,
         ) : (
           <Boton texto="Se ve clara" onPress={() => void confirmar(false)} cargando={enviandoUi} icono="check-circle" />
         )}
-        <Boton texto="Volver a la lista" variante="secundario" onPress={onVolver} deshabilitado={enviandoUi} />
       </View>
-    </ScrollView>
+    </FondoLavado>
   );
 }
 
 const styles = StyleSheet.create({
-  pantalla: { flex: 1, backgroundColor: colores.fondo },
-  contenido: { paddingHorizontal: 20, gap: 14 },
-  titulo: { ...tipografia.seccion, color: colores.texto },
-  ayuda: { ...tipografia.detalle, color: colores.textoSuave },
-  marco: { minHeight: 240, borderRadius: radio.tarjeta, backgroundColor: colores.espuma, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
-  foto: { width: '100%', height: 280 },
+  tarjetaFoto: {
+    backgroundColor: colores.blanco,
+    borderRadius: radio.tarjeta,
+    padding: 10,
+    shadowColor: colores.azulProfundo,
+    shadowOpacity: 0.12,
+    shadowRadius: 20,
+    shadowOffset: { width: 0, height: 10 },
+    elevation: 6,
+  },
+  marco: { height: 380, borderRadius: radio.tarjeta - 10, backgroundColor: colores.espuma, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
+  foto: { width: '100%', height: '100%' },
   errorFoto: { ...tipografia.cuerpo, color: colores.error, textAlign: 'center', padding: 16 },
-  avisos: { backgroundColor: colores.errorFondo, borderRadius: radio.campo, padding: 14, gap: 8 },
-  avisosTitulo: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  avisosEncabezado: { ...tipografia.cuerpoFuerte, color: colores.error },
-  avisoTexto: { ...tipografia.cuerpo, color: colores.texto },
-  botones: { gap: 12, marginTop: 4 },
+  chipIntento: {
+    position: 'absolute',
+    top: 12,
+    left: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: colores.blanco,
+    borderRadius: 999,
+    paddingVertical: 6,
+    paddingHorizontal: 12,
+  },
+  chipTexto: { ...tipografia.etiqueta, color: colores.azul },
+  estadoBien: { marginTop: 14, backgroundColor: colores.infoFondo, borderRadius: radio.campo, padding: 14, gap: 6 },
+  estadoBienTitulo: { ...tipografia.cuerpoFuerte, color: colores.info },
+  estadoAviso: { marginTop: 14, backgroundColor: colores.errorFondo, borderRadius: radio.campo, padding: 14, gap: 4 },
+  estadoAvisoTitulo: { ...tipografia.cuerpoFuerte, color: colores.error },
+  estadoTitulo: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  filaAviso: { flexDirection: 'row', alignItems: 'center' },
+  avisoTexto: { ...tipografia.cuerpo, color: colores.texto, flex: 1 },
+  ayuda: { ...tipografia.detalle, color: colores.textoSuave },
+  botones: { gap: 12, marginTop: 16 },
 });
