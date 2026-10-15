@@ -24,8 +24,8 @@ interface Props {
 }
 
 const OBTURADOR = 76;
-// Ancho del panel lateral (instrucción y obturador) cuando la cámara está en horizontal.
-const PANEL_LATERAL = 220;
+// Ancho del panel lateral (flecha, título, instrucción y obturador) cuando el celular está en horizontal.
+const PANEL_LATERAL = 230;
 
 export function CapturaAngulo({ angulo, estado, onCapturada, onReintentar, onTomarOtra, onVolver }: Props) {
   const [permiso, pedirPermiso] = useCameraPermissions();
@@ -34,11 +34,12 @@ export function CapturaAngulo({ angulo, estado, onCapturada, onReintentar, onTom
   // La referencia responde en el mismo instante; el estado tarda un ciclo y dos toques rápidos dispararían dos fotos.
   const capturando = useRef(false);
   const insets = useSafeAreaInsets();
+  // La pantalla gira sola con el celular (lo habilita la ruta). Con el celular de lado no hay barra superior: la cámara ocupa toda la
+  // altura y la flecha, el título, la instrucción y el obturador van en un panel a la derecha; la silueta se centra en la cámara.
   const { width, height } = useWindowDimensions();
-  // La pantalla gira sola con el celular (lo habilita la ruta). Con el celular de lado, la instrucción y el obturador pasan a un panel a la derecha y la silueta ocupa el resto.
   const horizontal = width > height;
-  const anchoUtil = horizontal ? width - PANEL_LATERAL - insets.left : width;
-  const anchoSilueta = horizontal ? Math.min(420, anchoUtil * 0.7) : 260;
+  const anchoPanel = PANEL_LATERAL + insets.right;
+  const anchoSilueta = horizontal ? Math.min(460, (width - anchoPanel) * 0.72) : 260;
 
   const ocupado = estado.fase === 'preparando' || estado.fase === 'subiendo';
   const mostrandoResultado = estado.fase !== 'inactiva';
@@ -77,54 +78,63 @@ export function CapturaAngulo({ angulo, estado, onCapturada, onReintentar, onTom
     );
   }
 
+  const cabecera = (
+    <>
+      <Pressable onPress={onVolver} accessibilityRole="button" accessibilityLabel="Volver a la lista de ángulos" style={styles.atras}>
+        <MaterialCommunityIcons name="arrow-left" size={26} color={colores.blanco} />
+      </Pressable>
+      <View style={styles.encabezadoTexto}>
+        <Text style={styles.tituloCamara}>{tituloAngulo(angulo)}</Text>
+        {textoIntento(angulo.intento) !== '' && <Text style={styles.subtituloCamara}>{textoIntento(angulo.intento)}</Text>}
+      </View>
+    </>
+  );
+
+  const obturador = !mostrandoResultado && (
+    <Pressable
+      onPress={() => void tomar()}
+      disabled={!lista}
+      accessibilityRole="button"
+      accessibilityLabel={`Tomar la foto de ${tituloAngulo(angulo)}`}
+      accessibilityState={{ disabled: !lista }}
+      style={({ pressed }) => [styles.obturador, !lista && styles.obturadorInactivo, pressed && styles.obturadorPresionado]}
+    >
+      <View style={styles.obturadorInterior} />
+    </Pressable>
+  );
+
   return (
     <View style={styles.pantalla}>
       <CameraView
         ref={camara}
-        style={StyleSheet.absoluteFill}
+        style={horizontal ? [styles.camaraLateral, { right: anchoPanel }] : StyleSheet.absoluteFill}
         facing="back"
         autofocus="on"
         onCameraReady={() => setLista(true)}
       />
 
-      <View style={[styles.encabezado, horizontal && { right: PANEL_LATERAL + insets.right, paddingLeft: insets.left + 12, paddingTop: 8 }, !horizontal && { paddingTop: insets.top + 8 }]}>
-        <Pressable onPress={onVolver} accessibilityRole="button" accessibilityLabel="Volver a la lista de ángulos" style={styles.atras}>
-          <MaterialCommunityIcons name="arrow-left" size={26} color={colores.blanco} />
-        </Pressable>
-        <View style={styles.encabezadoTexto}>
-          <Text style={styles.tituloCamara}>{tituloAngulo(angulo)}</Text>
-          {textoIntento(angulo.intento) !== '' && <Text style={styles.subtituloCamara}>{textoIntento(angulo.intento)}</Text>}
-        </View>
-      </View>
-
-      <View style={[styles.guia, horizontal && { right: PANEL_LATERAL + insets.right, left: insets.left }]} pointerEvents="none">
+      <View style={[styles.guia, horizontal && { right: anchoPanel }]} pointerEvents="none">
         <SiluetaAngulo silueta={angulo.silueta} ancho={anchoSilueta} />
       </View>
 
-      <View
-        style={[
-          styles.pie,
-          horizontal ? [styles.pieLateral, { left: width - PANEL_LATERAL, right: 0, paddingRight: insets.right + 16, paddingTop: insets.top + 12, paddingBottom: insets.bottom + 12 }] : { paddingBottom: insets.bottom + 16 },
-        ]}
-      >
-        <Text style={styles.instruccion}>{angulo.instruccion}</Text>
-        {angulo.orientacion === 'apaisada' && !horizontal && (
-          <Text style={styles.sugerencia}>Sostén el celular en horizontal para que la foto salga completa.</Text>
-        )}
-
-        {!mostrandoResultado && (
-          <Pressable
-            onPress={() => void tomar()}
-            disabled={!lista}
-            accessibilityRole="button"
-            accessibilityLabel={`Tomar la foto de ${tituloAngulo(angulo)}`}
-            accessibilityState={{ disabled: !lista }}
-            style={({ pressed }) => [styles.obturador, !lista && styles.obturadorInactivo, pressed && styles.obturadorPresionado]}
-          >
-            <View style={styles.obturadorInterior} />
-          </Pressable>
-        )}
-      </View>
+      {horizontal ? (
+        <View style={[styles.panel, { width: anchoPanel, paddingRight: insets.right + 16, paddingTop: insets.top + 12, paddingBottom: insets.bottom + 16 }]}>
+          <View style={styles.cabeceraLateral}>{cabecera}</View>
+          <Text style={styles.instruccion}>{angulo.instruccion}</Text>
+          <View style={styles.obturadorLateral}>{obturador}</View>
+        </View>
+      ) : (
+        <>
+          <View style={[styles.encabezado, { paddingTop: insets.top + 8 }]}>{cabecera}</View>
+          <View style={[styles.pie, { paddingBottom: insets.bottom + 16 }]}>
+            <Text style={styles.instruccion}>{angulo.instruccion}</Text>
+            {angulo.orientacion === 'apaisada' && (
+              <Text style={styles.sugerencia}>Sostén el celular en horizontal para que la foto salga completa.</Text>
+            )}
+            {obturador}
+          </View>
+        </>
+      )}
 
       {mostrandoResultado && (
         <View style={styles.cortina}>
@@ -163,6 +173,7 @@ const styles = StyleSheet.create({
   bloque: { alignSelf: 'stretch', gap: 16 },
   titulo: { ...tipografia.seccion, color: colores.texto, textAlign: 'center' },
   cuerpo: { ...tipografia.cuerpo, color: colores.textoSuave, textAlign: 'center' },
+  camaraLateral: { position: 'absolute', top: 0, bottom: 0, left: 0 },
   encabezado: { position: 'absolute', top: 0, left: 0, right: 0, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 12, paddingBottom: 12, backgroundColor: colores.texto },
   atras: { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
   encabezadoTexto: { flex: 1 },
@@ -170,7 +181,9 @@ const styles = StyleSheet.create({
   subtituloCamara: { ...tipografia.detalle, color: colores.celeste },
   guia: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center' },
   pie: { position: 'absolute', left: 0, right: 0, bottom: 0, alignItems: 'center', gap: 10, paddingTop: 14, paddingHorizontal: 20, backgroundColor: colores.texto },
-  pieLateral: { top: 0, justifyContent: 'center', gap: 18 },
+  panel: { position: 'absolute', top: 0, right: 0, bottom: 0, paddingLeft: 16, justifyContent: 'space-between', backgroundColor: colores.texto },
+  cabeceraLateral: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  obturadorLateral: { alignItems: 'center' },
   instruccion: { ...tipografia.cuerpoFuerte, color: colores.blanco, textAlign: 'center' },
   sugerencia: { ...tipografia.ayuda, color: colores.celeste, textAlign: 'center' },
   obturador: { width: OBTURADOR, height: OBTURADOR, borderRadius: OBTURADOR / 2, borderWidth: 4, borderColor: colores.blanco, alignItems: 'center', justifyContent: 'center' },

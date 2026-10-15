@@ -126,7 +126,8 @@ describe('CapturaAngulo', () => {
 
   it('con el celular de lado pone la instrucción y el obturador en un panel a la derecha (no fuerza el giro)', () => {
     expect(codigo).toContain('useWindowDimensions');
-    expect(codigo).toContain('left: width - PANEL_LATERAL');
+    expect(codigo).toContain('PANEL_LATERAL');
+    expect(codigo).toContain('anchoPanel');
     expect(codigo).not.toContain('useOrientacionCaptura');
   });
 
