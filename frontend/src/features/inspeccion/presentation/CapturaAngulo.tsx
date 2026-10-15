@@ -5,7 +5,6 @@ import { ActivityIndicator, Pressable, StyleSheet, Text, View, useWindowDimensio
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Boton } from '@/core/ui/Boton';
 import { colores, radio, tipografia } from '@/core/ui/tema';
-import { useOrientacionCaptura } from '../application/useOrientacionCaptura';
 import { textoIntento, tituloAngulo } from '../domain/inspeccion';
 import type { EstadoSubida } from '../domain/subida';
 import type { AnguloVista } from '../domain/tipos';
@@ -35,9 +34,8 @@ export function CapturaAngulo({ angulo, estado, onCapturada, onReintentar, onTom
   // La referencia responde en el mismo instante; el estado tarda un ciclo y dos toques rápidos dispararían dos fotos.
   const capturando = useRef(false);
   const insets = useSafeAreaInsets();
-  useOrientacionCaptura(angulo.orientacion);
   const { width, height } = useWindowDimensions();
-  // Con el celular de lado, la instrucción y el obturador pasan a un panel a la derecha y la silueta ocupa el resto.
+  // La pantalla gira sola con el celular (lo habilita la ruta). Con el celular de lado, la instrucción y el obturador pasan a un panel a la derecha y la silueta ocupa el resto.
   const horizontal = width > height;
   const anchoUtil = horizontal ? width - PANEL_LATERAL - insets.left : width;
   const anchoSilueta = horizontal ? Math.min(420, anchoUtil * 0.7) : 260;
@@ -106,7 +104,7 @@ export function CapturaAngulo({ angulo, estado, onCapturada, onReintentar, onTom
       <View
         style={[
           styles.pie,
-          horizontal ? [styles.pieLateral, { paddingRight: insets.right + 16, paddingTop: insets.top + 12, paddingBottom: insets.bottom + 12 }] : { paddingBottom: insets.bottom + 16 },
+          horizontal ? [styles.pieLateral, { left: width - PANEL_LATERAL, right: 0, paddingRight: insets.right + 16, paddingTop: insets.top + 12, paddingBottom: insets.bottom + 12 }] : { paddingBottom: insets.bottom + 16 },
         ]}
       >
         <Text style={styles.instruccion}>{angulo.instruccion}</Text>
@@ -172,7 +170,7 @@ const styles = StyleSheet.create({
   subtituloCamara: { ...tipografia.detalle, color: colores.celeste },
   guia: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center' },
   pie: { position: 'absolute', left: 0, right: 0, bottom: 0, alignItems: 'center', gap: 10, paddingTop: 14, paddingHorizontal: 20, backgroundColor: colores.texto },
-  pieLateral: { top: 0, left: undefined, width: PANEL_LATERAL, justifyContent: 'center', gap: 18 },
+  pieLateral: { top: 0, justifyContent: 'center', gap: 18 },
   instruccion: { ...tipografia.cuerpoFuerte, color: colores.blanco, textAlign: 'center' },
   sugerencia: { ...tipografia.ayuda, color: colores.celeste, textAlign: 'center' },
   obturador: { width: OBTURADOR, height: OBTURADOR, borderRadius: OBTURADOR / 2, borderWidth: 4, borderColor: colores.blanco, alignItems: 'center', justifyContent: 'center' },

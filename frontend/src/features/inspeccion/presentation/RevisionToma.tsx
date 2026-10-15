@@ -26,6 +26,8 @@ interface Props {
 
 export function RevisionToma({ servicioId, angulo, toma, uriLocal, onConfirmada, onRepetir, onVolver }: Props) {
   const [uriRemota, setUriRemota] = useState<string | null>(null);
+  // Proporción de la foto (ancho/alto), conocida al cargarla: la tarjeta se ajusta a ella sin pasar de ciertos límites.
+  const [proporcion, setProporcion] = useState<number | null>(null);
   const [errorFoto, setErrorFoto] = useState<string | null>(null);
   const [enviandoUi, setEnviandoUi] = useState(false);
   const [errorAccion, setErrorAccion] = useState<string | null>(null);
@@ -69,9 +71,16 @@ export function RevisionToma({ servicioId, angulo, toma, uriLocal, onConfirmada,
   return (
     <FondoLavado titulo={titulo} subtitulo="" encabezadoFijo sinTarjeta onVolver={enviandoUi ? undefined : onVolver}>
       <View style={styles.tarjetaFoto}>
-        <View style={styles.marco}>
+        <View style={[styles.marco, proporcion !== null && { aspectRatio: Math.min(1.8, Math.max(0.6, proporcion)) }]}>
           {fuente ? (
-            <Image source={{ uri: fuente }} style={styles.foto} resizeMode="contain" accessibilityLabel={`Foto de ${titulo}`} />
+            <Image
+              source={{ uri: fuente }}
+              style={styles.foto}
+              resizeMode="contain"
+              onLoad={(e) => {
+                const { width: w, height: h } = e.nativeEvent.source;
+                if (w > 0 && h > 0) setProporcion(w / h);
+              }} accessibilityLabel={`Foto de ${titulo}`} />
           ) : errorFoto ? (
             <Text style={styles.errorFoto}>{errorFoto}</Text>
           ) : (
@@ -135,7 +144,7 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 10 },
     elevation: 6,
   },
-  marco: { height: 380, borderRadius: radio.tarjeta - 10, backgroundColor: colores.espuma, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
+  marco: { width: '100%', minHeight: 200, maxHeight: 460, borderRadius: radio.tarjeta - 10, backgroundColor: colores.espuma, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
   foto: { width: '100%', height: '100%' },
   errorFoto: { ...tipografia.cuerpo, color: colores.error, textAlign: 'center', padding: 16 },
   chipIntento: {

@@ -124,13 +124,10 @@ describe('CapturaAngulo', () => {
     expect(codigo).toContain('angulo.instruccion');
   });
 
-  it('gira la pantalla según el ángulo: horizontal para los apaisados y vuelve a vertical al salir; con el celular de lado usa un panel lateral', () => {
-    expect(codigo).toContain('useOrientacionCaptura(angulo.orientacion)');
+  it('con el celular de lado pone la instrucción y el obturador en un panel a la derecha (no fuerza el giro)', () => {
     expect(codigo).toContain('useWindowDimensions');
-    const hook = sinComentarios(leer('../application/useOrientacionCaptura.ts'));
-    expect(hook).toContain('OrientationLock.LANDSCAPE');
-    expect(hook).toMatch(/return \(\) => \{[\s\S]*OrientationLock\.PORTRAIT_UP/);
-    expect(hook).not.toMatch(/Date\.now|console\./);
+    expect(codigo).toContain('left: width - PANEL_LATERAL');
+    expect(codigo).not.toContain('useOrientacionCaptura');
   });
 
   it('respeta el área segura', () => {
@@ -212,6 +209,14 @@ describe('ruta /inspeccion/[servicioId]', () => {
   it('los botones ocupan todo el ancho (no se encogen al texto): el contenido centrado va en un bloque estirado', () => {
     expect(codigo).toContain("bloque: { alignSelf: 'stretch'");
     expect(codigo.match(/<View style=\{styles\.bloque\}>/g)?.length).toBeGreaterThanOrEqual(2);
+  });
+
+  it('la pantalla gira sola con el celular solo al capturar o revisar; la lista es siempre vertical y al salir vuelve a vertical', () => {
+    expect(codigo).toContain("useOrientacionCaptura(pantalla !== 'lista')");
+    const hook = sinComentarios(leer('../application/useOrientacionCaptura.ts'));
+    expect(hook).toContain('OrientationLock.DEFAULT');
+    expect(hook).not.toContain('OrientationLock.LANDSCAPE');
+    expect(hook).toMatch(/\(\) => \(\) => \{[\s\S]*OrientationLock\.PORTRAIT_UP/);
   });
 
   it('el botón de atrás del sistema vuelve a la lista antes de salir de la inspección', () => {

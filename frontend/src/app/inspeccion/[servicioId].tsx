@@ -7,6 +7,7 @@ import { Boton } from '@/core/ui/Boton';
 import { FondoLavado } from '@/core/ui/FondoLavado';
 import { colores, tipografia } from '@/core/ui/tema';
 import { useInspeccion } from '@/features/inspeccion/application/useInspeccion';
+import { useOrientacionCaptura } from '@/features/inspeccion/application/useOrientacionCaptura';
 import { useSubirToma } from '@/features/inspeccion/application/useSubirToma';
 import { ErrorInspeccionApp } from '@/features/inspeccion/domain/errores';
 import type { AnguloVista, TomaVista } from '@/features/inspeccion/domain/tipos';
@@ -51,6 +52,9 @@ export default function InspeccionScreen() {
   const [yaIniciada, setYaIniciada] = useState(false);
   const [errorInicio, setErrorInicio] = useState<string | null>(null);
   const iniciandoRef = useRef(false);
+
+  // Solo al capturar o revisar una foto la pantalla puede girar; la lista es siempre vertical.
+  useOrientacionCaptura(pantalla !== 'lista');
 
   const angulo = carga.vista?.angulos.find((a) => a.id === anguloId) ?? null;
 
