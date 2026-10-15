@@ -88,7 +88,7 @@ Las fotos se guardan con ruta opaca `<inspeccion_id>/<uuid>.jpg` y se leen solo 
 3. **Objetos huérfanos de Storage.** El `ON DELETE CASCADE` borra filas, **no objetos** del bucket: pueden quedar fotos de clientes sin fila que las referencie. Se detectan con `backend/scripts/limpiar-huerfanos-hu13.mjs`: lista los objetos sin fila (solo lectura) y, con `--confirmo`, los borra. Solo toca objetos con la forma de ruta opaca.
 4. **Servicio cancelado con inspección en curso.** La inspección, sus filas y sus objetos **permanecen** (cancelar no borra evidencia) y no se cierra sola. Entra en la decisión de retención.
 5. **Limitador de subidas en memoria.** Los 20 por minuto por conductor se reinician con el contenedor y no se comparten entre instancias; hoy hay una sola.
-6. **Rotación de la foto.** La app re-codifica la foto sin EXIF, aplicando la rotación; que salga derecha en Android e iOS solo se confirma con la prueba manual (T52). El servidor rechaza una foto cuya orientación llegue incoherente (`FOTO_GIRADA`).
+6. **Rotación de la foto.** La app re-codifica la foto sin EXIF, aplicando la rotación; que salga derecha en Android e iOS solo se confirma con la prueba manual (T52). Si la foto llega con una etiqueta EXIF de rotación distinta de 1, el servidor la rechaza con `FOTO_GIRADA`.
 7. **Espacio.** ~8–24 MB por servicio; a 500 servicios al mes son ≈ 4–12 GB/mes: revisar el plan de Supabase Storage antes del piloto.
 
 ## Pendiente de Credilondon y de la titular (no es código)
