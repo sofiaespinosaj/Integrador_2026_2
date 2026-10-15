@@ -11,6 +11,7 @@ import { MapaDemandaConductor } from './MapaDemandaConductor';
 import { ModuloServiciosAsignados } from './ModuloServiciosAsignados';
 import { ModuloInspeccionIA } from './ModuloInspeccionIA';
 import { ModalProximamente } from './ModalProximamente';
+import { ModalDetalleServicioConductor } from './ModalDetalleServicioConductor';
 import { useAsignaciones } from '../application/useAsignaciones';
 import { AsignacionCard } from './AsignacionCard';
 import { destinoDeInspeccion, MENSAJE_SIN_SERVICIO_PARA_INSPECCIONAR } from '@/features/inspeccion/domain/acceso';
@@ -34,6 +35,8 @@ export function PanelConductor() {
     abrirModal,
     cerrarModal,
   } = usePanelConductor();
+
+  const [modalDetalleServicioVisible, setModalDetalleServicioVisible] = React.useState(false);
 
   const {
     ofertas,
@@ -199,10 +202,7 @@ export function PanelConductor() {
             servicioActivo={servicioActivo}
             onPressServicio={() => {
               if (servicioActivo) {
-                abrirModal(
-                  `Servicio #${servicioActivo.id.slice(0, 8).toUpperCase()}`,
-                  `Estado actual: ${servicioActivo.estado.replace(/_/g, ' ')}\nDirección de recogida: ${servicioActivo.direccion_recogida}\nDirección de entrega: ${servicioActivo.direccion_entrega}`,
-                );
+                setModalDetalleServicioVisible(true);
               }
             }}
             onPressFiltros={() =>
@@ -237,6 +237,13 @@ export function PanelConductor() {
         titulo={modalContenido?.titulo}
         descripcion={modalContenido?.descripcion}
         onCerrar={cerrarModal}
+      />
+
+      {/* Modal con información completa del servicio activo asignado */}
+      <ModalDetalleServicioConductor
+        visible={modalDetalleServicioVisible}
+        servicio={servicioActivo}
+        onCerrar={() => setModalDetalleServicioVisible(false)}
       />
     </View>
   );

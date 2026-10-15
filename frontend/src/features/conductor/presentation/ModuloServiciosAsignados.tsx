@@ -11,11 +11,80 @@ interface ModuloServiciosAsignadosProps {
   onPressServicio?: () => void;
 }
 
+const COMISION_CONDUCTOR = 0.15; // 15 % comisión/ganancia del conductor sobre el valor del servicio
+
+function obtenerVehiculo(servicio: ServicioActivoConductorDetalle) {
+  const v = Array.isArray(servicio.vehiculos) ? servicio.vehiculos[0] : servicio.vehiculos;
+  return {
+    placa: v?.placa || 'COLOMBIA',
+    marca: v?.marca || 'Vehículo',
+    linea: v?.linea || 'en traslado',
+  };
+}
+
+function obtenerClienteNombre(servicio: ServicioActivoConductorDetalle) {
+  const c = Array.isArray(servicio.clientes) ? servicio.clientes[0] : servicio.clientes;
+  if (!c) return 'Cliente LavaCar';
+  const nombreCompleto = `${c.nombre ?? ''} ${c.apellido ?? ''}`.trim();
+  return nombreCompleto || 'Cliente LavaCar';
+}
+
+function obtenerTipoLavadoNombre(servicio: ServicioActivoConductorDetalle) {
+  const t = Array.isArray(servicio.tipos_lavado) ? servicio.tipos_lavado[0] : servicio.tipos_lavado;
+  return t?.nombre || 'Lavado Express';
+}
+
+function obtenerLavadero(servicio: ServicioActivoConductorDetalle) {
+  const l = Array.isArray(servicio.lavaderos) ? servicio.lavaderos[0] : servicio.lavaderos;
+  return {
+    nombre: l?.nombre || 'Lavadero Aliado',
+    direccion: l?.direccion || 'Asignación automática cercana',
+  };
+}
+
+function formatearEstado(estado: string): { texto: string; icono: keyof typeof MaterialCommunityIcons.glyphMap; color: string; fondo: string } {
+  switch (estado) {
+    case 'conductor_asignado':
+      return { texto: 'Conductor asignado', icono: 'account-check', color: '#0284C7', fondo: '#E0F2FE' };
+    case 'en_camino_recogida':
+      return { texto: 'En camino a recogida', icono: 'car-side', color: '#0284C7', fondo: '#E0F2FE' };
+    case 'inspeccion_inicial':
+      return { texto: 'Inspección inicial', icono: 'camera-outline', color: '#D97706', fondo: '#FEF3C7' };
+    case 'en_camino_lavadero':
+      return { texto: 'Hacia el lavadero', icono: 'car-arrow-right', color: '#0284C7', fondo: '#E0F2FE' };
+    case 'en_lavadero':
+    case 'lavado_en_proceso':
+      return { texto: 'En lavado', icono: 'water', color: '#2563EB', fondo: '#DBEAFE' };
+    case 'lavado_terminado':
+      return { texto: 'Lavado completado', icono: 'check-decagram', color: '#059669', fondo: '#D1FAE5' };
+    case 'en_camino_regreso':
+      return { texto: 'En camino de regreso', icono: 'car-back', color: '#059669', fondo: '#D1FAE5' };
+    default:
+      return { texto: estado.replace(/_/g, ' '), icono: 'car-connected', color: '#0284C7', fondo: '#E0F2FE' };
+  }
+}
+
 export function ModuloServiciosAsignados({
   servicioActivo,
   onPressFiltros,
   onPressServicio,
 }: ModuloServiciosAsignadosProps) {
+  const vehiculo = servicioActivo ? obtenerVehiculo(servicioActivo) : null;
+  const clienteNombre = servicioActivo ? obtenerClienteNombre(servicioActivo) : '';
+  const tipoLavado = servicioActivo ? obtenerTipoLavadoNombre(servicioActivo) : '';
+  const lavadero = servicioActivo ? obtenerLavadero(servicioActivo) : null;
+  const estadoInfo = servicioActivo ? formatearEstado(servicioActivo.estado) : null;
+
+  const gananciaMonto = servicioActivo?.precio
+    ? Math.round(Number(servicioActivo.precio) * COMISION_CONDUCTOR)
+    : Math.round(50000 * COMISION_CONDUCTOR);
+
+  const gananciaFormateada = new Intl.NumberFormat('es-CO', {
+    style: 'currency',
+    currency: 'COP',
+    maximumFractionDigits: 0,
+  }).format(gananciaMonto);
+
   return (
     <View style={styles.contenedor}>
       {/* Cabecera de la sección */}
@@ -39,33 +108,120 @@ export function ModuloServiciosAsignados({
         </TouchableOpacity>
       </View>
 
-      {/* Si hay un servicio activo asignado, se muestra la tarjeta de seguimiento */}
+      {/* Si hay un servicio activo asignado, se muestra la tarjeta enriquecida y moderna */}
       {servicioActivo ? (
         <TouchableOpacity
           style={styles.tarjetaActiva}
-          activeOpacity={0.88}
+          activeOpacity={0.92}
           onPress={onPressServicio}
         >
-          <View style={styles.circuloIconoActivo}>
-            <MaterialCommunityIcons name="car-connected" size={24} color={colores.azul} />
-          </View>
+          {/* Barra superior de acento activo */}
+          <View style={styles.barraSuperiorActiva} />
 
-          <View style={styles.bloqueTextos}>
-            <View style={styles.filaSuperiorServicio}>
-              <Text style={styles.tituloVacio}>
-                Servicio #{servicioActivo.id.slice(0, 8).toUpperCase()}
-              </Text>
-              <View style={styles.pillGpsEnServicio}>
-                <MaterialCommunityIcons name="crosshairs-gps" size={12} color="#00C853" />
-                <Text style={styles.textoGpsEnServicio}>GPS en ruta</Text>
+          <View style={styles.cuerpoTarjeta}>
+            {/* Cabecera con Badge de Asignado y GPS en Vivo */}
+            <View style={styles.filaCabeceraTarjeta}>
+              <View style={styles.badgeServicioActivo}>
+                <MaterialCommunityIcons name="check-decagram" size={14} color="#0284C7" />
+                <Text style={styles.badgeTextoActivo}>SERVICIO ASIGNADO</Text>
+              </View>
+
+              <View style={styles.badgeGpsEnVivo}>
+                <View style={styles.puntoGpsActivo} />
+                <MaterialCommunityIcons name="crosshairs-gps" size={13} color="#059669" />
+                <Text style={styles.textoGpsEnVivo}>GPS en ruta</Text>
               </View>
             </View>
-            <Text style={styles.descripcionVacia} numberOfLines={2}>
-              Recogida: {servicioActivo.direccion_recogida}
-            </Text>
-            <Text style={styles.textoEtapaActiva}>
-              Estado actual: {servicioActivo.estado.replace(/_/g, ' ')}
-            </Text>
+
+            {/* Ganancia estimada prominente idéntica al estilo de oferta */}
+            <View style={styles.seccionGanancia}>
+              <Text style={styles.etiquetaGanancia}>Tu ganancia estimada</Text>
+              <Text style={styles.montoGanancia}>{gananciaFormateada}</Text>
+            </View>
+
+            {/* Separador sutil */}
+            <View style={styles.separador} />
+
+            {/* Vehículo con placa colombiana y cliente */}
+            <View style={styles.filaVehiculo}>
+              <View style={styles.placaBadge}>
+                <Text style={styles.placaPais}>COLOMBIA</Text>
+                <Text style={styles.placaTexto}>
+                  {vehiculo?.placa || 'COLOMBIA'}
+                </Text>
+              </View>
+
+              <View style={styles.infoVehiculo}>
+                <View style={styles.filaModeloYPaquete}>
+                  <Text style={styles.modeloTexto} numberOfLines={1}>
+                    {vehiculo?.marca} {vehiculo?.linea}
+                  </Text>
+                  {tipoLavado ? (
+                    <View style={styles.badgeTipoLavado}>
+                      <Text style={styles.textoTipoLavado} numberOfLines={1}>{tipoLavado}</Text>
+                    </View>
+                  ) : null}
+                </View>
+                <Text style={styles.clienteTexto} numberOfLines={1}>
+                  Cliente: {clienteNombre}
+                </Text>
+              </View>
+            </View>
+
+            {/* Sección de Ruta y Punto de Recogida + Lavadero Aliado */}
+            <View style={styles.seccionRuta}>
+              {/* 1. Punto de Recogida */}
+              <View style={styles.itemRuta}>
+                <View style={styles.iconoPuntoRecogida}>
+                  <MaterialCommunityIcons name="map-marker" size={17} color="#0284C7" />
+                </View>
+                <View style={styles.datosPunto}>
+                  <Text style={styles.tituloPunto}>Punto de recogida</Text>
+                  <Text style={styles.direccionTexto} numberOfLines={2}>
+                    {servicioActivo.direccion_recogida}
+                  </Text>
+                </View>
+              </View>
+
+              {/* Conector de ruta */}
+              <View style={styles.lineaConectorRuta} />
+
+              {/* 2. Lavadero Aliado de Destino */}
+              <View style={styles.itemRuta}>
+                <View style={styles.iconoPuntoLavadero}>
+                  <MaterialCommunityIcons name="storefront-outline" size={16} color="#0D9488" />
+                </View>
+                <View style={styles.datosPunto}>
+                  <Text style={styles.tituloLavadero}>
+                    Lavadero aliado{lavadero && lavadero.nombre !== 'Lavadero Aliado' ? ` · ${lavadero.nombre}` : ''}
+                  </Text>
+                  <Text style={styles.direccionTexto} numberOfLines={2}>
+                    {lavadero?.direccion || 'Asignación automática más cercana'}
+                  </Text>
+                </View>
+              </View>
+
+              {/* Estado actual del servicio */}
+              {estadoInfo ? (
+                <View style={styles.filaEstadoActual}>
+                  <View style={[styles.pillEstado, { backgroundColor: estadoInfo.fondo }]}>
+                    <MaterialCommunityIcons name={estadoInfo.icono} size={14} color={estadoInfo.color} />
+                    <Text style={[styles.textoEstado, { color: estadoInfo.color }]}>
+                      {estadoInfo.texto}
+                    </Text>
+                  </View>
+                  <Text style={styles.idServicioTexto}>
+                    #{servicioActivo.id.slice(0, 8).toUpperCase()}
+                  </Text>
+                </View>
+              ) : null}
+            </View>
+
+            {/* Botón de acción principal */}
+            <View style={styles.botonAccionPrincipal}>
+              <Text style={styles.textoBotonAccion}>Gestionar viaje y ruta</Text>
+              <MaterialCommunityIcons name="arrow-right" size={18} color={colores.blanco} />
+            </View>
           </View>
         </TouchableOpacity>
       ) : (
@@ -175,58 +331,252 @@ const styles = StyleSheet.create({
     lineHeight: 21,
   },
   tarjetaActiva: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
     backgroundColor: colores.blanco,
     borderRadius: radio.tarjeta,
-    padding: 18,
-    gap: 14,
     borderWidth: 1.5,
-    borderColor: 'rgba(32, 138, 239, 0.3)',
+    borderColor: '#BAE6FD',
+    overflow: 'hidden',
     shadowColor: colores.azulProfundo,
-    shadowOpacity: 0.08,
-    shadowRadius: 10,
-    shadowOffset: { width: 0, height: 3 },
-    elevation: 3,
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.1,
+    shadowRadius: 16,
+    elevation: 5,
+    marginBottom: 4,
   },
-  circuloIconoActivo: {
-    width: 46,
-    height: 46,
-    borderRadius: radio.campo,
-    backgroundColor: colores.espuma,
+  barraSuperiorActiva: {
+    height: 5,
+    backgroundColor: '#0284C7',
+    width: '100%',
+  },
+  cuerpoTarjeta: {
+    padding: 18,
+    gap: 13,
+  },
+  filaCabeceraTarjeta: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  badgeServicioActivo: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: '#E0F2FE',
+    paddingVertical: 5,
+    paddingHorizontal: 10,
+    borderRadius: 20,
+  },
+  badgeTextoActivo: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#0284C7',
+    letterSpacing: 0.5,
+  },
+  badgeGpsEnVivo: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: '#ECFDF5',
+    paddingVertical: 4.5,
+    paddingHorizontal: 9,
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: '#A7F3D0',
+  },
+  puntoGpsActivo: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: '#10B981',
+  },
+  textoGpsEnVivo: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#047857',
+  },
+  seccionGanancia: {
+    alignItems: 'flex-start',
+  },
+  etiquetaGanancia: {
+    fontSize: 12.5,
+    color: colores.textoSuave,
+    fontWeight: '500',
+  },
+  montoGanancia: {
+    fontSize: 27,
+    fontWeight: '800',
+    color: '#059669',
+    marginTop: 2,
+    letterSpacing: -0.5,
+  },
+  separador: {
+    height: 1,
+    backgroundColor: '#F1F5F9',
+    marginVertical: 1,
+  },
+  filaVehiculo: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  placaBadge: {
+    backgroundColor: '#FEF08A',
+    borderWidth: 1.5,
+    borderColor: '#CA8A04',
+    borderRadius: 6,
+    paddingVertical: 3,
+    paddingHorizontal: 8,
     alignItems: 'center',
     justifyContent: 'center',
-    borderWidth: 1,
-    borderColor: 'rgba(32, 138, 239, 0.25)',
+    minWidth: 84,
   },
-  filaSuperiorServicio: {
+  placaPais: {
+    fontSize: 7.5,
+    fontWeight: '800',
+    color: '#854D0E',
+    letterSpacing: 0.8,
+  },
+  placaTexto: {
+    fontSize: 14.5,
+    fontWeight: '900',
+    color: '#1C1917',
+    letterSpacing: 1.2,
+  },
+  infoVehiculo: {
+    flex: 1,
+    gap: 2,
+  },
+  filaModeloYPaquete: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    flexWrap: 'wrap',
+  },
+  modeloTexto: {
+    fontSize: 15.5,
+    fontWeight: '700',
+    color: colores.texto,
+  },
+  badgeTipoLavado: {
+    backgroundColor: '#F1F5F9',
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 6,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+  },
+  textoTipoLavado: {
+    fontSize: 10.5,
+    fontWeight: '600',
+    color: colores.azulProfundo,
+  },
+  clienteTexto: {
+    fontSize: 12.5,
+    color: colores.textoSuave,
+  },
+  seccionRuta: {
+    backgroundColor: '#F8FAFC',
+    borderRadius: 14,
+    padding: 12,
+    gap: 10,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+  },
+  itemRuta: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 10,
+  },
+  iconoPuntoRecogida: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: '#E0F2FE',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 2,
+  },
+  lineaConectorRuta: {
+    width: 2,
+    height: 14,
+    backgroundColor: '#CBD5E1',
+    marginLeft: 13,
+    marginVertical: 1,
+  },
+  iconoPuntoLavadero: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: '#CCFBF1',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 2,
+  },
+  tituloLavadero: {
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: '#0D9488',
+  },
+  datosPunto: {
+    flex: 1,
+  },
+  tituloPunto: {
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: '#0369A1',
+  },
+  direccionTexto: {
+    fontSize: 13.5,
+    fontWeight: '600',
+    color: colores.texto,
+    marginTop: 2,
+    lineHeight: 18,
+  },
+  filaEstadoActual: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    gap: 8,
+    paddingTop: 8,
+    borderTopWidth: 1,
+    borderTopColor: '#EDF2F7',
   },
-  pillGpsEnServicio: {
+  pillEstado: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
-    backgroundColor: 'rgba(0, 200, 83, 0.12)',
+    gap: 5,
+    paddingVertical: 4,
     paddingHorizontal: 8,
-    paddingVertical: 3,
     borderRadius: 8,
-    borderWidth: 1,
-    borderColor: 'rgba(0, 200, 83, 0.25)',
   },
-  textoGpsEnServicio: {
-    ...tipografia.ayuda,
-    fontSize: 10.5,
-    color: '#008537',
-    fontWeight: '700',
-  },
-  textoEtapaActiva: {
-    ...tipografia.ayuda,
-    color: colores.azul,
+  textoEstado: {
+    fontSize: 11.5,
     fontWeight: '700',
     textTransform: 'capitalize',
+  },
+  idServicioTexto: {
+    fontSize: 11,
+    color: colores.textoSuave,
+    fontWeight: '600',
+  },
+  botonAccionPrincipal: {
+    backgroundColor: '#0284C7',
+    borderRadius: radio.boton,
+    paddingVertical: 12,
+    paddingHorizontal: 16,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    shadowColor: '#0284C7',
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.2,
+    shadowRadius: 6,
+    elevation: 3,
     marginTop: 2,
+  },
+  textoBotonAccion: {
+    fontSize: 14.5,
+    fontWeight: '700',
+    color: colores.blanco,
   },
 });

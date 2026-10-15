@@ -2,6 +2,7 @@ import React, { useRef, useImperativeHandle, forwardRef, useMemo, useEffect } fr
 import { StyleSheet, View, Platform, ActivityIndicator, Text } from 'react-native';
 // @ts-ignore
 import { WebView } from 'react-native-webview';
+import { MAPBOX_CONFIG } from '@/core/config/mapbox';
 import { colores } from '@/core/ui/tema';
 
 export interface MapaPinFijoProps {
@@ -14,16 +15,16 @@ export interface MapaPinFijoRef {
   moverA: (latitud: number, longitud: number) => void;
 }
 
-function generarHtmlLeaflet(latInicial: number, lngInicial: number): string {
+function generarHtmlMapbox(latInicial: number, lngInicial: number, token: string): string {
   return `
 <!DOCTYPE html>
 <html lang="es">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Mapa Pin Fijo</title>
-  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
-  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <title>Mapa Recogida Mapbox</title>
+  <link href="https://api.mapbox.com/mapbox-gl-js/v2.15.0/mapbox-gl.css" rel="stylesheet" />
+  <script src="https://api.mapbox.com/mapbox-gl-js/v2.15.0/mapbox-gl.js"></script>
   <style>
     * { margin: 0; padding: 0; box-sizing: border-box; }
     html, body {
@@ -33,6 +34,7 @@ function generarHtmlLeaflet(latInicial: number, lngInicial: number): string {
       overflow: hidden;
       touch-action: none;
       position: relative;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
     }
     #map {
       width: 100%;
@@ -43,131 +45,174 @@ function generarHtmlLeaflet(latInicial: number, lngInicial: number): string {
       right: 0;
       bottom: 0;
     }
-    
-    /* El pin fijo siempre calibrado con la punta exacta en el centro */
-    .pin-fijo {
+
+    /* Contenedor del Pin Fijo con microanimación interactiva de elevación y Pin Drop */
+    .pin-container {
       position: absolute;
       top: 50%;
       left: 50%;
-      /* La aguja física del SVG está exactamente en Y=21 de un viewBox de 24 (87.5% de la altura).
-         Al trasladar en -87.5%, la punta descansa exactamente en top: 50%, left: 50% */
-      transform: translate(-50%, -87.5%);
+      /* La punta inferior de la aguja física descansa exactamente en el centro (50%, 50%) */
+      transform: translate(-50%, -100%);
       z-index: 1000;
       pointer-events: none;
-      filter: drop-shadow(0 3px 6px rgba(0,0,0,0.35));
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-end;
+      transition: transform 0.22s cubic-bezier(0.25, 1, 0.5, 1);
     }
 
-    /* Controles compactos */
-    .leaflet-control-zoom {
-      border: none !important;
-      box-shadow: 0 2px 8px rgba(0,0,0,0.15) !important;
-      border-radius: 8px !important;
-      overflow: hidden;
-      margin-top: 16px !important;
+    .pin-svg {
+      filter: drop-shadow(0 4px 8px rgba(11, 61, 145, 0.35));
+      transition: transform 0.22s ease-out;
+      transform-origin: bottom center;
     }
-    .leaflet-control-zoom a {
-      background-color: #ffffff !important;
-      color: #1A2530 !important;
-      width: 30px !important;
-      height: 30px !important;
-      line-height: 30px !important;
-      font-size: 15px !important;
+
+    .pin-sombra {
+      width: 14px;
+      height: 5px;
+      background: rgba(13, 27, 42, 0.28);
+      border-radius: 50%;
+      margin-top: -2px;
+      transition: transform 0.22s ease-out, opacity 0.22s ease-out;
+      transform-origin: center center;
     }
-    .leaflet-control-attribution {
+
+    /* Estado elevado cuando el usuario mueve/arrastra el mapa (estilo Rappi) */
+    .pin-container.arrastrando {
+      transform: translate(-50%, -125%);
+    }
+    .pin-container.arrastrando .pin-svg {
+      transform: scale(1.1);
+    }
+    .pin-container.arrastrando .pin-sombra {
+      transform: scale(0.55);
+      opacity: 0.15;
+    }
+
+    /* Efecto rebote suave al aterrizar (Pin Drop) */
+    @keyframes pinDrop {
+      0% {
+        transform: translate(-50%, -125%) scale(1.1);
+      }
+      50% {
+        transform: translate(-50%, -96%) scale(0.96);
+      }
+      75% {
+        transform: translate(-50%, -102%) scale(1.02);
+      }
+      100% {
+        transform: translate(-50%, -100%) scale(1);
+      }
+    }
+
+    .pin-container.rebotando {
+      animation: pinDrop 0.35s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+    }
+
+    /* Ocultar logo y atribuciones redundantes para mantener la vista limpia */
+    .mapboxgl-ctrl-bottom-left, .mapboxgl-ctrl-bottom-right {
+      display: none !important;
+    }
+    .mapboxgl-ctrl-attrib {
       display: none !important;
     }
   </style>
 </head>
 <body>
   <div id="map"></div>
-  
-  <!-- Imagen del pin flotante: aguja con punta en x=12, y=21 -->
-  <svg class="pin-fijo" width="40" height="40" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-    <path d="M12 21C16 16.8 19 12.8 19 9C19 5.13401 15.866 2 12 2C8.13401 2 5 5.13401 5 9C5 12.8 8 16.8 12 21Z" fill="#D32F2F" stroke="#FFFFFF" stroke-width="2" stroke-linejoin="round"/>
-    <circle cx="12" cy="9" r="3" fill="#FFFFFF"/>
-  </svg>
+
+  <!-- Pin interactivo centrado con aguja calibrada en punta -->
+  <div class="pin-container" id="pinContainer">
+    <svg class="pin-svg" width="40" height="48" viewBox="0 0 24 30" fill="none" xmlns="http://www.w3.org/2000/svg">
+      <path d="M12 0C5.37258 0 0 5.37258 0 12C0 19.5 12 30 12 30C12 30 24 19.5 24 12C24 5.37258 18.6274 0 12 0Z" fill="#1565C0"/>
+      <circle cx="12" cy="11" r="5" fill="#FFFFFF"/>
+      <circle cx="12" cy="11" r="2.5" fill="#0B3D91"/>
+    </svg>
+    <div class="pin-sombra"></div>
+  </div>
 
   <script>
-    var map = L.map('map', {
-      zoomControl: true,
-      maxBoundsViscosity: 1.0
-    }).setView([${latInicial}, ${lngInicial}], 15);
+    var map;
+    var pinEl = document.getElementById('pinContainer');
 
-    // Restringir a Manizales y su área metropolitana
-    var maxBounds = L.latLngBounds([[4.90, -75.70], [5.25, -75.35]]);
-    map.setMaxBounds(maxBounds);
+    try {
+      mapboxgl.accessToken = "${token}";
 
-    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      maxZoom: 19
-    }).addTo(map);
+      map = new mapboxgl.Map({
+        container: 'map',
+        style: 'mapbox://styles/mapbox/streets-v12',
+        center: [${lngInicial}, ${latInicial}],
+        zoom: 15.5,
+        maxBounds: [[-75.75, 4.88], [-75.30, 5.28]],
+        attributionControl: false
+      });
 
-    function sincronizarTamano() {
-      if (map) {
-        map.invalidateSize({ pan: false });
+      // Controles compactos
+      map.addControl(new mapboxgl.NavigationControl({ showCompass: false }), 'top-right');
+
+      function sincronizarTamano() {
+        if (map) map.resize();
       }
-    }
 
-    // ResizeObserver para mantener Leaflet alineado con el layout del contenedor
-    if (window.ResizeObserver) {
-      var ro = new ResizeObserver(function() {
+      window.addEventListener('resize', sincronizarTamano);
+      setTimeout(sincronizarTamano, 250);
+      setTimeout(sincronizarTamano, 600);
+
+      function reportarCoordenadas() {
+        if (!map) return;
+        var center = map.getCenter();
+        var payload = JSON.stringify({
+          tipo: 'COORDS',
+          latitud: center.lat,
+          longitud: center.lng
+        });
+        if (window.ReactNativeWebView) {
+          window.ReactNativeWebView.postMessage(payload);
+        } else if (window.parent) {
+          window.parent.postMessage(payload, '*');
+        }
+      }
+
+      // Animación interactiva: eleva el pin al comenzar el movimiento
+      map.on('movestart', function() {
+        if (pinEl) {
+          pinEl.classList.remove('rebotando');
+          pinEl.classList.add('arrastrando');
+        }
+      });
+
+      // Animación interactiva: deja caer el pin (pin drop) al detenerse y reporta coordenadas
+      map.on('moveend', function() {
+        if (pinEl) {
+          pinEl.classList.remove('arrastrando');
+          pinEl.classList.add('rebotando');
+        }
+        reportarCoordenadas();
+      });
+
+      // Reporte inicial tras carga del estilo
+      map.on('load', function() {
         sincronizarTamano();
+        reportarCoordenadas();
       });
-      var mapEl = document.getElementById('map');
-      if (mapEl) ro.observe(mapEl);
-    }
-    window.addEventListener('resize', sincronizarTamano);
-    setTimeout(sincronizarTamano, 200);
-    setTimeout(sincronizarTamano, 500);
 
-    // Cálculo matemático: coordenadas del píxel EXACTO donde apunta la aguja del pin
-    function obtenerCoordenadasDelPin() {
-      var mapEl = document.getElementById('map');
-      var pinEl = document.querySelector('.pin-fijo');
-      if (!mapEl || !pinEl) return map.getCenter();
-
-      sincronizarTamano();
-
-      var mapRect = mapEl.getBoundingClientRect();
-      var pinRect = pinEl.getBoundingClientRect();
-
-      // Centro horizontal del pin y punta física de la aguja (87.5% de su altura)
-      var puntaX = (pinRect.left + pinRect.width / 2) - mapRect.left;
-      var puntaY = (pinRect.top + pinRect.height * (21 / 24)) - mapRect.top;
-
-      return map.containerPointToLatLng(L.point(puntaX, puntaY));
+    } catch (e) {
+      console.error('Error inicializando Mapbox GL:', e);
     }
 
-    function reportarCoordenadas() {
-      var coords = obtenerCoordenadasDelPin();
-      var payload = JSON.stringify({
-        tipo: 'COORDS',
-        latitud: coords.lat,
-        longitud: coords.lng
-      });
-      if (window.ReactNativeWebView) {
-        window.ReactNativeWebView.postMessage(payload);
-      } else if (window.parent) {
-        window.parent.postMessage(payload, '*');
-      }
-    }
-
-    // Reportar inicialmente tras sincronizar el tamaño
-    setTimeout(function() {
-      sincronizarTamano();
-      reportarCoordenadas();
-    }, 400);
-
-    map.on('moveend', function() {
-      reportarCoordenadas();
-    });
-
-    // Recibir mensajes desde React Native (mover cámara)
+    // Recibir comandos desde React Native (ej. moverA)
     function procesarMensaje(data) {
       try {
         var msg = typeof data === 'string' ? JSON.parse(data) : data;
-        if (msg.tipo === 'MOVER_A') {
-          sincronizarTamano();
-          map.flyTo([msg.latitud, msg.longitud], 16, { animate: true, duration: 1.0 });
+        if (msg.tipo === 'MOVER_A' && map) {
+          map.resize();
+          map.flyTo({
+            center: [msg.longitud, msg.latitud],
+            zoom: 16,
+            essential: true,
+            duration: 1000
+          });
         }
       } catch (err) {}
     }
@@ -183,7 +228,6 @@ function generarHtmlLeaflet(latInicial: number, lngInicial: number): string {
 export const MapaPinFijo = forwardRef<MapaPinFijoRef, MapaPinFijoProps>(
   function MapaPinFijo({ onCoordenadas, latitudInicial = 5.0689, longitudInicial = -75.5173 }, ref) {
     const webViewRef = useRef<WebView>(null);
-    // Guardar las coordenadas de montaje para no regenerar el HTML en re-renders subsecuentes
     const coordsMontajeRef = useRef({
       lat: latitudInicial ?? 5.0689,
       lng: longitudInicial ?? -75.5173,
@@ -203,11 +247,14 @@ export const MapaPinFijo = forwardRef<MapaPinFijoRef, MapaPinFijoProps>(
       },
     }));
 
-    // El HTML base se memoiza sin dependencias para que el WebView NO se recargue
-    // al cambiar las coordenadas en el estado padre. Las actualizaciones de posición
-    // se manejan exclusivamente a través de moverA (postMessage).
+    // HTML base memoizado con el token de Mapbox
     const htmlContent = useMemo(
-      () => generarHtmlLeaflet(coordsMontajeRef.current.lat, coordsMontajeRef.current.lng),
+      () =>
+        generarHtmlMapbox(
+          coordsMontajeRef.current.lat,
+          coordsMontajeRef.current.lng,
+          MAPBOX_CONFIG.accessToken,
+        ),
       [],
     );
 
@@ -233,7 +280,7 @@ export const MapaPinFijo = forwardRef<MapaPinFijoRef, MapaPinFijoProps>(
             id="mapa-iframe"
             srcDoc={htmlContent}
             style={{ width: '100%', height: '100%', border: 'none' }}
-            title="Mapa Pin Fijo"
+            title="Mapa Pin Fijo Mapbox"
           />
         </View>
       );
@@ -259,12 +306,12 @@ export const MapaPinFijo = forwardRef<MapaPinFijoRef, MapaPinFijoProps>(
               if (msg.tipo === 'COORDS' && onCoordenadas) {
                 onCoordenadas({ latitud: msg.latitud, longitud: msg.longitud });
               }
-            } catch (err) {}
+            } catch {}
           }}
           renderLoading={() => (
             <View style={styles.cargando}>
               <ActivityIndicator size="small" color={colores.azul} />
-              <Text style={styles.textoCargando}>Cargando mapa...</Text>
+              <Text style={styles.textoCargando}>Cargando mapa Mapbox...</Text>
             </View>
           )}
         />
@@ -276,9 +323,9 @@ export const MapaPinFijo = forwardRef<MapaPinFijoRef, MapaPinFijoProps>(
 const styles = StyleSheet.create({
   contenedor: {
     flex: 1,
-    minHeight: 250,
+    minHeight: 260,
     backgroundColor: '#E4ECF5',
-    borderRadius: 8,
+    borderRadius: 14,
     overflow: 'hidden',
   },
   webview: {

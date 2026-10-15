@@ -920,7 +920,14 @@ export class DiditLicenciaService {
       latitud_entrega: number;
       longitud_entrega: number;
       fecha_hora_recogida: string;
+      indicaciones_acceso?: string | null;
       created_at: string;
+      precio?: number;
+      lavadero_id?: string | null;
+      vehiculos?: { placa?: string; marca?: string; linea?: string } | { placa?: string; marca?: string; linea?: string }[] | null;
+      tipos_lavado?: { nombre?: string } | { nombre?: string }[] | null;
+      clientes?: { nombre?: string; apellido?: string } | { nombre?: string; apellido?: string }[] | null;
+      lavaderos?: { nombre?: string; direccion?: string } | { nombre?: string; direccion?: string }[] | null;
     } | null;
   }> {
     if (user.role !== 'conductor') {
@@ -940,7 +947,7 @@ export class DiditLicenciaService {
     const { data: servicio, error: errorServicio } = await this.admin
       .from('servicios')
       .select(
-        'id, cliente_id, vehiculo_id, tipo_lavado_id, estado, direccion_recogida, latitud_recogida, longitud_recogida, direccion_entrega, latitud_entrega, longitud_entrega, fecha_hora_recogida, created_at',
+        'id, cliente_id, vehiculo_id, tipo_lavado_id, lavadero_id, estado, direccion_recogida, latitud_recogida, longitud_recogida, direccion_entrega, latitud_entrega, longitud_entrega, fecha_hora_recogida, indicaciones_acceso, created_at, precio, vehiculos(placa, marca, linea), tipos_lavado(nombre), clientes(nombre, apellido), lavaderos(nombre, direccion)',
       )
       .eq('conductor_id', conductor.id)
       .in('estado', [
@@ -964,7 +971,7 @@ export class DiditLicenciaService {
     return {
       conductor_id: conductor.id,
       estado_disponibilidad: conductor.estado_disponibilidad,
-      servicio: servicio ?? null,
+      servicio: (servicio as any) ?? null,
     };
   }
 
