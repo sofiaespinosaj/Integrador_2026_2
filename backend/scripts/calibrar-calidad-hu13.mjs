@@ -3,7 +3,10 @@
 // validador que usa el backend y muestra métricas y veredicto con los umbrales actuales.
 //
 // Uso (desde backend/), con el backend compilado (dist, o una carpeta temporal como en medir-decodificacion-hu13.mjs):
-//   node scripts/calibrar-calidad-hu13.mjs <carpeta-con-fotos> [--dist=dist] [--orientacion=cualquiera|apaisada|vertical]
+//   node scripts/calibrar-calidad-hu13.mjs <carpeta-con-fotos> [--dist=dist] [--orientacion=cualquiera|apaisada|vertical] [--ignorar-resolucion]
+//
+// --ignorar-resolucion: para fotos pequeñas (p. ej. bajadas de internet) que la regla de resolución rechazaría: mide solo nitidez y
+// exposición, sin avisar por resolución. No sustituye la prueba con fotos de cámara.
 //
 // Nombres: si empiezan por «buena» o «mala» (p. ej. buena_frente.jpg, mala_borrosa.jpg) el script compara el veredicto con lo que
 // esperas y propone un umbral de nitidez cuando buenas y malas se separan. Sin prefijo, solo muestra las métricas.
@@ -29,6 +32,7 @@ if (estaDentroDe(carpeta, raizRepo)) {
   console.error(`La carpeta de fotos está dentro del repositorio (${raizRepo}). Usa una carpeta FUERA de él: las fotos reales no se versionan.`);
   process.exit(1);
 }
+const ignorarResolucion = argumentos.includes('--ignorar-resolucion');
 const orientacion = opcion('orientacion', 'cualquiera');
 if (!['cualquiera', 'apaisada', 'vertical'].includes(orientacion)) {
   console.error('--orientacion debe ser cualquiera, apaisada o vertical');
@@ -37,6 +41,7 @@ if (!['cualquiera', 'apaisada', 'vertical'].includes(orientacion)) {
 const dist = resolve(opcion('dist', 'dist'));
 const cargar = (rel) => import(pathToFileURL(join(dist, rel)).href);
 const { ValidadorCalidadJpegJs } = await cargar('inspecciones/infrastructure/validador-calidad-jpegjs.js');
+const { evaluarCalidad } = await cargar('inspecciones/domain/metricas-imagen.js');
 const { UMBRALES_CALIDAD, UMBRALES_PROVISIONALES } = await cargar('inspecciones/domain/umbrales-calidad.js');
 
 const LADO_LARGO_APP = 1600;
@@ -50,7 +55,7 @@ if (archivos.length === 0) {
 }
 
 console.log('=== HU13 · T60 · calibración de calidad con fotos reales ===');
-console.log(`Carpeta: ${carpeta} · ${archivos.length} fotos · orientación esperada: ${orientacion}`);
+console.log(`Carpeta: ${carpeta} · ${archivos.length} fotos · orientación esperada: ${orientacion}${ignorarResolucion ? ' · SIN regla de resolución' : ''}`);
 console.log(`Umbrales actuales${UMBRALES_PROVISIONALES ? ' (PROVISIONALES)' : ''}: ${JSON.stringify(UMBRALES_CALIDAD)}`);
 console.log('Cada foto se reduce a lado largo 1600 y se re-codifica a JPEG 0,8 sin EXIF, como en la app. La rotación EXIF no se aplica aquí.');
 console.log('');
@@ -65,7 +70,9 @@ for (const nombre of archivos) {
     const original = jpeg.decode(readFileSync(join(carpeta, nombre)), { useTArray: true, formatAsRGBA: true, maxResolutionInMP: 64, maxMemoryUsageInMB: 1024 });
     const chica = reducirRGBA(original.data, original.width, original.height, LADO_LARGO_APP);
     const preparada = jpeg.encode({ data: chica.datos, width: chica.ancho, height: chica.alto }, CALIDAD_APP).data;
-    const r = await validador.validar(Buffer.from(preparada), orientacion);
+    const r = ignorarResolucion
+      ? evaluarCalidad({ ancho: chica.ancho, alto: chica.alto, datos: chica.datos }, orientacion, { ...UMBRALES_CALIDAD, ladoLargoMinimo: 0, ladoLargoAdvertencia: 0 })
+      : await validador.validar(Buffer.from(preparada), orientacion);
     const m = r.metricas;
     fila.nitidez = m?.nitidez ?? null;
     fila.linea = m
