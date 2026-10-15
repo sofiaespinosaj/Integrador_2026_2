@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { Logger } from '@nestjs/common';
 import { buscarAngulo } from '../domain/plantilla-angulos.js';
-import { FALLAS_DURAS } from '../domain/problemas.js';
+import { ADVERTENCIAS, FALLAS_DURAS } from '../domain/problemas.js';
 import { puedeCapturar, puedeSubirToma } from '../domain/reglas-captura.js';
 import { LIMITES_INSPECCION } from '../domain/umbrales-calidad.js';
 import type { LimitadorSubidas } from '../infrastructure/limitador-subidas.js';
@@ -9,6 +9,7 @@ import { cargarServicioAutorizado, exigir, type Actor } from './acceso.js';
 import { AlmacenFotos } from './almacen-fotos.js';
 import { ErrorInspeccion, fallaDuraAError, traducirErrorBase } from './errores-inspeccion.js';
 import { InspeccionesRepositorio } from './inspecciones.repositorio.js';
+import { RevisorContenidoDesactivado, type RevisorContenidoImagen } from './revisor-contenido-imagen.js';
 import { ValidadorCalidadImagen, type ResultadoValidacion } from './validador-calidad-imagen.js';
 import { vistaToma, type VistaToma } from './vista-inspeccion.js';
 
@@ -20,6 +21,8 @@ import { vistaToma, type VistaToma } from './vista-inspeccion.js';
 //     (un reintento no gasta cupo); si la clave es de otro ángulo u otra inspección → 409;
 //  5. tope de tomas por ángulo (409) y cupo de subidas por usuario (429), ANTES del análisis, que es lo caro;
 //  6. análisis de calidad: una falla dura no guarda NADA (ni objeto ni fila ni la cabecera);
+//     Si la revisión de contenido (visión) dice que NO es un vehículo, se agrega la advertencia NO_ES_VEHICULO (aceptable, no bloquea);
+//     si esa revisión no se puede hacer, la foto sigue como si no existiera;
 //  7. se sube a Storage la versión LIMPIA (sin EXIF/GPS y sin datos pegados) con una ruta opaca y se registra en la base.
 //  8. COMPENSACIÓN (T24): si Storage funcionó y la base falló —o ya tenía esa toma por una carrera— se BORRA el objeto recién subido;
 //     si ni el borrado se puede, se avisa con HUERFANO_PENDIENTE (solo el id de la inspección, nunca la ruta) para la limpieza de
@@ -51,6 +54,8 @@ export class SubirTomaUseCase {
     // Identificador aleatorio del objeto en Storage (nunca la placa ni el ángulo).
     private readonly generarId: () => string = randomUUID,
     private readonly logger: Pick<Logger, 'warn'> = new Logger(SubirTomaUseCase.name),
+    // Revisión de contenido; apagada por defecto.
+    private readonly revisor: RevisorContenidoImagen = new RevisorContenidoDesactivado(),
   ) {}
 
   async execute(entrada: EntradaSubirToma): Promise<ResultadoSubirToma> {
@@ -83,6 +88,9 @@ export class SubirTomaUseCase {
     const validacion = await this.analizar(archivo, plantilla.orientacion);
     if (!validacion.guardable || !validacion.limpio) throw fallaDuraAError(validacion.fallaDura ?? FALLAS_DURAS.FOTO_ILEGIBLE);
 
+    const noEsVehiculo = (await this.revisarContenido(validacion.limpio)) === false;
+    const problemas = noEsVehiculo ? [ADVERTENCIAS.NO_ES_VEHICULO, ...validacion.problemas] : validacion.problemas;
+
     inspeccion ??= await this.repositorio.abrirInspeccion(servicioId);
     const ruta = `${inspeccion.id}/${this.generarId()}.jpg`;
     await this.almacen.subir(ruta, validacion.limpio);
@@ -95,8 +103,8 @@ export class SubirTomaUseCase {
         claveToma,
         ruta,
         metricas: validacion.metricas ? { ...validacion.metricas } : null,
-        aceptable: validacion.aceptable,
-        problemas: validacion.problemas.map((p) => ({ codigo: p.codigo, texto: p.texto })),
+        aceptable: validacion.aceptable && !noEsVehiculo,
+        problemas: problemas.map((p) => ({ codigo: p.codigo, texto: p.texto })),
         maxIntentos: LIMITES_INSPECCION.maxIntentosPorAngulo,
       });
     } catch (error) {
@@ -114,6 +122,16 @@ export class SubirTomaUseCase {
       await this.almacen.borrar(ruta);
     } catch {
       this.logger.warn(`HUERFANO_PENDIENTE inspeccion=${inspeccionId}`);
+    }
+  }
+
+  // true = es un vehículo, false = no lo es, null = no se pudo revisar. Nunca lanza: la revisión es una ayuda, no un candado.
+  private async revisarContenido(jpeg: Buffer): Promise<boolean | null> {
+    try {
+      const r = await this.revisor.revisar(jpeg);
+      return r === null ? null : r.esVehiculo;
+    } catch {
+      return null;
     }
   }
 

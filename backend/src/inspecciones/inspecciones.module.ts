@@ -1,5 +1,5 @@
 import { Module } from '@nestjs/common';
-import { ConfigModule } from '@nestjs/config';
+import { ConfigModule, ConfigService } from '@nestjs/config';
 import { AbrirInspeccionUseCase } from './application/abrir-inspeccion.use-case.js';
 import { AlmacenFotos } from './application/almacen-fotos.js';
 import { CerrarInspeccionUseCase } from './application/cerrar-inspeccion.use-case.js';
@@ -9,8 +9,10 @@ import { InspeccionesRepositorio } from './application/inspecciones.repositorio.
 import { ObtenerInspeccionUseCase } from './application/obtener-inspeccion.use-case.js';
 import { ObtenerUrlFotoUseCase } from './application/obtener-url-foto.use-case.js';
 import { SubirTomaUseCase } from './application/subir-toma.use-case.js';
+import { RevisorContenidoDesactivado, RevisorContenidoImagen } from './application/revisor-contenido-imagen.js';
 import { ValidadorCalidadImagen } from './application/validador-calidad-imagen.js';
 import { LimitadorSubidas } from './infrastructure/limitador-subidas.js';
+import { RevisorContenidoVision } from './infrastructure/revisor-contenido-vision.js';
 import { SupabaseAlmacenFotos } from './infrastructure/supabase-almacen-fotos.js';
 import { SupabaseInspeccionesRepositorio } from './infrastructure/supabase-inspecciones.repositorio.js';
 import { ValidadorCalidadEnTrabajador } from './infrastructure/validador-calidad-en-trabajador.js';
@@ -28,11 +30,29 @@ import { InspeccionesController } from './presentation/inspecciones.controller.j
     { provide: ValidadorCalidadImagen, useFactory: () => new ValidadorCalidadEnTrabajador() },
     // Cupo de subidas por conductor, en memoria (ver limitador-subidas.ts: se reinicia con el contenedor).
     { provide: LimitadorSubidas, useFactory: () => new LimitadorSubidas() },
+    // Revisión de contenido con visión (¿es un vehículo?). Solo se activa con VISION_API_KEY, VISION_BASE_URL y VISION_MODEL, y sin
+    // VISION_ACTIVA=false; apagada no envía nada a nadie.
+    {
+      provide: RevisorContenidoImagen,
+      useFactory: (config: ConfigService) => {
+        const llave = config.get<string>('VISION_API_KEY');
+        const baseUrl = config.get<string>('VISION_BASE_URL');
+        const modelo = config.get<string>('VISION_MODEL');
+        if (!llave || !baseUrl || !modelo || config.get<string>('VISION_ACTIVA') === 'false') return new RevisorContenidoDesactivado();
+        return new RevisorContenidoVision({ baseUrl, modelo, llave });
+      },
+      inject: [ConfigService],
+    },
     {
       provide: SubirTomaUseCase,
-      useFactory: (repositorio: InspeccionesRepositorio, almacen: AlmacenFotos, validador: ValidadorCalidadImagen, limitador: LimitadorSubidas) =>
-        new SubirTomaUseCase(repositorio, almacen, validador, limitador),
-      inject: [InspeccionesRepositorio, AlmacenFotos, ValidadorCalidadImagen, LimitadorSubidas],
+      useFactory: (
+        repositorio: InspeccionesRepositorio,
+        almacen: AlmacenFotos,
+        validador: ValidadorCalidadImagen,
+        limitador: LimitadorSubidas,
+        revisor: RevisorContenidoImagen,
+      ) => new SubirTomaUseCase(repositorio, almacen, validador, limitador, undefined, undefined, revisor),
+      inject: [InspeccionesRepositorio, AlmacenFotos, ValidadorCalidadImagen, LimitadorSubidas, RevisorContenidoImagen],
     },
     AbrirInspeccionUseCase,
     ObtenerInspeccionUseCase,

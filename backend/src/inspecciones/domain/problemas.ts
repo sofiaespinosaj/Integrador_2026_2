@@ -22,6 +22,8 @@ export const ADVERTENCIAS = Object.freeze({
   // El texto exacto depende de la orientación esperada del ángulo: ver textoOrientacion().
   ORIENTACION: advertencia('ORIENTACION', 'Gira el celular en horizontal.'),
   SIN_DETALLE: advertencia('SIN_DETALLE', 'No se distingue detalle. Acércate o muestra otra parte.'),
+  // La agrega la revisión de contenido (visión), no las métricas de calidad: ver application/revisor-contenido-imagen.ts.
+  NO_ES_VEHICULO: advertencia('NO_ES_VEHICULO', 'No parece un vehículo. Toma la foto del carro.'),
 });
 
 export const FALLAS_DURAS = Object.freeze({

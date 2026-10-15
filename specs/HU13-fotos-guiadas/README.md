@@ -29,6 +29,17 @@ El backend decodifica el JPEG con `jpeg-js@0.4.4` y mide **métricas clásicas y
 - Antes de decodificar se **limpia** el JPEG (sin EXIF/IPTC/comentarios): lo que se mide es exactamente lo que se guarda.
 - Límites: 5 MB, **6 MP**, 6000 px por lado, 160 MB de memoria del decodificador.
 
+### Revisión de contenido con visión (¿es un vehículo?)
+
+Las métricas clásicas no saben QUÉ hay en la foto: un teclado nítido y bien iluminado pasaba. Por eso, después de las métricas de calidad, el backend le pregunta a un modelo de visión del proveedor (servicio de Kavanti, API compatible con OpenAI, modelo `deepseek-v4.1-flash`) si la foto es de un vehículo o de una parte de él. Si responde que NO, la toma se guarda con la advertencia aceptable **`NO_ES_VEHICULO`** («No parece un vehículo. Toma la foto del carro.»): no bloquea, igual que los demás avisos.
+
+- **Es una ayuda, no un candado.** Si el servicio está apagado, caído, tarda más de 12 s o responde algo ilegible, la foto sigue su curso sin esta revisión (y solo se registra un código, nunca la llave, la foto ni la respuesta).
+- **Qué se envía:** la foto ya LIMPIA (sin EXIF ni GPS) de lado largo máximo 1600 px, codificada en la petición; nada más (ni ids, ni placa escrita, ni datos del cliente). Una falla dura de calidad no envía nada.
+- **Configuración** (solo en el backend, `backend/.env`; ver `.env.example`): `VISION_BASE_URL`, `VISION_MODEL`, `VISION_API_KEY`. Sin esas tres, o con `VISION_ACTIVA=false`, queda apagada. La llave NO va en el repositorio ni en la app.
+- **Medido el 2026-10-15:** 18 de 18 fotos de carros de internet reconocidas como vehículo, y un teclado dibujado como no vehículo; 1,3 a 8 s por foto (~3 s en promedio), que se suman a la subida.
+- **Límites:** reconoce el tipo de objeto, no el ángulo ni el daño; un modelo puede equivocarse (por ejemplo, con un carro muy de cerca o una foto con texto que intente engañarlo), por eso solo avisa. Las fotos salen a un servicio fuera de Colombia (región `ap-southeast-1`): el consentimiento y el aviso de privacidad (RF-51) y si el proveedor guarda o reutiliza las imágenes siguen **pendientes de Credilondon y de la titular**.
+- **Para `test:hu13`:** sus imágenes sintéticas no son carros, así que con la revisión activa saldrían con `NO_ES_VEHICULO`. Arranca el backend de la prueba con `VISION_ACTIVA=false`.
+
 ### Costo medido de decodificar
 
 Medido con JPEG sintéticos de lo que sube la app (Intel Core i5-10300H, Node 22): el análisis cuesta **108–230 ms (p50) y 122–273 ms (p95)**, ~80 % en la decodificación (JavaScript puro), y bloquea el hilo principal 115–238 ms. Por eso el análisis corre en un **pool de 2 `worker_threads`** (límite de memoria por trabajador, 20 s de tiempo máximo): el bucle de eventos no se bloquea más de 50 ms. Detalle en `design.md` §6.6. Un servidor real puede ser más lento.

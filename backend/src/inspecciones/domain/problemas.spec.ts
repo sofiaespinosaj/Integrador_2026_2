@@ -2,8 +2,9 @@ import { ADVERTENCIAS, buscarProblema, FALLAS_DURAS, textoOrientacion, todosLosP
 
 // HU13 · RF-18, RF-19. Textos claros en español para el conductor; ninguno puede mostrar NaN/undefined/null.
 describe('catálogo de problemas de calidad (HU13)', () => {
-  it('advertencias: las seis acordadas, con el texto del diseño', () => {
-    expect(Object.keys(ADVERTENCIAS).sort()).toEqual(['BORROSA', 'ORIENTACION', 'OSCURA', 'QUEMADA', 'RESOLUCION_BAJA', 'SIN_DETALLE']);
+  it('advertencias: las seis de calidad más la de contenido (NO_ES_VEHICULO), con el texto del diseño', () => {
+    expect(Object.keys(ADVERTENCIAS).sort()).toEqual(['BORROSA', 'NO_ES_VEHICULO', 'ORIENTACION', 'OSCURA', 'QUEMADA', 'RESOLUCION_BAJA', 'SIN_DETALLE']);
+    expect(ADVERTENCIAS.NO_ES_VEHICULO.texto).toBe('No parece un vehículo. Toma la foto del carro.');
     expect(ADVERTENCIAS.BORROSA.texto).toBe('Se ve borrosa. Sostén firme el celular y repite.');
     expect(ADVERTENCIAS.OSCURA.texto).toBe('Está muy oscura. Busca más luz o enciende el flash.');
     expect(ADVERTENCIAS.QUEMADA.texto).toBe('Tiene demasiada luz o contraluz. Cambia el ángulo.');
