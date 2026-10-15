@@ -25,7 +25,7 @@ describe('umbrales de calidad (HU13)', () => {
       tamanoTrabajo: 1024,
       tesela: 64,
       percentilNitidez: 95,
-      nitidezMin: 60,
+      nitidezMin: 150,
       luminanciaOscura: 20,
       maxOscuros: 0.4,
       luminanciaClara: 235,

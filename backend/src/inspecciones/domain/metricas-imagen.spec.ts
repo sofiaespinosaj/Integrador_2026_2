@@ -347,8 +347,9 @@ describe('evaluarCalidad · bordes de cada umbral (justo debajo, igual y justo e
       expect(r.metricas.nitidez).toBeCloseTo(64, 9);
     });
 
-    it('con los umbrales provisionales, d = 2 (varianza 64) pasa y d = 1 (varianza 16) es borrosa', () => {
-      expect(codigos(evaluarCalidad(tablero(1024, 768, 2), 'apaisada'))).not.toContain('BORROSA');
+    it('con los umbrales provisionales (nitidezMin 150): d = 4 (varianza 256) pasa; d = 3 (144) y d = 1 (16) son borrosas', () => {
+      expect(codigos(evaluarCalidad(tablero(1024, 768, 4), 'apaisada'))).not.toContain('BORROSA');
+      expect(codigos(evaluarCalidad(tablero(1024, 768, 3), 'apaisada'))).toContain('BORROSA');
       expect(codigos(evaluarCalidad(tablero(1024, 768, 1), 'apaisada'))).toContain('BORROSA');
     });
   });

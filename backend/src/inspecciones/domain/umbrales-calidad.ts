@@ -1,8 +1,11 @@
 // HU13 — UMBRALES de calidad de imagen y límites del archivo, en UN solo lugar (RF-17). Ningún otro archivo del módulo puede
 // escribir estos números (lo vigila modulo-inspecciones.fuente.spec.ts).
 //
-// ⚠ PROVISIONALES: salen del diseño, no de fotos reales. Se calibran en la entrega 3 con ~30 fotos buenas y malas que aporta la
-// titular (fuera del repositorio), incluidos carros de colores lisos. Hasta entonces UMBRALES_PROVISIONALES es true.
+// ⚠ PROVISIONALES. Calibración parcial (T62, 2026-10-15) con 30 fotos que aportó la titular: 19 de internet y 11 de celular. Con las
+// 7 fotos buenas de celular (1200 px, nitidez 1511–17256, incluidos un carro beige y uno plateado) no hubo falsos avisos de nitidez.
+// Ninguna foto era realmente borrosa: `nitidezMin` pasó de 60 a 150 con desenfoque SIMULADO (deja 10 veces de margen sobre la foto de
+// celular menos nítida y marca desenfoque moderado). Falta confirmarlo con fotos movidas de verdad, y los demás umbrales (exposición,
+// resolución) siguen sin calibrar con fotos de cámara; por eso UMBRALES_PROVISIONALES sigue en true.
 export const UMBRALES_PROVISIONALES = true;
 
 export const UMBRALES_CALIDAD = Object.freeze({
@@ -12,7 +15,7 @@ export const UMBRALES_CALIDAD = Object.freeze({
   tamanoTrabajo: 1024,
   tesela: 64,
   percentilNitidez: 95,
-  nitidezMin: 60,
+  nitidezMin: 150,
   // Exposición (sobre el gris de trabajo, 0-255): fracción de píxeles muy oscuros y muy claros que se tolera.
   luminanciaOscura: 20,
   maxOscuros: 0.4,

@@ -35,7 +35,7 @@ Medido con JPEG sintéticos de lo que sube la app (Intel Core i5-10300H, Node 22
 
 ### Umbrales y cómo recalibrar
 
-Todos los números viven en `backend/src/inspecciones/domain/umbrales-calidad.ts` (`UMBRALES_CALIDAD`). **Hoy son provisionales** (`UMBRALES_PROVISIONALES = true`): salen del diseño, no de fotos reales. Limitación conocida: un carro de color liso puede pasar como nítido, y uno muy blanco o muy negro puede dar avisos de exposición.
+Todos los números viven en `backend/src/inspecciones/domain/umbrales-calidad.ts` (`UMBRALES_CALIDAD`). **Hoy son provisionales** (`UMBRALES_PROVISIONALES = true`). Calibración parcial del 2026-10-15 con 30 fotos (19 de internet, 11 de celular): las 7 fotos buenas de celular, incluidos un carro beige y uno plateado, no dieron falsos avisos de nitidez; `nitidezMin` subió de 60 a **150** con desenfoque simulado, porque no había fotos realmente borrosas. Falta confirmarlo con fotos movidas de verdad y calibrar exposición y resolución con fotos de cámara. El análisis clásico **no** detecta mal encuadre, inclinación ni fotos nocturnas bien iluminadas. Limitación conocida: un carro de color liso puede pasar como nítido, y uno muy blanco o muy negro puede dar avisos de exposición.
 
 Para recalibrar:
 
