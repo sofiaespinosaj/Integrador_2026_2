@@ -1,10 +1,11 @@
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import { useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Boton } from '@/core/ui/Boton';
 import { colores, radio, tipografia } from '@/core/ui/tema';
+import { useOrientacionCaptura } from '../application/useOrientacionCaptura';
 import { textoIntento, tituloAngulo } from '../domain/inspeccion';
 import type { EstadoSubida } from '../domain/subida';
 import type { AnguloVista } from '../domain/tipos';
@@ -24,6 +25,8 @@ interface Props {
 }
 
 const OBTURADOR = 76;
+// Ancho del panel lateral (instrucción y obturador) cuando la cámara está en horizontal.
+const PANEL_LATERAL = 220;
 
 export function CapturaAngulo({ angulo, estado, onCapturada, onReintentar, onTomarOtra, onVolver }: Props) {
   const [permiso, pedirPermiso] = useCameraPermissions();
@@ -32,6 +35,12 @@ export function CapturaAngulo({ angulo, estado, onCapturada, onReintentar, onTom
   // La referencia responde en el mismo instante; el estado tarda un ciclo y dos toques rápidos dispararían dos fotos.
   const capturando = useRef(false);
   const insets = useSafeAreaInsets();
+  useOrientacionCaptura(angulo.orientacion);
+  const { width, height } = useWindowDimensions();
+  // Con el celular de lado, la instrucción y el obturador pasan a un panel a la derecha y la silueta ocupa el resto.
+  const horizontal = width > height;
+  const anchoUtil = horizontal ? width - PANEL_LATERAL - insets.left : width;
+  const anchoSilueta = horizontal ? Math.min(420, anchoUtil * 0.7) : 260;
 
   const ocupado = estado.fase === 'preparando' || estado.fase === 'subiendo';
   const mostrandoResultado = estado.fase !== 'inactiva';
@@ -80,7 +89,7 @@ export function CapturaAngulo({ angulo, estado, onCapturada, onReintentar, onTom
         onCameraReady={() => setLista(true)}
       />
 
-      <View style={[styles.encabezado, { paddingTop: insets.top + 8 }]}>
+      <View style={[styles.encabezado, horizontal && { right: PANEL_LATERAL + insets.right, paddingLeft: insets.left + 12, paddingTop: 8 }, !horizontal && { paddingTop: insets.top + 8 }]}>
         <Pressable onPress={onVolver} accessibilityRole="button" accessibilityLabel="Volver a la lista de ángulos" style={styles.atras}>
           <MaterialCommunityIcons name="arrow-left" size={26} color={colores.blanco} />
         </Pressable>
@@ -90,13 +99,20 @@ export function CapturaAngulo({ angulo, estado, onCapturada, onReintentar, onTom
         </View>
       </View>
 
-      <View style={styles.guia} pointerEvents="none">
-        <SiluetaAngulo silueta={angulo.silueta} />
+      <View style={[styles.guia, horizontal && { right: PANEL_LATERAL + insets.right, left: insets.left }]} pointerEvents="none">
+        <SiluetaAngulo silueta={angulo.silueta} ancho={anchoSilueta} />
       </View>
 
-      <View style={[styles.pie, { paddingBottom: insets.bottom + 16 }]}>
+      <View
+        style={[
+          styles.pie,
+          horizontal ? [styles.pieLateral, { paddingRight: insets.right + 16, paddingTop: insets.top + 12, paddingBottom: insets.bottom + 12 }] : { paddingBottom: insets.bottom + 16 },
+        ]}
+      >
         <Text style={styles.instruccion}>{angulo.instruccion}</Text>
-        {angulo.orientacion === 'apaisada' && <Text style={styles.sugerencia}>Sostén el celular en horizontal para que la foto salga completa.</Text>}
+        {angulo.orientacion === 'apaisada' && !horizontal && (
+          <Text style={styles.sugerencia}>Sostén el celular en horizontal para que la foto salga completa.</Text>
+        )}
 
         {!mostrandoResultado && (
           <Pressable
@@ -156,6 +172,7 @@ const styles = StyleSheet.create({
   subtituloCamara: { ...tipografia.detalle, color: colores.celeste },
   guia: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center' },
   pie: { position: 'absolute', left: 0, right: 0, bottom: 0, alignItems: 'center', gap: 10, paddingTop: 14, paddingHorizontal: 20, backgroundColor: colores.texto },
+  pieLateral: { top: 0, left: undefined, width: PANEL_LATERAL, justifyContent: 'center', gap: 18 },
   instruccion: { ...tipografia.cuerpoFuerte, color: colores.blanco, textAlign: 'center' },
   sugerencia: { ...tipografia.ayuda, color: colores.celeste, textAlign: 'center' },
   obturador: { width: OBTURADOR, height: OBTURADOR, borderRadius: OBTURADOR / 2, borderWidth: 4, borderColor: colores.blanco, alignItems: 'center', justifyContent: 'center' },

@@ -124,6 +124,15 @@ describe('CapturaAngulo', () => {
     expect(codigo).toContain('angulo.instruccion');
   });
 
+  it('gira la pantalla según el ángulo: horizontal para los apaisados y vuelve a vertical al salir; con el celular de lado usa un panel lateral', () => {
+    expect(codigo).toContain('useOrientacionCaptura(angulo.orientacion)');
+    expect(codigo).toContain('useWindowDimensions');
+    const hook = sinComentarios(leer('../application/useOrientacionCaptura.ts'));
+    expect(hook).toContain('OrientationLock.LANDSCAPE');
+    expect(hook).toMatch(/return \(\) => \{[\s\S]*OrientationLock\.PORTRAIT_UP/);
+    expect(hook).not.toMatch(/Date\.now|console\./);
+  });
+
   it('respeta el área segura', () => {
     expect(codigo).toContain('useSafeAreaInsets');
   });
