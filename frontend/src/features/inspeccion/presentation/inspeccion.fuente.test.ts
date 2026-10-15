@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { SILUETAS } from '../domain/tipos';
+import { dibujoDe } from './siluetas-trazos';
 
 // HU13 · T44–T49 · RF-44…RF-48. No hay librería de pruebas de componentes: este contrato lee el código de las pantallas de la
 // inspección y fija las reglas de interfaz que no deben romperse por descuido (tema, tipografía, reloj, objetivos táctiles,
@@ -47,11 +48,22 @@ describe.each(PANTALLAS)('%s: reglas de interfaz', (_nombre, ruta) => {
 describe('SiluetaAngulo', () => {
   const codigo = sinComentarios(leer('./SiluetaAngulo.tsx'));
 
-  it('dibuja cada una de las 8 siluetas de la plantilla con vistas de React Native (sin react-native-svg)', () => {
-    for (const s of SILUETAS) expect(codigo, s).toContain(`'${s}'`);
-    expect(codigo).not.toMatch(/react-native-svg/);
+  it('dibuja cada una de las 8 siluetas de la plantilla con react-native-svg a partir de los trazos', () => {
+    const trazos = sinComentarios(leer('./siluetas-trazos.ts'));
+    for (const s of SILUETAS) expect(trazos, s).toContain(`case '${s}'`);
+    expect(codigo).toContain("from 'react-native-svg'");
     expect(codigo).toContain("from '@/core/ui/tema'");
     expect(codigo).toContain('colores.');
+    expect(trazos).not.toMatch(/#[0-9a-fA-F]{3,8}\b|rgba?\(/);
+  });
+
+  it('cada silueta tiene lienzo y trazos propios', () => {
+    for (const s of SILUETAS) {
+      const d = dibujoDe(s);
+      expect(d.ancho, s).toBeGreaterThan(0);
+      expect(d.alto, s).toBeGreaterThan(0);
+      expect(d.trazos.length, s).toBeGreaterThan(3);
+    }
   });
 
   it('es solo una guía: no recibe eventos táctiles', () => {

@@ -11,7 +11,7 @@ Base: `diagnostico.md` (§8 y §10) y `requirements.md` (aprobado con 8 ajustes,
 | Permisos | La app solo **lee** (conductor asignado y admin). Toda escritura va por el backend con la llave de servicio. El cliente no ve nada. |
 | Storage | Bucket **privado** `inspecciones-fotos` sin políticas de usuario; lectura por **URL firmada de 180 s** emitida por el backend. |
 | Calidad | **En el backend**, determinista, con `jpeg-js` (única dependencia nueva, **aún sin instalar**). Umbrales en **un solo archivo**, provisionales. |
-| App | Módulo nuevo `features/inspeccion` con vistas de React Native para las siluetas (sin dependencias). Cambios mínimos en el panel (§10). |
+| App | Módulo nuevo `features/inspeccion` con siluetas vectoriales dibujadas con `react-native-svg` (dependencia añadida el 2026-10-15; viene incluida en Expo Go). Cambios mínimos en el panel (§10). |
 | Limitación conocida | La HU13 **no impide** pasar a `en_camino_lavadero` sin inspección cerrada: ese candado es de la **HU15** (RF-54; también irá en el README). |
 
 ## 1. Modelo de datos
@@ -375,7 +375,7 @@ flowchart TD
 
 `frontend/src/features/inspeccion/` (`domain`, `application`, `infrastructure`, `presentation`) y una ruta `frontend/src/app/inspeccion/[servicioId].tsx`. Pantallas: **lista de ángulos** (pendiente / tomada / confirmada / con advertencia; obligatorios marcados), **captura** (`expo-camera` + silueta superpuesta + instrucción), **revisión** (ver, repetir, confirmar; aviso con las advertencias), **resumen** (cierre). Estados de carga, error, sin conexión y reintento; progreso de subida.
 
-- **Siluetas:** componente `SiluetaAngulo` con **vistas de React Native** (contornos con `borderWidth`/`borderRadius`, sin `react-native-svg`), genéricas y originales, una por `SiluetaId`.
+- **Siluetas (cambio del 2026-10-15):** `SiluetaAngulo` dibuja contornos finos de un vehículo (lateral, frente, trasera, capó, rueda, tablero, asientos y baúl) con `react-native-svg`, a partir de los trazos de `siluetas-trazos.ts`. Se reemplazó la primera versión (cajas con `borderRadius`), que no permitía curvas. Con el celular de lado la cámara ocupa toda la altura y un panel derecho lleva la flecha, la instrucción y el obturador; la pantalla gira sola con el celular solo al capturar o revisar (`expo-screen-orientation`, también añadida el 2026-10-15) y la lista es siempre vertical.
 - **Captura:** `takePictureAsync({ skipProcessing: false })` (según la documentación de `expo-camera`, es lo que garantiza la orientación correcta) → `manipulateAsync` redimensiona a lado largo ~1600 px y re-codifica JPEG (calidad ~0,8), lo que **no conserva EXIF**. `claveToma` = UUID generado con `expo-crypto` (ya instalado) y **se reutiliza en cada reintento** de esa toma.
 - **Reintento:** hasta 3 intentos con espera creciente, **solo** ante errores de red o 5xx; los 4xx se muestran. La foto comprimida queda en memoria de la pantalla: sobrevive a pasar la app a segundo plano. **Limitación honesta:** si el sistema mata la app antes de subir, esa foto se pierde y se vuelve a tomar; lo ya subido y confirmado **no** se pierde. No se agrega persistencia local (exigiría una dependencia nueva).
 - **Reglas de interfaz:** `tipografia` y tokens de `core/ui/tema.ts` (ningún hexadecimal), safe area, textos que no desbordan, **nunca `NaN`/`undefined`/`null`**, objetivos ≥ 44 dp, probado a ~320 dp y texto grande, sin mostrar el rol. **Las horas las pone el servidor**: ninguna pantalla usa el reloj del teléfono (prueba de fuente).
