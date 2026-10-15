@@ -1,6 +1,6 @@
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Image, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Image, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { Aviso } from '@/core/ui/Aviso';
 import { Boton } from '@/core/ui/Boton';
 import { FondoLavado } from '@/core/ui/FondoLavado';
@@ -24,10 +24,18 @@ interface Props {
   onVolver: () => void;
 }
 
+// Márgenes de la pantalla (16 a cada lado) y relleno de la tarjeta (10 a cada lado) que no son ancho de la foto.
+const ANCHO_NO_UTIL = 52;
+const MIN_ALTO_MARCO = 220;
+const MAX_ALTO_MARCO = 460;
+
 export function RevisionToma({ servicioId, angulo, toma, uriLocal, onConfirmada, onRepetir, onVolver }: Props) {
   const [uriRemota, setUriRemota] = useState<string | null>(null);
   // Proporción de la foto (ancho/alto), conocida al cargarla: la tarjeta se ajusta a ella sin pasar de ciertos límites.
   const [proporcion, setProporcion] = useState<number | null>(null);
+  const { width } = useWindowDimensions();
+  // Alto del marco = ancho útil de la tarjeta / proporción de la foto (limitada), para que la foto quede SIEMPRE dentro del recuadro.
+  const altoMarco = Math.round(Math.min(MAX_ALTO_MARCO, Math.max(MIN_ALTO_MARCO, (width - ANCHO_NO_UTIL) / Math.min(1.8, Math.max(0.6, proporcion ?? 4 / 3)))));
   const [errorFoto, setErrorFoto] = useState<string | null>(null);
   const [enviandoUi, setEnviandoUi] = useState(false);
   const [errorAccion, setErrorAccion] = useState<string | null>(null);
@@ -71,7 +79,7 @@ export function RevisionToma({ servicioId, angulo, toma, uriLocal, onConfirmada,
   return (
     <FondoLavado titulo={titulo} subtitulo="" encabezadoFijo sinTarjeta onVolver={enviandoUi ? undefined : onVolver}>
       <View style={styles.tarjetaFoto}>
-        <View style={[styles.marco, proporcion !== null && { aspectRatio: Math.min(1.8, Math.max(0.6, proporcion)) }]}>
+        <View style={[styles.marco, { height: altoMarco }]}>
           {fuente ? (
             <Image
               source={{ uri: fuente }}
@@ -144,7 +152,7 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 10 },
     elevation: 6,
   },
-  marco: { width: '100%', minHeight: 200, maxHeight: 460, borderRadius: radio.tarjeta - 10, backgroundColor: colores.espuma, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
+  marco: { alignSelf: 'stretch', borderRadius: radio.tarjeta - 10, backgroundColor: colores.espuma, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
   foto: { width: '100%', height: '100%' },
   errorFoto: { ...tipografia.cuerpo, color: colores.error, textAlign: 'center', padding: 16 },
   chipIntento: {
