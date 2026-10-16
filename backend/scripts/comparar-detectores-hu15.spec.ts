@@ -448,6 +448,14 @@ describe('el guion respeta las reglas (contrato de fuente)', () => {
     expect(sinComentarios).toContain('warn: () => undefined');
   });
 
+  it('lee backend/.env (como los demás scripts) ANTES de leer la configuración, y no imprime ningún valor del entorno', () => {
+    const iEnv = sinComentarios.indexOf("process.loadEnvFile('.env')");
+    const iConfig = sinComentarios.indexOf('configuracionDe(e, process.env)');
+    expect(iEnv).toBeGreaterThan(-1);
+    expect(iEnv).toBeLessThan(iConfig);
+    expect(sinComentarios).not.toMatch(/console\.\w+\([^)]*process\.env/);
+  });
+
   it('pone un tope a las llamadas (--maximo-llamadas) y a las fotos y casos de entrada', () => {
     expect(sinComentarios).toContain('--maximo-llamadas');
     expect(sinComentarios).toContain('LIMITES_ENTRADA.maxFotosTotal');

@@ -321,6 +321,12 @@ const redondear = (n, d = 1) => (n === null ? 'n/d' : n.toFixed(d));
 
 async function principal() {
   const args = leerArgumentos(process.argv.slice(2));
+  // Como los demás scripts: la configuración (VISION_*) sale de backend/.env, desde donde se lanza. Sin .env se usa solo el entorno del proceso.
+  try {
+    process.loadEnvFile('.env');
+  } catch {
+    // sin archivo .env: no pasa nada
+  }
   const raizRepo = resolve(import.meta.dirname, '..', '..');
   rechazarCarpetaDelRepo(args.carpeta, raizRepo);
   const casos = leerCasos(args.carpeta);
