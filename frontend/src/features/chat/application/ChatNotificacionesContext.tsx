@@ -147,8 +147,11 @@ export function ChatNotificacionesProvider({ children }: { children: React.React
 
   useEffect(() => {
     if (!user?.id) {
-      setNotificaciones([]);
       inicializadoRef.current = false;
+      const t = setTimeout(() => {
+        setNotificaciones([]);
+      }, 0);
+      return () => clearTimeout(t);
     }
   }, [user?.id]);
 
@@ -176,7 +179,6 @@ export function ChatNotificacionesProvider({ children }: { children: React.React
   // Canal persistente global de notificaciones: solo se monta una vez por sesión de usuario
   useEffect(() => {
     if (!user?.id) {
-      setNotificaciones([]);
       if (canalRef.current) {
         const supabase = obtenerSupabase();
         void supabase.removeChannel(canalRef.current);

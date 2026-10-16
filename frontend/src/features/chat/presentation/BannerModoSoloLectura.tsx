@@ -1,7 +1,7 @@
 import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import { radio, tipografia } from '@/core/ui/tema';
+import { tipografia } from '@/core/ui/tema';
 
 interface BannerModoSoloLecturaProps {
   motivo?: string | null;

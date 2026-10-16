@@ -5,7 +5,7 @@ import { ActivityIndicator, Image, ScrollView, StyleSheet, Text, View } from 're
 import { Aviso } from '@/core/ui/Aviso';
 import { Boton } from '@/core/ui/Boton';
 import { FondoLavado } from '@/core/ui/FondoLavado';
-import { colores, radio, tipografia } from '@/core/ui/tema';
+import { colores, tipografia } from '@/core/ui/tema';
 import { useSeleccionLavado } from '@/features/servicios/application/SeleccionLavadoContext';
 import { useLavaderoAsignado } from '@/features/lavaderos/application/LavaderoAsignadoContext';
 import { getVehiculosSeleccionables } from '@/features/servicios/infrastructure/servicios.api';

@@ -93,13 +93,17 @@ function columnaDe(celda: ASTNode, ancestros: ASTNode[]): Columna {
 
 // flexBasis = ancho mínimo de la palabra más larga; flexShrink 1 para que, si no caben, se encojan en
 // vez de salirse de la pantalla.
-const celda = (tipo: 'th' | 'td'): RenderRules[string] => (node, children, ancestros, styles) => {
-  const { peso, minimo } = columnaDe(node, ancestros);
-  return (
-    <View key={node.key} style={[styles[`_VIEW_SAFE_${tipo}`], { flexGrow: peso, flexShrink: 1, flexBasis: minimo }]}>
-      {children}
-    </View>
-  );
+const celda = (tipo: 'th' | 'td'): RenderRules[string] => {
+  const CeldaRender = (node: any, children: any, ancestros: any, styles: any) => {
+    const { peso, minimo } = columnaDe(node, ancestros);
+    return (
+      <View key={node.key} style={[styles[`_VIEW_SAFE_${tipo}`], { flexGrow: peso, flexShrink: 1, flexBasis: minimo }]}>
+        {children}
+      </View>
+    );
+  };
+  CeldaRender.displayName = `Celda_${tipo}`;
+  return CeldaRender as unknown as RenderRules[string];
 };
 
 const reglasMarkdown: RenderRules = {

@@ -104,7 +104,7 @@ export default function ResumenScreen() {
         setFase('error');
       }
     }
-  }, [lavadero?.id, seleccion?.tipoLavadoId]);
+  }, [lavadero, seleccion]);
 
   // Al abrir y al volver de editar: vuelve a pedir reglas, catálogo y el estado de la política de servicio.
   const cargarPolitica = politica.cargar;
