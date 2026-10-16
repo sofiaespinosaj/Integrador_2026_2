@@ -9,6 +9,7 @@ const sinComentarios = (codigo: string) => codigo.replace(/\/\*[\s\S]*?\*\//g, '
 const PANTALLAS = [
   ['FotoConZonas', './FotoConZonas.tsx'],
   ['FormularioHallazgo', './FormularioHallazgo.tsx'],
+  ['SelectorDesplegable', './SelectorDesplegable.tsx'],
   ['ruta /reporte-inicial/[servicioId]', '../../../app/reporte-inicial/[servicioId].tsx'],
 ] as const;
 
@@ -83,23 +84,24 @@ describe('FormularioHallazgo', () => {
     for (const f of ['OPCIONES_TIPO', 'CELDAS', 'validarFormularioHallazgo', 'construirEntradaHallazgo', 'LIMITE_COMENTARIO']) expect(codigo, f).toContain(f);
   });
 
-  it('foto, tipo y parte de la foto son botones accesibles de al menos 44 dp (sin dibujar con el dedo)', () => {
-    expect(codigo.match(/accessibilityRole="radio"/g)?.length).toBe(3);
-    expect(codigo).toMatch(/opcion:\s*\{[^}]*minHeight:\s*44/);
-    expect(codigo).toMatch(/opcion:\s*\{[^}]*minWidth:\s*44/);
-    expect(codigo).toMatch(/celda:\s*\{[^}]*minHeight:\s*56/);
+  it('foto, tipo y parte de la foto son menús desplegables (no filas de botones sueltos)', () => {
+    expect(codigo.match(/<SelectorDesplegable/g)?.length).toBe(3);
+    expect(codigo).not.toContain('accessibilityRole="radio"');
+    expect(codigo).toContain('etiqueta="¿En qué foto se ve?"');
+    expect(codigo).toContain('etiqueta="Tipo de daño"');
+    expect(codigo).toContain('etiqueta="Parte de la foto (aproximada, opcional)"');
   });
 
-  it('las etiquetas accesibles EMPIEZAN por el texto visible y anuncian si están elegidas', () => {
-    expect(codigo).toContain('accessibilityLabel={`${c.corto}: ${c.largo}`}');
-    expect(codigo).toContain('accessibilityLabel={o.etiqueta}');
-    expect(codigo).toContain('accessibilityLabel={f.etiqueta}');
-    expect(codigo.match(/accessibilityState=\{\{ selected: elegida \}\}/g)?.length).toBe(3);
+  it('las opciones salen del dominio y la parte de la foto se puede quitar con «Sin parte»', () => {
+    expect(codigo).toContain('OPCIONES_TIPO');
+    expect(codigo).toContain('CELDAS');
+    expect(codigo).toContain('Sin parte (sin ubicar)');
+    expect(codigo).toContain('textoSinElegir=');
   });
 
   it('la zona es opcional y aproximada, y se puede quitar tocando otra vez la parte elegida', () => {
     expect(codigo).toContain('aproximada, opcional');
-    expect(codigo).toContain('setCelda(elegida ? null');
+    expect(codigo).toContain('permitirQuitar');
   });
 
   it('el comentario tiene tope y el formulario muestra el error de validación solo tras intentar guardar', () => {
@@ -111,6 +113,29 @@ describe('FormularioHallazgo', () => {
 
   it('no guarda dos veces: el botón queda en «cargando» mientras guarda', () => {
     expect(codigo).toContain('cargando={guardando}');
+  });
+});
+
+describe('SelectorDesplegable', () => {
+  const codigo = sinComentarios(leer('./SelectorDesplegable.tsx'));
+
+  it('el botón del menú es accesible, anuncia si está abierto y mide al menos 44 dp', () => {
+    expect(codigo).toContain('accessibilityRole="combobox"');
+    expect(codigo).toContain('accessibilityState={{ expanded: abierto }}');
+    expect(codigo).toContain('accessibilityLabel={`${etiqueta}: ${textoVisible}`}');
+    expect(codigo).toMatch(/cabecera:\s*\{[^}]*minHeight:\s*48/);
+  });
+
+  it('cada opción es un radio de al menos 44 dp que anuncia si está elegida, y al elegir el menú se cierra', () => {
+    expect(codigo).toContain('accessibilityRole="radio"');
+    expect(codigo).toContain('accessibilityState={{ selected: elegida }}');
+    expect(codigo).toMatch(/opcion:\s*\{[^}]*minHeight:\s*44/);
+    expect(codigo).toContain('setAbierto(false)');
+  });
+
+  it('con muchas opciones la lista se desplaza dentro de una altura máxima (no alarga toda la pantalla)', () => {
+    expect(codigo).toMatch(/maxHeight:\s*\d+/);
+    expect(codigo).toContain('nestedScrollEnabled');
   });
 });
 
