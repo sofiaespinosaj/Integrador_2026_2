@@ -13,7 +13,7 @@
 | D5 | Análisis **asíncrono en el proceso** del backend, **reclamado en la base** (`hu15_reclamar_reporte`), lotes de ≤ 5 fotos, 2 reintentos, concurrencia 2, tope 6 llamadas / 40 000 tokens. | Sin Redis; dos instancias no cobran dos veces. |
 | D6 | El candado a `en_camino_lavadero` va **en dos capas**: precondición de HU09 en el backend (mensaje claro) y **bloque nuevo en `cambiar_estado_servicio`** (`ES424`), **solo rol `conductor`**. | RH15-43/44. |
 | D7 | **Sin `@Throttle` con nombre:** límite por usuario en memoria (`LimitadorSubidas`, de HU13, sin editarlo). | Evita tocar `ThrottlerModule` y el `SkipThrottle` de `DELETE /cuenta`; `cuenta.controller.ts` **no se toca**. |
-| D8 | `anonimizar_cuenta` (HU33) recibe 3 `UPDATE` mínimos (migración D). | Es la única forma de que los comentarios libres se borren al anonimizar. |
+| D8 | `anonimizar_cuenta` (HU33) recibe 4 `UPDATE` mínimos (migración D). | Es la única forma de que los comentarios libres se borren al anonimizar. |
 | D9 | **Los candados dejan dos excepciones** en un reporte terminal: marcar el aviso «visto» (una vez) y poner comentarios en `NULL` (HU33). | Sin ellas el aviso al conductor y la anonimización romperían el candado. |
 
 **Cambios respecto a `requirements.md` que descubrí al diseñar** (para que los apruebes):
@@ -94,11 +94,11 @@ Marcas de tiempo `20261016…` (posteriores a `20261015120000` de HU23 y a todas
 | 2 | `…000100_hu15_b_candados_y_funciones.sql` | Triggers y 7 funciones | Después de A | `B-verificar.sql` · `prueba-ejecutable.sql` · `B-reversa.sql` |
 | 3 | **Backend de la entrega 1 desplegado** | — | Antes de C | — |
 | 4 | `…000200_hu15_c_candado_estado.sql` | Bloque `ES424` en `cambiar_estado_servicio` (guarda md5 `61bc7d81…`) | **De última** | `C-verificar.sql` · `C-reversa.sql` (restaura el cuerpo de HU09) |
-| 5 | `…000300_hu15_d_anonimizar.sql` | 3 `UPDATE` en `anonimizar_cuenta` (guarda md5 `37b2d1cf…`) | Después de B, **y solo tras el prerrequisito de abajo** | `D-verificar.sql` · `npm run test:hu33` (107/107) · `D-reversa.sql` |
+| 5 | `…000300_hu15_d_anonimizar.sql` | 4 `UPDATE` en `anonimizar_cuenta` (guarda md5 `37b2d1cf…`; cuerpo nuevo `3c000832…`) | Después de B, **y solo tras el prerrequisito de abajo** | `D-verificar.sql` · `npm run test:hu33` (107/107) · `D-reversa.sql` |
 
 - **C no puede dejar sin función a nadie hoy:** la app no tiene botón hacia el lavadero (RF-54); lo agrega la entrega 4.
 - **PRERREQUISITO EXPLÍCITO DE D:** Sofía corre [`consultas/01-prerrequisitos-hu15.sql`](consultas/01-prerrequisitos-hu15.sql) (solo lectura, un JSON) y comprueba que `md5_anonimizar_cuenta` es **igual** a `37b2d1cf778a4222445e05f3a69840a8`. Si no, **D no se ejecuta** y se rehace sobre el cuerpo vigente. Está también en la cabecera del archivo de D y será una tarea 👤 con puerta 🚧 en `tasks.md`.
-- **D: la guarda protege, no adivina.** El md5 `37b2d1cf…` es el del cuerpo de `anonimizar_cuenta` **en el archivo de HU33**; **no he visto el de la base real** (mi consulta no lo incluía). Si difiere, D se detiene sin cambiar nada. Te pediré **una consulta de solo lectura** con ese md5 antes de ejecutar D (tarea 👤 en `tasks.md`).
+- **D: la guarda protege, no adivina.** El md5 `37b2d1cf…` es el del cuerpo de `anonimizar_cuenta` en el archivo de HU33, y Sofía confirmó el 2026-10-16 (T03) que **es igual al de la base real**. Si alguien cambia la función antes de ejecutar D, la guarda la detiene sin cambiar nada. Te pediré **una consulta de solo lectura** con ese md5 antes de ejecutar D (tarea 👤 en `tasks.md`).
 - `prueba-ejecutable.sql` busca un servicio **sin inspección inicial** (hoy hay varios cancelados); todo corre en una transacción que termina en un error centinela y en `ROLLBACK`. Con C sin aplicar, los casos `C01–C03` dicen «omitida».
 
 ## 3. Máquina de estados del reporte
@@ -352,7 +352,7 @@ El administrador **no** acepta el reporte por el cliente: el reporte queda sin a
 |---|---|---|---|
 | `cambiar_estado_servicio` (migración C) | HU09 | Un bloque nuevo, solo rol `conductor` | 1 |
 | `servicios.module.ts`, `supabase-motor-estados.gateway.ts` (+spec), `mensajes-transicion.ts` | HU09 | Registrar la precondición, traducir `ES424`, un mensaje | 1 |
-| `anonimizar_cuenta` (migración D) | HU33 | 3 `UPDATE` de comentarios | 1 |
+| `anonimizar_cuenta` (migración D) | HU33 | 4 `UPDATE` de comentarios | 1 |
 | `backend/src/app.module.ts` | — | Importar `ReportesInicialModule` | 1 |
 | `backend/.env.example` | — | Variables nuevas **sin valores** (`DANOS_*`) | 2 |
 | `frontend/src/app/inspeccion/[servicioId].tsx`, `features/conductor/domain/accionesTarjeta.ts`, `ModuloServiciosAsignados.tsx` | HU13 / HU25 | Pedir el reporte tras cerrar, botón «Llevar al lavadero», estado del reporte | 3–4 |

@@ -8,7 +8,7 @@ Textos listos para enviar. **Los envía Sofía** antes de cada paso (no los env�
 |---|---|---|---|---|
 | `cambiar_estado_servicio` (migración C) | HU09 | Un bloque nuevo (8 líneas añadidas), solo rol `conductor` | 2 | 1 |
 | `backend/src/servicios/servicios.module.ts`, `infrastructure/supabase-motor-estados.gateway.ts` (+ spec), `domain/mensajes-transicion.ts` | HU09 | Registrar la precondición, traducir `ES424`, un mensaje | 4 | 1 |
-| `anonimizar_cuenta` (migración D) | HU33 | 3 `UPDATE` de comentarios (8 líneas añadidas) | 3 | 1 |
+| `anonimizar_cuenta` (migración D) | HU33 | 4 `UPDATE` de comentarios (14 líneas añadidas) | 3 | 1 |
 | `backend/src/app.module.ts` | — | Importar `ReportesInicialModule` | 4 | 1 |
 | `backend/.env.example` | — | Variables nuevas **sin valores** (`DANOS_*`) | 4 | 2 |
 | `frontend/src/app/inspeccion/[servicioId].tsx` | HU13 | Pedir el reporte tras cerrar | 5 | 3 |
@@ -32,9 +32,9 @@ Textos listos para enviar. **Los envía Sofía** antes de cada paso (no los env�
 
 ## Aviso 3 · Migración D (HU33)
 
-> **Asunto:** HU15 — tres `UPDATE` más en `anonimizar_cuenta` (responsable de HU33).
+> **Asunto:** HU15 — cuatro `UPDATE` más en `anonimizar_cuenta` (responsable de HU33).
 >
-> `anonimizar_cuenta` gana tres `UPDATE` que ponen en NULL los comentarios libres del reporte inicial (de conductor y de cliente). El reporte y los hallazgos se conservan sin vínculo a la identidad; los `uuid` de autor quedan como identificadores huérfanos (decisión aceptada). El cuerpo es idéntico salvo **8 líneas añadidas** (guarda de md5 `37b2d1cf…`, que ya coincide con la base). `npm run test:hu33` debe seguir en 107/107. Reversa: `D-reversa.sql`.
+> `anonimizar_cuenta` gana cuatro `UPDATE` que ponen en NULL los comentarios libres del reporte inicial (de conductor y de cliente; al anonimizar a un conductor se borran también sus comentarios sobre hallazgos de IA, que no llevan autor, pero nunca el texto de origen «cliente»). El reporte y los hallazgos se conservan sin vínculo a la identidad; los `uuid` de autor quedan como identificadores huérfanos (decisión aceptada). El cuerpo es idéntico salvo **14 líneas añadidas** (guarda de md5 `37b2d1cf…`, que ya coincide con la base). `npm run test:hu33` debe seguir en 107/107. Reversa: `D-reversa.sql`.
 
 ## Aviso 4 · Archivos de backend de HU09 y `app.module.ts`
 

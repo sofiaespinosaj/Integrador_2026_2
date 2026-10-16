@@ -1,17 +1,18 @@
 -- ============================================================
 -- HU15 · MIGRACIÓN D de D · anonimización de comentarios del reporte (HU33)   (NO EJECUTADA — la ejecuta Sofía)
 --
--- Cambia UN objeto compartido de HU33: anonimizar_cuenta. Mínimo y compatible hacia atrás: tres UPDATE nuevos que dejan en NULL
+-- Cambia UN objeto compartido de HU33: anonimizar_cuenta. Mínimo y compatible hacia atrás: cuatro UPDATE nuevos que dejan en NULL
 -- (a) los comentarios de hallazgos escritos por la persona (reporte_hallazgos.comentario por autor_id), (b) el comentario del cliente
--- sobre el reporte y (c) sobre cada hallazgo. El reporte y los hallazgos SE CONSERVAN sin vínculo a la identidad. Todo lo demás
+-- sobre el reporte y (c) sobre cada hallazgo, y (d) al anonimizar a un CONDUCTOR, los comentarios de todos los hallazgos de los
+-- reportes de sus servicios con origen distinto de «cliente» (los hallazgos de IA no llevan autor_id, así que (a) no los alcanza). El reporte y los hallazgos SE CONSERVAN sin vínculo a la identidad. Todo lo demás
 -- queda LITERAL. Los candados de la migración B dejan estos UPDATE (solo poner NULL) incluso en un reporte aceptado.
--- Guardia: se detiene si el cuerpo vigente NO es el de HU33 (md5 37b2d1cf778a4222445e05f3a69840a8, sin \r) ni el de esta migración (md5 b30860ae4b77a5665993645a66bd2373).
+-- Guardia: se detiene si el cuerpo vigente NO es el de HU33 (md5 37b2d1cf778a4222445e05f3a69840a8, sin \r) ni el de esta migración (md5 3c000832dcf552bcc03964e0c754a449).
 -- Si la base tiene otro cuerpo (alguien lo cambió), la migración NO se aplica y hay que rehacerla sobre el cuerpo vigente.
 --
--- PRERREQUISITO OBLIGATORIO ANTES DE EJECUTAR ESTA MIGRACIÓN: el md5 REAL de anonimizar_cuenta en la base de Supabase NO se ha
--- consultado todavía (el de arriba es el del archivo de HU33, no el de la base). Sofía lo consulta con
--- specs/HU15-reporte-estado-inicial/consultas/01-prerrequisitos-hu15.sql (solo lectura; campo md5_anonimizar_cuenta) y debe ser
--- IGUAL al md5 «viejo» de esta guardia. Si no coincide, NO se ejecuta: se rehace la migración sobre el cuerpo vigente.
+-- PRERREQUISITO ANTES DE EJECUTAR ESTA MIGRACIÓN: el md5 REAL de anonimizar_cuenta en la base de Supabase debe ser IGUAL al md5 «viejo»
+-- de esta guardia. Sofía lo consultó el 2026-10-16 con specs/HU15-reporte-estado-inicial/consultas/01-prerrequisitos-hu15.sql (solo lectura;
+-- campo md5_anonimizar_cuenta) y coincide (resultado-prerrequisitos.md). Si alguien cambia la función antes de ejecutar esta migración, la
+-- guardia la detiene; entonces se repite la consulta y se rehace la migración sobre el cuerpo vigente.
 -- Aviso obligatorio al equipo: quien hizo HU33 (anonimizar_cuenta, DELETE /cuenta) · npm run test:hu33 debe seguir en 107/107.
 -- Verificación: D-verificar.sql · Reversa: D-reversa.sql (restaura el cuerpo de HU33)
 -- ============================================================
@@ -30,7 +31,7 @@ declare
 begin
   select md5(replace(p.prosrc, E'\r')) into v_md5
     from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname = 'anonimizar_cuenta';
-  if v_md5 is null or v_md5 not in ('37b2d1cf778a4222445e05f3a69840a8', 'b30860ae4b77a5665993645a66bd2373') then
+  if v_md5 is null or v_md5 not in ('37b2d1cf778a4222445e05f3a69840a8', '3c000832dcf552bcc03964e0c754a449') then
     raise exception 'anonimizar_cuenta no es la definición esperada (md5 %): no se continúa', v_md5;
   end if;
 end $$;
@@ -116,6 +117,12 @@ begin
     v_h := substr(md5(v_conductor::text), 1, 12);
     update inspecciones i set observaciones_conductor = null
       from servicios s where s.id = i.servicio_id and s.conductor_id = v_conductor;
+    -- HU15: los comentarios que el conductor escribió sobre CUALQUIER hallazgo de los reportes de sus servicios. Los hallazgos de IA
+    -- no llevan autor_id y el candado no deja cambiarlo, así que no los cubre el UPDATE por autor_id de arriba. Los de origen «cliente»
+    -- son texto del cliente y no se tocan aquí.
+    update reporte_hallazgos h set comentario = null
+      from reportes_estado_inicial r join servicios s on s.id = r.servicio_id
+     where h.reporte_id = r.id and s.conductor_id = v_conductor and h.origen <> 'cliente' and h.comentario is not null;
     delete from ubicaciones_conductor     where conductor_id = v_conductor;
     delete from verificaciones_conductor  where conductor_id = v_conductor;
     delete from licencias_conduccion      where conductor_id = v_conductor;   -- categorías en cascada
@@ -137,7 +144,7 @@ end $$;
 do $$
 begin
   if (select md5(replace(p.prosrc, E'\r')) from pg_proc p
-       where p.pronamespace = 'public'::regnamespace and p.proname = 'anonimizar_cuenta') is distinct from 'b30860ae4b77a5665993645a66bd2373' then
+       where p.pronamespace = 'public'::regnamespace and p.proname = 'anonimizar_cuenta') is distinct from '3c000832dcf552bcc03964e0c754a449' then
     raise exception 'La función quedó distinta de la esperada: se revierte todo';
   end if;
 end $$;
