@@ -19,3 +19,15 @@
 
 ## Pendiente de T52
 - Android (rotación y bloqueo de orientación), sin conexión a mitad de subida, app en segundo plano y texto grande.
+
+## Mejora posible: un solo toque para iniciar la inspección
+«Iniciar inspección del vehículo» (tarjeta del conductor, estado `en_camino_recogida`) abre la pantalla de la inspección, donde hay que pulsar «Iniciar inspección» otra vez (la transición `en_camino_recogida → inspeccion_inicial` de HU09). Es un segundo toque de confirmación. Si se quiere un solo toque, la tarjeta tendría que llamar a la transición directamente; no se hizo para no mover estados desde un botón de la tarjeta sin confirmación.
+
+## Contraste de color de los botones de la tarjeta (decisión de diseño pendiente)
+Medido con la fórmula WCAG; **no se cambiaron colores** en T53, queda para decisión del equipo de diseño:
+- `#059669` (verde del sello «Inspección completa») sobre `#D1FAE5`: **3,32:1**, por debajo de 4,5:1.
+- `#0284C7` (texto del botón secundario) sobre blanco: **4,10:1**, por debajo de 4,5:1.
+- Texto blanco del botón principal sobre `#0284C7`: **4,10:1** (el mismo par invertido), también por debajo de 4,5:1. Es el azul que ya usa la tarjeta.
+
+## Pendiente de HU15 (RF-54): sin botón para seguir tras cerrar la inspección
+Con la inspección **cerrada**, el servicio sigue en `inspeccion_inicial` y la app **no tiene ningún botón** para pasar a `en_camino_lavadero`: ese paso (y el candado de que el cliente acepte el reporte) es de la HU15. La tarjeta del conductor (T53) lo refleja sin inventar un siguiente paso: muestra «Inspección completa» y «Ver fotos» (solo lectura). Mientras HU15 no exista, ese avance solo se puede hacer por el endpoint de transición con un administrador.
