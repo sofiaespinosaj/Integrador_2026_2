@@ -4,7 +4,7 @@ import { StyleSheet, View, Text, Platform, ActivityIndicator, TouchableOpacity }
 import { WebView } from 'react-native-webview';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { MAPBOX_CONFIG } from '@/core/config/mapbox';
-import { colores, radio, sombra, tipografia } from '@/core/ui/tema';
+import { colores, radio, tipografia } from '@/core/ui/tema';
 import {
   consultarRutaMapbox,
   type RutaDirections,
@@ -600,7 +600,11 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: '#E2E8F0',
     marginBottom: 16,
-    ...sombra.suave,
+    elevation: 2,
+    shadowColor: '#0F172A',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.05,
+    shadowRadius: 3,
   },
   bannerEstado: {
     flexDirection: 'row',
@@ -622,7 +626,7 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   tituloEstado: {
-    ...tipografia.subtitulo,
+    ...tipografia.cuerpoFuerte,
     fontSize: 14.5,
     fontWeight: '700',
   },
@@ -644,7 +648,11 @@ const styles = StyleSheet.create({
     backgroundColor: '#E4ECF5',
   },
   overlayCargando: {
-    ...StyleSheet.absoluteFillObject,
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
     backgroundColor: 'rgba(248, 250, 252, 0.85)',
     alignItems: 'center',
     justifyContent: 'center',

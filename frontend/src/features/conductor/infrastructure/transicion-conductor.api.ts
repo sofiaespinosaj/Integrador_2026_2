@@ -15,12 +15,19 @@ export async function transicionarServicioConductor(
   motivo?: string | null,
 ): Promise<RespuestaTransicionConductor> {
   try {
-    const { data } = await api.post<RespuestaTransicionConductor>(`/servicios/${servicioId}/transicion`, {
-      estadoEsperado,
-      estadoDestino,
-      motivo: motivo ?? null,
-    });
-    return { ok: true, ...data };
+    const { data } = await api.post<{ resultado?: 'cambiado' | 'idempotente'; estado?: string }>(
+      `/servicios/${servicioId}/transicion`,
+      {
+        estadoEsperado,
+        estadoDestino,
+        motivo: motivo ?? null,
+      },
+    );
+    return {
+      ok: true,
+      resultado: data.resultado,
+      estado: data.estado,
+    };
   } catch (err: unknown) {
     return {
       ok: false,
