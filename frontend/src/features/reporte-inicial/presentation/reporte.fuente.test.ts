@@ -63,6 +63,12 @@ describe('FotoConZonas', () => {
     expect(codigo).toMatch(/reintentar:\s*\{[^}]*minHeight:\s*44/);
   });
 
+  it('el formulario de «Agregar hallazgo aquí» se abre JUNTO a la foto donde se pulsó (no al final de la pantalla, donde no se ve)', () => {
+    const ruta = sinComentarios(leer('../../../app/reporte-inicial/[servicioId].tsx'));
+    expect(ruta).toContain('fotoParaAgregar === foto.fotoId');
+    expect(ruta).toContain('fotoParaAgregar === null');
+  });
+
   it('«Agregar hallazgo aquí» es un botón de al menos 44 dp cuya etiqueta accesible EMPIEZA por el texto visible', () => {
     expect(codigo).toContain('Agregar hallazgo aquí');
     expect(codigo).toContain('accessibilityLabel={`Agregar hallazgo aquí, en ${foto.etiqueta}`}');

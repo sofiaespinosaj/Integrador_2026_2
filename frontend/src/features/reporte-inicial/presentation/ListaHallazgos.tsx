@@ -1,14 +1,16 @@
 import type { ReactNode } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { colores, radio, tipografia } from '@/core/ui/tema';
-import { TEXTO_SIN_HALLAZGOS, hallazgosDeFoto, numerarHallazgos } from '../domain/hallazgos';
-import type { HallazgoVista } from '../domain/tipos';
+import { TEXTO_SIN_HALLAZGOS, etiquetaDeFoto, hallazgosDeFoto, numerarHallazgos } from '../domain/hallazgos';
+import type { FotoVista, HallazgoVista } from '../domain/tipos';
 import { FilaHallazgo } from './FilaHallazgo';
 
 // HU15 · T34 · RH15-63, RH15-65, RH15-68 — La lista de hallazgos: la ALTERNATIVA en texto de las zonas dibujadas sobre las fotos (el número de cada fila es el
 // de su zona). Con `fotoId` muestra solo los de esa foto, conservando el número global. Sin hallazgos dice «No hay daños registrados en este reporte».
 interface Props {
   hallazgos: readonly HallazgoVista[];
+  // Las fotos del reporte: cada fila dice en cuál está su hallazgo (Frente, Trasera…).
+  fotos?: readonly FotoVista[];
   // Solo los de esta foto (opcional).
   fotoId?: string;
   // true = el conductor puede confirmar o descartar cada uno.
@@ -21,7 +23,7 @@ interface Props {
   pie?: (hallazgo: HallazgoVista) => ReactNode;
 }
 
-export function ListaHallazgos({ hallazgos, fotoId, auditable, ocupadoId = null, onConfirmar, onDescartar, pie }: Props) {
+export function ListaHallazgos({ hallazgos, fotos, fotoId, auditable, ocupadoId = null, onConfirmar, onDescartar, pie }: Props) {
   const numerados = numerarHallazgos(hallazgos);
   const visibles = fotoId === undefined ? numerados : hallazgosDeFoto(numerados, fotoId);
 
@@ -40,6 +42,7 @@ export function ListaHallazgos({ hallazgos, fotoId, auditable, ocupadoId = null,
             key={hallazgo.id}
             hallazgo={hallazgo}
             numero={numero}
+            fotoEtiqueta={etiquetaDeFoto(fotos, hallazgo.fotoId)}
             auditable={auditable}
             ocupado={ocupadoId === hallazgo.id}
             onConfirmar={() => onConfirmar?.(hallazgo.id)}

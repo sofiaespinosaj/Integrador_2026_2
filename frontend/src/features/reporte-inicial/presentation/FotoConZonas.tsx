@@ -25,6 +25,7 @@ export function FotoConZonas({ servicioId, foto, hallazgos, onAgregar }: Props) 
   const { uri, estado, reintentar } = useUrlFoto(servicioId, foto.fotoId);
   const [proporcion, setProporcion] = useState(PROPORCION_INICIAL);
   const dibujables = hallazgos.filter((n) => n.hallazgo.estado !== 'descartado' && n.hallazgo.zona !== undefined);
+  const hayBaja = dibujables.some((n) => esBajaConfianza(n.hallazgo));
 
   return (
     <View style={styles.tarjeta}>
@@ -62,6 +63,14 @@ export function FotoConZonas({ servicioId, foto, hallazgos, onAgregar }: Props) 
         )}
       </View>
 
+      {dibujables.length > 0 ? (
+        <Text style={styles.pie}>
+          {hayBaja
+            ? 'Las marcas son aproximadas: el número es el de la lista de abajo y «?» significa que la IA no está segura.'
+            : 'Las marcas son aproximadas: el número es el de la lista de abajo.'}
+        </Text>
+      ) : null}
+
       {onAgregar ? (
         <Pressable onPress={onAgregar} accessibilityRole="button" accessibilityLabel={`Agregar hallazgo aquí, en ${foto.etiqueta}`} style={({ pressed }) => [styles.agregar, pressed && styles.presionado]}>
           <MaterialCommunityIcons name="plus-circle-outline" size={20} color={colores.azul} />
@@ -78,6 +87,7 @@ const styles = StyleSheet.create({
   marco: { width: '100%', borderRadius: radio.campo, overflow: 'hidden', backgroundColor: colores.espuma },
   centro: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 8, padding: 12 },
   ayuda: { ...tipografia.detalle, color: colores.textoSuave },
+  pie: { ...tipografia.ayuda, color: colores.textoSuave },
   reintentar: {
     minHeight: 44,
     minWidth: 44,

@@ -1,5 +1,5 @@
 import { etiquetaTipoDano, textoBanda, ubicacionAproximada } from './textos';
-import type { HallazgoVista } from './tipos';
+import type { FotoVista, HallazgoVista } from './tipos';
 
 // HU15 · T34 · RH15-63, RH15-65, RH15-68 — Los textos de cada hallazgo y la numeración que une la zona dibujada sobre la foto con su fila en la lista. La
 // LISTA es la alternativa en texto para quien no ve el dibujo: dice lo mismo que la zona (qué daño, en qué parte aproximada de la foto, con qué
@@ -36,7 +36,17 @@ export function etiquetaEstadoHallazgo(estado: unknown, origen?: unknown): strin
 // La banda «baja» se distingue SIN depender solo del color (RH15-68): con un rótulo y un ícono propios.
 export const esBajaConfianza = (h: Pick<HallazgoVista, 'banda'>): boolean => h.banda === 'baja';
 
-export const tituloHallazgo = (h: Pick<HallazgoVista, 'etiquetaTipo'>, numero: number): string => `${numero}. ${etiquetaTipoDano(h.etiquetaTipo)}`;
+// El nombre de la foto donde está el hallazgo (Frente, Trasera…), o null si no se sabe: nunca se inventa.
+export function etiquetaDeFoto(fotos: readonly FotoVista[] | null | undefined, fotoId: string): string | null {
+  const etiqueta = fotos?.find((f) => f.fotoId === fotoId)?.etiqueta;
+  return typeof etiqueta === 'string' && etiqueta.trim() !== '' ? etiqueta.trim() : null;
+}
+
+// «número. tipo · foto»: dice QUÉ daño y EN QUÉ foto (así la persona lo encuentra sin adivinar).
+export function tituloHallazgo(h: Pick<HallazgoVista, 'etiquetaTipo'>, numero: number, fotoEtiqueta?: string | null): string {
+  const foto = typeof fotoEtiqueta === 'string' && fotoEtiqueta.trim() !== '' ? ` · ${fotoEtiqueta.trim()}` : '';
+  return `${numero}. ${etiquetaTipoDano(h.etiquetaTipo)}${foto}`;
+}
 
 export function ubicacionDeHallazgo(h: Pick<HallazgoVista, 'zona'>): string {
   const lugar = ubicacionAproximada(h.zona);
@@ -44,8 +54,8 @@ export function ubicacionDeHallazgo(h: Pick<HallazgoVista, 'zona'>): string {
 }
 
 // Lo que anuncia el lector de pantalla: EMPIEZA por el texto visible de la fila («número. tipo») y no repite lo que ya se lee aparte.
-export function etiquetaAccesibleHallazgo(h: HallazgoVista, numero: number): string {
-  const partes = [tituloHallazgo(h, numero), ubicacionDeHallazgo(h), textoBanda(h.banda), etiquetaEstadoHallazgo(h.estado, h.origen), h.noCoincide === true ? 'El cliente marcó que no coincide' : null];
+export function etiquetaAccesibleHallazgo(h: HallazgoVista, numero: number, fotoEtiqueta?: string | null): string {
+  const partes = [tituloHallazgo(h, numero, fotoEtiqueta), ubicacionDeHallazgo(h), textoBanda(h.banda), etiquetaEstadoHallazgo(h.estado, h.origen), h.noCoincide === true ? 'El cliente marcó que no coincide' : null];
   return partes.filter((p): p is string => p !== null).map((p) => `${p}.`).join(' ');
 }
 

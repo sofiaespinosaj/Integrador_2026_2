@@ -128,6 +128,7 @@ export default function ReporteClienteScreen() {
 
           <ListaHallazgos
             hallazgos={vista.hallazgos}
+            fotos={vista.fotos}
             auditable={false}
             pie={
               puedeResponder

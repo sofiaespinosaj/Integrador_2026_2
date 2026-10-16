@@ -46,21 +46,23 @@ describe.each(PANTALLAS)('%s: reglas de interfaz', (_nombre, ruta) => {
 describe('ZonaAproximada', () => {
   const codigo = sinComentarios(leer('./ZonaAproximada.tsx'));
 
-  it('dibuja la zona con react-native-svg, con trazo PUNTEADO y rótulo «Zona aproximada» (nunca un recuadro que parezca exacto)', () => {
+  it('dibuja la zona con react-native-svg: esquinas redondeadas, relleno suave y trazo PUNTEADO (nunca un recuadro que parezca exacto)', () => {
     expect(codigo).toContain("from 'react-native-svg'");
     expect(codigo).toContain('strokeDasharray');
-    expect(codigo).toContain('Zona aproximada');
-    expect(codigo).toContain('fill="none"');
+    expect(codigo).toContain('fillOpacity');
+    expect(codigo).toMatch(/rx=\{/);
   });
 
-  it('lleva el número del hallazgo en el rótulo (el mismo de su fila en la lista)', () => {
+  it('lleva el número del hallazgo en un círculo (el mismo de su fila en la lista), sin textos largos encima de la foto', () => {
     expect(codigo).toContain('numero');
-    expect(codigo).toMatch(/\$\{numero\} · Zona aproximada/);
+    expect(codigo).toContain('insignia');
+    expect(codigo).not.toContain('Zona aproximada');
+    expect(codigo).not.toContain('Confianza baja');
   });
 
-  it('la confianza baja se distingue SIN depender solo del color: otro punteado y el rótulo lo dice', () => {
+  it('la confianza baja se distingue SIN depender solo del color: otro punteado y un «?» junto al número', () => {
     expect(codigo).toContain('PUNTEADO_BAJA');
-    expect(codigo).toContain('Confianza baja');
+    expect(codigo).toMatch(/baja \? `\$\{numero\}\?`/);
   });
 
   it('es solo una marca: no recibe toques y no se anuncia al lector de pantalla (la lista dice lo mismo)', () => {
@@ -70,8 +72,8 @@ describe('ZonaAproximada', () => {
   });
 
   it('usa la geometría del dominio (una zona inválida no se dibuja) y lleva un contorno oscuro para leerse sobre cualquier foto', () => {
-    expect(codigo).toContain('rectanguloEnPixeles');
-    expect(codigo).toContain('posicionRotulo');
+    expect(codigo).toContain('rectanguloVisible');
+    expect(codigo).toContain('posicionInsignia');
     expect(codigo).toContain('colores.azulProfundo');
     expect(codigo).toContain('colores.blanco');
   });
@@ -112,7 +114,7 @@ describe('FilaHallazgo', () => {
   });
 
   it('el texto de la fila es un solo bloque accesible y los botones quedan fuera de él (si no, el lector de pantalla no los alcanzaría)', () => {
-    expect(codigo).toMatch(/<View style=\{styles\.textos\} accessible accessibilityLabel=\{etiquetaAccesibleHallazgo\(hallazgo, numero\)\}>/);
+    expect(codigo).toMatch(/<View style=\{styles\.textos\} accessible accessibilityLabel=\{etiquetaAccesibleHallazgo\(hallazgo, numero, fotoEtiqueta\)\}>/);
   });
 
   it('un hallazgo descartado se ve tachado', () => {
@@ -126,6 +128,12 @@ describe('ListaHallazgos', () => {
   it('numera con el dominio (el mismo número que la zona sobre la foto) y filtra por foto sin cambiar el número', () => {
     expect(codigo).toContain('numerarHallazgos(');
     expect(codigo).toContain('hallazgosDeFoto(');
+  });
+
+  it('cada fila dice en qué foto está el hallazgo (frente, trasera…) con el nombre de la foto', () => {
+    expect(codigo).toContain('fotos?: readonly FotoVista[]');
+    expect(codigo).toContain('etiquetaDeFoto(fotos, hallazgo.fotoId)');
+    expect(codigo).toContain('fotoEtiqueta=');
   });
 
   it('tiene encabezado accesible y estado vacío con el texto del dominio', () => {

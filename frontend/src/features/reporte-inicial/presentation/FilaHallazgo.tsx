@@ -14,6 +14,8 @@ interface Props {
   hallazgo: HallazgoVista;
   // Posición en la lista; la misma que lleva la zona sobre la foto.
   numero: number;
+  // El nombre de la foto donde está (Frente, Trasera…); se muestra en el título.
+  fotoEtiqueta?: string | null;
   // true = el conductor puede confirmar o descartar.
   auditable: boolean;
   // Hay una operación en curso: deshabilita los botones.
@@ -23,8 +25,8 @@ interface Props {
   pie?: ReactNode;
 }
 
-export function FilaHallazgo({ hallazgo, numero, auditable, ocupado = false, onConfirmar, onDescartar, pie }: Props) {
-  const titulo = tituloHallazgo(hallazgo, numero);
+export function FilaHallazgo({ hallazgo, numero, fotoEtiqueta, auditable, ocupado = false, onConfirmar, onDescartar, pie }: Props) {
+  const titulo = tituloHallazgo(hallazgo, numero, fotoEtiqueta);
   const baja = esBajaConfianza(hallazgo);
   const banda = textoBanda(hallazgo.banda);
   const confirmado = hallazgo.estado === 'confirmado';
@@ -33,7 +35,7 @@ export function FilaHallazgo({ hallazgo, numero, auditable, ocupado = false, onC
   return (
     <View style={[styles.fila, baja && styles.filaBaja, descartado && styles.filaDescartada]}>
       {/* Texto de la fila: un solo bloque para el lector de pantalla, cuya etiqueta EMPIEZA por el título visible. */}
-      <View style={styles.textos} accessible accessibilityLabel={etiquetaAccesibleHallazgo(hallazgo, numero)}>
+      <View style={styles.textos} accessible accessibilityLabel={etiquetaAccesibleHallazgo(hallazgo, numero, fotoEtiqueta)}>
         <Text style={[styles.titulo, descartado && styles.tituloDescartado]}>{titulo}</Text>
         <Text style={styles.detalle}>{ubicacionDeHallazgo(hallazgo)}</Text>
         {banda !== null && (

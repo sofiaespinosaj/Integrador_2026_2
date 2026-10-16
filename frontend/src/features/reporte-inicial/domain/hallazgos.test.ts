@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   TEXTO_SIN_HALLAZGOS,
   esBajaConfianza,
+  etiquetaDeFoto,
   etiquetaFoto,
   etiquetaAccesibleHallazgo,
   etiquetaEstadoHallazgo,
@@ -82,6 +83,29 @@ describe('tituloHallazgo', () => {
 
   it('con una etiqueta rara usa «Otro daño»', () => {
     expect(tituloHallazgo(h({ etiquetaTipo: '' }), 1)).toBe('1. Otro daño');
+  });
+});
+
+describe('la foto de cada hallazgo (frente, trasera…)', () => {
+  it('etiquetaDeFoto busca el nombre de la foto y, si no está, no inventa nada', () => {
+    const fotos = [{ fotoId: 'f1', angulo: 'frontal', etiqueta: 'Frente' }, { fotoId: 'f2', angulo: 'trasera', etiqueta: 'Trasera' }];
+    expect(etiquetaDeFoto(fotos, 'f2')).toBe('Trasera');
+    expect(etiquetaDeFoto(fotos, 'otra')).toBeNull();
+    expect(etiquetaDeFoto(undefined, 'f1')).toBeNull();
+    expect(etiquetaDeFoto([{ fotoId: 'f1', angulo: 'x', etiqueta: '  ' }], 'f1')).toBeNull();
+  });
+
+  it('el título dice en qué foto está: «número. tipo · foto»', () => {
+    expect(tituloHallazgo(h(), 2, 'Frente')).toBe('2. Rayón · Frente');
+    expect(tituloHallazgo(h(), 2, null)).toBe('2. Rayón');
+    expect(tituloHallazgo(h(), 2, undefined)).toBe('2. Rayón');
+    expect(tituloHallazgo(h(), 2, '   ')).toBe('2. Rayón');
+  });
+
+  it('la etiqueta accesible EMPIEZA por ese mismo título visible', () => {
+    const e = etiquetaAccesibleHallazgo(h(), 1, 'Trasera');
+    expect(e.startsWith('1. Rayón · Trasera.')).toBe(true);
+    expect(etiquetaAccesibleHallazgo(h(), 1).startsWith('1. Rayón.')).toBe(true);
   });
 });
 

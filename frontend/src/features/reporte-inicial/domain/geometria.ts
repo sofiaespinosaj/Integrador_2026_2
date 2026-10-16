@@ -25,16 +25,22 @@ export function rectanguloEnPixeles(zona: unknown, anchoFoto: number, altoFoto: 
   return { x: decimas(x * anchoFoto), y: decimas(y * altoFoto), ancho: decimas(ancho * anchoFoto), alto: decimas(alto * altoFoto) };
 }
 
-// Aire entre el rótulo y el borde de la zona o de la foto.
-const MARGEN = 2;
-// El rótulo no arranca más a la derecha que este porcentaje del ancho, para que su texto quepa dentro de la foto.
-const MAXIMO_IZQUIERDA = 0.4;
+const limitar = (n: number, minimo: number, maximo: number) => Math.min(Math.max(n, minimo), Math.max(minimo, maximo));
 
-export function posicionRotulo(zona: unknown, anchoFoto: number, altoFoto: number, altoRotulo: number): { izquierda: number; arriba: number } | null {
+// La zona dibujada con un tamaño MÍNIMO (para que una zona diminuta se vea), centrada en la zona y sin salirse de la foto. null si la zona o la foto no valen.
+export function rectanguloVisible(zona: unknown, anchoFoto: number, altoFoto: number, minimo: number): RectanguloPx | null {
   const r = rectanguloEnPixeles(zona, anchoFoto, altoFoto);
   if (!r) return null;
-  const izquierda = Math.min(r.x, decimas(anchoFoto * MAXIMO_IZQUIERDA));
-  // Encima de la zona si cabe; si no, dentro de ella, bajo su borde superior.
-  const encima = decimas(r.y - altoRotulo);
-  return { izquierda, arriba: encima >= 0 ? encima : MARGEN };
+  const ancho = Math.max(r.ancho, Math.min(minimo, anchoFoto));
+  const alto = Math.max(r.alto, Math.min(minimo, altoFoto));
+  const x = limitar(r.x + r.ancho / 2 - ancho / 2, 0, anchoFoto - ancho);
+  const y = limitar(r.y + r.alto / 2 - alto / 2, 0, altoFoto - alto);
+  return { x: decimas(x), y: decimas(y), ancho: decimas(ancho), alto: decimas(alto) };
+}
+
+// El círculo con el número del hallazgo: centrado en la esquina superior izquierda de la zona visible, sin salirse de la foto.
+export function posicionInsignia(zona: unknown, anchoFoto: number, altoFoto: number, tamano: number): { izquierda: number; arriba: number } | null {
+  const r = rectanguloVisible(zona, anchoFoto, altoFoto, 28);
+  if (!r) return null;
+  return { izquierda: decimas(limitar(r.x - tamano / 2, 0, anchoFoto - tamano)), arriba: decimas(limitar(r.y - tamano / 2, 0, altoFoto - tamano)) };
 }

@@ -68,6 +68,20 @@ export default function ReporteInicialScreen() {
   const a = accionesConductor(vista);
   const numerados = numerarHallazgos(vista.hallazgos);
   const puedeEditar = !carga.soloLectura;
+  const formulario = (
+    <FormularioHallazgo
+      fotos={vista.fotos}
+      fotoInicial={fotoParaAgregar}
+      guardando={acciones.ocupado}
+      error={acciones.error}
+      onGuardar={(entrada) => {
+        void acciones.agregar(entrada).then((agregado) => {
+          if (agregado) setFormularioAbierto(false);
+        });
+      }}
+      onCancelar={() => setFormularioAbierto(false)}
+    />
+  );
   const comentarioDelCliente = vista.respuesta?.comentario;
 
   const confirmarEnvio = () => {
@@ -110,19 +124,22 @@ export default function ReporteInicialScreen() {
 
         {a.fase !== 'generando'
           ? vista.fotos.map((foto) => (
-              <FotoConZonas
-                key={foto.fotoId}
-                servicioId={id}
-                foto={foto}
-                hallazgos={hallazgosDeFoto(numerados, foto.fotoId)}
-                onAgregar={a.agregar && puedeEditar ? () => abrirFormulario(foto.fotoId) : undefined}
-              />
+              <View key={foto.fotoId} style={styles.bloque}>
+                <FotoConZonas
+                  servicioId={id}
+                  foto={foto}
+                  hallazgos={hallazgosDeFoto(numerados, foto.fotoId)}
+                  onAgregar={a.agregar && puedeEditar ? () => abrirFormulario(foto.fotoId) : undefined}
+                />
+                {formularioAbierto && a.agregar && puedeEditar && fotoParaAgregar === foto.fotoId ? formulario : null}
+              </View>
             ))
           : null}
 
         {a.fase !== 'generando' ? (
           <ListaHallazgos
             hallazgos={vista.hallazgos}
+            fotos={vista.fotos}
             auditable={a.puedeAuditar && puedeEditar}
             ocupadoId={acciones.ocupadoHallazgoId}
             onConfirmar={(hallazgoId) => void acciones.confirmar(hallazgoId)}
@@ -130,20 +147,9 @@ export default function ReporteInicialScreen() {
           />
         ) : null}
 
-        {formularioAbierto && a.agregar && puedeEditar ? (
-          <FormularioHallazgo
-            fotos={vista.fotos}
-            fotoInicial={fotoParaAgregar}
-            guardando={acciones.ocupado}
-            error={acciones.error}
-            onGuardar={(entrada) => {
-              void acciones.agregar(entrada).then((agregado) => {
-                if (agregado) setFormularioAbierto(false);
-              });
-            }}
-            onCancelar={() => setFormularioAbierto(false)}
-          />
-        ) : a.agregar && puedeEditar ? (
+        {formularioAbierto && a.agregar && puedeEditar && fotoParaAgregar === null ? (
+          formulario
+        ) : !formularioAbierto && a.agregar && puedeEditar ? (
           <Boton texto="Agregar hallazgo" variante="secundario" icono="plus-circle-outline" onPress={() => abrirFormulario(null)} deshabilitado={acciones.ocupado} />
         ) : null}
 
