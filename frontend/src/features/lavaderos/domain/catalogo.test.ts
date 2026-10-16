@@ -1,9 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import type { LavaderoSalida, TipoLavadoLavadero } from '../domain/lavadero';
 import {
   LAVADEROS_FALLBACK,
   TIPOS_LAVADERO_FALLBACK,
-  formatearDuracionMinutos,
 } from '../domain/catalogo';
 
 describe('Catálogo de Lavaderos Aliados (HU37)', () => {

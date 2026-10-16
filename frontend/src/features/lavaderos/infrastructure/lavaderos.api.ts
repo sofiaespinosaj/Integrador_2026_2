@@ -37,7 +37,7 @@ export async function getTiposLavadoPorLavadero(lavaderoId: string): Promise<Tip
       return data;
     }
     return TIPOS_LAVADERO_FALLBACK[lavaderoId] || [];
-  } catch (error: any) {
+  } catch {
     console.warn(`[getTiposLavadoPorLavadero] Error en API para lavadero ${lavaderoId}, usando paquetes locales.`);
     return TIPOS_LAVADERO_FALLBACK[lavaderoId] || [];
   }

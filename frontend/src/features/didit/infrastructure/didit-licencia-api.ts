@@ -135,4 +135,14 @@ export async function registrarUbicacionConductor(datos: {
   return data;
 }
 
+/**
+ * Consulta el historial de servicios terminados o cancelados del conductor (HU23 / HU06).
+ */
+export async function consultarHistorialConductor(): Promise<{ servicios: ServicioActivoConductorDetalle[] }> {
+  const { data } = await api.get<{ servicios: ServicioActivoConductorDetalle[] }>('/didit/licencia/servicios-historial');
+  return { servicios: data?.servicios ?? [] };
+}
+
+
+
 

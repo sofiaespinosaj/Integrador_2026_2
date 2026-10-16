@@ -1,8 +1,9 @@
 import React from 'react';
 import { StyleSheet, View, ScrollView } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { router } from 'expo-router';
+import { router, type Href } from 'expo-router';
 import { colores } from '@/core/ui/tema';
+import { useChatNotificaciones } from '@/features/chat/application/ChatNotificacionesContext';
 import { usePanelConductor } from '../application/usePanelConductor';
 import { EncabezadoConductor } from './EncabezadoConductor';
 import { BarraDisponibilidad } from './BarraDisponibilidad';
@@ -11,7 +12,6 @@ import { MapaDemandaConductor } from './MapaDemandaConductor';
 import { ModuloServiciosAsignados } from './ModuloServiciosAsignados';
 import { ModuloInspeccionIA } from './ModuloInspeccionIA';
 import { ModalProximamente } from './ModalProximamente';
-import { ModalDetalleServicioConductor } from './ModalDetalleServicioConductor';
 import { useAsignaciones } from '../application/useAsignaciones';
 import { AsignacionCard } from './AsignacionCard';
 import { destinoDeInspeccion, MENSAJE_SIN_SERVICIO_PARA_INSPECCIONAR } from '@/features/inspeccion/domain/acceso';
@@ -39,8 +39,6 @@ export function PanelConductor() {
     abrirModal,
     cerrarModal,
   } = usePanelConductor();
-
-  const [modalDetalleServicioVisible, setModalDetalleServicioVisible] = React.useState(false);
 
   // HU13 · T53: avance (n/10) de la inspección para la tarjeta; solo se consulta con el servicio en inspeccion_inicial.
   const avanceInspeccion = useAvanceInspeccion(servicioActivo?.id ?? null, servicioActivo?.estado ?? null);
@@ -132,6 +130,7 @@ export function PanelConductor() {
   };
 
   const nombreConductor = user?.names || '';
+  const { conteoNoLeidas } = useChatNotificaciones();
 
   return (
     <View style={styles.raiz}>
@@ -139,10 +138,9 @@ export function PanelConductor() {
       <EncabezadoConductor
         infoLicencia={infoLicencia}
         nombreConductor={nombreConductor}
+        pendientes={conteoNoLeidas}
         onPressLicencia={manejarPressLicencia}
-        onPressNotificaciones={() =>
-          abrirModal('Notificaciones', 'No tienes notificaciones pendientes en este momento.')
-        }
+        onPressNotificaciones={() => router.push('/notificaciones' as Href)}
       />
 
       <ScrollView
@@ -224,7 +222,7 @@ export function PanelConductor() {
             servicioActivo={servicioActivo}
             onPressServicio={() => {
               if (servicioActivo) {
-                setModalDetalleServicioVisible(true);
+                router.push(`/servicios/${servicioActivo.id}`);
               }
             }}
             onPressInspeccion={abrirInspeccion}
@@ -256,13 +254,6 @@ export function PanelConductor() {
         titulo={modalContenido?.titulo}
         descripcion={modalContenido?.descripcion}
         onCerrar={cerrarModal}
-      />
-
-      {/* Modal con información completa del servicio activo asignado */}
-      <ModalDetalleServicioConductor
-        visible={modalDetalleServicioVisible}
-        servicio={servicioActivo}
-        onCerrar={() => setModalDetalleServicioVisible(false)}
       />
     </View>
   );
