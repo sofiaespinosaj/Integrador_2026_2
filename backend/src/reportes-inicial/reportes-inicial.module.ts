@@ -17,10 +17,9 @@ import { ObtenerUrlFotoReporteUseCase } from './application/obtener-url-foto-rep
 import { ColaAnalisis, ProcesadorReportes } from './application/procesador-reportes.service.js';
 import { ReportesRepositorio } from './application/reportes.repositorio.js';
 import { ResponderReporteUseCase } from './application/responder-reporte.use-case.js';
-import { LIMITES_REPORTE } from './domain/limites.js';
 import { VERSION_PROMPT } from './domain/prompt-danos.js';
 import { BarridoReportes } from './infrastructure/barrido-reportes.js';
-import { DetectorDanosSimulado } from './infrastructure/detector-danos.simulado.js';
+import { ConfiguracionDanosToken, VARIABLES_DANOS, crearConfiguracionDanos } from './infrastructure/configuracion-danos.js';
 import { LectorFotosUrlFirmada } from './infrastructure/lector-fotos-url-firmada.js';
 import { LimitadorReportes } from './infrastructure/limitador-reportes.js';
 import { PrecondicionReporteAceptado } from './infrastructure/precondicion-reporte-aceptado.js';
@@ -31,20 +30,31 @@ import { ReportesPendientesController } from './presentation/reportes-pendientes
 // HU15 — Reporte de estado inicial con detección de daños. Registrar este módulo en AppModule es el aviso 4 (cambio mínimo).
 //
 // El DETECTOR va APAGADO por defecto (decisión de privacidad P9): sin llave, consentimiento ni modelo elegido no se manda ninguna foto a nadie y
-// todo reporte nace en modo manual. T25/T26 sustituyen este proveedor por el adaptador real, que se enciende solo con `DANOS_IA_ACTIVA`.
+// todo reporte nace en modo manual. El adaptador real (compatible con OpenAI) se enciende solo con `DANOS_IA_ACTIVA=true` y las tres VISION_*.
 @Module({
   imports: [ConfigModule],
   controllers: [ReportesInicialController, ReportesPendientesController],
   providers: [
     { provide: ReportesRepositorio, useFactory: (config: ConfigService) => new SupabaseReportesRepositorio(crearClienteAdmin(config)), inject: [ConfigService] },
     { provide: AlmacenFotos, useClass: SupabaseAlmacenFotos },
-    { provide: DetectorDanos, useFactory: () => new DetectorDanosSimulado([], false) },
+    // Detector y límites según el entorno (T26): apagado salvo DANOS_IA_ACTIVA=true con las tres VISION_* completas y válidas. Se calcula una vez.
+    {
+      provide: ConfiguracionDanosToken,
+      useFactory: (config: ConfigService) => ({ configuracion: crearConfiguracionDanos(Object.fromEntries(VARIABLES_DANOS.map((v) => [v, config.get<string>(v)]))) }),
+      inject: [ConfigService],
+    },
+    { provide: DetectorDanos, useFactory: (c: ConfiguracionDanosToken) => c.configuracion.detector, inject: [ConfiguracionDanosToken] },
     { provide: LectorFotos, useFactory: (almacen: AlmacenFotos) => new LectorFotosUrlFirmada(almacen), inject: [AlmacenFotos] },
     {
       provide: ProcesadorReportes,
-      useFactory: (repositorio: ReportesRepositorio, detector: DetectorDanos, lector: LectorFotos) =>
-        new ProcesadorReportes(repositorio, detector, lector, { limites: LIMITES_REPORTE, versionPrompt: VERSION_PROMPT }),
-      inject: [ReportesRepositorio, DetectorDanos, LectorFotos],
+      useFactory: (repositorio: ReportesRepositorio, detector: DetectorDanos, lector: LectorFotos, c: ConfiguracionDanosToken) =>
+        new ProcesadorReportes(repositorio, detector, lector, {
+          limites: c.configuracion.limites,
+          versionPrompt: VERSION_PROMPT,
+          alertaMensualUsd: c.configuracion.alertaMensualUsd,
+          precioUsdPorMillon: c.configuracion.precioUsdPorMillon,
+        }),
+      inject: [ReportesRepositorio, DetectorDanos, LectorFotos, ConfiguracionDanosToken],
     },
     // Los casos de uso piden la COLA (la abstracción): es el mismo procesador.
     { provide: ColaAnalisis, useExisting: ProcesadorReportes },
