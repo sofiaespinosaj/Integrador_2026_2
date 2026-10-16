@@ -297,3 +297,60 @@ describe('el script principal respeta las reglas de seguridad (contrato de fuent
     expect(codigo).toContain(`const TOTAL_MATRIZ = ${MATRIZ.length}`);
   });
 });
+
+describe('test:hu09 con el candado de la HU15 hacia «en_camino_lavadero» (contrato de fuente)', () => {
+  const leer = (nombre: string) => readFileSync(join(import.meta.dirname, nombre), 'utf8').replace(/\r\n/g, '\n');
+  const quitarComentarios = (c: string) => c.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+  const sinComentarios = quitarComentarios(leer('probar-flujo-hu09.mjs'));
+  const funcion = (nombre: string) => new RegExp(`async function ${nombre}[\\s\\S]*?\\n}\\n`).exec(sinComentarios);
+
+  it('detecta el candado por su COMPORTAMIENTO, con un servicio inexistente (no cambia nada), y aborta si no lo entiende', () => {
+    const f = funcion('detectarCandadoHu15');
+    expect(f).not.toBeNull();
+    expect(f![0]).toContain('randomUUID()');
+    expect(f![0]).toContain("'ES424'");
+    expect(f![0]).toContain("'ES404'");
+    expect(f![0]).toContain('throw new Abortar(');
+    expect(f![0]).not.toMatch(/\.(insert|update|delete|upsert)\(/);
+    expect(sinComentarios).not.toMatch(/process\.env\.HU15/);
+    expect(sinComentarios).toContain('await detectarCandadoHu15(equipo)');
+  });
+
+  it('el E1 comprueba las dos capas SIN reporte y deja el reporte aceptado ANTES de avanzar a «en_camino_lavadero»', () => {
+    const iCandado = sinComentarios.indexOf("if (destino === 'en_camino_lavadero' && CANDADO.exigeReporte) await candadoDelReporte(");
+    const iAvance = sinComentarios.indexOf('r = await transicion(D.token, S, { estadoEsperado: anterior, estadoDestino: destino })');
+    expect(iCandado).toBeGreaterThan(-1);
+    expect(iCandado).toBeLessThan(iAvance);
+    const f = funcion('candadoDelReporte')![0];
+    expect(f).toContain('capa 1: sin reporte aceptado el conductor NO pasa a «en_camino_lavadero»: 409 con el mensaje del candado y sin cambios');
+    expect(f).toContain('capa 2: la base (migración C) responde ES424 con la pista «reporte_no_aceptado» y no cambia nada');
+    expect(f).toContain('dejarReporteAceptado(');
+    // Primero las comprobaciones negativas, después el reporte aceptado.
+    expect(f.indexOf('capa 1')).toBeLessThan(f.indexOf('dejarReporteAceptado('));
+    expect(f.indexOf('capa 2')).toBeLessThan(f.indexOf('dejarReporteAceptado('));
+  });
+
+  it('una capa que no está activa se OMITE (saltada), no falla', () => {
+    const f = funcion('candadoDelReporte')![0];
+    expect(f).toContain("saltada('E1 · HU15 · capa 1 (backend)'");
+    expect(f).toContain("saltada('E1 · HU15 · capa 2 (migración C)'");
+  });
+
+  it('la limpieza borra los objetos del bucket ANTES de los servicios y termina en 0 (reportes, inspecciones y objetos)', () => {
+    const limpieza = funcion('limpiarConjunto')![0];
+    expect(limpieza.indexOf('borrarObjetosDeInspecciones(')).toBeGreaterThan(-1);
+    expect(limpieza.indexOf('borrarObjetosDeInspecciones(')).toBeLessThan(limpieza.indexOf("borrar('servicios'"));
+    expect(sinComentarios).toContain("reportes: await cuenta('reportes_estado_inicial', 'servicio_id'");
+    expect(sinComentarios).toContain("inspecciones: await cuenta('inspecciones', 'servicio_id'");
+    expect(sinComentarios).toContain('objetosEnStorage: await contarObjetos(');
+    expect(sinComentarios).toContain('inspecciones: rastro.inspecciones');
+  });
+
+  it('el módulo compartido no crea ni borra cuentas, no toca el bucket (solo sus objetos de prueba) y no usa fotos reales', () => {
+    const modulo = quitarComentarios(leer('hu15-reporte-aceptado.mjs'));
+    expect(modulo).not.toMatch(/createUser|deleteUser|createBucket|updateBucket|deleteBucket|emptyBucket|storage\.objects/);
+    expect(modulo).not.toMatch(/\.list\(\s*(''|""|undefined)/);
+    expect(modulo).not.toMatch(/readFileSync|https?:\/\//);
+    expect(modulo).toContain('jpeg.encode(');
+  });
+});
