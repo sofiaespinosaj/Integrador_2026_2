@@ -1,4 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import * as ocrApi from '../infrastructure/ocrApi';
+import type { ResultadoOCR } from '../domain/tipos';
 
 vi.mock('expo-constants', () => ({ default: { expoConfig: { hostUri: '10.0.0.1:8081' } } }));
 vi.mock('@/features/auth/infrastructure/tokenStorage', () => ({
@@ -13,9 +15,6 @@ vi.mock('expo-image-manipulator', () => ({
   manipulateAsync: vi.fn(async (uri: string) => ({ uri })),
   SaveFormat: { JPEG: 'jpeg' },
 }));
-
-import * as ocrApi from '../infrastructure/ocrApi';
-import type { ResultadoOCR } from '../domain/tipos';
 
 describe('OCR Feature Application Logic', () => {
   beforeEach(() => {

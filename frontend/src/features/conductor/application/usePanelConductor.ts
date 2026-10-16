@@ -89,10 +89,6 @@ export function usePanelConductor() {
     }, [cargarServicioActivo, cargarDetalleLicencia]),
   );
 
-  useEffect(() => {
-    void cargarServicioActivo();
-    void cargarDetalleLicencia();
-  }, [cargarServicioActivo, cargarDetalleLicencia]);
 
   // HU11: Suscripción en tiempo real a cambios de estado del conductor mediante Supabase Realtime
   useEffect(() => {

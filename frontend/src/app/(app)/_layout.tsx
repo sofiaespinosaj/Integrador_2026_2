@@ -19,7 +19,6 @@ export default function AppLayout() {
   const { user } = useAuth();
   const insets = useSafeAreaInsets();
   const perfilCompletado = Boolean(user?.profileCompleted);
-  const esConductor = user?.role === 'conductor';
 
   return (
     <Tabs

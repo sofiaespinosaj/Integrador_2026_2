@@ -1,3 +1,5 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { asignacionApi } from '../infrastructure/asignacion.api';
 
@@ -49,8 +51,6 @@ describe('useAsignaciones lógica de integración', () => {
   });
 
   it('garantiza que AsignacionCard posponga el auto-rechazo fuera del renderizado y no invoque onRechazar en el updater de estado', () => {
-    const fs = require('node:fs');
-    const path = require('node:path');
     const cardPath = path.resolve(__dirname, '../presentation/AsignacionCard.tsx');
     const contenido = fs.readFileSync(cardPath, 'utf8');
 
@@ -63,8 +63,6 @@ describe('useAsignaciones lógica de integración', () => {
   });
 
   it('garantiza que useAsignaciones ejecute el cambio de estado de rechazo y carga de forma asíncrona', () => {
-    const fs = require('node:fs');
-    const path = require('node:path');
     const hookPath = path.resolve(__dirname, './useAsignaciones.ts');
     const contenido = fs.readFileSync(hookPath, 'utf8');
 

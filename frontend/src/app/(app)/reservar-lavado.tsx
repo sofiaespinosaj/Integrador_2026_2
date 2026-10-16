@@ -5,7 +5,7 @@ import { useFocusEffect, useRouter, useLocalSearchParams, type Href } from 'expo
 import { Aviso } from '@/core/ui/Aviso';
 import { Boton } from '@/core/ui/Boton';
 import { FondoLavado } from '@/core/ui/FondoLavado';
-import { colores, radio, tipografia } from '@/core/ui/tema';
+import { colores, tipografia } from '@/core/ui/tema';
 import { mensajeDeError } from '@/core/api/client';
 import { WashTypeCard } from '@/features/servicios/presentation/WashTypeCard';
 import { VehicleSelector } from '@/features/servicios/presentation/VehicleSelector';

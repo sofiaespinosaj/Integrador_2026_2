@@ -88,7 +88,7 @@ export default function PantallaChatServicio() {
         clearTimeout(t2);
       };
     }
-  }, [cargando]);
+  }, [cargando, listaMensajes.length]);
 
   // Auto-scroll al final al recibir o actualizar mensajes
   useEffect(() => {
