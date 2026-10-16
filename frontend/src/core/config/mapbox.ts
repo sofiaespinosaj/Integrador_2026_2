@@ -8,6 +8,7 @@ const TOKEN_FALLBACK =
 export const MAPBOX_CONFIG = {
   accessToken: process.env.EXPO_PUBLIC_MAPBOX_ACCESS_TOKEN || TOKEN_FALLBACK,
   geocodingApiUrl: 'https://api.mapbox.com/geocoding/v5/mapbox.places',
+  directionsApiUrl: 'https://api.mapbox.com/directions/v5/mapbox/driving',
   defaultCenter: {
     latitud: 5.0689,
     longitud: -75.5173,

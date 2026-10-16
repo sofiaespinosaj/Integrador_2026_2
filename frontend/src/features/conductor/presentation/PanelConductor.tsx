@@ -199,6 +199,8 @@ export function PanelConductor() {
           {/* Sección de Servicios Asignados (Muestra servicio activo si existe o estado vacío) */}
           <ModuloServiciosAsignados
             servicioActivo={servicioActivo}
+            ubicacionActual={ubicacion}
+            onTransicionExitosa={() => void cargarServicioActivo()}
             onPressServicio={() => {
               if (servicioActivo) {
                 setModalDetalleServicioVisible(true);
@@ -242,6 +244,11 @@ export function PanelConductor() {
       <ModalDetalleServicioConductor
         visible={modalDetalleServicioVisible}
         servicio={servicioActivo}
+        ubicacionActual={ubicacion}
+        onTransicionExitosa={() => {
+          void cargarServicioActivo();
+          setModalDetalleServicioVisible(false);
+        }}
         onCerrar={() => setModalDetalleServicioVisible(false)}
       />
     </View>

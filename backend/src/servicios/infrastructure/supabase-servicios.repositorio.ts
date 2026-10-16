@@ -10,6 +10,7 @@ import type {
   ServicioDetalleGuardado,
   ServicioGuardado,
 } from '../domain/servicio.js';
+import type { ServicioTracking, UltimaUbicacionConductor } from '../domain/servicio-tracking.js';
 import {
   IdDuplicadoError,
   LavaderoNoDisponibleError,
@@ -292,6 +293,98 @@ export class SupabaseServiciosRepositorio extends ServiciosRepositorio {
       .maybeSingle();
     if (error) this.fallar('actualizar el servicio', error);
     return data ? filaADetalle(data as unknown as FilaDetalle) : null;
+  }
+
+  // HU12 — Consulta de datos espaciales y telemetría para el seguimiento en mapa del cliente.
+  async buscarTracking(id: string, clienteId: string): Promise<ServicioTracking | null> {
+    const { data: svc, error } = await this.admin
+      .from('servicios')
+      .select(`
+        id,
+        estado,
+        direccion_recogida,
+        latitud_recogida,
+        longitud_recogida,
+        direccion_entrega,
+        latitud_entrega,
+        longitud_entrega,
+        indicaciones_acceso,
+        conductor_id,
+        lavadero_id,
+        lavaderos (id, nombre, direccion, latitud, longitud),
+        conductores (id, nombre, apellido, telefono),
+        vehiculos (placa, marca, linea)
+      `)
+      .eq('id', id)
+      .eq('cliente_id', clienteId)
+      .maybeSingle();
+
+    if (error) this.fallar('buscar el tracking del servicio', error);
+    if (!svc) return null;
+
+    let ultimaUbicacion: UltimaUbicacionConductor | null = null;
+    if (svc.conductor_id) {
+      const { data: ultUbic } = await this.admin
+        .from('ubicaciones_conductor')
+        .select('latitud, longitud, created_at')
+        .eq('conductor_id', svc.conductor_id)
+        .order('created_at', { ascending: false })
+        .limit(1)
+        .maybeSingle();
+
+      if (ultUbic && typeof ultUbic.latitud === 'number' && typeof ultUbic.longitud === 'number') {
+        ultimaUbicacion = {
+          latitud: Number(ultUbic.latitud),
+          longitud: Number(ultUbic.longitud),
+          fechaHora: new Date(ultUbic.created_at).toISOString(),
+        };
+      }
+    }
+
+    const lav = Array.isArray(svc.lavaderos) ? svc.lavaderos[0] : svc.lavaderos;
+    const cond = Array.isArray(svc.conductores) ? svc.conductores[0] : svc.conductores;
+    const veh = Array.isArray(svc.vehiculos) ? svc.vehiculos[0] : svc.vehiculos;
+
+    return {
+      servicioId: svc.id,
+      estado: svc.estado,
+      recogida: {
+        direccion: svc.direccion_recogida,
+        latitud: Number(svc.latitud_recogida),
+        longitud: Number(svc.longitud_recogida),
+      },
+      entrega: {
+        direccion: svc.direccion_entrega || svc.direccion_recogida,
+        latitud: Number(svc.latitud_entrega ?? svc.latitud_recogida),
+        longitud: Number(svc.longitud_entrega ?? svc.longitud_recogida),
+      },
+      indicacionesAcceso: svc.indicaciones_acceso ?? null,
+      lavadero: lav
+        ? {
+            id: lav.id,
+            nombre: lav.nombre,
+            direccion: lav.direccion ?? null,
+            latitud: lav.latitud ? Number(lav.latitud) : null,
+            longitud: lav.longitud ? Number(lav.longitud) : null,
+          }
+        : null,
+      conductor: cond
+        ? {
+            id: cond.id,
+            nombre: cond.nombre,
+            apellido: cond.apellido,
+            telefono: cond.telefono ?? null,
+            vehiculo: veh
+              ? {
+                  placa: veh.placa,
+                  marca: veh.marca,
+                  linea: veh.linea,
+                }
+              : null,
+          }
+        : null,
+      ultimaUbicacionConductor: ultimaUbicacion,
+    };
   }
 
   // Solo el código de la base (no el mensaje ni los detalles, que pueden traer la fila con la dirección).

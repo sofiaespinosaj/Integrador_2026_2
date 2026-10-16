@@ -20,6 +20,7 @@ import { useTrazabilidad } from '@/features/trazabilidad/application/useTrazabil
 import { construirLineaDeTiempo } from '@/features/trazabilidad/domain/lineaDeTiempo';
 import { IndicadorConexion } from '@/features/trazabilidad/presentation/IndicadorConexion';
 import { LineaDeTiempo } from '@/features/trazabilidad/presentation/LineaDeTiempo';
+import { MapaSeguimientoCliente } from '@/features/servicios/presentation/MapaSeguimientoCliente';
 
 type Fase = 'cargando' | 'error' | 'noEncontrado' | 'listo';
 
@@ -148,6 +149,7 @@ export default function DetalleServicioScreen() {
               Seguimiento
             </Text>
             {paso ? <Text style={styles.paso}>{paso}</Text> : null}
+            <MapaSeguimientoCliente servicioId={servicio.id} estadoActual={estadoActual} />
             {trazabilidad.datos ? (
               <>
                 <LineaDeTiempo linea={construirLineaDeTiempo(trazabilidad.datos.estado, trazabilidad.datos.eventos)} />

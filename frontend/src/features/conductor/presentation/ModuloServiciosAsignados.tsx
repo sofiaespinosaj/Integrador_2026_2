@@ -1,14 +1,17 @@
 import React from 'react';
-import { StyleSheet, Text, View, TouchableOpacity } from 'react-native';
+import { StyleSheet, Text, View, TouchableOpacity, ActivityIndicator } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { colores, radio, tipografia } from '@/core/ui/tema';
 
 import type { ServicioActivoConductorDetalle } from '@/features/didit/infrastructure/didit-licencia-api';
+import { useTransicionServicio } from '../application/useTransicionServicio';
 
 interface ModuloServiciosAsignadosProps {
   servicioActivo?: ServicioActivoConductorDetalle | null;
   onPressFiltros?: () => void;
   onPressServicio?: () => void;
+  ubicacionActual?: { latitud: number; longitud: number } | null;
+  onTransicionExitosa?: () => void;
 }
 
 const COMISION_CONDUCTOR = 0.15; // 15 % comisión/ganancia del conductor sobre el valor del servicio
@@ -68,7 +71,15 @@ export function ModuloServiciosAsignados({
   servicioActivo,
   onPressFiltros,
   onPressServicio,
+  ubicacionActual,
+  onTransicionExitosa,
 }: ModuloServiciosAsignadosProps) {
+  const { cargando, accionSiguiente, avanzarEstado } = useTransicionServicio(
+    servicioActivo ?? null,
+    ubicacionActual,
+    onTransicionExitosa,
+  );
+
   const vehiculo = servicioActivo ? obtenerVehiculo(servicioActivo) : null;
   const clienteNombre = servicioActivo ? obtenerClienteNombre(servicioActivo) : '';
   const tipoLavado = servicioActivo ? obtenerTipoLavadoNombre(servicioActivo) : '';
@@ -217,11 +228,32 @@ export function ModuloServiciosAsignados({
               ) : null}
             </View>
 
-            {/* Botón de acción principal */}
-            <View style={styles.botonAccionPrincipal}>
-              <Text style={styles.textoBotonAccion}>Gestionar viaje y ruta</Text>
-              <MaterialCommunityIcons name="arrow-right" size={18} color={colores.blanco} />
-            </View>
+            {/* Botón de acción principal de transición */}
+            {accionSiguiente ? (
+              <TouchableOpacity
+                style={[styles.botonAccionPrincipal, { backgroundColor: accionSiguiente.colorFondo }]}
+                activeOpacity={0.85}
+                disabled={cargando}
+                onPress={(e) => {
+                  e.stopPropagation();
+                  void avanzarEstado();
+                }}
+              >
+                {cargando ? (
+                  <ActivityIndicator color={colores.blanco} size="small" />
+                ) : (
+                  <>
+                    <MaterialCommunityIcons name={accionSiguiente.icono as any} size={18} color={colores.blanco} />
+                    <Text style={styles.textoBotonAccion}>{accionSiguiente.textoBoton}</Text>
+                  </>
+                )}
+              </TouchableOpacity>
+            ) : (
+              <View style={styles.botonAccionPrincipal}>
+                <Text style={styles.textoBotonAccion}>Gestionar viaje y ruta</Text>
+                <MaterialCommunityIcons name="arrow-right" size={18} color={colores.blanco} />
+              </View>
+            )}
           </View>
         </TouchableOpacity>
       ) : (
