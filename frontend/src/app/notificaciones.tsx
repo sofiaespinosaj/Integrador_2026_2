@@ -1,21 +1,71 @@
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import { useRouter, type Href } from 'expo-router';
-import { StyleSheet, Text, View } from 'react-native';
+import { useFocusEffect, useRouter, type Href } from 'expo-router';
+import { useCallback } from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { FondoLavado } from '@/core/ui/FondoLavado';
-import { colores, tipografia } from '@/core/ui/tema';
+import { colores, radio, tipografia } from '@/core/ui/tema';
+import {
+  useChatNotificaciones,
+  type NotificacionChatUI,
+} from '@/features/chat/application/ChatNotificacionesContext';
 
-// Pantalla mínima de notificaciones (HU36). Todavía no existe un sistema de notificaciones: se muestra el estado vacío.
-// Cuando exista, esta es la pantalla que se amplía; la campana de Inicio ya lleva aquí.
 export default function NotificacionesScreen() {
   const router = useRouter();
+  const { notificaciones, removerNotificacionesPorServicio, recargarNotificaciones } = useChatNotificaciones();
   const volver = () => (router.canGoBack() ? router.back() : router.replace('/' as Href));
+
+  useFocusEffect(
+    useCallback(() => {
+      void recargarNotificaciones();
+    }, [recargarNotificaciones]),
+  );
+
+  const alPresionarNotificacion = (item: NotificacionChatUI) => {
+    removerNotificacionesPorServicio(item.servicioId);
+    router.push(`/servicios/${item.servicioId}/chat` as Href);
+  };
 
   return (
     <FondoLavado titulo="Notificaciones" subtitulo="Tus avisos de LavaCarTi" encabezadoFijo onVolver={volver}>
-      <View style={styles.vacio}>
-        <MaterialCommunityIcons name="bell-outline" size={48} color={colores.textoSuave} />
-        <Text style={styles.texto}>Aún no tienes notificaciones</Text>
-      </View>
+      {notificaciones.length === 0 ? (
+        <View style={styles.vacio}>
+          <MaterialCommunityIcons name="bell-outline" size={48} color={colores.textoSuave} />
+          <Text style={styles.texto}>Aún no tienes notificaciones</Text>
+        </View>
+      ) : (
+        <View style={styles.lista}>
+          {notificaciones.map((item) => (
+            <Pressable
+              key={item.id}
+              onPress={() => alPresionarNotificacion(item)}
+              style={styles.tarjeta}
+              accessibilityRole="button"
+              accessibilityLabel={`Mensaje de ${item.remitenteNombre}`}
+            >
+              <View style={styles.iconoContenedor}>
+                <MaterialCommunityIcons name="chat-processing-outline" size={24} color={colores.blanco} />
+              </View>
+              <View style={styles.cuerpo}>
+                <View style={styles.filaSuperior}>
+                  <Text style={styles.nombre} numberOfLines={1}>
+                    {item.remitenteNombre}
+                  </Text>
+                  <Text style={styles.rolBadge}>
+                    {item.remitenteRol}
+                  </Text>
+                </View>
+                <Text style={styles.contenido} numberOfLines={2}>
+                  {item.contenido}
+                </Text>
+                <Text style={styles.subtexto}>
+                  Toca para responder en el chat
+                </Text>
+              </View>
+              <MaterialCommunityIcons name="chevron-right" size={22} color={colores.textoSuave} />
+            </Pressable>
+          ))}
+        </View>
+      )}
     </FondoLavado>
   );
 }
@@ -23,4 +73,41 @@ export default function NotificacionesScreen() {
 const styles = StyleSheet.create({
   vacio: { alignItems: 'center', gap: 12, paddingVertical: 32 },
   texto: { ...tipografia.cuerpoFuerte, textAlign: 'center', color: colores.textoSuave },
+  lista: { paddingVertical: 12, gap: 12 },
+  tarjeta: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: colores.blanco,
+    borderRadius: radio.tarjeta,
+    padding: 16,
+    gap: 14,
+    borderWidth: 1,
+    borderColor: colores.borde,
+  },
+  iconoContenedor: {
+    width: 44,
+    height: 44,
+    borderRadius: radio.boton,
+    backgroundColor: colores.azul,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  cuerpo: { flex: 1, gap: 4 },
+  filaSuperior: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  nombre: { ...tipografia.cuerpoFuerte, color: colores.texto, flex: 1 },
+  rolBadge: {
+    ...tipografia.ayuda,
+    color: colores.azul,
+    backgroundColor: colores.espuma,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: radio.campo,
+  },
+  contenido: { ...tipografia.detalle, color: colores.textoSuave },
+  subtexto: { ...tipografia.ayuda, color: colores.azulMedio },
 });
