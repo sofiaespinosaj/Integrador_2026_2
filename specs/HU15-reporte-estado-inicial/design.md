@@ -211,7 +211,19 @@ sequenceDiagram
 - **Barrido sin tarea programada:** al arrancar el backend (`OnApplicationBootstrap`) y en cada `GET` de un reporte `generando` con reclamo caducado se llama `encolar(id)`. No hay `setInterval` ni cron.
 - **Tiempo máximo por llamada:** 60 s (`DANOS_TIMEOUT_MS`).
 - **Lotes:** fotos confirmadas en el orden de la plantilla, de 5 en 5 (13 fotos → 5 + 5 + 3). Fotos descargadas por URL firmada de 60 s con `fetch` y la misma llave de servicio; **no se re-codifican** (ya están sin EXIF y ≤ 1600 px; el modelo las reduce a ~1300 px y cobra ≤ 1024 tokens por imagen). Máximo de salida pedido: 3 000 tokens.
-- **Topes (RH15-09):** antes de cada llamada se comprueba `llamadas + 1 ≤ 6` y `tokens + estimado ≤ 40 000` (estimado = 1 024 × fotos + 600 + 3 000). Con 3 lotes caben 3 reintentos. Al superarlo, se detiene y el reporte pasa a `borrador_manual` (`tope_excedido`, conservando lo ya detectado). El tope vive en `domain/limites.ts` (un solo lugar; se puede sobreescribir por variable de entorno).
+- **Topes (RH15-09):** antes de cada llamada se comprueba `llamadas + 1 ≤ 6` y `tokens + estimado ≤ 40 000` (estimado = 1 024 × fotos + 600 + 3 000). Al superarlo, se detiene y el reporte pasa a `borrador_manual` (`tope_excedido`, conservando lo ya detectado). El tope vive en `domain/limites.ts` (un solo lugar; se puede sobreescribir por variable de entorno).
+
+  **Qué cabe de verdad.** La comprobación suma el **consumo real ya registrado** (lo que informó el proveedor en las llamadas anteriores) con el **estimado de peor caso de la llamada que viene** (1 024 por foto + 600 de prompt + 3 000 de salida máxima). Para un lote de 5 fotos el estimado es **8 720** y para uno de 3, **6 672**. Con 13 fotos hay 3 lotes (5 + 5 + 3). El tope de 6 llamadas solo se alcanza si lo gastado de verdad queda por debajo del estimado; si el gasto real se acerca al estimado, el tope de tokens corta antes:
+
+  | Caso | Lo gastado de verdad | Comprobación de la siguiente llamada | Resultado |
+  |---|---|---|---|
+  | **Habitual** (ejemplo con números inventados para ilustrar: 6 000 + 6 000 + 4 500 tokens reales en los tres lotes) | 16 500 tras 3 llamadas | reintento del lote 1: 16 500 + 8 720 = 25 220 ≤ 40 000 ✓ → real 6 000 → 22 500 | cabe |
+  | | 22 500 tras 4 llamadas | reintento del lote 2: 22 500 + 8 720 = 31 220 ✓ → real 6 000 → 28 500 | cabe |
+  | | 28 500 tras 5 llamadas | reintento del lote 3: 28 500 + 6 672 = 35 172 ✓ → real 4 500 → 33 000 | cabe (6.ª llamada); una 7.ª se corta por el tope de **llamadas** |
+  | **Peor caso** (cada llamada gasta justo lo estimado: 8 720 + 8 720 + 6 672) | 24 112 tras 3 llamadas | reintento del lote 1: 24 112 + 8 720 = 32 832 ✓ → 32 832 | cabe (4.ª llamada) |
+  | | 32 832 tras 4 llamadas | reintento del lote 2: 32 832 + 8 720 = 41 552 > 40 000 ✗ | **se corta por el tope de tokens**: solo cupo **1** reintento; el reporte pasa a `borrador_manual` (`tope_excedido`) conservando los hallazgos ya detectados |
+
+  Es decir: «3 lotes + 3 reintentos» solo es cierto cuando el consumo real queda holgado respecto al estimado; en el peor caso caben **3 lotes + 1 reintento**. **No se cambia el número (40 000):** se recalibra con los **tokens reales** que mida la prueba comparativa (T30), que dirá cuánto gasta de verdad cada lote de 5 fotos con el modelo elegido.
 - **Alerta mensual (RH15-10):** antes de reclamar se suman los `tokens` del mes (`select sum(tokens)`; la base es la fuente, no la memoria) y se multiplica por `DANOS_PRECIO_USD_POR_MILLON` (estimación conservadora de un solo valor). Si pasa `DANOS_ALERTA_MENSUAL_USD`, **se registra una advertencia (solo el total, sin datos)** y el reporte pasa a `borrador_manual` (`tope_excedido`) sin llamar a la IA. Solo log, como acordamos.
 - **Idempotencia y abuso:** no existe endpoint para reanalizar. El único disparo es `POST /reporte-inicial`, idempotente; el reporte `generando` ya existe. Una versión nueva nunca llama a la IA.
 - **Estimación (precios oficiales de DeepSeek, `requirements`):** ≈ US$0,006 por servicio; demo de 20 servicios ≈ US$0,12; 500/mes ≈ US$3. Se recalcula con el proveedor elegido.
