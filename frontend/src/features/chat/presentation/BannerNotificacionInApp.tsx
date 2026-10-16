@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Animated,
   StyleSheet,
@@ -31,13 +31,16 @@ export function BannerNotificacionInApp({
   const insets = useSafeAreaInsets();
   const [animY] = useState(() => new Animated.Value(-120));
 
+  const onDismissRef = useRef(onDismiss);
+  useEffect(() => { onDismissRef.current = onDismiss; });
+
   const cerrar = useCallback(() => {
     Animated.timing(animY, {
       toValue: -140,
       duration: 200,
       useNativeDriver: true,
-    }).start(() => onDismiss());
-  }, [animY, onDismiss]);
+    }).start(() => onDismissRef.current());
+  }, [animY]);
 
   useEffect(() => {
     if (notificacion) {
