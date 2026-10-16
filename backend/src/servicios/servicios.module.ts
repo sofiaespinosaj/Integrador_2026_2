@@ -43,6 +43,11 @@ import { AsignacionCron } from './infrastructure/asignacion.cron.js';
 import { AsignacionController } from './presentation/asignacion.controller.js';
 // HU10: correo al cliente con conductor asignado (reutiliza TwilioNotificationService).
 import { VerificacionesModule } from '../verificaciones/verificaciones.module.js';
+// HU16: llegada a lavadero e inicio de lavado con evidencia
+import { RegistrarLlegadaLavaderoUseCase } from './application/registrar-llegada-lavadero.use-case.js';
+import { IniciarLavadoUseCase } from './application/iniciar-lavado.use-case.js';
+import { EvidenciasLavadoRepositorio } from './domain/evidencias-lavado.repositorio.js';
+import { SupabaseEvidenciasLavadoRepositorio } from './infrastructure/supabase-evidencias-lavado.repositorio.js';
 
 @Module({
   imports: [ConfigModule, VerificacionesModule],
@@ -68,6 +73,10 @@ import { VerificacionesModule } from '../verificaciones/verificaciones.module.js
     CambiarEstadoServicioUseCase,
     { provide: MotorEstadosGateway, useClass: SupabaseMotorEstadosGateway },
     { provide: PRECONDICIONES_TRANSICION, useValue: [] },
+    // HU16: llegada al lavadero e inicio de lavado con evidencias
+    RegistrarLlegadaLavaderoUseCase,
+    IniciarLavadoUseCase,
+    { provide: EvidenciasLavadoRepositorio, useClass: SupabaseEvidenciasLavadoRepositorio },
     // HU09: trazabilidad del cliente.
     ObtenerTrazabilidadClienteUseCase,
     ObtenerTrazabilidadAdminUseCase,
@@ -88,3 +97,4 @@ import { VerificacionesModule } from '../verificaciones/verificaciones.module.js
   ],
 })
 export class ServiciosModule {}
+

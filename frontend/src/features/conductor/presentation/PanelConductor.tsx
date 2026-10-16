@@ -243,8 +243,12 @@ export function PanelConductor() {
         visible={modalDetalleServicioVisible}
         servicio={servicioActivo}
         onCerrar={() => setModalDetalleServicioVisible(false)}
+        onServicioActualizado={() => {
+          void cargarServicioActivo();
+        }}
       />
     </View>
+
   );
 }
 

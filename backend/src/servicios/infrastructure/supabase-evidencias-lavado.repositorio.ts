@@ -1,0 +1,87 @@
+import { Injectable, InternalServerErrorException, Logger } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import {
+  EvidenciasLavadoRepositorio,
+  type DatosNuevaEvidenciaLavado,
+  type EvidenciaLavadoGuardada,
+} from '../domain/evidencias-lavado.repositorio.js';
+
+interface FilaEvidenciaLavado {
+  id: string;
+  servicio_id: string;
+  tipo: string;
+  archivo_url: string;
+  nota: string | null;
+  subido_por: string | null;
+  publicado: boolean;
+  created_at?: string;
+}
+
+@Injectable()
+export class SupabaseEvidenciasLavadoRepositorio extends EvidenciasLavadoRepositorio {
+  private readonly logger = new Logger(SupabaseEvidenciasLavadoRepositorio.name);
+  private readonly admin: SupabaseClient;
+
+  constructor(config: ConfigService) {
+    super();
+    this.admin = createClient(
+      config.getOrThrow<string>('SUPABASE_URL'),
+      config.getOrThrow<string>('SUPABASE_SERVICE_ROLE_KEY'),
+      { auth: { persistSession: false, autoRefreshToken: false } },
+    );
+  }
+
+  async guardarVarias(datos: DatosNuevaEvidenciaLavado[]): Promise<EvidenciaLavadoGuardada[]> {
+    if (datos.length === 0) return [];
+
+    const filasParaInsertar = datos.map((d) => ({
+      servicio_id: d.servicioId,
+      tipo: d.tipo,
+      archivo_url: d.archivoUrl,
+      nota: d.nota ?? null,
+      subido_por: d.subidoPor ?? null,
+      publicado: d.publicado ?? true,
+    }));
+
+    const { data, error } = await this.admin
+      .from('evidencias_lavado')
+      .insert(filasParaInsertar)
+      .select('id, servicio_id, tipo, archivo_url, nota, subido_por, publicado, created_at');
+
+    if (error) {
+      this.logger.error(`Error al insertar evidencias de lavado: ${error.message} (${error.code})`);
+      throw new InternalServerErrorException('No se pudieron registrar las evidencias de lavado');
+    }
+
+    return ((data as FilaEvidenciaLavado[] | null) ?? []).map((f) => this.mapear(f));
+  }
+
+  async listarPorServicio(servicioId: string): Promise<EvidenciaLavadoGuardada[]> {
+    const { data, error } = await this.admin
+      .from('evidencias_lavado')
+      .select('id, servicio_id, tipo, archivo_url, nota, subido_por, publicado, created_at')
+      .eq('servicio_id', servicioId)
+      .order('created_at', { ascending: true });
+
+    if (error) {
+      this.logger.error(`Error al listar evidencias del servicio ${servicioId}: ${error.message}`);
+      throw new InternalServerErrorException('No se pudieron consultar las evidencias');
+    }
+
+    return ((data as FilaEvidenciaLavado[] | null) ?? []).map((f) => this.mapear(f));
+  }
+
+  private mapear(f: FilaEvidenciaLavado): EvidenciaLavadoGuardada {
+    return {
+      id: f.id,
+      servicioId: f.servicio_id,
+      tipo: f.tipo,
+      archivoUrl: f.archivo_url,
+      nota: f.nota,
+      subidoPor: f.subido_por,
+      publicado: f.publicado,
+      creadoAt: f.created_at,
+    };
+  }
+}
