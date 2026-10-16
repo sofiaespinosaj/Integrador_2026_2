@@ -81,3 +81,4 @@ export function configuracionDe(
   env: Record<string, string | undefined>,
 ): { etiqueta: string; completa: boolean; faltan: string[]; problemas: string[]; baseUrl: string; modelo: string; llave: string; precioUsdPorMillon: number; privacidadVerificada: boolean };
 export function leerCasos(carpeta: string): Array<Manifiesto & { nombre: string; ruta: string }>;
+export function resumenDiagnostico(texto: unknown): Array<{ tipo: string; zona: number[] | null }>;

@@ -18,6 +18,7 @@ import {
   recomendar,
   rechazarCarpetaDelRepo,
   resumir,
+  resumenDiagnostico,
   validarManifiesto,
   zonaDeArreglo,
   type Hallazgo,
@@ -407,6 +408,32 @@ describe('leerCasos: lee una carpeta de carros (sintética, en el directorio tem
   });
 });
 
+describe('resumenDiagnostico: solo números y tipos del enum, nunca el texto del modelo', () => {
+  it('lista tipo y zona de cada hallazgo, también los que el validador descartaría (zona fuera de la imagen)', () => {
+    const texto = '{"hallazgos":[{"foto":"F1","tipo":"rayon","zona":[0.1,0.2,0.3,0.4],"confianza":0.9,"descripcion":"texto-secreto"},{"foto":"F1","tipo":"golpe","zona":[120,80,300,200],"descripcion":"otro-secreto"}]}';
+    expect(resumenDiagnostico(texto)).toEqual([
+      { tipo: 'rayon', zona: [0.1, 0.2, 0.3, 0.4] },
+      { tipo: 'golpe', zona: [120, 80, 300, 200] },
+    ]);
+    expect(JSON.stringify(resumenDiagnostico(texto))).not.toContain('secreto');
+  });
+
+  it('un tipo que no es del enum sale como «?», y una zona que no son 4 números como null', () => {
+    const r = resumenDiagnostico('{"hallazgos":[{"tipo":"texto-del-modelo","zona":"arriba"},{"tipo":"rayon","zona":[1,2,"x",4]},{"tipo":"rayon"}]}');
+    expect(r).toEqual([{ tipo: '?', zona: null }, { tipo: 'rayon', zona: null }, { tipo: 'rayon', zona: null }]);
+  });
+
+  it('texto con basura alrededor se tolera; JSON roto o sin lista da lista vacía', () => {
+    expect(resumenDiagnostico('Aquí va: {"hallazgos":[{"tipo":"rayon","zona":[0,0,1,1]}]} fin')).toHaveLength(1);
+    for (const malo of ['', 'no es json', '{"hallazgos":3}', '{"otro":[]}', '{', null as never]) expect(resumenDiagnostico(malo)).toEqual([]);
+  });
+
+  it('limita a 20 hallazgos', () => {
+    const muchos = JSON.stringify({ hallazgos: Array.from({ length: 50 }, () => ({ tipo: 'rayon', zona: [0, 0, 1, 1] })) });
+    expect(resumenDiagnostico(muchos)).toHaveLength(20);
+  });
+});
+
 describe('el guion respeta las reglas (contrato de fuente)', () => {
   const codigo = readFileSync(join(import.meta.dirname, 'comparar-detectores-hu15.mjs'), 'utf8').replace(/\r\n/g, '\n');
   const sinComentarios = codigo.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
@@ -454,6 +481,12 @@ describe('el guion respeta las reglas (contrato de fuente)', () => {
     expect(iEnv).toBeGreaterThan(-1);
     expect(iEnv).toBeLessThan(iConfig);
     expect(sinComentarios).not.toMatch(/console\.\w+\([^)]*process\.env/);
+  });
+
+  it('el modo --diagnostico imprime solo lo que devuelve resumenDiagnostico (números y tipos), nunca el texto de la respuesta', () => {
+    expect(sinComentarios).toContain("'--diagnostico'");
+    expect(sinComentarios).toContain('resumenDiagnostico(salida.textoRespuesta)');
+    expect(sinComentarios).not.toMatch(/console\.\w+\([^)]*textoRespuesta/);
   });
 
   it('pone un tope a las llamadas (--maximo-llamadas) y a las fotos y casos de entrada', () => {

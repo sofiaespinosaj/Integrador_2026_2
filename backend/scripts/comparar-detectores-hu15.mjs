@@ -152,6 +152,26 @@ export function evaluarCaso({ caso, hallazgos, bandaDe }) {
   return { danos, falsosPositivos, noCoincidentes: caso.dano ? sobrantes.length : 0 };
 }
 
+// Diagnóstico (--diagnostico): del texto crudo del modelo SOLO los tipos del enum y las zonas numéricas, para ver en qué convención devuelve las coordenadas
+// (fracciones 0–1, píxeles, esquinas…). Nunca imprime texto del modelo. Incluye lo que el validador descartaría.
+export function resumenDiagnostico(texto) {
+  if (typeof texto !== 'string') return [];
+  const a = texto.indexOf('{');
+  const b = texto.lastIndexOf('}');
+  if (a < 0 || b <= a) return [];
+  let datos;
+  try {
+    datos = JSON.parse(texto.slice(a, b + 1));
+  } catch {
+    return [];
+  }
+  if (!esObjeto(datos) || !Array.isArray(datos.hallazgos)) return [];
+  return datos.hallazgos.slice(0, 20).map((h) => ({
+    tipo: esObjeto(h) && TIPOS.includes(h.tipo) ? h.tipo : '?',
+    zona: esObjeto(h) && Array.isArray(h.zona) && h.zona.length === 4 && h.zona.every(esNumero) ? [...h.zona] : null,
+  }));
+}
+
 export function costoUsd(tokens, precioUsdPorMillon) {
   if (!esNumero(tokens) || tokens < 0 || !esNumero(precioUsdPorMillon) || precioUsdPorMillon < 0) return null;
   return (tokens / 1_000_000) * precioUsdPorMillon;
@@ -300,7 +320,7 @@ export function leerCasos(carpeta) {
 // =============================================================================================================================== principal
 function leerArgumentos(argv) {
   const conocidos = ['--modelos', '--dist', '--maximo-llamadas'];
-  const banderas = ['--llamadas-reales', '--confirmo'];
+  const banderas = ['--llamadas-reales', '--confirmo', '--diagnostico'];
   const opciones = {};
   let carpeta = null;
   for (const a of argv) {
@@ -314,7 +334,7 @@ function leerArgumentos(argv) {
   if (reales && opciones['--confirmo'] !== true) throw new ErrorComparativa('--llamadas-reales exige --confirmo: cuestan dinero y mandan fotos con placa a un proveedor.');
   const maximo = Number(opciones['--maximo-llamadas'] ?? 60);
   if (!Number.isInteger(maximo) || maximo < 1 || maximo > 500) throw new ErrorComparativa('--maximo-llamadas debe ser un entero entre 1 y 500.');
-  return { carpeta, modelos: leerEtiquetas(opciones['--modelos']), dist: opciones['--dist'] ?? 'dist', reales, maximo };
+  return { carpeta, modelos: leerEtiquetas(opciones['--modelos']), dist: opciones['--dist'] ?? 'dist', reales, maximo, diagnostico: opciones['--diagnostico'] === true };
 }
 
 const redondear = (n, d = 1) => (n === null ? 'n/d' : n.toFixed(d));
@@ -395,6 +415,11 @@ async function principal() {
         }
         lotesMedidos.push({ ok: true, tokens: salida.tokens, ms });
         hallazgos.push(...validado.hallazgos);
+        if (args.diagnostico) {
+          const crudos = resumenDiagnostico(salida.textoRespuesta);
+          console.log(`  [diagnóstico] ${caso.nombre}: ${crudos.length} hallazgos del modelo, ${validado.hallazgos.length} válidos, ${validado.descartados} descartados`);
+          for (const c of crudos) console.log(`      tipo=${c.tipo} zona=${c.zona === null ? 'sin zona válida' : JSON.stringify(c.zona)}`);
+        }
       }
       evaluaciones.push(evaluarCaso({ caso, hallazgos, bandaDe: bandaDeConfianza }));
     }
