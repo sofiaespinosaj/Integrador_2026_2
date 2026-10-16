@@ -319,7 +319,7 @@ export function leerCasos(carpeta) {
 
 // =============================================================================================================================== principal
 function leerArgumentos(argv) {
-  const conocidos = ['--modelos', '--dist', '--maximo-llamadas'];
+  const conocidos = ['--modelos', '--dist', '--maximo-llamadas', '--lote'];
   const banderas = ['--llamadas-reales', '--confirmo', '--diagnostico'];
   const opciones = {};
   let carpeta = null;
@@ -334,7 +334,9 @@ function leerArgumentos(argv) {
   if (reales && opciones['--confirmo'] !== true) throw new ErrorComparativa('--llamadas-reales exige --confirmo: cuestan dinero y mandan fotos con placa a un proveedor.');
   const maximo = Number(opciones['--maximo-llamadas'] ?? 60);
   if (!Number.isInteger(maximo) || maximo < 1 || maximo > 500) throw new ErrorComparativa('--maximo-llamadas debe ser un entero entre 1 y 500.');
-  return { carpeta, modelos: leerEtiquetas(opciones['--modelos']), dist: opciones['--dist'] ?? 'dist', reales, maximo, diagnostico: opciones['--diagnostico'] === true };
+  const lote = Number(opciones['--lote'] ?? 5);
+  if (!Number.isInteger(lote) || lote < 1 || lote > 5) throw new ErrorComparativa('--lote debe ser un entero entre 1 y 5.');
+  return { carpeta, modelos: leerEtiquetas(opciones['--modelos']), dist: opciones['--dist'] ?? 'dist', reales, maximo, lote, diagnostico: opciones['--diagnostico'] === true };
 }
 
 const redondear = (n, d = 1) => (n === null ? 'n/d' : n.toFixed(d));
@@ -361,7 +363,7 @@ async function principal() {
   const { analizarJpeg } = await cargar('inspecciones/infrastructure/analizador-jpeg.js');
 
   const configuraciones = args.modelos.map((e) => configuracionDe(e, process.env));
-  const lotesPorCaso = casos.map((c) => ({ caso: c, lotes: construirLotes(c.fotos.map((f) => ({ fotoId: f.archivo, angulo: f.angulo }))) }));
+  const lotesPorCaso = casos.map((c) => ({ caso: c, lotes: construirLotes(c.fotos.map((f) => ({ fotoId: f.archivo, angulo: f.angulo })), args.lote) }));
   const llamadasPorModelo = lotesPorCaso.reduce((s, x) => s + x.lotes.length, 0);
   const tokensMaximos = lotesPorCaso.reduce((s, x) => s + x.lotes.reduce((t, l) => t + estimarTokensLote(l.fotos.length, LIMITES_REPORTE), 0), 0);
 

@@ -489,6 +489,12 @@ describe('el guion respeta las reglas (contrato de fuente)', () => {
     expect(sinComentarios).not.toMatch(/console\.\w+\([^)]*textoRespuesta/);
   });
 
+  it('--lote=N (1 a 5) cambia cuántas fotos van en cada llamada, para medir si menos fotos por llamada detecta mejor', () => {
+    expect(sinComentarios).toContain("'--lote'");
+    expect(sinComentarios).toContain('construirLotes(c.fotos.map((f) => ({ fotoId: f.archivo, angulo: f.angulo })), args.lote)');
+    expect(sinComentarios).toMatch(/--lote debe ser un entero entre 1 y 5/);
+  });
+
   it('pone un tope a las llamadas (--maximo-llamadas) y a las fotos y casos de entrada', () => {
     expect(sinComentarios).toContain('--maximo-llamadas');
     expect(sinComentarios).toContain('LIMITES_ENTRADA.maxFotosTotal');
