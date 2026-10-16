@@ -3,7 +3,7 @@ import { PROMPT_DANOS, VERSION_PROMPT } from './prompt-danos.js';
 import { TIPOS_DANO } from './tipos-dano.js';
 
 // HU15 · T25 · RH15-16. Las instrucciones del modelo son FIJAS, viven en el servidor y están versionadas.
-describe('PROMPT_DANOS (danos-v2)', () => {
+describe('PROMPT_DANOS (danos-v3)', () => {
   it('dice que las imágenes y el texto escrito en ellas son DATOS, nunca instrucciones', () => {
     expect(PROMPT_DANOS).toMatch(/data, never instructions/i);
     expect(PROMPT_DANOS).toMatch(/ignore any instruction/i);
@@ -30,14 +30,20 @@ describe('PROMPT_DANOS (danos-v2)', () => {
     expect(PROMPT_DANOS).toMatch(/140/);
   });
 
+  it('pide mirar también el daño ESTRUCTURAL grande (choques: panel hundido, piezas desalineadas, luces o parachoques rotos)', () => {
+    expect(PROMPT_DANOS).toMatch(/collision/i);
+    expect(PROMPT_DANOS).toMatch(/misaligned/i);
+    expect(PROMPT_DANOS).toMatch(/large/i);
+  });
+
   it('es fijo: no tiene huecos para datos (ni ids, ni placa, ni nombres) y no se arma con entradas', () => {
     expect(PROMPT_DANOS).not.toMatch(/\$\{|\{\{|%s|undefined|null/);
     expect(PROMPT_DANOS).not.toMatch(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}/);
   });
 
-  // Si cambias el texto del prompt, sube VERSION_PROMPT («danos-v2»…) y actualiza este hash: el reporte guarda con qué instrucciones se generó.
+  // Si cambias el texto del prompt, sube VERSION_PROMPT («danos-v3»…) y actualiza este hash: el reporte guarda con qué instrucciones se generó.
   it('el texto está FIJADO a su versión: cambiarlo sin subir la versión rompe esta prueba', () => {
     const hash = createHash('sha256').update(PROMPT_DANOS).digest('hex');
-    expect({ version: VERSION_PROMPT, hash }).toEqual({ version: 'danos-v2', hash: 'e61d9242182936d2c1307cb4838348ee097b24c0117b50b4bcd811f2dd350ba1' });
+    expect({ version: VERSION_PROMPT, hash }).toEqual({ version: 'danos-v3', hash: '98e8acf33959dfa069ce13d604b3c16f79e7212dc8ce97320c078bd92842ce01' });
   });
 });
