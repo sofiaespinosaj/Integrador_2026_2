@@ -5,7 +5,7 @@ import type { ZonaAproximada } from '../domain/validador-salida.js';
 // HU15 · T08 — Puerto del repositorio de reportes. Cada método de ESCRITURA corresponde a una función hu15_* de la migración B (o a un
 // UPDATE/INSERT que sus triggers protegen); la implementación con Supabase y la llave de servicio llega en T15 y el repositorio en memoria
 // (testing/) imita las mismas reglas. Contrato: los métodos lanzan ErrorReporte ya traducido (nunca el error crudo de la base). Todo el
-// acceso es por el backend con la llave de servicio: la app no toca estas tablas. Las horas las pone la base (`now()`), nunca el llamador.
+// acceso es por el backend con la llave de servicio: la app no toca estas tablas. Las horas las pone la base (`now()`, dentro de las funciones), nunca el teléfono; la única que viaja desde el backend es la del aviso de «visto» (la hora del servidor).
 
 export type GeneradoPor = 'ia' | 'manual';
 export type MotivoManual = 'ia_apagada' | 'fallo_proveedor' | 'tiempo_agotado' | 'tope_excedido' | 'salida_invalida' | 'ajuste_discrepancia';
@@ -225,6 +225,6 @@ export abstract class ReportesRepositorio {
   abstract responderReporte(reporteId: string, usuarioId: string, entrada: EntradaRespuesta): Promise<ResultadoRespuesta>;
   // hu15_ajustar_reporte: solo desde con_discrepancia; nace la versión siguiente como borrador manual (sin IA); idempotente.
   abstract ajustarReporte(reporteId: string, usuarioId: string): Promise<ResultadoAjuste>;
-  // Marca el aviso como visto (hora del servidor). En un reporte definitivo se permite UNA sola vez.
+  // Marca el aviso como visto (hora del servidor, no la del teléfono). En un reporte definitivo se permite UNA sola vez.
   abstract marcarVisto(reporteId: string): Promise<void>;
 }
