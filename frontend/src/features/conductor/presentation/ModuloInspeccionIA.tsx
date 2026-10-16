@@ -30,7 +30,7 @@ export function ModuloInspeccionIA({
           </View>
           <View style={styles.textosAccion}>
             <Text style={styles.tituloAccion}>Nueva Inspección</Text>
-            <Text style={styles.subtituloAccion}>Captura guiada con IA</Text>
+            <Text style={styles.subtituloAccion}>Captura guiada con revisión de calidad</Text>
           </View>
           <MaterialCommunityIcons name="chevron-right" size={22} color={colores.azul} />
         </TouchableOpacity>

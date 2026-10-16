@@ -14,6 +14,11 @@ import { ModuloInspeccionIA } from './ModuloInspeccionIA';
 import { ModalProximamente } from './ModalProximamente';
 import { useAsignaciones } from '../application/useAsignaciones';
 import { AsignacionCard } from './AsignacionCard';
+import { destinoDeInspeccion, MENSAJE_SIN_SERVICIO_PARA_INSPECCIONAR } from '@/features/inspeccion/domain/acceso';
+import { useAvanceInspeccion } from '@/features/inspeccion/application/useAvanceInspeccion';
+
+// HU13 · T53: tiempo (ms) durante el que se ignora un segundo toque en los botones de inspección.
+const BLOQUEO_DOBLE_TOQUE_MS = 1000;
 
 export function PanelConductor() {
   const insets = useSafeAreaInsets();
@@ -34,6 +39,24 @@ export function PanelConductor() {
     abrirModal,
     cerrarModal,
   } = usePanelConductor();
+
+  // HU13 · T53: avance (n/10) de la inspección para la tarjeta; solo se consulta con el servicio en inspeccion_inicial.
+  const avanceInspeccion = useAvanceInspeccion(servicioActivo?.id ?? null, servicioActivo?.estado ?? null);
+
+  // HU13: abre la inspección guiada del servicio activo (en camino a recoger o en inspección inicial). Lo usan «Nueva Inspección» y
+  // los botones de la tarjeta del servicio.
+  // Un doble toque rápido no debe empujar la pantalla de inspección dos veces: bloqueo breve con una referencia (sin dependencias).
+  const abriendoInspeccion = React.useRef(false);
+  const abrirInspeccion = () => {
+    if (abriendoInspeccion.current) return;
+    abriendoInspeccion.current = true;
+    setTimeout(() => {
+      abriendoInspeccion.current = false;
+    }, BLOQUEO_DOBLE_TOQUE_MS);
+    const destino = destinoDeInspeccion(servicioActivo);
+    if (destino) router.push(destino);
+    else abrirModal('Inspección de Vehículo', MENSAJE_SIN_SERVICIO_PARA_INSPECCIONAR);
+  };
 
   const {
     ofertas,
@@ -202,6 +225,8 @@ export function PanelConductor() {
                 router.push(`/servicios/${servicioActivo.id}`);
               }
             }}
+            onPressInspeccion={abrirInspeccion}
+            avanceInspeccion={avanceInspeccion}
             onPressFiltros={() =>
               abrirModal(
                 'Filtros de Servicios',
@@ -212,12 +237,7 @@ export function PanelConductor() {
 
           {/* Módulo de Inspección & Reportes de IA */}
           <ModuloInspeccionIA
-            onPressInspeccion={() =>
-              abrirModal(
-                'Inspección de Vehículo',
-                'Próximamente se implementará: Captura fotográfica guiada de 6 ángulos con verificación de IA (HU18).',
-              )
-            }
+            onPressInspeccion={abrirInspeccion}
             onPressReportes={() =>
               abrirModal(
                 'Reportes de IA',
