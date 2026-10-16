@@ -3,6 +3,8 @@ import {
   etiquetaEstado,
   etiquetaTipoDano,
   resumenTexto,
+  avisosVisibles,
+  textoAviso,
   textoBanda,
   textoModoManual,
   textoRespuestaDelCliente,
@@ -147,5 +149,40 @@ describe('textoRespuestaDelCliente: lo que el conductor lee de la respuesta (RH1
 
   it('sin respuesta (o datos raros) no hay texto', () => {
     for (const r of [undefined, null, {}, { aceptado: 'si' }]) expect(textoRespuestaDelCliente(r as never)).toBeNull();
+  });
+});
+
+describe('textoAviso: el banner del panel del conductor (RH15-78)', () => {
+  const aviso = (cambios: Record<string, unknown> = {}) => ({ estado: 'aceptado', conCorrecciones: false, escalado: false, ...cambios });
+
+  it('aceptó, aceptó con correcciones o no estuvo de acuerdo', () => {
+    expect(textoAviso(aviso())).toBe('El cliente aceptó el reporte.');
+    expect(textoAviso(aviso({ conCorrecciones: true }))).toBe('El cliente aceptó el reporte con correcciones.');
+    expect(textoAviso(aviso({ estado: 'con_discrepancia' }))).toBe('El cliente no estuvo de acuerdo con el reporte.');
+  });
+
+  it('si el reporte escaló a administración, lo dice', () => {
+    expect(textoAviso(aviso({ estado: 'con_discrepancia', escalado: true }))).toBe('El cliente no estuvo de acuerdo con el reporte. Administración ya está al tanto de este reporte.');
+  });
+
+  it('un aviso raro no tiene texto', () => {
+    for (const raro of [null, undefined, {}, { estado: 'enviado_cliente' }, { estado: 3 }]) expect(textoAviso(raro as never)).toBeNull();
+  });
+});
+
+describe('avisosVisibles: cuántos avisos se muestran de una vez', () => {
+  const avisos = (n: number) =>
+    Array.from({ length: n }, (_v, i) => ({ servicioId: `s${i}`, reporteId: `r${i}`, version: 1, estado: 'aceptado' as const, conCorrecciones: false, respondidoAt: '2026-10-16T10:00:00.000Z', escalado: false }));
+
+  it('muestra hasta 3 y cuenta el resto', () => {
+    expect(avisosVisibles(avisos(0))).toEqual({ visibles: [], restantes: 0 });
+    expect(avisosVisibles(avisos(2)).visibles).toHaveLength(2);
+    const muchos = avisosVisibles(avisos(5));
+    expect(muchos.visibles.map((a) => a.servicioId)).toEqual(['s0', 's1', 's2']);
+    expect(muchos.restantes).toBe(2);
+  });
+
+  it('algo que no es lista da vacío', () => {
+    expect(avisosVisibles(null as never)).toEqual({ visibles: [], restantes: 0 });
   });
 });

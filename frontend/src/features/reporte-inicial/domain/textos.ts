@@ -103,3 +103,22 @@ export function textoRespuestaDelCliente(respuesta: Pick<RespuestaDelCliente, 'a
   if (!respuesta.aceptado) return 'El cliente no estuvo de acuerdo con el reporte.';
   return respuesta.conCorrecciones === true ? 'El cliente aceptó el reporte con correcciones.' : 'El cliente aceptó el reporte.';
 }
+
+// El aviso del banner del panel del conductor: lo que el cliente respondió (RH15-78). Un aviso raro no tiene texto.
+export function textoAviso(aviso: { estado?: unknown; conCorrecciones?: unknown; escalado?: unknown } | null | undefined): string | null {
+  if (typeof aviso !== 'object' || aviso === null) return null;
+  if (aviso.estado === 'aceptado') return textoRespuestaDelCliente({ aceptado: true, conCorrecciones: aviso.conCorrecciones === true });
+  if (aviso.estado === 'con_discrepancia') {
+    const base = textoRespuestaDelCliente({ aceptado: false, conCorrecciones: false }) as string;
+    return aviso.escalado === true ? `${base} Administración ya está al tanto de este reporte.` : base;
+  }
+  return null;
+}
+
+// Cuántos avisos se muestran de una vez en el banner (el resto solo se cuenta).
+export const MAXIMO_AVISOS_VISIBLES = 3;
+
+export function avisosVisibles<T>(avisos: readonly T[] | null | undefined): { visibles: T[]; restantes: number } {
+  if (!Array.isArray(avisos)) return { visibles: [], restantes: 0 };
+  return { visibles: avisos.slice(0, MAXIMO_AVISOS_VISIBLES), restantes: Math.max(0, avisos.length - MAXIMO_AVISOS_VISIBLES) };
+}

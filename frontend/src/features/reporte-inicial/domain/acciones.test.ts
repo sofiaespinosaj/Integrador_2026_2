@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { accionesConductor, intervaloDeConsultaMs, motivoLlevarAlLavadero } from './acciones';
+import { accionReporteTarjeta, accionesConductor, intervaloDeConsultaMs, motivoLlevarAlLavadero } from './acciones';
 import type { EstadoReporte, VistaReporte } from './tipos';
 
 // HU15 · T32 · RH15-47, RH15-63, RH15-65. Qué muestra y qué permite la pantalla del conductor según el estado del reporte, y por qué el botón
@@ -160,5 +160,25 @@ describe('motivoLlevarAlLavadero: el botón «Llevar al lavadero» (RH15-47)', (
 
   it('«undefined» (todavía no se sabe) nunca es habilitado', () => {
     expect(motivoLlevarAlLavadero(undefined as never).habilitado).toBe(false);
+  });
+});
+
+describe('accionReporteTarjeta: el texto del botón del reporte en la tarjeta del servicio (RH15-63)', () => {
+  it.each([
+    [{ estado: null }, 'Elaborar reporte de estado inicial', 'Falta elaborar el reporte de estado inicial'],
+    [{ estado: 'generando' }, 'Ver reporte de estado inicial', 'Generando reporte…'],
+    [{ estado: 'borrador_ia' }, 'Revisar y enviar el reporte', 'Borrador por revisar'],
+    [{ estado: 'borrador_manual' }, 'Revisar y enviar el reporte', 'Borrador por elaborar'],
+    [{ estado: 'enviado_cliente' }, 'Ver reporte enviado', 'Enviado al cliente'],
+    [{ estado: 'enviado_cliente', sinRespuesta: true }, 'Ver reporte enviado', 'El cliente no ha respondido'],
+    [{ estado: 'con_discrepancia' }, 'Revisar respuesta del cliente', 'El cliente no estuvo de acuerdo'],
+    [{ estado: 'aceptado' }, 'Ver reporte aceptado', 'Aceptado por el cliente'],
+    [{ estado: 'raro' }, 'Ver reporte de estado inicial', 'Estado desconocido'],
+  ])('%j → «%s» · «%s»', (reporte, texto, ayuda) => {
+    expect(accionReporteTarjeta(reporte)).toEqual({ texto, ayuda });
+  });
+
+  it('«sin respuesta» solo cambia «enviado al cliente»', () => {
+    expect(accionReporteTarjeta({ estado: 'aceptado', sinRespuesta: true }).ayuda).toBe('Aceptado por el cliente');
   });
 });

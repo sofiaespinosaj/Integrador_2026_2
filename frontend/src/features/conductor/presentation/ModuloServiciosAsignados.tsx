@@ -5,6 +5,7 @@ import { colores, radio, tipografia } from '@/core/ui/tema';
 
 import type { ServicioActivoConductorDetalle } from '@/features/didit/infrastructure/didit-licencia-api';
 import type { AvanceInspeccion } from '@/features/inspeccion/domain/avance';
+import type { ReporteParaTarjeta } from '@/features/reporte-inicial/domain/acciones';
 import { accionesDeTarjeta, type AccionTarjeta } from '../domain/accionesTarjeta';
 
 interface ModuloServiciosAsignadosProps {
@@ -16,6 +17,10 @@ interface ModuloServiciosAsignadosProps {
   onPressInspeccion?: () => void;
   // Avance de la inspección (solo se consulta con el servicio en inspeccion_inicial); null = todavía no se sabe.
   avanceInspeccion?: AvanceInspeccion | null;
+  // HU15: abre la pantalla del reporte de estado inicial (botón del reporte, con la inspección cerrada).
+  onPressReporte?: () => void;
+  // HU15: estado del reporte (solo con la inspección cerrada); null = todavía no se sabe y la tarjeta queda como en la HU13.
+  reporteTarjeta?: ReporteParaTarjeta | null;
 }
 
 const COMISION_CONDUCTOR = 0.15; // 15 % comisión/ganancia del conductor sobre el valor del servicio
@@ -77,9 +82,15 @@ export function ModuloServiciosAsignados({
   onPressServicio,
   onPressInspeccion,
   avanceInspeccion,
+  onPressReporte,
+  reporteTarjeta,
 }: ModuloServiciosAsignadosProps) {
-  const acciones = servicioActivo ? accionesDeTarjeta(servicioActivo.estado, avanceInspeccion ?? null) : null;
-  const pulsar = (accion: AccionTarjeta) => (accion.destino === 'inspeccion' ? onPressInspeccion?.() : onPressServicio?.());
+  const acciones = servicioActivo ? accionesDeTarjeta(servicioActivo.estado, avanceInspeccion ?? null, reporteTarjeta ?? null) : null;
+  const pulsar = (accion: AccionTarjeta) => {
+    if (accion.destino === 'reporte') onPressReporte?.();
+    else if (accion.destino === 'inspeccion') onPressInspeccion?.();
+    else onPressServicio?.();
+  };
   const vehiculo = servicioActivo ? obtenerVehiculo(servicioActivo) : null;
   const clienteNombre = servicioActivo ? obtenerClienteNombre(servicioActivo) : '';
   const tipoLavado = servicioActivo ? obtenerTipoLavadoNombre(servicioActivo) : '';

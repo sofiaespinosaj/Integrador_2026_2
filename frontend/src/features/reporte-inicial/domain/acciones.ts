@@ -1,4 +1,4 @@
-import { textoModoManual, textoRespuestaDelCliente } from './textos';
+import { etiquetaEstado, textoModoManual, textoRespuestaDelCliente } from './textos';
 import type { VistaReporte } from './tipos';
 
 // HU15 · T32 · RH15-47, RH15-63, RH15-65 — Qué muestra y qué permite la pantalla del conductor según el estado del reporte, y por qué el botón
@@ -122,5 +122,37 @@ export function motivoLlevarAlLavadero(estado: string | null | undefined): PasoA
       return { habilitado: false, motivo: MOTIVO_SIN_ACUERDO };
     default:
       return { habilitado: false, motivo: MOTIVO_SIN_ACEPTAR };
+  }
+}
+
+// Lo que la tarjeta del servicio sabe del reporte: su estado (`null` = todavía no hay reporte) y si el cliente tardó más de 24 h (lo calcula el servidor).
+export interface ReporteParaTarjeta {
+  estado: string | null;
+  sinRespuesta?: boolean;
+}
+
+export interface AccionReporteTarjeta {
+  texto: string;
+  ayuda: string;
+}
+
+// El botón del reporte en la tarjeta del servicio (con la inspección cerrada) y su línea de ayuda. Siempre lleva al mismo lugar: la pantalla del reporte.
+export function accionReporteTarjeta(reporte: ReporteParaTarjeta): AccionReporteTarjeta {
+  const { estado } = reporte;
+  const ayuda = estado === null ? MOTIVO_SIN_REPORTE : etiquetaEstado(estado, { sinRespuesta: reporte.sinRespuesta === true });
+  switch (estado) {
+    case null:
+      return { texto: 'Elaborar reporte de estado inicial', ayuda };
+    case 'borrador_ia':
+    case 'borrador_manual':
+      return { texto: 'Revisar y enviar el reporte', ayuda };
+    case 'enviado_cliente':
+      return { texto: 'Ver reporte enviado', ayuda };
+    case 'con_discrepancia':
+      return { texto: 'Revisar respuesta del cliente', ayuda };
+    case 'aceptado':
+      return { texto: 'Ver reporte aceptado', ayuda };
+    default:
+      return { texto: 'Ver reporte de estado inicial', ayuda };
   }
 }

@@ -16,6 +16,9 @@ import { useAsignaciones } from '../application/useAsignaciones';
 import { AsignacionCard } from './AsignacionCard';
 import { destinoDeInspeccion, MENSAJE_SIN_SERVICIO_PARA_INSPECCIONAR } from '@/features/inspeccion/domain/acceso';
 import { useAvanceInspeccion } from '@/features/inspeccion/application/useAvanceInspeccion';
+import { useAvisosReporte } from '@/features/reporte-inicial/application/useAvisosReporte';
+import { useReporteTarjeta } from '@/features/reporte-inicial/application/useReporteTarjeta';
+import { BannerAvisosReporte } from '@/features/reporte-inicial/presentation/BannerAvisosReporte';
 
 // HU13 · T53: tiempo (ms) durante el que se ignora un segundo toque en los botones de inspección.
 const BLOQUEO_DOBLE_TOQUE_MS = 1000;
@@ -42,6 +45,11 @@ export function PanelConductor() {
 
   // HU13 · T53: avance (n/10) de la inspección para la tarjeta; solo se consulta con el servicio en inspeccion_inicial.
   const avanceInspeccion = useAvanceInspeccion(servicioActivo?.id ?? null, servicioActivo?.estado ?? null);
+
+  // HU15: estado del reporte de estado inicial para la tarjeta (solo con la inspección cerrada) y avisos de las respuestas del cliente (banner).
+  const reporteTarjeta = useReporteTarjeta(servicioActivo?.id ?? null, avanceInspeccion?.cerrada === true);
+  const avisosReporte = useAvisosReporte(true);
+  const abrirReporte = (servicioId: string) => router.push(`/reporte-inicial/${encodeURIComponent(servicioId)}` as Href);
 
   // HU13: abre la inspección guiada del servicio activo (en camino a recoger o en inspección inicial). Lo usan «Nueva Inspección» y
   // los botones de la tarjeta del servicio.
@@ -217,6 +225,9 @@ export function PanelConductor() {
             }
           />
 
+          {/* HU15: respuestas del cliente a los reportes de estado inicial que el conductor todavía no vio. */}
+          <BannerAvisosReporte avisos={avisosReporte} onAbrir={abrirReporte} />
+
           {/* Sección de Servicios Asignados (Muestra servicio activo si existe o estado vacío) */}
           <ModuloServiciosAsignados
             servicioActivo={servicioActivo}
@@ -227,6 +238,10 @@ export function PanelConductor() {
             }}
             onPressInspeccion={abrirInspeccion}
             avanceInspeccion={avanceInspeccion}
+            reporteTarjeta={reporteTarjeta}
+            onPressReporte={() => {
+              if (servicioActivo) abrirReporte(servicioActivo.id);
+            }}
             onPressFiltros={() =>
               abrirModal(
                 'Filtros de Servicios',
