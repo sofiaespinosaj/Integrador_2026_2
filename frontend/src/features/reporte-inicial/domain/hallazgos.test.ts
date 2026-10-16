@@ -1,0 +1,124 @@
+import { describe, expect, it } from 'vitest';
+import {
+  TEXTO_SIN_HALLAZGOS,
+  esBajaConfianza,
+  etiquetaAccesibleHallazgo,
+  etiquetaEstadoHallazgo,
+  hallazgosDeFoto,
+  numerarHallazgos,
+  tituloHallazgo,
+  ubicacionDeHallazgo,
+} from './hallazgos';
+import type { HallazgoVista } from './tipos';
+
+// HU15 · T34 · RH15-63, RH15-65, RH15-68. Los textos de cada hallazgo y la numeración que une la zona dibujada en la foto con su fila en la lista
+// (la lista es la ALTERNATIVA en texto para quien no ve el dibujo). Puro, en español, sin NaN/undefined/null.
+const FEO = /NaN|undefined|null|\[object/;
+const h = (cambios: Partial<HallazgoVista> = {}): HallazgoVista => ({
+  id: 'h1',
+  fotoId: 'f1',
+  tipo: 'rayon',
+  etiquetaTipo: 'Rayón',
+  origen: 'ia',
+  estado: 'propuesto',
+  noCoincide: false,
+  ...cambios,
+});
+
+describe('numerarHallazgos y hallazgosDeFoto', () => {
+  const lista = [h({ id: 'a', fotoId: 'f1' }), h({ id: 'b', fotoId: 'f2' }), h({ id: 'c', fotoId: 'f1' })];
+
+  it('numera desde 1 en el orden recibido (el mismo número en la foto y en la lista)', () => {
+    expect(numerarHallazgos(lista).map((x) => [x.numero, x.hallazgo.id])).toEqual([
+      [1, 'a'],
+      [2, 'b'],
+      [3, 'c'],
+    ]);
+  });
+
+  it('los de una foto conservan su número global', () => {
+    expect(hallazgosDeFoto(numerarHallazgos(lista), 'f1').map((x) => x.numero)).toEqual([1, 3]);
+    expect(hallazgosDeFoto(numerarHallazgos(lista), 'otra')).toEqual([]);
+  });
+
+  it('una lista vacía da vacío', () => {
+    expect(numerarHallazgos([])).toEqual([]);
+  });
+});
+
+describe('etiquetaEstadoHallazgo', () => {
+  it.each([
+    ['propuesto', 'ia', 'Por revisar'],
+    ['propuesto', 'conductor', 'Por revisar'],
+    ['confirmado', 'ia', 'Confirmado'],
+    ['descartado', 'ia', 'Descartado'],
+    ['agregado_a_mano', 'conductor', 'Agregado a mano'],
+    ['agregado_a_mano', 'cliente', 'Agregado por el cliente'],
+  ])('%s (%s) → «%s»', (estado, origen, texto) => {
+    expect(etiquetaEstadoHallazgo(estado, origen)).toBe(texto);
+  });
+
+  it.each([undefined, null, '', 'raro', 3, 'constructor'])('un estado raro (%j) cae en un texto neutro', (estado) => {
+    const t = etiquetaEstadoHallazgo(estado);
+    expect(t).toBe('Sin estado');
+    expect(t).not.toMatch(FEO);
+  });
+});
+
+describe('esBajaConfianza', () => {
+  it('solo la banda «baja» lo es (los hallazgos del conductor y del cliente no tienen banda)', () => {
+    expect(esBajaConfianza(h({ banda: 'baja' }))).toBe(true);
+    expect(esBajaConfianza(h({ banda: 'media' }))).toBe(false);
+    expect(esBajaConfianza(h({ banda: 'alta' }))).toBe(false);
+    expect(esBajaConfianza(h())).toBe(false);
+  });
+});
+
+describe('tituloHallazgo', () => {
+  it('«número. tipo»', () => {
+    expect(tituloHallazgo(h(), 2)).toBe('2. Rayón');
+  });
+
+  it('con una etiqueta rara usa «Otro daño»', () => {
+    expect(tituloHallazgo(h({ etiquetaTipo: '' }), 1)).toBe('1. Otro daño');
+  });
+});
+
+describe('ubicacionDeHallazgo: alternativa en texto de la zona (RH15-68)', () => {
+  it('con zona válida: «Zona aproximada: …»', () => {
+    expect(ubicacionDeHallazgo(h({ zona: { x: 0.05, y: 0.05, ancho: 0.1, alto: 0.1 } }))).toBe('Zona aproximada: arriba a la izquierda');
+  });
+
+  it('sin zona o con una zona inválida: «Sin zona marcada»', () => {
+    expect(ubicacionDeHallazgo(h())).toBe('Sin zona marcada');
+    expect(ubicacionDeHallazgo(h({ zona: { x: 2, y: 0, ancho: 1, alto: 1 } }))).toBe('Sin zona marcada');
+  });
+});
+
+describe('etiquetaAccesibleHallazgo', () => {
+  it('EMPIEZA por el texto visible de la fila («número. tipo») y sigue con la zona, la confianza y el estado', () => {
+    const e = etiquetaAccesibleHallazgo(h({ zona: { x: 0.05, y: 0.45, ancho: 0.1, alto: 0.1 }, banda: 'baja', textoBanda: 'Confianza baja' }), 1);
+    expect(e).toBe('1. Rayón. Zona aproximada: a la izquierda. Confianza baja. Por revisar.');
+    expect(e.startsWith(tituloHallazgo(h(), 1))).toBe(true);
+  });
+
+  it('sin banda no habla de confianza', () => {
+    expect(etiquetaAccesibleHallazgo(h({ origen: 'conductor', estado: 'agregado_a_mano' }), 3)).toBe('3. Rayón. Sin zona marcada. Agregado a mano.');
+  });
+
+  it('con «no coincide» del cliente lo dice', () => {
+    expect(etiquetaAccesibleHallazgo(h({ estado: 'confirmado', noCoincide: true }), 2)).toBe('2. Rayón. Sin zona marcada. Confirmado. El cliente marcó que no coincide.');
+  });
+
+  it('nunca muestra NaN, undefined ni null, ni con datos raros', () => {
+    for (const raro of [{ etiquetaTipo: undefined }, { estado: undefined }, { banda: undefined, zona: undefined }, { textoBanda: 'null' }]) {
+      expect(etiquetaAccesibleHallazgo(h(raro as never), 1)).not.toMatch(FEO);
+    }
+  });
+});
+
+describe('TEXTO_SIN_HALLAZGOS', () => {
+  it('es un texto claro en español', () => {
+    expect(TEXTO_SIN_HALLAZGOS).toBe('No hay daños registrados en este reporte.');
+  });
+});
