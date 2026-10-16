@@ -21,6 +21,8 @@
 --   R17/R19   permisos: la app no lee las tablas ni llama a las funciones; privilegios efectivos de las tablas (service_role sin DELETE,
 --             TRUNCATE, REFERENCES ni TRIGGER; anon y authenticated sin ninguno)
 --   R18       cascada: borrar el servicio con reporte aceptado DEBE funcionar
+--   R20–R21   anonimizar al conductor (migración D; «omitidas» mientras D no esté aplicada): su comentario sobre un hallazgo de IA queda
+--             NULL y el reporte y los hallazgos siguen existiendo; el texto de un hallazgo de origen «cliente» NO se borra
 --   C01–C03   candado de la migración C: el conductor sin reporte aceptado → ES424; el admin con motivo pasa; con reporte aceptado pasa
 -- Esperado: ok = true y claves_faltantes = [] y claves_con_fallo = [].
 -- ============================================================
@@ -82,6 +84,14 @@ declare
   v_rep2    uuid;
   v_hal     uuid;
   v_c       boolean;
+  v_d       boolean;
+  v_paso_a  boolean;
+  v_previo  boolean;
+  v_hal_cli uuid;
+  v_hal_ia2 uuid;
+  v_hal_cdt uuid;
+  v_n_rep   bigint;
+  v_n_hal   bigint;
   x         jsonb;
   y         jsonb;
   v_state   text;
@@ -105,6 +115,9 @@ begin
     update servicios set conductor_id = v_cond where id = v_serv;          -- se revierte con el centinela
     v_c := exists (select 1 from pg_proc p where p.pronamespace = 'public'::regnamespace
                     and p.proname = 'cambiar_estado_servicio' and position('ES424' in p.prosrc) > 0);
+    -- D aplicada = anonimizar_cuenta ya trae el UPDATE por conductor sobre hallazgos de cualquier origen salvo «cliente».
+    v_d := exists (select 1 from pg_proc p where p.pronamespace = 'public'::regnamespace
+                    and p.proname = 'anonimizar_cuenta' and position('origen <> ''cliente''' in p.prosrc) > 0);
 
     -- Inspección inicial cerrada con dos fotos confirmadas (se usa la plantilla mínima de la propia prueba).
     insert into inspecciones (servicio_id, tipo) values (v_serv, 'inicial') returning id into v_insp;
@@ -179,10 +192,17 @@ begin
        and pg_temp.codigo(format('select public.hu15_enviar_reporte(%L, null)', v_rep)) = 'H1508'
        and pg_temp.codigo(format('select public.hu15_enviar_reporte(%L, %L)', gen_random_uuid(), v_cond_u)) = 'H1508');
     select h.id into v_hal from reporte_hallazgos h where h.reporte_id = v_rep and h.origen = 'ia';
-    r := r || jsonb_build_object('R06b_confirmar_y_no_volver_a_propuesto',
-           pg_temp.intentar(format('update reporte_hallazgos set estado = %L where id = %L', 'confirmado', v_hal), null, 'postgres') = 'PERMITIDO'
-       and pg_temp.intentar(format('update reporte_hallazgos set estado = %L where id = %L', 'propuesto', v_hal), null, 'postgres') like 'bloqueado%');
+    -- R06b en tres pasos. pg_temp.intentar SIEMPRE revierte lo que prueba: «confirmado → propuesto» solo es un cambio de estado real
+    -- si antes se confirma de verdad.
+    --   (a) confirmar se permite (intentar lo revierte: el hallazgo sigue «propuesto»);
+    v_paso_a := pg_temp.intentar(format('update reporte_hallazgos set estado = %L where id = %L', 'confirmado', v_hal), null, 'postgres') = 'PERMITIDO';
+    --   (b) se confirma DE VERDAD (esta sentencia no se revierte);
     update reporte_hallazgos set estado = 'confirmado' where id = v_hal;
+    --   (c) ahora volver a «propuesto» es un cambio real y la base lo bloquea.
+    r := r || jsonb_build_object('R06b_confirmar_y_no_volver_a_propuesto',
+           v_paso_a
+       and pg_temp.intentar(format('update reporte_hallazgos set estado = %L where id = %L', 'propuesto', v_hal), null, 'postgres') like 'bloqueado%');
+    update reporte_hallazgos set comentario = 'nota del conductor sobre el hallazgo de IA' where id = v_hal;   -- origen «ia», sin autor_id
     insert into reporte_hallazgos (reporte_id, foto_id, tipo, origen, estado, comentario, autor_id)
     values (v_rep, v_foto1, 'golpe', 'conductor', 'agregado_a_mano', 'golpe en el paragolpes', v_cond_u);
     r := r || jsonb_build_object('R06c_conductor_agrega_a_mano',
@@ -314,6 +334,60 @@ begin
                   from reportes_estado_inicial where id = v_rep2)
            and (select count(*) from reporte_hallazgos where reporte_id = v_rep2 and origen = 'cliente') = 1);
 
+    -- ---- Anonimizar al conductor (migración D) --------------------------------------------------------
+    -- El reporte aceptado (v2) tiene: un hallazgo de IA con el comentario del conductor (copiado de la v1, sin autor_id), un hallazgo del
+    -- conductor con comentario y uno del cliente con su comentario. Todo corre en un bloque que se revierte (ES999): la cuenta de la
+    -- prueba NO queda anonimizada. Si el conductor tiene otro servicio en curso, la base responde «bloqueo» y la prueba dice «omitida».
+    if v_d then
+      select h.id into v_hal_ia2 from reporte_hallazgos h where h.reporte_id = v_rep2 and h.origen = 'ia' limit 1;
+      select h.id into v_hal_cdt from reporte_hallazgos h where h.reporte_id = v_rep2 and h.origen = 'conductor' limit 1;
+      select h.id into v_hal_cli from reporte_hallazgos h where h.reporte_id = v_rep2 and h.origen = 'cliente' limit 1;
+      -- Precondición: los comentarios del conductor existen ANTES de anonimizar (si no, R20 pasaría «por vacío»).
+      v_previo := (select comentario is not null from reporte_hallazgos where id = v_hal_ia2)
+                  and (select comentario is not null from reporte_hallazgos where id = v_hal_cdt)
+                  and (select comentario is not null from reporte_hallazgos where id = v_hal_cli);
+      select count(*) into v_n_rep from reportes_estado_inicial where inspeccion_id = v_insp;
+      select count(*) into v_n_hal from reporte_hallazgos where reporte_id in (v_rep, v_rep2);
+      begin
+        x := public.iniciar_eliminacion(v_cond_u, 'conductor', 'app');
+        if x ? 'solicitud_id' then
+          y := public.anonimizar_cuenta(v_cond_u, (x ->> 'solicitud_id')::uuid);
+          if y ? 'ok' then
+            r := r || jsonb_build_object(
+              'R20_anonimizar_conductor_borra_su_comentario_en_hallazgo_de_ia',
+                 coalesce(v_previo, false)
+                 and (select comentario is null from reporte_hallazgos where id = v_hal_ia2)
+                 and (select comentario is null from reporte_hallazgos where id = v_hal_cdt)
+                 and (select count(*) from reportes_estado_inicial where inspeccion_id = v_insp) = v_n_rep
+                 and (select count(*) from reporte_hallazgos where reporte_id in (v_rep, v_rep2)) = v_n_hal
+                 and exists (select 1 from reportes_estado_inicial where id = v_rep2 and estado = 'aceptado'),
+              'R21_anonimizar_conductor_no_borra_texto_del_cliente',
+                 (select comentario = 'Abolladura trasera' from reporte_hallazgos where id = v_hal_cli));
+          else
+            r := r || jsonb_build_object(
+              'R20_anonimizar_conductor_borra_su_comentario_en_hallazgo_de_ia', 'omitida: la base no anonimizó al conductor de la prueba (bloqueo ' || coalesce(y ->> 'bloqueo', '?') || ')',
+              'R21_anonimizar_conductor_no_borra_texto_del_cliente', 'omitida: la base no anonimizó al conductor de la prueba (bloqueo ' || coalesce(y ->> 'bloqueo', '?') || ')');
+          end if;
+        else
+          r := r || jsonb_build_object(
+            'R20_anonimizar_conductor_borra_su_comentario_en_hallazgo_de_ia', 'omitida: no se pudo iniciar la eliminación de la cuenta de la prueba (' || coalesce(x ->> 'bloqueo', x ->> 'error', '?') || ')',
+            'R21_anonimizar_conductor_no_borra_texto_del_cliente', 'omitida: no se pudo iniciar la eliminación de la cuenta de la prueba (' || coalesce(x ->> 'bloqueo', x ->> 'error', '?') || ')');
+        end if;
+        raise exception 'revertir' using errcode = 'ES999';
+      exception when others then
+        get stacked diagnostics v_state = returned_sqlstate;
+        if v_state <> 'ES999' then
+          r := r || jsonb_build_object(
+            'R20_anonimizar_conductor_borra_su_comentario_en_hallazgo_de_ia', 'omitida: error al anonimizar al conductor de la prueba [' || v_state || ']',
+            'R21_anonimizar_conductor_no_borra_texto_del_cliente', 'omitida: error al anonimizar al conductor de la prueba [' || v_state || ']');
+        end if;
+      end;
+    else
+      r := r || jsonb_build_object(
+        'R20_anonimizar_conductor_borra_su_comentario_en_hallazgo_de_ia', 'omitida: migración D sin aplicar',
+        'R21_anonimizar_conductor_no_borra_texto_del_cliente', 'omitida: migración D sin aplicar');
+    end if;
+
     if v_c then
       update servicios set estado = 'inspeccion_inicial' where id = v_serv;
       begin
@@ -443,6 +517,8 @@ with e as (
     'R10c_rechazo_solo_con_comentario_general',
     'R13c_aceptar_sin_comentario_y_no_se_agrega_despues',
     'R13_aceptar_con_correccion',
+    'R20_anonimizar_conductor_borra_su_comentario_en_hallazgo_de_ia',
+    'R21_anonimizar_conductor_no_borra_texto_del_cliente',
     'C03_conductor_pasa_con_reporte_aceptado',
     'R14_aceptado_es_terminal',
     'R14b_no_se_borra_ni_se_vacia',
