@@ -4,16 +4,20 @@ import {
   Text,
   View,
   TouchableOpacity,
+  ActivityIndicator,
 } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { colores } from '@/core/ui/tema';
 import { FondoLavado } from '@/core/ui/FondoLavado';
 import type { ServicioActivoConductorDetalle } from '@/features/didit/infrastructure/didit-licencia-api';
 import { BotonAccesoChat } from '@/features/chat/presentation/BotonAccesoChat';
+import { useTransicionServicio } from '../application/useTransicionServicio';
 
 interface PantallaDetalleServicioConductorProps {
   servicio: ServicioActivoConductorDetalle;
   onVolver: () => void;
+  ubicacionActual?: { latitud: number; longitud: number } | null;
+  onTransicionExitosa?: () => void;
 }
 
 const COMISION_CONDUCTOR = 0.15; // 15%
@@ -76,7 +80,15 @@ function formatearEstado(estado: string): { texto: string; icono: keyof typeof M
 export function PantallaDetalleServicioConductor({
   servicio,
   onVolver,
+  ubicacionActual,
+  onTransicionExitosa,
 }: PantallaDetalleServicioConductorProps) {
+  const { cargando, accionSiguiente, avanzarEstado } = useTransicionServicio(
+    servicio,
+    ubicacionActual,
+    onTransicionExitosa,
+  );
+
   const vehiculo = obtenerVehiculo(servicio);
   const clienteNombre = obtenerClienteNombre(servicio);
   const tipoLavado = obtenerTipoLavadoNombre(servicio);
@@ -246,6 +258,27 @@ export function PantallaDetalleServicioConductor({
         ) : null}
 
         <View style={styles.espacioFinal} />
+
+        {/* Botón de acción operativa / transición de estado (HU12) */}
+        {accionSiguiente ? (
+          <TouchableOpacity
+            style={[styles.botonAccionTransicion, { backgroundColor: accionSiguiente.colorFondo }]}
+            onPress={avanzarEstado}
+            disabled={cargando}
+            activeOpacity={0.85}
+            accessibilityRole="button"
+            accessibilityLabel={accionSiguiente.textoBoton}
+          >
+            {cargando ? (
+              <ActivityIndicator color={colores.blanco} size="small" />
+            ) : (
+              <View style={styles.filaBotonAccion}>
+                <MaterialCommunityIcons name={accionSiguiente.icono as any} size={20} color={colores.blanco} />
+                <Text style={styles.textoBotonAccionTransicion}>{accionSiguiente.textoBoton}</Text>
+              </View>
+            )}
+          </TouchableOpacity>
+        ) : null}
 
         {/* Botón inferior volver */}
         <TouchableOpacity style={styles.botonVolverLista} onPress={onVolver} activeOpacity={0.85}>
@@ -590,5 +623,28 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: '700',
     color: colores.textoSuave,
+  },
+  botonAccionTransicion: {
+    borderRadius: 12,
+    paddingVertical: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 10,
+    elevation: 3,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.15,
+    shadowRadius: 4,
+  },
+  filaBotonAccion: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+  },
+  textoBotonAccionTransicion: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: colores.blanco,
   },
 });

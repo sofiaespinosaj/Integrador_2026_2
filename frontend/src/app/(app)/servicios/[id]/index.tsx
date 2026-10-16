@@ -172,6 +172,7 @@ export default function DetalleServicioScreen() {
       <PantallaDetalleServicioConductor
         servicio={servicioConductor}
         onVolver={volverALista}
+        onTransicionExitosa={() => void recargarTodo()}
       />
     );
   }
