@@ -9,7 +9,7 @@
 //   npm run test:hu15 -- --limpiar --confirmo                → borra lo que una corrida anterior (que murió sin limpiar) dejó sembrado
 //   HU15_API_URL=http://localhost:3100 para apuntar a otro puerto.
 //   HU15_MD5_ANONIMIZAR=<md5 de anonimizar_cuenta> (el campo md5 de sql/D-verificar.sql): lo exige --con-eliminacion; el script no puede leer
-//   pg_proc por la API, así que se niega si ese md5 no es el de la migración D (ver exigirMigracionD en hu15-seguridad.mjs).
+//   pg_proc por la API, así que el paso de eliminación se OMITE si ese md5 no es el de la migración D (ver exigirMigracionD en hu15-seguridad.mjs).
 //
 // SEGURIDAD (misma disciplina que test:hu13; ver hu15-seguridad.mjs y su prueba):
 //  - Solo conoce las cuentas que ÉL crea (correo hu15-<corrida>-<n>@example.com, app_metadata.hu15_prueba = <corrida>, contraseña
@@ -86,7 +86,7 @@ const prueba = (nombre, ok, detalle = '') => {
 };
 const saltada = (nombre, motivo) => {
   saltadas++;
-  console.log(`○ SALTADA ${nombre} — ${motivo}`);
+  console.log(`○ OMITIDA ${nombre} — ${motivo}`);
 };
 const nota = (texto) => console.log(`   ${texto}`);
 const titulo = (texto) => console.log(`\n── ${texto}`);
@@ -875,7 +875,7 @@ async function pruebaEnSeco() {
 
   // El paso de eliminación SOLO se lista: no se ejecuta en seco, aunque venga --con-eliminacion.
   titulo('Paso de eliminación de cuenta (--con-eliminacion): solo se lista, no se ejecuta');
-  nota('1. Se exige --confirmo y la migración D aplicada (HU15_MD5_ANONIMIZAR = md5 de la migración D); si no, el paso se niega.');
+  nota('1. Se exige --confirmo y la migración D aplicada (HU15_MD5_ANONIMIZAR = md5 de la migración D); si no, el paso sale OMITIDA (no falla).');
   nota('2. Cuentas desechables: un conductor y un cliente con un reporte aceptado (hallazgo de IA sin autor, uno del conductor, uno del cliente, comentarios).');
   nota('3. DELETE /cuenta del conductor: el reporte y los hallazgos permanecen; sus comentarios (también el del hallazgo de IA) quedan en NULL; el hallazgo de origen «cliente» con comentario NO se borra.');
   nota('4. DELETE /cuenta del cliente: el reporte y los hallazgos permanecen; sus comentarios libres quedan en NULL.');
@@ -897,8 +897,6 @@ try {
   if (MODO === '--limpiar') {
     await modoLimpiar();
   } else {
-    // Se niega ANTES de sembrar nada si piden la eliminación sin la migración D.
-    if (CON_ELIMINACION) exigirMigracionD(process.env.HU15_MD5_ANONIMIZAR);
     await comprobacionesPrevias();
 
     const huerfanos = await barrerHuerfanos();
@@ -908,7 +906,15 @@ try {
     if (previas.length > 0) nota(`⚠ Hay ${previas.length} cuenta(s) con prefijo hu15- y marca que NO se pudieron barrer (no figuran en el registro de este equipo). No se tocan; se reportarán al final como restantes y la corrida fallará hasta que las revises a mano.`);
 
     await escenarioReporte();
-    if (CON_ELIMINACION) await escenarioEliminacion();
+    if (CON_ELIMINACION) {
+      // Sin la migración D declarada el paso se OMITE (no falla ni siembra nada); exigirMigracionD dentro del paso es la segunda defensa.
+      const estadoD = estadoDeMigracionD((process.env.HU15_MD5_ANONIMIZAR ?? '').trim().toLowerCase());
+      if (estadoD === 'aplicada') await escenarioEliminacion();
+      else {
+        const motivo = !process.env.HU15_MD5_ANONIMIZAR ? 'HU15_MD5_ANONIMIZAR sin declarar' : estadoD === 'sin_aplicar' ? 'la migración D no está aplicada (md5 de la HU33)' : 'md5 desconocido: no se pudo confirmar la migración D';
+        saltada('paso de eliminación de cuenta', motivo);
+      }
+    }
   }
 } catch (e) {
   abortado = true;
@@ -943,5 +949,5 @@ try {
   );
 }
 const fallos = resultados.filter((x) => !x).length;
-console.log(`\n${fallos === 0 && !abortado ? 'PASS' : 'FAIL'}: ${resultados.length - fallos}/${resultados.length} comprobaciones correctas${saltadas ? `, ${saltadas} saltadas (no cuentan como aprobadas)` : ''}${abortado ? ' (corrida abortada)' : ''}`);
+console.log(`\n${fallos === 0 && !abortado ? 'PASS' : 'FAIL'}: ${resultados.length - fallos}/${resultados.length} comprobaciones correctas${saltadas ? `, ${saltadas} omitidas (no cuentan como aprobadas)` : ''}${abortado ? ' (corrida abortada)' : ''}`);
 process.exit(fallos || abortado ? 1 : 0);

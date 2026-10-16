@@ -32,9 +32,11 @@ Archivos de otras HU tocados (avisados en `avisos-equipo.md`): `app.module.ts`, 
 1. Compilar y reiniciar el backend (T20). `DANOS_IA_ACTIVA` sin definir.
 2. `npm run test:hu15 -- --prueba-en-seco`, luego `npm run test:hu15 -- --confirmo` (T21).
 3. Migración C, de última, con su verificación y `npm run test:hu09` (T22).
-4. Migración D solo si el md5 real de `anonimizar_cuenta` es `37b2d1cf778a4222445e05f3a69840a8`; luego `npm run test:hu33` y `HU15_MD5_ANONIMIZAR=3c000832dcf552bcc03964e0c754a449 npm run test:hu15 -- --confirmo --con-eliminacion` (T23).
+4. Migración D solo si el md5 real de `anonimizar_cuenta` es `37b2d1cf778a4222445e05f3a69840a8`; luego `npm run test:hu33` y, desde `backend/`, `HU15_MD5_ANONIMIZAR=<md5_sin_cr de D-verificar.sql> npm run test:hu15 -- --confirmo --con-eliminacion` (T23). En PowerShell: `$env:HU15_MD5_ANONIMIZAR='<md5_sin_cr>'; npm run test:hu15 -- --confirmo --con-eliminacion`.
 
-`--con-eliminacion` se niega sin `--confirmo` y sin ese md5 declarado. Limitación: el script no puede leer `pg_proc` por la API, así que el md5 es una **declaración** (el que devuelve `sql/D-verificar.sql`); las comprobaciones del paso (reporte y hallazgos permanecen, comentarios en NULL) son la verificación real.
+`--con-eliminacion` sin `--confirmo` se niega (el script no arranca). Con `--confirmo`, el paso de eliminación **solo corre** si `HU15_MD5_ANONIMIZAR` es el md5 de la migración D; si falta, es el de la HU33 (D sin aplicar) o es otro, el paso sale **OMITIDA** (no falla, no siembra nada, no cuenta como aprobada) y el resto del flujo sigue. Para cerrar T23, el resumen final debe decir **0 omitidas**.
+
+**`HU15_MD5_ANONIMIZAR` se copia de la salida de `sql/D-verificar.sql` ejecutada en la base (campo `md5_sin_cr`), nunca de la migración, de este README ni de memoria.** El script no puede leer `pg_proc` por la API, así que ese md5 es una **declaración** tuya; la verificación real son las comprobaciones del paso (reporte y hallazgos permanecen, comentarios en NULL).
 
 ## Qué falta
 

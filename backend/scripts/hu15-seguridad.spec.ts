@@ -360,14 +360,16 @@ describe('el script principal respeta las reglas de seguridad (contrato de fuent
     expect(seco![0]).toContain('solo se lista, no se ejecuta');
   });
 
-  it('el paso de eliminación se niega ANTES de sembrar si falta la migración D, y solo corre con --con-eliminacion', () => {
-    const iExigir = sinComentarios.indexOf('if (CON_ELIMINACION) exigirMigracionD(process.env.HU15_MD5_ANONIMIZAR)');
-    const iPrevias = sinComentarios.indexOf('await comprobacionesPrevias()');
-    const iEscenario = sinComentarios.indexOf('await escenarioReporte()');
-    expect(iExigir).toBeGreaterThan(-1);
-    expect(iExigir).toBeLessThan(iPrevias);
-    expect(iPrevias).toBeLessThan(iEscenario);
-    expect(sinComentarios).toContain('if (CON_ELIMINACION) await escenarioEliminacion()');
+  it('sin la migración D declarada el paso de eliminación se OMITE (saltada) y nunca corre; solo con --con-eliminacion', () => {
+    const iEstado = sinComentarios.indexOf("estadoDeMigracionD((process.env.HU15_MD5_ANONIMIZAR ?? '').trim().toLowerCase())");
+    const iCorre = sinComentarios.indexOf("if (estadoD === 'aplicada') await escenarioEliminacion()");
+    const iOmite = sinComentarios.indexOf("saltada('paso de eliminación de cuenta'");
+    expect(sinComentarios).toContain('if (CON_ELIMINACION) {');
+    expect(iEstado).toBeGreaterThan(-1);
+    expect(iCorre).toBeGreaterThan(iEstado);
+    expect(iOmite).toBeGreaterThan(iCorre);
+    // Es la única llamada al paso: no hay otra que lo ejecute sin pasar por la comprobación.
+    expect(sinComentarios.match(/await escenarioEliminacion\(\)/g)).toHaveLength(1);
     const paso = funcion('escenarioEliminacion');
     expect(paso).not.toBeNull();
     expect(paso![0]).toContain('exigirMigracionD(process.env.HU15_MD5_ANONIMIZAR)');

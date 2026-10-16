@@ -52,9 +52,9 @@
 
 | ID | Tarea | Qué se ejecuta | Verificación | Commit |
 |---|---|---|---|---|
-| T12 | 🤖 Redactar y entregarte el **aviso al equipo de A y B** (si no lo hizo T02, lo ajusto) y la lista exacta de pasos de T13–T14. | — | Aviso listo | — (sin commit si no cambia nada) |
-| T13 | 👤🚧 **Ejecutar A** (`20261016000000_hu15_a_reportes.sql`) y luego `sql/A-verificar.sql`. **Puerta:** `todo_ok = true`, `privilegios_efectivos` con `anon.*` y `authenticated.*` vacíos y `service_role.*` = `SIU`. Si falla, **no sigas**: reversa `A-reversa.sql`. | A | `todo_ok = true` | `docs(HU15): resultado de la migración A` (🤖 anota el resultado) |
-| T14 | 👤🚧 **Ejecutar B** (`…000100_hu15_b_candados_y_funciones.sql`), `sql/B-verificar.sql` y `sql/prueba-ejecutable.sql` (con C sin aplicar). **Puerta:** `todo_ok = true`; `ok = true`, `claves_faltantes = []`, `claves_con_fallo = []`, `C01–C03` «omitida». La prueba usa un servicio **sin inspección inicial** y termina en `ROLLBACK`. | B | los tres resultados pegados | `docs(HU15): resultado de la migración B y de la prueba ejecutable` |
+| T12 | ✅ (2026-10-16) 🤖 Redactar y entregarte el **aviso al equipo de A y B** (si no lo hizo T02, lo ajusto) y la lista exacta de pasos de T13–T14. | — | Aviso listo | — (sin commit si no cambia nada) |
+| T13 | ✅ (2026-10-16) 👤🚧 **Ejecutar A** (`20261016000000_hu15_a_reportes.sql`) y luego `sql/A-verificar.sql`. **Puerta:** `todo_ok = true`, `privilegios_efectivos` con `anon.*` y `authenticated.*` vacíos y `service_role.*` = `SIU`. Si falla, **no sigas**: reversa `A-reversa.sql`. | A | `todo_ok = true` | `docs(HU15): resultado de la migración A` (🤖 anota el resultado) |
+| T14 | ✅ (2026-10-16) 👤🚧 **Ejecutar B** (`…000100_hu15_b_candados_y_funciones.sql`), `sql/B-verificar.sql` y `sql/prueba-ejecutable.sql` (con C sin aplicar). **Puerta:** `todo_ok = true`; `ok = true`, `claves_faltantes = []`, `claves_con_fallo = []`, `C01–C03` «omitida». La prueba usa un servicio **sin inspección inicial** y termina en `ROLLBACK`. | B | los tres resultados pegados | `docs(HU15): resultado de la migración B y de la prueba ejecutable` |
 
 ### Bloque 4 · Infraestructura y presentación del backend
 
