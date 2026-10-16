@@ -24,7 +24,7 @@ select i.id as inspeccion_id, i.servicio_id, i.estado, v.placa,
   join servicios s on s.id = i.servicio_id
   join vehiculos v on v.id = s.vehiculo_id
   left join inspeccion_fotos f on f.inspeccion_id = i.id
- where i.id = '16b8bc76-c834-49c1-a3cd-caa9275ea5d6'
+ where i.id = 'b41d1f9a-e6ba-4572-a1e2-e8060ba30e86'
  group by i.id, i.servicio_id, i.estado, v.placa;
 
 -- ───────────── PASO 2 · crear servicio + inspección + fotos (cambia los uuid solo si hace falta) ─────────────
@@ -34,7 +34,7 @@ create temp table _clon (servicio_id uuid, inspeccion_id uuid) on commit drop;
 
 do $$
 declare
-  c_origen    constant uuid := '16b8bc76-c834-49c1-a3cd-caa9275ea5d6';  -- inspección con las fotos del carro azul (FCU207)
+  c_origen    constant uuid := 'b41d1f9a-e6ba-4572-a1e2-e8060ba30e86';  -- inspección con las fotos del carro azul (FCU207)
   c_cliente   constant uuid := '158952ca-beec-4362-bb85-e246baead410';  -- cliente del vehículo FCU207
   c_conductor constant uuid := 'b977bd6f-096a-49b3-921b-64b5c43d9f89';  -- juan.molina28801@ucaldas.edu.co
   v_usuario   uuid;
