@@ -24,7 +24,9 @@
 | `con_discrepancia` | El cliente no aceptó. Vuelve al conductor. | Cliente |
 | `reemplazado` | Existe una versión posterior. | Sistema |
 
-Marca aparte (no es un estado): **`sin_respuesta`**, que el sistema fija cuando el reporte lleva 24 h en `enviado_cliente`; no impide que el cliente responda después.
+Marca aparte (no es un estado ni una columna): **`sin_respuesta`**, que se **calcula al leer** (`enviado_at + 24 h` ya pasó y sigue en `enviado_cliente`); no impide que el cliente responda después. Otra marca: **`escalado_at`**, que se fija al tercer rechazo.
+
+Transiciones permitidas (todo lo demás lo rechaza la base): `generando → borrador_ia | borrador_manual` · `borrador_* → enviado_cliente` · `enviado_cliente → aceptado | con_discrepancia` · `con_discrepancia → reemplazado` (al ajustar, nace la versión siguiente en `borrador_manual`). `aceptado` y `reemplazado` son **terminales**.
 
 ## 2. Requisitos funcionales
 
@@ -32,7 +34,7 @@ Marca aparte (no es un estado): **`sin_respuesta`**, que el sistema fija cuando 
 
 | ID | Requisito | Estado |
 |---|---|---|
-| RH15-01 | **Cuando** la inspección inicial se cierre (HU13) y el servicio esté en `inspeccion_inicial`, el sistema **creará** el reporte versión 1 en `generando` (o `borrador_manual` si la IA está apagada) y devolverá enseguida, sin esperar a la IA. | Falta |
+| RH15-01 | **Cuando** la inspección inicial esté **cerrada** (HU13) y el servicio en `inspeccion_inicial`, el conductor asignado podrá pedir el reporte con una **llamada propia e idempotente de HU15** (`POST /servicios/:id/reporte-inicial`); el sistema **creará** la versión 1 en `generando` (o `borrador_manual` si la IA está apagada) y responderá enseguida, sin esperar a la IA. **No se cambia la lógica de HU13**: el cierre no llama a HU15. Si la app no llegó a pedirlo, la tarjeta del conductor lo pide al abrirse (el reporte siempre se puede crear después del cierre). | Falta |
 | RH15-02 | Habrá **un solo reporte por (inspección inicial, versión)**, garantizado por una clave única en la base. Cerrar dos veces o llamar dos veces **no** crea ni cobra dos análisis. | Falta |
 | RH15-03 | El análisis usará **solo fotos `confirmada`** de la inspección inicial, y no cambiará el modelo de HU13. | Falta |
 | RH15-04 | El análisis será **asíncrono y reintentable sin Redis ni cola externa**. La app consulta el estado por *polling*. | Falta |
@@ -50,7 +52,8 @@ Marca aparte (no es un estado): **`sin_respuesta`**, que el sistema fija cuando 
 |---|---|---|
 | RH15-12 | El puerto **`DetectorDanos`** aísla al proveedor. Dominio y base **no** conocen el modelo; cambiar de modelo = cambiar el adaptador. Habrá un adaptador **simulado** y uno **compatible con OpenAI** que reutiliza `VISION_BASE_URL`, `VISION_MODEL`, `VISION_API_KEY`. | Falta |
 | RH15-13 | Tipos de daño en un **enum cerrado**: `rayon`, `golpe`, `abolladura`, `pieza_faltante`, `alteracion_pintura`. Cualquier otro valor se **descarta**. | Falta |
-| RH15-14 | Cada hallazgo de IA trae: foto de origen (ángulo de la plantilla), tipo, **cuadro delimitador normalizado** `[x, y, ancho, alto]` en 0–1 dentro de la imagen, confianza 0–1 y descripción corta (≤ 140 caracteres). | Falta |
+| RH15-14 | Cada hallazgo de IA trae: la **foto de origen**, tipo, **zona aproximada** (cuadro delimitador normalizado `[x, y, ancho, alto]` en 0–1), confianza 0–1 y descripción corta (≤ 140 caracteres). **Las coordenadas de un modelo de lenguaje no son precisas**: se tratan y se muestran como «zona aproximada», nunca como un cuadro exacto; la prueba comparativa de modelos **mide qué tan bien ubican** (RH15-76). | Falta |
+| RH15-14b | Todo hallazgo **referencia la foto por `foto_id`** (clave foránea a `inspeccion_fotos`, que identifica la toma exacta, con su intento) y no solo por ángulo; el ángulo se deduce de esa foto. El modelo recibe un alias por foto (no el id real) y el servidor lo traduce. | Falta |
 | RH15-15 | **Toda salida del modelo se trata como no confiable:** se exige JSON con esquema estricto, se valida y se **descarta lo que no encaje** sin tumbar el resto. Máximo 10 hallazgos por foto y 60 por reporte. | Falta |
 | RH15-16 | Las **instrucciones del modelo son fijas y viven en el servidor** (versionadas). El contenido de las fotos nunca se interpreta como instrucción; solo se acepta salida estructurada. Texto libre del modelo (descripción) se **sanea** (sin saltos raros, sin marcado, longitud acotada) antes de mostrarse o guardarse. | Falta |
 | RH15-17 | La confianza se muestra en **bandas** `baja` (< 0,4), `media` (0,4 a < 0,75), `alta` (≥ 0,75), con los umbrales en **un solo archivo**, marcados **provisionales** hasta calibrar. La app **no** muestra porcentajes exactos. | Falta |
@@ -91,8 +94,8 @@ Marca aparte (no es un estado): **`sin_respuesta`**, que el sistema fija cuando 
 | ID | Requisito | Estado |
 |---|---|---|
 | RH15-22 | **Cuando** el reporte esté en `borrador_ia` o `borrador_manual`, el conductor asignado podrá **confirmar, descartar o agregar** hallazgos. Cada hallazgo tiene **origen** (`ia`, `conductor`, `cliente`) y **estado** (`propuesto`, `confirmado`, `descartado`, `agregado_a_mano`), y se conserva aunque se descarte. | Falta |
-| RH15-23 | Un hallazgo agregado a mano lleva foto, tipo, cuadro (opcional si no se puede ubicar) y comentario libre ≤ 280 caracteres. | Falta |
-| RH15-24 | **Antes de enviar**, el conductor verá un **resumen** (cuántos confirmados, descartados, agregados y de confianza baja). Los de confianza baja sin revisar **se marcan** pero no bloquean. | Falta |
+| RH15-23 | Un hallazgo agregado a mano lleva `foto_id`, tipo, zona aproximada (opcional si no se puede ubicar) y comentario libre ≤ 280 caracteres. | Falta |
+| RH15-24 | **Antes de enviar**, el conductor verá un **resumen** (cuántos confirmados, descartados, agregados y de confianza baja). **No se puede enviar mientras quede algún hallazgo `propuesto` sin revisar** (de cualquier confianza): cada uno debe quedar confirmado o descartado → 409 con la cantidad pendiente. *(Cambio respecto a la versión anterior, que dejaba pasar los de confianza baja: la HU exige que el conductor audite lo que la IA propone.)* | Falta |
 | RH15-25 | **Cuando** el conductor envíe el reporte, pasa a `enviado_cliente` y se guardan **quién lo revisó y cuándo (hora del servidor)**. Solo un reporte que ya salió de `generando`. | Falta |
 | RH15-26 | **No se puede enviar** un reporte en `generando` (el conductor espera o pasa a manual solo si el sistema lo ordena). | Falta |
 
@@ -111,9 +114,11 @@ Marca aparte (no es un estado): **`sin_respuesta`**, que el sistema fija cuando 
 
 | ID | Requisito | Estado |
 |---|---|---|
-| RH15-33 | **Cuando** el reporte esté `con_discrepancia`, el conductor ajusta (confirmar/descartar/agregar) y **reenvía**, lo que crea una **versión nueva** en `enviado_cliente`; la anterior pasa a `reemplazado` y se conserva con su historial. | Falta |
-| RH15-34 | **Máximo 3 rondas** de rechazo del cliente. Al tercer rechazo el reporte se marca **escalado a administración** (visible para administración; **sin construir su pantalla**). El valor vive en la configuración. *(Propuesta mía: dímelo si prefieres otro número.)* | Falta |
+| RH15-33 | **Una versión nueva solo nace desde `con_discrepancia`.** **Cuando** el conductor decida ajustar (`POST …/ajustar`), el sistema crea la versión siguiente como **borrador** (`borrador_manual`, motivo `ajuste_discrepancia`, **sin llamar a la IA**), la anterior pasa a `reemplazado` y se conserva con su historial. Los hallazgos que el cliente marcó «no coincide» y los que agregó **vuelven a `propuesto`** para que el conductor decida; el conductor los resuelve y **reenvía** (la versión nueva pasa a `enviado_cliente`). | Falta |
+| RH15-34 | **Máximo 3 rondas** de rechazo del cliente (valor en la configuración). Al tercer rechazo el reporte queda **escalado a administración** (marca visible para administración; **sin construir su pantalla**), y el conductor puede seguir ajustando. La **salida** es la transición del administrador con motivo (RH15-46), explicada paso a paso en el README (RH15-77). | Falta |
 | RH15-35 | **Mientras haya un reporte sin aceptar**, la salida del administrador es la transición con motivo de HU09 (ver RH15-46); no hay otra forma de saltarse al cliente. | Parcial (la transición admin existe) |
+| RH15-76 | **Prueba comparativa:** además de daños detectados, falsos positivos, costo y tiempo, mide **qué tan bien ubica** cada modelo (¿la zona señalada contiene el daño que un humano marcó? métrica simple: acierto sí/no por daño y solapamiento aproximado). Sin esa medición no se promete localización. | Falta |
+| RH15-77 | **README, instructivo del administrador:** cómo ejecuta hoy el administrador, **sin pantalla**, la transición con motivo cuando el cliente no responde o el reporte escala (qué endpoint, qué cuerpo, qué cuenta y qué comprobar después). Lo explica el diseño (§9). | Falta |
 
 ### 2.7 Recordatorios y falta de respuesta
 
@@ -121,15 +126,16 @@ Marca aparte (no es un estado): **`sin_respuesta`**, que el sistema fija cuando 
 |---|---|---|
 | RH15-36 | **Mientras** el reporte esté `enviado_cliente`, la app del cliente mostrará un **banner** con acceso directo al reporte. | Falta |
 | RH15-37 | **Con la app abierta**, mostrará un **recordatorio cada 10 minutos** mientras siga pendiente. Sin push: no existen. | Falta |
-| RH15-38 | **A las 24 h** sin respuesta, el sistema marca el reporte **«sin respuesta»** (hora del servidor), visible para el conductor y para administración. **No** vence ni cambia de estado. | Falta |
+| RH15-38 | **«Sin respuesta» se calcula al leer**: es verdadero cuando el reporte está en `enviado_cliente` y `enviado_at + 24 h` (hora del servidor) ya pasó. **No hay trabajo programado ni columna que mantener.** Es visible para el conductor y para administración. **No** vence ni cambia de estado; el cliente puede responder después. | Falta |
+| RH15-78 | **Cuando** el cliente responda (**acepte, con o sin correcciones o comentarios, o rechace**), el conductor **verá** esas correcciones y comentarios en la auditoría y **recibirá un aviso dentro de la app** (banner en su panel) hasta que lo marque como visto. El aviso lo da el backend con un endpoint propio (no hay push ni tabla genérica de notificaciones). | Falta |
 | RH15-39 | El **correo** recordatorio **no se construye** salvo que lo apruebes; queda como gancho. La app del cliente lee los pendientes por backend (no hay tabla de notificaciones: no se crea). | Falta |
 
 ### 2.8 Inmutabilidad y versiones
 
 | ID | Requisito | Estado |
 |---|---|---|
-| RH15-40 | Una vez `aceptado`, **ni el reporte, ni sus hallazgos, ni la aceptación** se pueden modificar ni borrar, **ni siquiera con la llave de servicio** (candado en la base, misma disciplina de HU13: `SECURITY DEFINER`, `search_path = public, pg_temp`, md5 sin `\r`). Un cambio posterior crea **versión nueva** con historial. | Falta |
-| RH15-41 | Los hallazgos de un reporte enviado, aceptado o reemplazado no se editan; solo el borrador y el ciclo de discrepancia crean versiones. | Falta |
+| RH15-40 | **`aceptado` es terminal.** Una vez aceptado, **ni el reporte, ni sus hallazgos, ni la aceptación** se pueden modificar ni borrar, **ni siquiera con la llave de servicio** (candado en la base, misma disciplina de HU13: `search_path = public, pg_temp`, md5 sin `\r`). **No nace una versión nueva de un reporte aceptado**: una versión nueva solo nace desde `con_discrepancia` (RH15-33). Excepciones mínimas y explícitas, que no alteran el contenido: (a) el conductor marca el aviso como visto; (b) los comentarios libres pueden **ponerse en NULL** al anonimizar una cuenta (HU33). | Falta |
+| RH15-41 | Los hallazgos de un reporte enviado, aceptado o reemplazado no se editan (salvo lo que el cliente marca mientras está `enviado_cliente`, y la anonimización de comentarios); solo el borrador y el ciclo de discrepancia crean versiones. | Falta |
 | RH15-42 | Las **cascadas** por borrado de servicio (HU33) siguen funcionando pese a los candados, como en HU13 (prueba T14). | Falta |
 
 ### 2.9 Candado a `en_camino_lavadero` y botón
@@ -137,7 +143,7 @@ Marca aparte (no es un estado): **`sin_respuesta`**, que el sistema fija cuando 
 | ID | Requisito | Estado |
 |---|---|---|
 | RH15-43 | **El rol `conductor`** no podrá pasar de `inspeccion_inicial` a `en_camino_lavadero` sin un reporte **`aceptado`** de la inspección inicial de ese servicio. Se impone **en el backend** (precondición de HU09, con mensaje claro en español) **y en la base** (dentro de `cambiar_estado_servicio`, para el destino `en_camino_lavadero` y rol `conductor`). | Falta |
-| RH15-44 | Sin reporte aceptado, la base responde un **código nuevo** que no choca con `ES400`/`ES404`/`ES409`/`ES422`/`ES423` (propuesta: `ES424`, hint `reporte_no_aceptado`); el backend lo traduce a 409 con mensaje en español. | Falta |
+| RH15-44 | Sin reporte aceptado, la base responde un **código nuevo** `ES424`, hint `reporte_no_aceptado`; el backend lo traduce a 409 con mensaje en español. **Verificado** el 2026-10-15 en el cuerpo real de la función (su md5 coincide con el de la base, `61bc7d81…`) y en todas las migraciones y el backend: los SQLSTATE propios en uso son `ES400`, `ES404`, `ES409`, `ES422`, `ES423` (HU09) y `ES500` (HU29, parámetros), más `H1301`–`H1303` (HU13) y `P0001`/`P0002`. **`ES424` está libre** (`ES202`/`ES256` que aparecen en el código son textos, no códigos). | Falta |
 | RH15-45 | El cambio a `cambiar_estado_servicio` es **mínimo y compatible hacia atrás**: guarda de md5 (`61bc7d8169dbe53d675c8dc7a5ae5de6`), reversa, verificación y **aviso a quien hizo HU09**. **No** cambia la matriz `transiciones_estado`. | Falta |
 | RH15-46 | El **administrador conserva** su transición con motivo (≥ 10 caracteres) a `en_camino_lavadero` desde sus 8 orígenes; queda en el historial con actor, rol y motivo. Es la salida cuando el cliente no responde. | Hecho (HU09) |
 | RH15-47 | La tarjeta del conductor tendrá un botón **«Llevar al lavadero»** que se **habilita solo** con el reporte aceptado; mientras no, está **visible pero deshabilitado con el motivo claro** («Falta que el cliente acepte el reporte»; «Generando reporte…»; «Falta enviar el reporte al cliente»; «El cliente no aceptó: revísalo con él»). Esto **cierra el pendiente RF-54** de HU13. | Falta |
@@ -156,17 +162,21 @@ Marca aparte (no es un estado): **`sin_respuesta`**, que el sistema fija cuando 
 
 | Operación | Conductor asignado | Cliente dueño | Admin | Otro usuario / otro conductor / inexistente |
 |---|---|---|---|---|
-| Ver reporte y fotos | Siempre (en `generando` solo el estado) | Solo desde `enviado_cliente` (nunca borrador ni `generando`) | Lectura siempre | **404** |
-| Auditar (confirmar/descartar/agregar) | Solo en `borrador_ia`, `borrador_manual`, `con_discrepancia` | **409**: no le corresponde en esos estados | No | **404** |
-| Enviar al cliente | Desde `borrador_*` o `con_discrepancia` (esta crea versión) | No (**403/409**, ver nota) | No | **404** |
-| Marcar «no coincide»/comentar/agregar | No | Solo en `enviado_cliente` | No | **404** |
-| Aceptar | No | Solo en `enviado_cliente`; repetir es idempotente | No | **404** |
-| Rechazar / discrepancia | No | Solo en `enviado_cliente` | No | **404** |
-| Cualquier cambio sobre `aceptado` o `reemplazado` | **409** | **409** | **409** | **404** |
+| Crear/retomar el reporte | Con la inspección cerrada y el servicio en `inspeccion_inicial` (idempotente) | **403** | **403** | **404** |
+| Ver reporte | Siempre (en `generando` solo el estado y el avance) | Solo desde `enviado_cliente` (en borrador responde «aún no disponible», sin hallazgos ni fotos) | Lectura siempre | **404** |
+| Ver fotos (URL firmada) | Siempre | Solo desde `enviado_cliente` | Siempre | **404** |
+| Auditar (confirmar/descartar/agregar) | Solo en `borrador_ia`, `borrador_manual` | **403** | **403** | **404** |
+| Enviar al cliente | Solo desde `borrador_*` | **403** | **403** | **404** |
+| Ajustar tras discrepancia (versión nueva) | Solo desde `con_discrepancia` | **403** | **403** | **404** |
+| Marcar «no coincide»/comentar/agregar | **403** | Solo en `enviado_cliente` | **403** | **404** |
+| Aceptar o rechazar | **403** | Solo en `enviado_cliente`; repetir lo mismo es idempotente | **403** | **404** |
+| Marcar aviso como visto | Sí (su reporte) | **403** | **403** | **404** |
+| Cualquier cambio sobre un reporte en estado terminal (`aceptado`, `reemplazado`) | **409** | **409** | **409** | **404** |
+| Cualquier operación en un estado que no le corresponde (con el rol correcto) | **409** | **409** | — | **404** |
 | Borrar | Nadie | Nadie | Nadie | **404** |
-| Pasar a `en_camino_lavadero` | Solo con reporte `aceptado` (si no, **409**) | No aplica | Con motivo, siempre | **404** |
+| Pasar a `en_camino_lavadero` | Solo con reporte `aceptado` (si no, **409**) | No aplica (**403**) | Con motivo ≥ 10 caracteres, siempre | **404** |
 
-*Nota:* «un usuario con rol propio pero estado equivocado» da **409** con mensaje; «un usuario ajeno al servicio» da **404**. El **cliente que intenta una operación de conductor** sobre su propio servicio se resuelve en diseño (HU13 respondió 403 para el cliente; aquí propongo el mismo código para ser coherente: dime si prefieres 404).
+*Regla única:* **ajeno o inexistente → 404** (se comprueba primero, no revela si existe); **rol equivocado sobre su propio servicio → 403** (coherente con HU13); **rol correcto en el estado equivocado → 409** con mensaje en español.
 
 ### 2.11 Privacidad
 
@@ -197,7 +207,7 @@ Marca aparte (no es un estado): **`sin_respuesta`**, que el sistema fija cuando 
 | RH15-65 | Todas las pantallas tienen estados de **carga, error, sin conexión y vacío**; **nunca** muestran `NaN`, `undefined` o `null`; no muestran el rol; todo en español. | Falta |
 | RH15-66 | Objetivos táctiles ≥ 44 dp; texto grande y ~320 dp sin desbordes; safe area; `tipografia` y tokens de `core/ui/tema.ts` sin hexadecimales sueltos; etiquetas accesibles que **empiezan por el texto visible**, sin repetir contenido para lectores de pantalla; contraste ≥ 4,5:1 en lo nuevo. | Falta |
 | RH15-67 | **Fechas y horas las pone el servidor**; la app no usa el reloj del teléfono (prueba `sin-reloj-del-telefono`). | Falta |
-| RH15-68 | Los cuadros de los hallazgos se dibujan sobre la foto con una **alternativa textual** (lista de hallazgos), para quien no puede ver el dibujo. Los hallazgos de confianza baja se distinguen **sin depender solo del color**. | Falta |
+| RH15-68 | Las zonas de los hallazgos se dibujan sobre la foto **como «zona aproximada»** (trazo punteado y rótulo; nunca un recuadro que parezca exacto), con una **alternativa textual** (lista de hallazgos), para quien no puede ver el dibujo. Los hallazgos de confianza baja se distinguen **sin depender solo del color**. | Falta |
 
 ### 2.14 Coexistencia con otras HU
 
@@ -237,22 +247,23 @@ Marca aparte (no es un estado): **`sin_respuesta`**, que el sistema fija cuando 
 9. **Visibilidad del cliente.** Dado un reporte en `borrador_ia`, cuando el cliente lo pide, entonces ve que no está disponible (sin hallazgos ni fotos).
 10. **Aceptación.** Dado un reporte `enviado_cliente`, cuando el cliente acepta (con o sin correcciones), entonces queda `aceptado` con hora del servidor, usuario, versión y correcciones; aceptar de nuevo no cambia la hora.
 11. **Inmutabilidad.** Dado un reporte `aceptado`, cuando cualquier actor (incluida la llave de servicio) intenta editarlo o borrarlo, entonces la base lo rechaza; una corrección crea versión nueva.
-12. **Discrepancia.** Dado un reporte `enviado_cliente`, cuando el cliente no acepta, entonces pasa a `con_discrepancia`, el conductor ve el aviso, ajusta y reenvía (versión 2) y la v1 queda `reemplazado`. Al tercer rechazo queda escalado a administración.
+12. **Discrepancia.** Dado un reporte `enviado_cliente`, cuando el cliente no acepta (con al menos un «no coincide» o un comentario), entonces pasa a `con_discrepancia` y el conductor ve el aviso. Cuando el conductor ajusta, nace la versión 2 en `borrador_manual` **sin llamar a la IA** y la v1 queda `reemplazado`; los hallazgos marcados por el cliente vuelven a `propuesto`; el conductor los resuelve y reenvía. Al tercer rechazo queda `escalado_at`.
 13. **Candado.** Dado un servicio en `inspeccion_inicial` sin reporte aceptado, cuando el conductor intenta `en_camino_lavadero`, entonces falla en el backend con mensaje claro **y**, llamando a la base directo, falla con `ES424`; con reporte aceptado pasa.
 14. **Admin.** Dado el mismo servicio, cuando el admin pasa a `en_camino_lavadero` con motivo ≥ 10 caracteres, entonces pasa y queda en el historial.
 15. **Botón.** Dado un reporte sin aceptar, entonces «Llevar al lavadero» está visible, deshabilitado y con el motivo; aceptado, habilitado.
 16. **Ajeno.** Dado un cliente o conductor ajeno al servicio, o un reporte inexistente, cuando consulta o actúa, entonces recibe 404.
-17. **Recordatorios.** Dado un reporte `enviado_cliente` durante 24 h, entonces queda marcado «sin respuesta», visible para conductor y administración, sin cambiar de estado.
+17. **Sin respuesta.** Dado un reporte `enviado_cliente` con `enviado_at` de hace más de 24 h, cuando se lee, entonces se informa «sin respuesta» (calculado al leer, sin trabajo programado ni columna), visible para conductor y administración, sin cambiar de estado.
 18. **Cuenta eliminada.** Dada una cuenta anonimizada, entonces el reporte permanece sin vínculo a la identidad y los comentarios libres se borran.
 19. **Privacidad en logs.** Dado cualquier fallo del proveedor, entonces los logs contienen solo códigos (sin foto, llave ni respuesta).
 20. **Interfaz.** Dadas ~320 dp y texto grande, entonces ningún texto se desborda, ningún valor aparece como `NaN`/`undefined`/`null`, y los táctiles miden ≥ 44 dp.
 
-## 5. Preguntas que dejo para el diseño o para ti
+21. **Aceptado es terminal.** Dado un reporte `aceptado`, cuando se intenta crear una versión nueva o cambiar cualquier cosa, entonces falla (409 en el backend; en la base, error del candado). Solo se admite marcar el aviso como visto y poner en NULL comentarios al anonimizar.
+22. **Aviso al conductor.** Dado un cliente que acepta con correcciones o comentarios (o rechaza), cuando el conductor abre su panel, entonces ve un aviso, y al abrir la auditoría ve esas correcciones; al marcarlo visto, el aviso desaparece.
+23. **Foto por `foto_id`.** Dado un hallazgo, entonces referencia una toma concreta por `foto_id`; si se borra el servicio (cascada) el hallazgo desaparece sin romper el borrado.
+24. **Admin tras el tercer rechazo.** Dado un reporte escalado, cuando el administrador ejecuta la transición con motivo, entonces el servicio pasa a `en_camino_lavadero` y queda en el historial; el instructivo del README permite hacerlo sin pantalla.
 
-1. **Rondas (RH15-34):** propongo 3 rechazos antes de escalar. ¿Estás de acuerdo?
-2. **Cliente que intenta una operación de conductor (tabla de acceso):** coherente con HU13, 403 (no 404). ¿O prefieres 404?
-3. **Reanálisis tras discrepancia (RH15-11/33):** la versión 2 **no vuelve a llamar a la IA** por defecto (el conductor ajusta a mano), salvo que lo pidas. Evita costo y cambios sobre algo que el cliente ya vio. ¿Conforme?
-4. **Fotos en el reporte aceptado:** ¿qué pasa si el conductor retoma fotos en HU13 después de enviar el reporte? HU13 ya impide cambiar fotos tras cerrar la inspección; lo dejo igual.
-5. **Alerta mensual (RH15-10):** ¿en qué canal te llega, aparte del log? Propongo solo log mientras no haya administración.
+## 5. Decisiones tomadas (de tus respuestas) y lo que queda abierto
 
-**Detenido. Espero tu aprobación de `requirements.md` para pasar al `design.md`.**
+Tomadas: 3 rondas · 403 para el rol equivocado sobre su propio servicio (tabla unificada) · versión 2 sin IA · fotos sin cambios tras enviar · alerta mensual solo en log. **Cambio que te propongo y que debes confirmar:** RH15-24 ahora **bloquea** el envío mientras quede un hallazgo `propuesto`, aunque sea de confianza baja (antes solo lo marcaba); es la lectura más fiel de «el conductor audita».
+
+**Detenido. Espero tu aprobación de `requirements.md` y de `design.md`.**
