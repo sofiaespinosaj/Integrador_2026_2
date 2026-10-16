@@ -1,8 +1,9 @@
 import React from 'react';
 import { StyleSheet, View, ScrollView } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { router } from 'expo-router';
+import { router, type Href } from 'expo-router';
 import { colores } from '@/core/ui/tema';
+import { useChatNotificaciones } from '@/features/chat/application/ChatNotificacionesContext';
 import { usePanelConductor } from '../application/usePanelConductor';
 import { EncabezadoConductor } from './EncabezadoConductor';
 import { BarraDisponibilidad } from './BarraDisponibilidad';
@@ -11,7 +12,6 @@ import { MapaDemandaConductor } from './MapaDemandaConductor';
 import { ModuloServiciosAsignados } from './ModuloServiciosAsignados';
 import { ModuloInspeccionIA } from './ModuloInspeccionIA';
 import { ModalProximamente } from './ModalProximamente';
-import { ModalDetalleServicioConductor } from './ModalDetalleServicioConductor';
 import { useAsignaciones } from '../application/useAsignaciones';
 import { AsignacionCard } from './AsignacionCard';
 
@@ -34,8 +34,6 @@ export function PanelConductor() {
     abrirModal,
     cerrarModal,
   } = usePanelConductor();
-
-  const [modalDetalleServicioVisible, setModalDetalleServicioVisible] = React.useState(false);
 
   const {
     ofertas,
@@ -109,6 +107,7 @@ export function PanelConductor() {
   };
 
   const nombreConductor = user?.names || '';
+  const { conteoNoLeidas } = useChatNotificaciones();
 
   return (
     <View style={styles.raiz}>
@@ -116,10 +115,9 @@ export function PanelConductor() {
       <EncabezadoConductor
         infoLicencia={infoLicencia}
         nombreConductor={nombreConductor}
+        pendientes={conteoNoLeidas}
         onPressLicencia={manejarPressLicencia}
-        onPressNotificaciones={() =>
-          abrirModal('Notificaciones', 'No tienes notificaciones pendientes en este momento.')
-        }
+        onPressNotificaciones={() => router.push('/notificaciones' as Href)}
       />
 
       <ScrollView
@@ -203,7 +201,7 @@ export function PanelConductor() {
             onTransicionExitosa={() => void cargarServicioActivo()}
             onPressServicio={() => {
               if (servicioActivo) {
-                setModalDetalleServicioVisible(true);
+                router.push(`/servicios/${servicioActivo.id}`);
               }
             }}
             onPressFiltros={() =>
@@ -238,18 +236,6 @@ export function PanelConductor() {
         titulo={modalContenido?.titulo}
         descripcion={modalContenido?.descripcion}
         onCerrar={cerrarModal}
-      />
-
-      {/* Modal con información completa del servicio activo asignado */}
-      <ModalDetalleServicioConductor
-        visible={modalDetalleServicioVisible}
-        servicio={servicioActivo}
-        ubicacionActual={ubicacion}
-        onTransicionExitosa={() => {
-          void cargarServicioActivo();
-          setModalDetalleServicioVisible(false);
-        }}
-        onCerrar={() => setModalDetalleServicioVisible(false)}
       />
     </View>
   );

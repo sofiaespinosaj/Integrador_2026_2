@@ -21,6 +21,14 @@ import { construirLineaDeTiempo } from '@/features/trazabilidad/domain/lineaDeTi
 import { IndicadorConexion } from '@/features/trazabilidad/presentation/IndicadorConexion';
 import { LineaDeTiempo } from '@/features/trazabilidad/presentation/LineaDeTiempo';
 import { MapaSeguimientoCliente } from '@/features/servicios/presentation/MapaSeguimientoCliente';
+import { BotonAccesoChat } from '@/features/chat/presentation/BotonAccesoChat';
+import { useAuth } from '@/features/auth/application/AuthContext';
+import {
+  consultarHistorialConductor,
+  consultarServicioActivoConductor,
+  type ServicioActivoConductorDetalle,
+} from '@/features/didit/infrastructure/didit-licencia-api';
+import { PantallaDetalleServicioConductor } from '@/features/conductor/presentation/PantallaDetalleServicioConductor';
 
 type Fase = 'cargando' | 'error' | 'noEncontrado' | 'listo';
 
@@ -32,8 +40,12 @@ const MSG_NO_ENCONTRADO = 'No encontramos este servicio';
 export default function DetalleServicioScreen() {
   const router = useRouter();
   const { id } = useLocalSearchParams<{ id: string }>();
+  const { user } = useAuth();
+  const esConductor = user?.role === 'conductor';
+
   const [fase, setFase] = useState<Fase>('cargando');
   const [servicio, setServicio] = useState<ServicioDetalle | null>(null);
+  const [servicioConductor, setServicioConductor] = useState<ServicioActivoConductorDetalle | null>(null);
   const [mensajeError, setMensajeError] = useState('');
   // Falló una recarga pero ya hay datos en pantalla: se avisa sin taparlos.
   const [recargaFallida, setRecargaFallida] = useState(false);
@@ -42,10 +54,15 @@ export default function DetalleServicioScreen() {
   const trazabilidad = useTrazabilidad(String(id));
   const hayDatos = useRef(false);
 
-  const volverALista = useCallback(
-    () => (router.canGoBack() ? router.back() : router.replace('/servicios' as Href)),
-    [router],
-  );
+  const volverALista = useCallback(() => {
+    if (esConductor) {
+      router.replace('/servicios' as Href);
+    } else if (router.canGoBack()) {
+      router.back();
+    } else {
+      router.replace('/servicios' as Href);
+    }
+  }, [router, esConductor]);
 
   // El 404 es igual para un servicio ajeno y uno inexistente.
   const mostrarNoEncontrado = useCallback(() => {
@@ -55,6 +72,34 @@ export default function DetalleServicioScreen() {
 
   const cargar = useCallback(async () => {
     try {
+      if (esConductor) {
+        // Consultar el servicio como conductor
+        const res = await consultarServicioActivoConductor();
+        if (res.servicio && res.servicio.id === String(id)) {
+          setServicioConductor(res.servicio);
+          hayDatos.current = true;
+          setRecargaFallida(false);
+          setFase('listo');
+          return;
+        }
+
+        // Si no es el activo, buscarlo en el historial del conductor (backend)
+        const historial = await consultarHistorialConductor();
+        const data = historial.servicios.find((s: ServicioActivoConductorDetalle) => s.id === String(id));
+
+        if (!data) {
+          mostrarNoEncontrado();
+          return;
+        }
+
+        setServicioConductor(data);
+        hayDatos.current = true;
+        setRecargaFallida(false);
+        setFase('listo');
+        return;
+
+      }
+
       setServicio(await getServicio(String(id)));
       hayDatos.current = true;
       setRecargaFallida(false);
@@ -69,7 +114,7 @@ export default function DetalleServicioScreen() {
         setFase('error');
       }
     }
-  }, [id, mostrarNoEncontrado]);
+  }, [id, esConductor, mostrarNoEncontrado]);
 
   // Una sola recarga para toda la pantalla: detalle y trazabilidad en paralelo (ninguna espera a la otra, y la
   // trazabilidad nunca lanza: su error queda en su estado).
@@ -122,6 +167,15 @@ export default function DetalleServicioScreen() {
   const estadoActual = trazabilidad.datos?.estado ?? servicio?.estado ?? '';
   const paso = progresoServicio(estadoActual)?.texto ?? null;
 
+  if (esConductor && servicioConductor && fase === 'listo') {
+    return (
+      <PantallaDetalleServicioConductor
+        servicio={servicioConductor}
+        onVolver={volverALista}
+      />
+    );
+  }
+
   return (
     <FondoLavado titulo="Detalle del servicio" subtitulo="Tu reserva de lavado" encabezadoFijo onVolver={volverALista}>
       {fase === 'cargando' ? (
@@ -144,6 +198,11 @@ export default function DetalleServicioScreen() {
             <Aviso tipo="info" texto="No pudimos actualizar el detalle. Revisa tu conexión; te mostramos lo último que conocíamos" />
           ) : null}
           <ResumenSolicitud filas={filasDetalle(servicio)} />
+          <BotonAccesoChat
+            servicioId={String(id)}
+            estadoServicio={estadoActual}
+            rolDestino="conductor"
+          />
           <View style={styles.seguimiento}>
             <Text style={styles.tituloSeguimiento} accessibilityRole="header">
               Seguimiento

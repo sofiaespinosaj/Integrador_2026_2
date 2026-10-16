@@ -9,9 +9,10 @@ import {
   ActivityIndicator,
 } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import { colores, radio, tipografia } from '@/core/ui/tema';
+import { colores, radio } from '@/core/ui/tema';
 import type { ServicioActivoConductorDetalle } from '@/features/didit/infrastructure/didit-licencia-api';
 import { useTransicionServicio } from '../application/useTransicionServicio';
+import { BotonAccesoChat } from '@/features/chat/presentation/BotonAccesoChat';
 
 interface ModalDetalleServicioConductorProps {
   visible: boolean;
@@ -205,6 +206,12 @@ export function ModalDetalleServicioConductor({
                   <Text style={styles.rolCliente}>Cliente verificado LavaCarTi</Text>
                 </View>
               </View>
+
+              <BotonAccesoChat
+                servicioId={servicio.id}
+                estadoServicio={servicio.estado}
+                rolDestino="cliente"
+              />
             </View>
 
             {/* Itinerario Completo de Ruta */}
