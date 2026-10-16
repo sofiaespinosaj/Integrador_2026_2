@@ -17,7 +17,8 @@
 //   `zona` = cuadro del daño que marcó una persona, normalizado 0–1. Un carro sin daños lleva "dano": false y todas las fotos con "danos": [].
 //
 // Cada modelo se configura SOLO por entorno (nunca por argumento ni en el repo), con la etiqueta en mayúsculas:
-//   COMPARAR_<ETIQUETA>_BASE_URL · _MODEL · _API_KEY · _PRECIO_USD_POR_MILLON (un solo valor, conservador) · _PRIVACIDAD_VERIFICADA=si (opcional)
+//   COMPARAR_<ETIQUETA>_BASE_URL · _MODEL · _API_KEY (si faltan, se usan VISION_BASE_URL, VISION_MODEL y VISION_API_KEY de backend/.env)
+//   · _PRECIO_USD_POR_MILLON (opcional, un solo valor conservador: sin él el costo sale «n/d») · _PRIVACIDAD_VERIFICADA=si (opcional)
 //
 // SEGURIDAD: solo lectura. No escribe archivos ni toca la base ni Storage. La llave solo vive en el entorno y no se imprime; las fotos y las respuestas del
 // modelo no se imprimen ni se guardan (solo métricas y códigos). Las fotos se limpian (sin EXIF) como en producción antes de enviarse.
@@ -231,10 +232,15 @@ export const variablesDe = (etiqueta) => {
 };
 
 // Lee la configuración de un modelo del entorno. Devuelve los NOMBRES de lo que falta (nunca valores).
+// Respaldo: si no hay variable propia de la etiqueta, se usan las VISION_* de la app (la llave que ya está en backend/.env). La propia gana, campo por campo.
+const RESPALDO = (v) => ({ [v.baseUrl]: 'VISION_BASE_URL', [v.modelo]: 'VISION_MODEL', [v.llave]: 'VISION_API_KEY' });
+
 export function configuracionDe(etiqueta, env) {
   const v = variablesDe(etiqueta);
-  const t = (n) => env[n]?.trim() ?? '';
-  const faltan = [v.baseUrl, v.modelo, v.llave, v.precio].filter((n) => t(n) === '');
+  const respaldo = RESPALDO(v);
+  const t = (n) => (env[n]?.trim() ?? '') || (respaldo[n] ? (env[respaldo[n]]?.trim() ?? '') : '');
+  // El precio es opcional: sin él el costo sale «n/d».
+  const faltan = [v.baseUrl, v.modelo, v.llave].filter((n) => t(n) === '');
   const precio = /^\d{1,6}(\.\d{1,6})?$/.test(t(v.precio)) ? Number(t(v.precio)) : Number.NaN;
   const problemas = [];
   if (t(v.precio) !== '' && !(precio > 0)) problemas.push(`${v.precio} no es un número mayor que 0`);

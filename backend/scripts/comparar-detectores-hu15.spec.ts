@@ -315,8 +315,39 @@ describe('configuración por entorno (nunca por argumento) y argumentos', () => 
   it('lo que falta se nombra (solo nombres de variables, nunca valores)', () => {
     const c = configuracionDe('deepseek', { COMPARAR_DEEPSEEK_API_KEY: 'llave-de-juguete' });
     expect(c.completa).toBe(false);
-    expect(c.faltan).toEqual(['COMPARAR_DEEPSEEK_BASE_URL', 'COMPARAR_DEEPSEEK_MODEL', 'COMPARAR_DEEPSEEK_PRECIO_USD_POR_MILLON']);
+    expect(c.faltan).toEqual(['COMPARAR_DEEPSEEK_BASE_URL', 'COMPARAR_DEEPSEEK_MODEL']);
     expect(JSON.stringify(c.faltan)).not.toContain('llave-de-juguete');
+  });
+
+  it('el precio es opcional: sin él la configuración está completa y el costo sale «n/d» (null)', () => {
+    const { COMPARAR_DEEPSEEK_PRECIO_USD_POR_MILLON: _precio, ...sinPrecio } = completo;
+    const c = configuracionDe('deepseek', sinPrecio);
+    expect(c.completa).toBe(true);
+    expect(Number.isNaN(c.precioUsdPorMillon)).toBe(true);
+  });
+
+  describe('respaldo en las VISION_* de la app (la llave que ya está en backend/.env)', () => {
+    const vision = { VISION_BASE_URL: 'https://proveedor.invalido/v1', VISION_MODEL: 'modelo-v', VISION_API_KEY: 'llave-vision' };
+
+    it('sin variables propias usa VISION_BASE_URL, VISION_MODEL y VISION_API_KEY', () => {
+      const c = configuracionDe('kavantic', vision);
+      expect(c).toMatchObject({ completa: true, faltan: [], baseUrl: vision.VISION_BASE_URL, modelo: 'modelo-v', llave: 'llave-vision' });
+    });
+
+    it('una variable propia gana sobre el respaldo, campo por campo', () => {
+      const c = configuracionDe('kavantic', { ...vision, COMPARAR_KAVANTIC_MODEL: 'otro-modelo' });
+      expect(c).toMatchObject({ modelo: 'otro-modelo', llave: 'llave-vision' });
+    });
+
+    it('con el respaldo incompleto sigue nombrando lo que falta (las variables PROPIAS, no la llave)', () => {
+      const c = configuracionDe('kavantic', { VISION_API_KEY: 'llave-vision' });
+      expect(c.completa).toBe(false);
+      expect(c.faltan).toEqual(['COMPARAR_KAVANTIC_BASE_URL', 'COMPARAR_KAVANTIC_MODEL']);
+    });
+
+    it('el respaldo también debe ser https sin credenciales', () => {
+      expect(configuracionDe('kavantic', { ...vision, VISION_BASE_URL: 'http://proveedor.invalido/v1' }).completa).toBe(false);
+    });
   });
 
   it.each([
