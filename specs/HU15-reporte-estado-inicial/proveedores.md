@@ -6,13 +6,13 @@ Lo que se manda en cada llamada (RH15-54): el prompt fijo, un alias por foto («
 
 ## 1. Resumen
 
-| | Anthropic (Claude Haiku 5.5) | OpenAI (gpt-5-nano) | DeepSeek directo (deepseek-flash) | Kavanti → DeepSeek |
+| | Anthropic (Claude Haiku 5.5) | OpenAI (gpt-5-nano) | DeepSeek directo (deepseek-flash) | Kavantic → DeepSeek |
 |---|---|---|---|---|
-| Entrada / salida por millón de tokens | US$0,10 / US$0,50 (prompts ≤ 100 000 tokens) | US$0,05 / US$0,40 | US$0,15 / US$0,60 fuera de hora pico; el doble en hora pico (cache miss) | **no verificado** |
-| Acepta imágenes | **no verificado** para Haiku 5.5 (la guía de visión no lista modelos) | **confirmado** (texto e imagen → texto) | **confirmado** (`deepseek-flash`; `deepseek-v4-pro` no) | **no verificado** |
-| ¿Entrena con tus datos de API? | **No por defecto** (confirmado) | **No por defecto** (confirmado) | **No claro**: la política de privacidad dice que sí por defecto con opt-out por correo; las condiciones de la plataforma abierta no lo dicen | **no verificado** |
-| Retención | Borra entradas y salidas en 30 días (confirmado); las imágenes no se guardan más allá de la petición (confirmado) | Hasta 30 días en registros de abuso (confirmado); retención cero solo con aprobación previa | Sin plazo publicado: «mientras exista la cuenta» (confirmado); la plataforma abierta no lo trata | **no verificado** |
-| Dónde se guardan los datos | **no verificado** | **no verificado** | **China** (confirmado en su política de privacidad) | **no verificado** |
+| Entrada / salida por millón de tokens | US$0,10 / US$0,50 (prompts ≤ 100 000 tokens) | US$0,05 / US$0,40 | US$0,15 / US$0,60 fuera de hora pico; el doble en hora pico (cache miss) | **a confirmar por escrito con Kavantic** |
+| Acepta imágenes | **no verificado** para Haiku 5.5 (la guía de visión no lista modelos) | **confirmado** (texto e imagen → texto) | **confirmado** (`deepseek-flash`; `deepseek-v4-pro` no) | **a confirmar por escrito con Kavantic** |
+| ¿Entrena con tus datos de API? | **No por defecto** (confirmado) | **No por defecto** (confirmado) | **No claro**: la política de privacidad dice que sí por defecto con opt-out por correo; las condiciones de la plataforma abierta no lo dicen | **a confirmar por escrito con Kavantic** |
+| Retención | Borra entradas y salidas en 30 días (confirmado); las imágenes no se guardan más allá de la petición (confirmado) | Hasta 30 días en registros de abuso (confirmado); retención cero solo con aprobación previa | Sin plazo publicado: «mientras exista la cuenta» (confirmado); la plataforma abierta no lo trata | **a confirmar por escrito con Kavantic** |
+| Dónde se guardan los datos | **no verificado** | **no verificado** | **China** (confirmado en su política de privacidad) | **a confirmar por escrito con Kavantic** (Sofía indica Huawei Cloud: no verificado) |
 
 ## 2. Anthropic (Claude)
 
@@ -37,23 +37,39 @@ Lo que se manda en cada llamada (RH15-54): el prompt fijo, un alias por foto («
 - **Imágenes** (confirmado): `deepseek-flash` admite visión; los nombres antiguos `deepseek-v4-flash` y `deepseek-v4-flash-vision-exp` aún se aceptan y se facturan como Flash. Misma fuente.
 - **Política de privacidad** (confirmado, «Last Update: Feb 10, 2026»): los datos se recopilan, procesan y **almacenan en la República Popular China**; se conservan «mientras tengas una cuenta», sin plazo fijo; se usan «para entrenar y mejorar» los modelos, con un derecho a **optar por no** que se ejerce escribiendo a privacy@deepseek.com; y dice que las aplicaciones hechas con la plataforma abierta **no** quedan cubiertas por esa política. Fuente: [política de privacidad](https://cdn.deepseek.com/policies/en-US/deepseek-privacy-policy.html).
 - **Condiciones de la plataforma abierta** (confirmado, vigentes desde el 29 de abril de 2026): **no dicen** si DeepSeek usa las entradas y salidas de la API para entrenar, ni tratan la retención ni la ubicación. Fuente: [condiciones de servicio de la plataforma abierta](https://cdn.deepseek.com/policies/en-US/deepseek-open-platform-terms-of-service.html).
-- **Conclusión**: sobre el uso de las fotos para entrenar y su retención, los documentos oficiales de DeepSeek **no son claros** para el tráfico de la API. Hay que preguntárselo por escrito.
+- **Conclusión**: sobre el uso de las fotos para entrenar y su retención, los documentos oficiales de DeepSeek **no son claros** para el tráfico de la API. Hay que preguntárselo por escrito. **Ojo:** todo lo de esta sección describe a DeepSeek como servicio; si Kavantic aloja el modelo en su propia infraestructura, puede no aplicar (ver §5).
 
-## 5. Kavanti
+## 5. Kavantic (el distribuidor que usas para DeepSeek)
 
-**No verificado: no se encontró información oficial.**
+**Corrección:** el nombre es **Kavantic** (dominio `kavantic.com`), no «Kavanti». En la primera versión de este documento se buscó el nombre mal escrito y se concluyó que no había información; eso quedó superado. `kavanti.com` (sin la «c») es un dominio en venta sin relación.
 
-- Dos búsquedas web no devolvieron ninguna página de «Kavanti» como distribuidor de modelos de IA.
-- `kavanti.com` redirige a una página de venta de dominios (GoDaddy): ese dominio no es un proveedor. Si Kavanti usa otro dominio, no lo conozco. No leí el valor de `VISION_BASE_URL` del `.env` (no se imprimen valores), así que tampoco pude deducirlo de ahí.
+**Lo que se verificó el 2026-10-16 leyendo el sitio `kavantic.com`:**
+- Se presenta como una firma de **ciberseguridad** («Especialistas en Ciberseguridad»): gestión de vulnerabilidades, pruebas de penetración, prevención de fuga de datos y consultoría ISO 27001. Dirección: Carrera 24 #22-02, Of. 603, Ed. Plaza Centro, **Manizales, Colombia**. El perfil de LinkedIn que enlaza indica una S.A.S. (**Kavantic SAS**; la razón social completa no aparece en el cuerpo del sitio).
+- El pie de página enlaza una «Política de Privacidad» y unos «Términos y Condiciones»: **no se leyeron todavía** (están por leer; ver la lista de abajo).
 
-Por lo tanto **no puedo afirmar** quién opera Kavanti, en qué país, qué conserva, si entrena con las fotos, ni qué ocurre entre las fotos y DeepSeek (si reenvía a la API oficial de DeepSeek, que guarda en China, o aloja el modelo en infraestructura propia). Hasta tenerlo, hay que tratar a Kavanti como **un tercero más sumado a DeepSeek**: las fotos pasan por los dos.
+**Lo que el sitio NO documenta** (cada uno queda **a confirmar por escrito con ellos**; no se debe dar por cierto ni en un sentido ni en el otro):
 
-Qué hace falta pedirle a Kavanti, por escrito:
-1. Razón social, país y sitio oficial con sus términos y su política de privacidad.
-2. Si reenvía las peticiones a la API de DeepSeek o ejecuta el modelo por su cuenta, y **dónde** (país).
-3. Cuánto tiempo guarda las entradas (las fotos) y las salidas, y si hay una opción de retención cero.
-4. Si usa las entradas para entrenar o mejorar modelos, propios o de terceros, y cómo se opta por no.
-5. Si firma un acuerdo de tratamiento de datos (con Credilondon, por tratarse de la placa y las fotos del vehículo de un cliente).
+| Punto | Estado |
+|---|---|
+| Que ofrezcan una API de IA o de modelos de visión | **A confirmar por escrito con Kavantic.** El sitio no la menciona. |
+| Que el modelo sea DeepSeek | **A confirmar por escrito con Kavantic.** El sitio no lo menciona. |
+| Dónde corre el modelo y en qué región | **A confirmar por escrito con Kavantic.** Sofía indica que usan **Huawei Cloud**: **no verificado** (no figura en el sitio ni se vio en un documento de ellos). |
+| Cuánto tiempo guardan las entradas (las fotos) y las salidas | **A confirmar por escrito con Kavantic.** |
+| Si entrenan o mejoran modelos con las entradas | **A confirmar por escrito con Kavantic.** |
+| Si firman un acuerdo de tratamiento de datos con Credilondon | **A confirmar por escrito con Kavantic.** |
+
+**Qué cambia respecto de DeepSeek directo (§4):** la advertencia de §4 (datos guardados en China, entrenamiento por defecto, retención sin plazo) describe a **DeepSeek como servicio**. Si Kavantic **aloja el modelo** en su propia infraestructura (por ejemplo, en Huawei Cloud), esa advertencia **puede no aplicar**, y los que mandarían serían los términos de Kavantic y los de su nube. Si, en cambio, Kavantic **reenvía** las peticiones a la API de DeepSeek, la advertencia aplica completa **y además** las fotos pasan por un tercero más. Hasta saber cuál de las dos es, no se puede decir ninguna de las dos cosas.
+
+**Las 5 preguntas, listas para enviar a Kavantic por escrito** (copiar y pegar):
+
+> Hola. Estamos evaluando su servicio de acceso a modelos de IA para analizar fotos del estado de un vehículo antes de un lavado (las fotos pueden mostrar la placa). Les pedimos responder por escrito:
+> 1. **Servicio y operador:** ¿cuál es la razón social y el NIT de quien presta el servicio, y dónde están sus términos y su política de privacidad aplicables a este servicio de IA?
+> 2. **Modelo y ubicación:** ¿el modelo que atiende nuestras peticiones es DeepSeek (¿qué versión?) y lo ejecutan ustedes en su propia infraestructura, o reenvían la petición a la API de DeepSeek u otro tercero? ¿En qué proveedor de nube y **en qué país y región** se procesan y almacenan las fotos y las respuestas?
+> 3. **Retención:** ¿cuánto tiempo conservan las fotos (entradas) y las respuestas (salidas), incluidos registros y copias de respaldo? ¿Hay una opción de **retención cero**?
+> 4. **Entrenamiento:** ¿usan nuestras entradas o salidas para entrenar, mejorar o evaluar modelos, propios o de terceros? ¿Cómo se excluye esa posibilidad?
+> 5. **Contrato:** ¿firman un acuerdo de tratamiento de datos (Ley 1581 de 2012) y de confidencialidad con Credilondon, y quiénes más (subencargados) tienen acceso a las fotos?
+
+Hasta tener esas respuestas por escrito, Kavantic cuenta como **un tercero cuyo tratamiento de datos no está verificado**. Pendiente además: leer sus «Política de Privacidad» y «Términos y Condiciones».
 
 ## 6. Costo por servicio (cota superior, no estimación)
 
