@@ -1,5 +1,5 @@
 import React, { useRef, useEffect, useState, useCallback, useMemo } from 'react';
-import { StyleSheet, View, Text, Platform, ActivityIndicator, TouchableOpacity } from 'react-native';
+import { StyleSheet, View, Text, Platform, ActivityIndicator } from 'react-native';
 // @ts-ignore
 import { WebView } from 'react-native-webview';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
@@ -290,7 +290,7 @@ export function MapaSeguimientoCliente({ servicioId, estadoActual }: MapaSeguimi
   const [rutaInfo, setRutaInfo] = useState<RutaDirections | null>(null);
   const [cargandoInicial, setCargandoInicial] = useState(true);
 
-  // Cargar datos espaciales iniciales del servicio
+  // Cargar datos espaciales del servicio
   const cargarTracking = useCallback(async () => {
     try {
       const data = await getTrackingServicio(servicioId);
@@ -303,8 +303,19 @@ export function MapaSeguimientoCliente({ servicioId, estadoActual }: MapaSeguimi
   }, [servicioId]);
 
   useEffect(() => {
-    void cargarTracking();
-  }, [cargarTracking, estadoActual]);
+    let cancelado = false;
+    getTrackingServicio(servicioId)
+      .then((data) => {
+        if (!cancelado) setTrackingData(data);
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (!cancelado) setCargandoInicial(false);
+      });
+    return () => {
+      cancelado = true;
+    };
+  }, [servicioId, estadoActual]);
 
   // Sondeo inteligente: solo en estados de traslado activo cada 4 segundos
   useEffect(() => {
@@ -350,13 +361,20 @@ export function MapaSeguimientoCliente({ servicioId, estadoActual }: MapaSeguimi
       destinoCoords = trackingData.entrega;
     }
 
+    let cancelado = false;
     if (origenCoords && destinoCoords) {
       void consultarRutaMapbox(origenCoords, destinoCoords).then((res) => {
-        if (res) setRutaInfo(res);
+        if (!cancelado && res) setRutaInfo(res);
       });
     } else {
-      setRutaInfo(null);
+      void Promise.resolve().then(() => {
+        if (!cancelado) setRutaInfo(null);
+      });
     }
+
+    return () => {
+      cancelado = true;
+    };
   }, [trackingData, estadoActual]);
 
   // Sincronizar datos con el WebView de Mapbox

@@ -17,8 +17,7 @@ import { randomUUID } from 'crypto';
 import { AsignacionService } from '../application/asignacion.service.js';
 import { AsignacionBroadcastGateway } from '../application/asignacion-broadcast.gateway.js';
 
-// Ventana flexible: buscar servicios entre ahora (0 min) y los próximos 120 minutos.
-const VENTANA_MIN_MINUTOS = 0; // 0 minutos (ahora)
+// Ventana flexible: buscar servicios entre ahora y los próximos 120 minutos.
 const VENTANA_MAX_MINUTOS = 120; // 2 horas
 const MAX_CANDIDATOS = 5;
 const COMISION_CONDUCTOR = 0.15; // 15 %

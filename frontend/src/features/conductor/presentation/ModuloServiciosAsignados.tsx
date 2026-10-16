@@ -1,17 +1,21 @@
 import React from 'react';
-import { StyleSheet, Text, View, TouchableOpacity, ActivityIndicator } from 'react-native';
+import { StyleSheet, Text, View, TouchableOpacity } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { colores, radio, tipografia } from '@/core/ui/tema';
 
 import type { ServicioActivoConductorDetalle } from '@/features/didit/infrastructure/didit-licencia-api';
-import { useTransicionServicio } from '../application/useTransicionServicio';
+import type { AvanceInspeccion } from '@/features/inspeccion/domain/avance';
+import { accionesDeTarjeta, type AccionTarjeta } from '../domain/accionesTarjeta';
 
 interface ModuloServiciosAsignadosProps {
   servicioActivo?: ServicioActivoConductorDetalle | null;
   onPressFiltros?: () => void;
+  // Abre el detalle del servicio (toda la tarjeta y los botones «Ver detalle del servicio»).
   onPressServicio?: () => void;
-  ubicacionActual?: { latitud: number; longitud: number } | null;
-  onTransicionExitosa?: () => void;
+  // HU13 · T53: abre la pantalla de la inspección (botones «Iniciar inspección…», «Continuar inspección…» y «Ver fotos»).
+  onPressInspeccion?: () => void;
+  // Avance de la inspección (solo se consulta con el servicio en inspeccion_inicial); null = todavía no se sabe.
+  avanceInspeccion?: AvanceInspeccion | null;
 }
 
 const COMISION_CONDUCTOR = 0.15; // 15 % comisión/ganancia del conductor sobre el valor del servicio
@@ -71,15 +75,11 @@ export function ModuloServiciosAsignados({
   servicioActivo,
   onPressFiltros,
   onPressServicio,
-  ubicacionActual,
-  onTransicionExitosa,
+  onPressInspeccion,
+  avanceInspeccion,
 }: ModuloServiciosAsignadosProps) {
-  const { cargando, accionSiguiente, avanzarEstado } = useTransicionServicio(
-    servicioActivo ?? null,
-    ubicacionActual,
-    onTransicionExitosa,
-  );
-
+  const acciones = servicioActivo ? accionesDeTarjeta(servicioActivo.estado, avanceInspeccion ?? null) : null;
+  const pulsar = (accion: AccionTarjeta) => (accion.destino === 'inspeccion' ? onPressInspeccion?.() : onPressServicio?.());
   const vehiculo = servicioActivo ? obtenerVehiculo(servicioActivo) : null;
   const clienteNombre = servicioActivo ? obtenerClienteNombre(servicioActivo) : '';
   const tipoLavado = servicioActivo ? obtenerTipoLavadoNombre(servicioActivo) : '';
@@ -121,15 +121,19 @@ export function ModuloServiciosAsignados({
 
       {/* Si hay un servicio activo asignado, se muestra la tarjeta enriquecida y moderna */}
       {servicioActivo ? (
+        <View style={styles.tarjetaActiva}>
+        {/* La zona de información abre el detalle; los botones de abajo son HERMANOS de este contenedor pulsable (no hijos), así un
+            toque en un botón nunca dispara también el de la tarjeta. */}
         <TouchableOpacity
-          style={styles.tarjetaActiva}
           activeOpacity={0.92}
           onPress={onPressServicio}
+          accessibilityRole="button"
+          accessibilityHint="Abre el detalle del servicio"
         >
           {/* Barra superior de acento activo */}
           <View style={styles.barraSuperiorActiva} />
 
-          <View style={styles.cuerpoTarjeta}>
+          <View style={[styles.cuerpoTarjeta, acciones && styles.cuerpoConAcciones]}>
             {/* Cabecera con Badge de Asignado y GPS en Vivo */}
             <View style={styles.filaCabeceraTarjeta}>
               <View style={styles.badgeServicioActivo}>
@@ -228,34 +232,53 @@ export function ModuloServiciosAsignados({
               ) : null}
             </View>
 
-            {/* Botón de acción principal de transición */}
-            {accionSiguiente ? (
-              <TouchableOpacity
-                style={[styles.botonAccionPrincipal, { backgroundColor: accionSiguiente.colorFondo }]}
-                activeOpacity={0.85}
-                disabled={cargando}
-                onPress={(e) => {
-                  e.stopPropagation();
-                  void avanzarEstado();
-                }}
-              >
-                {cargando ? (
-                  <ActivityIndicator color={colores.blanco} size="small" />
-                ) : (
-                  <>
-                    <MaterialCommunityIcons name={accionSiguiente.icono as any} size={18} color={colores.blanco} />
-                    <Text style={styles.textoBotonAccion}>{accionSiguiente.textoBoton}</Text>
-                  </>
-                )}
-              </TouchableOpacity>
-            ) : (
-              <View style={styles.botonAccionPrincipal}>
-                <Text style={styles.textoBotonAccion}>Gestionar viaje y ruta</Text>
-                <MaterialCommunityIcons name="arrow-right" size={18} color={colores.blanco} />
-              </View>
-            )}
           </View>
         </TouchableOpacity>
+
+        {/* HU13 · T53: botones según el estado del servicio (ver accionesTarjeta.ts). */}
+        {acciones ? (
+          <View style={styles.zonaAcciones}>
+            {acciones.sello ? (
+              <View style={styles.selloCompleto} accessible accessibilityLabel={acciones.sello}>
+                <MaterialCommunityIcons name="check-circle" size={20} color="#059669" />
+                <Text style={styles.textoSelloCompleto}>{acciones.sello}</Text>
+              </View>
+            ) : null}
+
+            {acciones.principal ? (
+              <>
+                <TouchableOpacity
+                  style={styles.botonAccionPrincipal}
+                  activeOpacity={0.85}
+                  onPress={() => pulsar(acciones.principal as AccionTarjeta)}
+                  accessibilityRole="button"
+                  accessibilityLabel={acciones.principal.etiqueta}
+                >
+                  <Text style={styles.textoBotonAccion} numberOfLines={2}>
+                    {acciones.principal.texto}
+                  </Text>
+                  <MaterialCommunityIcons name="arrow-right" size={18} color={colores.blanco} />
+                </TouchableOpacity>
+                {acciones.ayuda ? <Text style={styles.ayudaAccion}>{acciones.ayuda}</Text> : null}
+              </>
+            ) : null}
+
+            {acciones.secundaria ? (
+              <TouchableOpacity
+                style={styles.botonAccionSecundaria}
+                activeOpacity={0.7}
+                onPress={() => pulsar(acciones.secundaria as AccionTarjeta)}
+                accessibilityRole="button"
+                accessibilityLabel={acciones.secundaria.etiqueta}
+              >
+                <Text style={styles.textoBotonSecundario} numberOfLines={2}>
+                  {acciones.secundaria.texto}
+                </Text>
+              </TouchableOpacity>
+            ) : null}
+          </View>
+        ) : null}
+        </View>
       ) : (
         /* Tarjeta de estado vacío alineada con el estilo de HomeCliente */
         <View style={styles.tarjetaVacia}>
@@ -605,10 +628,59 @@ const styles = StyleSheet.create({
     shadowRadius: 6,
     elevation: 3,
     marginTop: 2,
+    minHeight: 44,
   },
   textoBotonAccion: {
     fontSize: 14.5,
     fontWeight: '700',
     color: colores.blanco,
+    flexShrink: 1,
+    textAlign: 'center',
+  },
+  // HU13 · T53: zona de botones, hermana de la zona pulsable de la tarjeta.
+  cuerpoConAcciones: {
+    paddingBottom: 12,
+  },
+  zonaAcciones: {
+    paddingHorizontal: 18,
+    paddingBottom: 18,
+    gap: 10,
+  },
+  botonAccionSecundaria: {
+    minHeight: 44,
+    borderRadius: radio.boton,
+    borderWidth: 1.5,
+    borderColor: '#0284C7',
+    backgroundColor: colores.blanco,
+    paddingHorizontal: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  textoBotonSecundario: {
+    fontSize: 14.5,
+    fontWeight: '700',
+    color: '#0284C7',
+    flexShrink: 1,
+    textAlign: 'center',
+  },
+  ayudaAccion: {
+    fontSize: 12,
+    color: colores.textoSuave,
+    textAlign: 'center',
+  },
+  selloCompleto: {
+    minHeight: 44,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    borderRadius: radio.boton,
+    backgroundColor: '#D1FAE5',
+    paddingHorizontal: 16,
+  },
+  textoSelloCompleto: {
+    fontSize: 14.5,
+    fontWeight: '700',
+    color: '#059669',
   },
 });

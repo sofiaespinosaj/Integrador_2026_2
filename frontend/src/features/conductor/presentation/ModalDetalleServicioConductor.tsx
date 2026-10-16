@@ -82,13 +82,13 @@ export function ModalDetalleServicioConductor({
   ubicacionActual,
   onTransicionExitosa,
 }: ModalDetalleServicioConductorProps) {
-  if (!servicio) return null;
-
   const { cargando, accionSiguiente, avanzarEstado } = useTransicionServicio(
     servicio,
     ubicacionActual,
     onTransicionExitosa,
   );
+
+  if (!servicio) return null;
 
   const vehiculo = obtenerVehiculo(servicio);
   const clienteNombre = obtenerClienteNombre(servicio);

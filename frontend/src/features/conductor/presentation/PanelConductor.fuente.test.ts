@@ -64,6 +64,13 @@ describe('PanelConductor y submódulos (HU25)', () => {
     expect(codigoPanel).toContain('Próximamente se implementará');
   });
 
+  it('HU13: «Nueva Inspección» abre la inspección guiada y ya no promete IA ni 6 ángulos', () => {
+    expect(codigoPanel).toContain('destinoDeInspeccion(servicioActivo)');
+    expect(codigoPanel).toContain('router.push(destino)');
+    expect(codigoPanel).not.toContain('verificación de IA (HU18)');
+    expect(codigoPanel).not.toContain('6 ángulos');
+  });
+
   it('HU11: BarraDisponibilidad y PanelConductor controlan el GPS y bloquean disponibilidad en servicio activo', () => {
     expect(codigoBarra).toContain('gpsActivo');
     expect(codigoBarra).toContain('servicioEnCurso');

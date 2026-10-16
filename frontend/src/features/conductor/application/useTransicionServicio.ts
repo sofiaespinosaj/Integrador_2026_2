@@ -74,6 +74,23 @@ export function useTransicionServicio(
 ) {
   const [cargando, setCargando] = useState(false);
 
+  const ejecutarCambio = useCallback(async (estadoEsperado: string, estadoDestino: string) => {
+    if (!servicio) return;
+    setCargando(true);
+    try {
+      const res = await transicionarServicioConductor(servicio.id, estadoEsperado, estadoDestino);
+      if (res.ok) {
+        onExito?.();
+      } else {
+        Alert.alert('Transición no completada', res.mensajeError || 'No se pudo actualizar el estado.');
+      }
+    } catch (err: any) {
+      Alert.alert('Error', err?.message || 'Error de red.');
+    } finally {
+      setCargando(false);
+    }
+  }, [servicio, onExito]);
+
   const avanzarEstado = useCallback(async () => {
     if (!servicio) return;
     const accion = obtenerAccionSiguiente(servicio.estado);
@@ -109,24 +126,7 @@ export function useTransicionServicio(
     }
 
     await ejecutarCambio(servicio.estado, accion.estadoDestino);
-  }, [servicio, ubicacionActual, onExito]);
-
-  const ejecutarCambio = async (estadoEsperado: string, estadoDestino: string) => {
-    if (!servicio) return;
-    setCargando(true);
-    try {
-      const res = await transicionarServicioConductor(servicio.id, estadoEsperado, estadoDestino);
-      if (res.ok) {
-        onExito?.();
-      } else {
-        Alert.alert('Transición no completada', res.mensajeError || 'No se pudo actualizar el estado.');
-      }
-    } catch (err: any) {
-      Alert.alert('Error', err?.message || 'Error de red.');
-    } finally {
-      setCargando(false);
-    }
-  };
+  }, [servicio, ubicacionActual, ejecutarCambio]);
 
   const accionSiguiente = servicio ? obtenerAccionSiguiente(servicio.estado) : null;
 
