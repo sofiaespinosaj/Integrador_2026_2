@@ -107,6 +107,14 @@ export class DiditLicenciaController {
   }
 
   /**
+   * Historial de servicios entregados, finalizados o cancelados del conductor autenticado.
+   */
+  @Get('servicios-historial')
+  async consultarHistorial(@CurrentUser() user: AuthUser) {
+    return this.diditLicenciaService.obtenerHistorialServicios(user);
+  }
+
+  /**
    * Registra telemetría de ubicación GPS del conductor en ubicaciones_conductor (HU11).
    */
   @Post('ubicacion')

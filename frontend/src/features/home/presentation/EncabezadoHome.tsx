@@ -2,6 +2,7 @@ import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colores, radio, tipografia } from '@/core/ui/tema';
+import { useChatNotificaciones } from '@/features/chat/application/ChatNotificacionesContext';
 import { indicadorNotificaciones } from '../domain/notificaciones';
 
 interface Props {
@@ -17,8 +18,10 @@ interface Props {
 
 // Marca, campana y avatar con iniciales, y debajo el saludo. No hay foto de perfil en el sistema ni se muestra el
 // correo ni el rol.
-export function EncabezadoHome({ saludo, iniciales, pendientes, onCampana, onAvatar }: Props) {
+export function EncabezadoHome({ saludo, iniciales, pendientes: propPendientes, onCampana, onAvatar }: Props) {
   const insets = useSafeAreaInsets();
+  const { conteoNoLeidas } = useChatNotificaciones();
+  const pendientes = propPendientes !== undefined ? propPendientes : conteoNoLeidas;
   const indicador = indicadorNotificaciones(pendientes);
 
   return (
