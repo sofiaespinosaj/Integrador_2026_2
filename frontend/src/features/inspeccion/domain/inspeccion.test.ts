@@ -8,6 +8,7 @@ import {
   resumenDeAvance,
   textoAdvertencias,
   textoIntento,
+  textoRotacion,
   tituloAngulo,
 } from './inspeccion';
 import type { AnguloVista, VistaInspeccion } from './tipos';
@@ -131,6 +132,36 @@ describe('tituloAngulo y textoIntento', () => {
     expect(textoIntento(3)).toBe('Intento 3');
     expect(textoIntento(Number.NaN)).toBe('');
     expect(textoIntento(0)).toBe('');
+  });
+});
+
+describe('textoRotacion (aviso para girar el celular)', () => {
+  const GIRA = 'Gira el celular a horizontal.';
+
+  it('en los ángulos apaisados pide girar el celular y explica cómo activar el giro en iPhone', () => {
+    expect(textoRotacion('apaisada', 'ios')).toBe(`${GIRA} Si la pantalla no gira, desactiva el bloqueo de orientación en el Centro de control.`);
+  });
+
+  it('en Android explica cómo activar la rotación automática', () => {
+    expect(textoRotacion('apaisada', 'android')).toBe(`${GIRA} Si la pantalla no gira, activa «Rotación automática» en el panel rápido.`);
+  });
+
+  it('con otra plataforma o una desconocida da la indicación general', () => {
+    const general = `${GIRA} Si la pantalla no gira, activa la rotación automática de tu celular.`;
+    for (const plataforma of ['web', 'windows', '', 'otra']) expect(textoRotacion('apaisada', plataforma)).toBe(general);
+  });
+
+  it('solo los ángulos apaisados lo necesitan: ruedas, asientos y baúl no muestran nada', () => {
+    for (const o of ['cualquiera', 'vertical', '', 'otra'] as const) expect(textoRotacion(o, 'ios')).toBeNull();
+    expect(textoRotacion(undefined as never, 'ios')).toBeNull();
+  });
+
+  it('nunca deja pasar valores técnicos: sin undefined, null ni NaN en el texto', () => {
+    for (const p of ['ios', 'android', 'web', undefined as never, null as never]) {
+      const t = textoRotacion('apaisada', p) ?? '';
+      expect(t).not.toMatch(/undefined|null|NaN/);
+      expect(t.endsWith('.')).toBe(true);
+    }
   });
 });
 

@@ -146,6 +146,35 @@ describe('CapturaAngulo', () => {
   it('respeta el área segura', () => {
     expect(codigo).toContain('useSafeAreaInsets');
   });
+
+  it('ofrece una linterna (enableTorch de expo-camera, sin dependencias nuevas) apagada al inicio y apagada mientras se prepara o sube la foto', () => {
+    expect(codigo).toMatch(/const \[linterna, setLinterna\] = useState\(false\)/);
+    expect(codigo).toMatch(/enableTorch=\{linterna && !mostrandoResultado\}/);
+  });
+
+  it('el botón de la linterna es un interruptor accesible con estado, texto visible y al menos 44 dp', () => {
+    expect(codigo).toContain('accessibilityRole="switch"');
+    expect(codigo).toContain('accessibilityState={{ checked: linterna }}');
+    expect(codigo).toContain('accessibilityLabel="Linterna"');
+    expect(codigo).toMatch(/linterna:\s*\{[^}]*minHeight:\s*44/);
+    expect(codigo).toMatch(/linterna:\s*\{[^}]*minWidth:\s*44/);
+    expect(codigo).toContain('flashlight');
+  });
+
+  it('la linterna está disponible con el celular vertical y horizontal', () => {
+    expect(codigo.match(/\{botonLinterna\}/g)?.length).toBe(2);
+  });
+
+  it('avisa que hay que girar el celular y activar el giro de la pantalla, con el texto del dominio y según la plataforma', () => {
+    expect(codigo).toContain('textoRotacion(angulo.orientacion, Platform.OS)');
+    expect(codigo).not.toContain('Sostén el celular en horizontal');
+  });
+
+  it('el aviso de giro solo se muestra con el celular en vertical (en horizontal ya no hace falta)', () => {
+    const horizontal = codigo.slice(codigo.indexOf('{horizontal ? ('), codigo.indexOf(') : ('));
+    expect(horizontal).not.toContain('avisoGiro');
+    expect(codigo).toMatch(/avisoGiro\s*&&/);
+  });
 });
 
 describe('RevisionToma', () => {
