@@ -5,7 +5,8 @@
 --   · Un reporte por (inspección, versión); a lo sumo UNO vigente (no reemplazado) por inspección.
 --   · Hallazgos con foto_id (FK a inspeccion_fotos), tipo de un enum cerrado, zona aproximada normalizada, confianza (solo IA),
 --     origen (ia | conductor | cliente) y estado (propuesto | confirmado | descartado | agregado_a_mano).
---   · RLS activa y SIN políticas; ningún privilegio para anon ni authenticated: la app NO toca estas tablas, todo va por el backend
+--   · RLS activa y SIN políticas; ningún privilegio para anon ni authenticated (y a service_role solo SELECT, INSERT y UPDATE: se le
+--     quita el ALL que Supabase da por defecto; sin DELETE ni TRUNCATE, y además los triggers de la migración B lo impiden): la app NO toca estas tablas, todo va por el backend
 --     con la llave de servicio (el cliente ve el reporte y las fotos por el backend, con URL firmadas de vida corta).
 --   · NO se tocan las columnas reporte_ia, correcciones_cliente, aceptado_cliente_at… de inspecciones (siguen sin uso).
 --   · FK nuevas hacia inspecciones, servicios e inspeccion_fotos con ON DELETE CASCADE: el borrado de un servicio (HU33) sigue
@@ -106,11 +107,13 @@ create table if not exists public.reporte_hallazgos (
 create index if not exists reporte_hallazgos_reporte_idx on public.reporte_hallazgos (reporte_id);
 create index if not exists reporte_hallazgos_foto_idx on public.reporte_hallazgos (foto_id);
 
--- Permisos: solo el backend (service_role). Sin DELETE ni TRUNCATE: nada se borra (las cascadas corren como el dueño).
+-- Permisos: solo el backend (service_role), con SELECT, INSERT y UPDATE. Nada se borra por la API (las cascadas corren como el dueño).
 alter table public.reportes_estado_inicial enable row level security;   -- sin políticas
 alter table public.reporte_hallazgos enable row level security;         -- sin políticas
-revoke all on table public.reportes_estado_inicial from public, anon, authenticated;
-revoke all on table public.reporte_hallazgos from public, anon, authenticated;
+-- Supabase concede ALL a service_role (y a anon/authenticated) por defecto en las tablas nuevas: se quita TODO y se vuelve a dar
+-- solo lo necesario. Sin DELETE, TRUNCATE, REFERENCES ni TRIGGER para nadie (además, los triggers de la migración B lo impiden).
+revoke all on table public.reportes_estado_inicial from public, anon, authenticated, service_role;
+revoke all on table public.reporte_hallazgos from public, anon, authenticated, service_role;
 grant select, insert, update on table public.reportes_estado_inicial to service_role;
 grant select, insert, update on table public.reporte_hallazgos to service_role;
 

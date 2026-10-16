@@ -16,10 +16,13 @@
 --   R09–R11   rechazo sin detalle, rechazo con marca, ajustar (versión nueva sin IA, marcas vuelven a propuesto, idempotente)
 --   R12–R13   enviar v2, aceptar con corrección, idempotente
 --   R14–R16   terminal: nada cambia ni se borra; excepciones: aviso «visto» (una vez) y comentarios en NULL (HU33)
---   R17       permisos: la app (cliente, conductor, anon) no lee las tablas ni llama a las funciones
+--   R06e/R09e/R11a  usuario equivocado en enviar / responder / ajustar → H1508 (otro conductor, el cliente, un conductor en vez del cliente)
+--   R10c/R13c comentario general al rechazar sin marcas, y al aceptar sin comentario (el comentario no se puede escribir después)
+--   R17/R19   permisos: la app no lee las tablas ni llama a las funciones; privilegios efectivos de las tablas (service_role sin DELETE,
+--             TRUNCATE, REFERENCES ni TRIGGER; anon y authenticated sin ninguno)
 --   R18       cascada: borrar el servicio con reporte aceptado DEBE funcionar
 --   C01–C03   candado de la migración C: el conductor sin reporte aceptado → ES424; el admin con motivo pasa; con reporte aceptado pasa
--- Esperado: ok = true.
+-- Esperado: ok = true y claves_faltantes = [] y claves_con_fallo = [].
 -- ============================================================
 begin;
 
@@ -134,7 +137,12 @@ begin
              x ->> 'reclamado' = 'false' and x ->> 'estado' = 'borrador_manual'
              and (select motivo_manual from reportes_estado_inicial where id = v_rep) = 'fallo_proveedor');
       raise exception 'revertir' using errcode = 'ES999';
-    exception when others then null;
+    exception when others then
+      get stacked diagnostics v_state = returned_sqlstate;
+      -- ES999 es el centinela que revierte el bloque; cualquier otro código es un fallo real y se anota bajo su clave.
+      if v_state <> 'ES999' then
+        r := r || jsonb_build_object('R03b_agotado_pasa_a_manual', 'FALLO [' || v_state || ']: ' || left(sqlerrm, 80));
+      end if;
     end;
 
     -- ---- Hallazgos de IA y fin del análisis -------------------------------------------
@@ -165,6 +173,11 @@ begin
     -- ---- Auditoría del conductor ---------------------------------------------------------
     r := r || jsonb_build_object('R06_enviar_con_propuestos_falla',
            pg_temp.codigo(format('select public.hu15_enviar_reporte(%L, %L)', v_rep, v_cond_u)) = 'H1506');
+    r := r || jsonb_build_object('R06e_enviar_usuario_equivocado',
+           pg_temp.codigo(format('select public.hu15_enviar_reporte(%L, %L)', v_rep, v_otro_u)) = 'H1508'
+       and pg_temp.codigo(format('select public.hu15_enviar_reporte(%L, %L)', v_rep, v_cli_u)) = 'H1508'
+       and pg_temp.codigo(format('select public.hu15_enviar_reporte(%L, null)', v_rep)) = 'H1508'
+       and pg_temp.codigo(format('select public.hu15_enviar_reporte(%L, %L)', gen_random_uuid(), v_cond_u)) = 'H1508');
     select h.id into v_hal from reporte_hallazgos h where h.reporte_id = v_rep and h.origen = 'ia';
     r := r || jsonb_build_object('R06b_confirmar_y_no_volver_a_propuesto',
            pg_temp.intentar(format('update reporte_hallazgos set estado = %L where id = %L', 'confirmado', v_hal), null, 'postgres') = 'PERMITIDO'
@@ -204,7 +217,12 @@ begin
                                               'Corrección administrativa de la prueba', null);
           r := r || jsonb_build_object('C02_admin_pasa_con_motivo', x ->> 'resultado' = 'cambiado');
           raise exception 'revertir' using errcode = 'ES999';
-        exception when others then null;
+        exception when others then
+          get stacked diagnostics v_state = returned_sqlstate;
+          -- ES999 es el centinela que revierte el bloque; cualquier otro código es un fallo real y se anota bajo su clave.
+          if v_state <> 'ES999' then
+            r := r || jsonb_build_object('C02_admin_pasa_con_motivo', 'FALLO [' || v_state || ']: ' || left(sqlerrm, 80));
+          end if;
         end;
       end if;
     else
@@ -213,6 +231,11 @@ begin
     end if;
 
     -- ---- Respuesta del cliente y ciclo de discrepancia ---------------------------------------
+    r := r || jsonb_build_object('R09e_responder_usuario_equivocado',
+           pg_temp.codigo(format('select public.hu15_responder_reporte(%L, %L, true, null, %L::jsonb, %L::jsonb, 3)', v_rep, v_cond_u, '[]', '[]')) = 'H1508'
+       and pg_temp.codigo(format('select public.hu15_responder_reporte(%L, %L, true, null, %L::jsonb, %L::jsonb, 3)', v_rep, v_otro_u, '[]', '[]')) = 'H1508'
+       and pg_temp.codigo(format('select public.hu15_responder_reporte(%L, null, true, null, %L::jsonb, %L::jsonb, 3)', v_rep, '[]', '[]')) = 'H1508'
+       and (select estado from reportes_estado_inicial where id = v_rep) = 'enviado_cliente');
     r := r || jsonb_build_object('R09_rechazo_sin_detalle',
            pg_temp.codigo(format('select public.hu15_responder_reporte(%L, %L, false, null, %L::jsonb, %L::jsonb, 3)',
              v_rep, v_cli_u, '[]', '[]')) = 'H1505');
@@ -222,8 +245,13 @@ begin
     r := r || jsonb_build_object('R10_rechazo_con_marca',
            x ->> 'resultado' = 'con_discrepancia' and y ->> 'repetida' = 'true'
            and (select estado = 'con_discrepancia' and ronda = 1 and escalado_at is null and respondido_at > now() - interval '1 minute'
+                       and comentario_cliente = 'No coincide el rayón'
                   from reportes_estado_inicial where id = v_rep));
 
+    r := r || jsonb_build_object('R11a_ajustar_usuario_equivocado',
+           pg_temp.codigo(format('select public.hu15_ajustar_reporte(%L, %L)', v_rep, v_otro_u)) = 'H1508'
+       and pg_temp.codigo(format('select public.hu15_ajustar_reporte(%L, %L)', v_rep, v_cli_u)) = 'H1508'
+       and (select estado from reportes_estado_inicial where id = v_rep) = 'con_discrepancia');
     x := public.hu15_ajustar_reporte(v_rep, v_cond_u);
     v_rep2 := (x ->> 'id')::uuid;
     y := public.hu15_ajustar_reporte(v_rep, v_cond_u);
@@ -248,12 +276,41 @@ begin
            x ->> 'estado' = 'enviado_cliente'
            and not exists (select 1 from reporte_hallazgos where reporte_id = v_rep2 and (no_coincide or comentario_cliente is not null)));
 
+    begin
+      x := public.hu15_responder_reporte(v_rep2, v_cli_u, false, 'Solo un comentario general', '[]'::jsonb, '[]'::jsonb, 3);
+      r := r || jsonb_build_object('R10c_rechazo_solo_con_comentario_general',
+             x ->> 'resultado' = 'con_discrepancia'
+             and (select estado = 'con_discrepancia' and ronda = 2 and comentario_cliente = 'Solo un comentario general'
+                    from reportes_estado_inicial where id = v_rep2));
+      raise exception 'revertir' using errcode = 'ES999';
+    exception when others then
+      get stacked diagnostics v_state = returned_sqlstate;
+      -- ES999 es el centinela que revierte el bloque; cualquier otro código es un fallo real y se anota bajo su clave.
+      if v_state <> 'ES999' then
+        r := r || jsonb_build_object('R10c_rechazo_solo_con_comentario_general', 'FALLO [' || v_state || ']: ' || left(sqlerrm, 80));
+      end if;
+    end;
+    begin
+      x := public.hu15_responder_reporte(v_rep2, v_cli_u, true, null, '[]'::jsonb, '[]'::jsonb, 3);
+      r := r || jsonb_build_object('R13c_aceptar_sin_comentario_y_no_se_agrega_despues',
+             x ->> 'resultado' = 'aceptado' and x ->> 'con_correcciones' = 'false'
+             and (select comentario_cliente is null from reportes_estado_inicial where id = v_rep2)
+             and pg_temp.intentar(format('update reportes_estado_inicial set comentario_cliente = %L where id = %L', 'tarde', v_rep2), null, 'postgres') like 'bloqueado%');
+      raise exception 'revertir' using errcode = 'ES999';
+    exception when others then
+      get stacked diagnostics v_state = returned_sqlstate;
+      -- ES999 es el centinela que revierte el bloque; cualquier otro código es un fallo real y se anota bajo su clave.
+      if v_state <> 'ES999' then
+        r := r || jsonb_build_object('R13c_aceptar_sin_comentario_y_no_se_agrega_despues', 'FALLO [' || v_state || ']: ' || left(sqlerrm, 80));
+      end if;
+    end;
     x := public.hu15_responder_reporte(v_rep2, v_cli_u, true, 'Todo bien',
            '[]'::jsonb, jsonb_build_array(jsonb_build_object('foto_id', v_foto2, 'tipo', 'abolladura', 'comentario', 'Abolladura trasera')), 3);
     y := public.hu15_responder_reporte(v_rep2, v_cli_u, true, 'Todo bien', '[]'::jsonb, '[]'::jsonb, 3);
     r := r || jsonb_build_object('R13_aceptar_con_correccion',
            x ->> 'resultado' = 'aceptado' and x ->> 'con_correcciones' = 'true' and y ->> 'repetida' = 'true'
            and (select estado = 'aceptado' and respondido_at > now() - interval '1 minute' and respondido_por = v_cli_u
+                       and comentario_cliente = 'Todo bien'
                   from reportes_estado_inicial where id = v_rep2)
            and (select count(*) from reporte_hallazgos where reporte_id = v_rep2 and origen = 'cliente') = 1);
 
@@ -263,7 +320,12 @@ begin
         x := public.cambiar_estado_servicio(v_serv, 'inspeccion_inicial', 'en_camino_lavadero', v_cond_u, 'conductor', null, null);
         r := r || jsonb_build_object('C03_conductor_pasa_con_reporte_aceptado', x ->> 'resultado' = 'cambiado');
         raise exception 'revertir' using errcode = 'ES999';
-      exception when others then null;
+      exception when others then
+        get stacked diagnostics v_state = returned_sqlstate;
+        -- ES999 es el centinela que revierte el bloque; cualquier otro código es un fallo real y se anota bajo su clave.
+        if v_state <> 'ES999' then
+          r := r || jsonb_build_object('C03_conductor_pasa_con_reporte_aceptado', 'FALLO [' || v_state || ']: ' || left(sqlerrm, 80));
+        end if;
       end;
     else
       r := r || jsonb_build_object('C03_conductor_pasa_con_reporte_aceptado', 'omitida: migración C sin aplicar');
@@ -304,6 +366,21 @@ begin
        and pg_temp.intentar(format('select public.hu15_responder_reporte(%L, %L, true, null, %L::jsonb, %L::jsonb, 3)', v_rep2, v_cli_u, '[]', '[]'), v_cli_u, 'authenticated') like 'bloqueado%'
        and pg_temp.intentar(format('select public.hu15_crear_reporte(%L, true)', v_insp), v_cond_u, 'authenticated') like 'bloqueado%');
 
+    r := r || jsonb_build_object('R19_privilegios_efectivos',
+           not exists (
+             select 1 from (values ('anon'), ('authenticated')) ro(rol)
+               cross join (values ('reportes_estado_inicial'), ('reporte_hallazgos')) t(tabla)
+               cross join (values ('SELECT'), ('INSERT'), ('UPDATE'), ('DELETE'), ('TRUNCATE'), ('REFERENCES'), ('TRIGGER')) p(priv)
+              where has_table_privilege(ro.rol, 'public.' || t.tabla, p.priv))
+       and not exists (
+             select 1 from (values ('reportes_estado_inicial'), ('reporte_hallazgos')) t(tabla)
+               cross join (values ('DELETE'), ('TRUNCATE'), ('REFERENCES'), ('TRIGGER')) p(priv)
+              where has_table_privilege('service_role', 'public.' || t.tabla, p.priv))
+       and (select bool_and(has_table_privilege('service_role', 'public.' || t.tabla, 'SELECT')
+                            and has_table_privilege('service_role', 'public.' || t.tabla, 'INSERT')
+                            and has_table_privilege('service_role', 'public.' || t.tabla, 'UPDATE'))
+              from (values ('reportes_estado_inicial'), ('reporte_hallazgos')) t(tabla)));
+
     -- ---- Cascada: borrar el servicio con un reporte aceptado debe funcionar ----------------------
     begin
       delete from servicios where id = v_serv;
@@ -328,13 +405,66 @@ end $f$;
 
 create temp table t_resultado on commit drop as select pg_temp.probar() as j;
 
+-- Criterio de la prueba: una LISTA EXPLÍCITA de claves esperadas. Una clave que falta (por ejemplo, porque su bloque falló antes
+-- de anotarla) NO cuenta como éxito: sale en «claves_faltantes» y deja ok = false. Cada clave debe valer true o empezar por «omitida:».
+-- Con la migración C sin aplicar, C01–C03 salen «omitida: …» (válido); con ella aplicada deben valer true.
+with e as (
+  select array[
+    'R00_inspeccion_abierta_no_crea',
+    'R01_crear',
+    'R02_crear_idempotente',
+    'R02b_un_solo_vigente',
+    'R03_reclamar_solo_uno_gana',
+    'R03b_agotado_pasa_a_manual',
+    'R04_agregar_ia',
+    'R04b_tipo_fuera_del_enum',
+    'R04c_zona_fuera_de_rango',
+    'R04d_foto_ajena',
+    'R05_terminar',
+    'R05b_ia_no_agrega_despues',
+    'R06_enviar_con_propuestos_falla',
+    'R06e_enviar_usuario_equivocado',
+    'R06b_confirmar_y_no_volver_a_propuesto',
+    'R06c_conductor_agrega_a_mano',
+    'R06d_cliente_no_agrega_en_borrador',
+    'R07_enviar',
+    'R08_enviado_no_se_edita',
+    'C01_conductor_sin_reporte_aceptado',
+    'C02_admin_pasa_con_motivo',
+    'R09e_responder_usuario_equivocado',
+    'R09_rechazo_sin_detalle',
+    'R10_rechazo_con_marca',
+    'R11a_ajustar_usuario_equivocado',
+    'R11_ajustar_crea_version_nueva',
+    'R11b_version_solo_desde_discrepancia',
+    'R11c_sin_ia_en_la_version_nueva',
+    'R12_enviar_v2_con_propuesto_falla',
+    'R12b_enviar_v2',
+    'R10c_rechazo_solo_con_comentario_general',
+    'R13c_aceptar_sin_comentario_y_no_se_agrega_despues',
+    'R13_aceptar_con_correccion',
+    'C03_conductor_pasa_con_reporte_aceptado',
+    'R14_aceptado_es_terminal',
+    'R14b_no_se_borra_ni_se_vacia',
+    'R14c_nueva_version_de_aceptado_falla',
+    'R15_visto_una_sola_vez',
+    'R15b_visto_no_se_repite',
+    'R16_comentarios_solo_a_null',
+    'R17_permisos_de_la_app',
+    'R19_privilegios_efectivos',
+    'R18_cascada_desde_servicio'
+  ]::text[] as claves
+)
 select jsonb_build_object(
-  'resultado', j,
-  'ok',
-    (j ? 'R01_crear')
-    and (select count(*) from jsonb_each(j) e(k, v) where k like 'R%' or k like 'C%') >= 28
-    and (select bool_and(v::text = 'true' or v::text like '"omitida:%')
-           from jsonb_each(j) e(k, v) where k like 'R%' or k like 'C%')
-) as hu15_prueba_ejecutable from t_resultado;
+  'resultado', t.j,
+  'claves_esperadas', cardinality(e.claves),
+  'claves_faltantes', (select coalesce(jsonb_agg(k order by k), '[]'::jsonb) from unnest(e.claves) k where not (t.j ? k)),
+  'claves_con_fallo', (select coalesce(jsonb_agg(x.k order by x.k), '[]'::jsonb)
+                         from jsonb_each(t.j) x(k, v)
+                        where x.k = any (e.claves) and not (x.v::text = 'true' or x.v::text like '"omitida:%')),
+  'ok', (t.j ?& e.claves)
+        and not exists (select 1 from jsonb_each(t.j) x(k, v)
+                         where x.k = any (e.claves) and not (x.v::text = 'true' or x.v::text like '"omitida:%'))
+) as hu15_prueba_ejecutable from t_resultado t cross join e;
 
 rollback;

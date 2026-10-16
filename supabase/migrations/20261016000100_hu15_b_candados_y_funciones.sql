@@ -3,7 +3,7 @@
 -- Requiere la migración A. Nada del backend las llama todavía: es seguro ejecutarla sola.
 --
 -- 1. Candados (triggers), que valen INCLUSO con la llave de servicio:
---    · reporte: solo estas transiciones → generando→borrador_ia|borrador_manual · borrador_*→enviado_cliente ·
+--    · reporte (comentario_cliente: se escribe una vez, al responder; después solo NULL): solo estas transiciones → generando→borrador_ia|borrador_manual · borrador_*→enviado_cliente ·
 --      enviado_cliente→aceptado|con_discrepancia · con_discrepancia→reemplazado. `aceptado` y `reemplazado` son TERMINALES.
 --      En un reporte terminal solo se permite marcar el aviso como visto (una vez) y dejar en NULL el comentario del cliente
 --      (anonimización, HU33). Las columnas de identidad nunca cambian. Sin DELETE directo ni TRUNCATE; la cascada sí.
@@ -11,6 +11,8 @@
 --      auditoría en borrador; el cliente en `enviado_cliente`); la foto debe ser una toma CONFIRMADA de la misma inspección.
 -- 2. Funciones del backend (SECURITY DEFINER, search_path = public, pg_temp, EXECUTE solo service_role): crear, reclamar,
 --    agregar hallazgos de IA, terminar el análisis, enviar, responder (aceptar/rechazar con correcciones) y ajustar (versión nueva).
+--    enviar y ajustar comprueban que p_usuario es el CONDUCTOR asignado al servicio; responder, que es el CLIENTE dueño; si no,
+--    H1508 (igual que «reporte inexistente»). El administrador NO usa estas funciones: su salida es la transición de HU09 con motivo.
 --
 -- SQLSTATE propios (clase «H15», como H13xx de HU13): H1501 campos fijos · H1502 reporte definitivo · H1503 estado no permitido ·
 --   H1504 hallazgo fuera de estado · H1505 discrepancia sin detalle · H1506 hallazgos sin revisar · H1507 inspección no cerrada ·
@@ -64,9 +66,13 @@ begin
      or new.created_at is distinct from old.created_at then
     raise exception 'Los datos de identidad del reporte no cambian' using errcode = 'H1501';
   end if;
-  -- El texto libre del cliente solo puede borrarse (anonimización de la cuenta, HU33).
+  -- El comentario del cliente se escribe UNA sola vez, justo al responder (enviado_cliente -> aceptado | con_discrepancia) y solo si
+  -- estaba vacío. Fuera de eso solo puede borrarse (poner NULL: anonimización de la cuenta, HU33).
   if new.comentario_cliente is distinct from old.comentario_cliente and new.comentario_cliente is not null then
-    raise exception 'El comentario del cliente no se edita' using errcode = 'H1501';
+    if not (old.comentario_cliente is null and old.estado = 'enviado_cliente'
+            and new.estado in ('aceptado', 'con_discrepancia')) then
+      raise exception 'El comentario del cliente no se edita' using errcode = 'H1501';
+    end if;
   end if;
 
   if old.estado in ('aceptado', 'reemplazado') then
@@ -391,7 +397,10 @@ declare
   v_pendientes integer;
 begin
   select * into v_rep from public.reportes_estado_inicial r where r.id = p_reporte_id for update;
-  if not found then
+  -- Defensa en profundidad: p_usuario debe ser el conductor ASIGNADO al servicio del reporte. Si no, mismo error que «no existe»
+  -- (H1508), para no revelar que el reporte existe (el backend lo traduce a 404).
+  if not found or not exists (select 1 from public.servicios s join public.conductores c on c.id = s.conductor_id
+                               where s.id = v_rep.servicio_id and c.user_id = p_usuario) then
     raise exception 'Reporte inexistente' using errcode = 'H1508';
   end if;
   if v_rep.estado = 'enviado_cliente' and v_rep.revisado_por is not distinct from p_usuario then
@@ -436,7 +445,9 @@ declare
   v_com    text := nullif(btrim(coalesce(p_comentario, '')), '');
 begin
   select * into v_rep from public.reportes_estado_inicial r where r.id = p_reporte_id for update;
-  if not found then
+  -- Defensa en profundidad: p_usuario debe ser el CLIENTE dueño del servicio del reporte (H1508 si no, como «no existe»).
+  if not found or not exists (select 1 from public.servicios s join public.clientes cl on cl.id = s.cliente_id
+                               where s.id = v_rep.servicio_id and cl.user_id = p_usuario) then
     raise exception 'Reporte inexistente' using errcode = 'H1508';
   end if;
   if p_aceptar and v_rep.estado = 'aceptado' and v_rep.respondido_por is not distinct from p_usuario then
@@ -495,7 +506,9 @@ declare
   v_nuevo  uuid;
 begin
   select * into v_rep from public.reportes_estado_inicial r where r.id = p_reporte_id for update;
-  if not found then
+  -- Defensa en profundidad: p_usuario debe ser el conductor ASIGNADO al servicio del reporte (H1508 si no, como «no existe»).
+  if not found or not exists (select 1 from public.servicios s join public.conductores c on c.id = s.conductor_id
+                               where s.id = v_rep.servicio_id and c.user_id = p_usuario) then
     raise exception 'Reporte inexistente' using errcode = 'H1508';
   end if;
   if v_rep.estado = 'reemplazado' then

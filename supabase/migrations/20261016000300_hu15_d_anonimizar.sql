@@ -7,6 +7,11 @@
 -- queda LITERAL. Los candados de la migración B dejan estos UPDATE (solo poner NULL) incluso en un reporte aceptado.
 -- Guardia: se detiene si el cuerpo vigente NO es el de HU33 (md5 37b2d1cf778a4222445e05f3a69840a8, sin \r) ni el de esta migración (md5 b30860ae4b77a5665993645a66bd2373).
 -- Si la base tiene otro cuerpo (alguien lo cambió), la migración NO se aplica y hay que rehacerla sobre el cuerpo vigente.
+--
+-- PRERREQUISITO OBLIGATORIO ANTES DE EJECUTAR ESTA MIGRACIÓN: el md5 REAL de anonimizar_cuenta en la base de Supabase NO se ha
+-- consultado todavía (el de arriba es el del archivo de HU33, no el de la base). Sofía lo consulta con
+-- specs/HU15-reporte-estado-inicial/consultas/01-prerrequisitos-hu15.sql (solo lectura; campo md5_anonimizar_cuenta) y debe ser
+-- IGUAL al md5 «viejo» de esta guardia. Si no coincide, NO se ejecuta: se rehace la migración sobre el cuerpo vigente.
 -- Aviso obligatorio al equipo: quien hizo HU33 (anonimizar_cuenta, DELETE /cuenta) · npm run test:hu33 debe seguir en 107/107.
 -- Verificación: D-verificar.sql · Reversa: D-reversa.sql (restaura el cuerpo de HU33)
 -- ============================================================

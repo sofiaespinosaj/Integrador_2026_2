@@ -51,6 +51,7 @@ erDiagram
 - **`reportes_estado_inicial`**: una fila por `(inspeccion_id, version)`; un índice único parcial garantiza **un solo vigente** (`estado <> 'reemplazado'`). Guarda estado, `generado_por` (`ia`|`manual`), `motivo_manual`, `analisis_parcial`, coordinación (`reclamado_at`, `intentos`, `lotes_completados`, `llamadas`, `tokens`), **trazabilidad de IA** (`proveedor`, `modelo`, `version_prompt`, `hash_respuesta`; **no se guarda la respuesta cruda**), flujo humano (`revisado_por/at`, `enviado_at`, `respondido_por/at`, `con_correcciones`, `comentario_cliente`, `ronda`, `escalado_at`, `visto_conductor_at`) y `created_at/updated_at`. Todas las horas las pone la base.
 - **`reporte_hallazgos`**: `foto_id` (FK a `inspeccion_fotos`), `tipo` (enum cerrado en un CHECK), zona aproximada (4 columnas, todas o ninguna, dentro de 0–1), `confianza` (**solo** origen `ia`), `origen`, `estado`, `descripcion` (≤ 140), `comentario` (≤ 280), `no_coincide`, `comentario_cliente` (≤ 280), `autor_id`.
 - **Texto libre y HU33:** `reporte_hallazgos.comentario` (por `autor_id`), `reporte_hallazgos.comentario_cliente` y `reportes_estado_inicial.comentario_cliente` se ponen en `NULL` al anonimizar. El reporte y los hallazgos **se conservan sin vínculo a la identidad** (`revisado_por`, `respondido_por`, `autor_id` son uuid de Auth sin FK, como el resto del proyecto desde HU33).
+- **UUID huérfanos tras anonimizar (decisión aceptada):** `autor_id`, `revisado_por` y `respondido_por` son `uuid` de Auth **sin clave foránea** (como todo el proyecto desde HU33). Después de `anonimizar_cuenta` esos uuid **quedan en la fila como identificadores huérfanos**: ya no apuntan a ninguna persona (la cuenta de Auth se borra), solo sirven para distinguir «quién» sin saber quién. `anonimizar_cuenta` **no los pone en `NULL`** a propósito (el reporte aceptado no se altera y sigue diciendo que lo revisó y lo aceptó alguien). Es una decisión **aceptada**.
 - **Retención:** igual que las fotos de HU13 (a definir con Credilondon); no hay purga automática.
 
 ### 2.1 Candados (migración B)
@@ -59,7 +60,7 @@ erDiagram
 
 | Objeto | Regla |
 |---|---|
-| Reporte, `UPDATE` | Identidad inmutable. Solo transiciones: `generando→borrador_ia\|borrador_manual`, `borrador_*→enviado_cliente`, `enviado_cliente→aceptado\|con_discrepancia`, `con_discrepancia→reemplazado`. **`aceptado` y `reemplazado` terminales** (solo «visto» una vez y comentario → NULL). |
+| Reporte, `UPDATE` | Identidad inmutable. `comentario_cliente` se escribe **una sola vez** (solo si estaba vacío) y **solo** en la transición `enviado_cliente → aceptado\|con_discrepancia` (así lo hace `hu15_responder_reporte`); fuera de eso solo puede ponerse en `NULL`. Solo transiciones: `generando→borrador_ia\|borrador_manual`, `borrador_*→enviado_cliente`, `enviado_cliente→aceptado\|con_discrepancia`, `con_discrepancia→reemplazado`. **`aceptado` y `reemplazado` terminales** (solo «visto» una vez y comentario → NULL). |
 | Reporte, `INSERT` | v1 nace `generando` o `borrador_manual`; v>1 solo si la anterior está `reemplazado` y es `borrador_manual`/`ajuste_discrepancia`. |
 | Reporte/hallazgo, `DELETE` | Solo en cascada (la fila padre ya no existe); si no, error. `TRUNCATE` bloqueado. |
 | Hallazgo, `INSERT` | La foto debe ser una toma **confirmada** de la **misma inspección** (`H1509`). IA solo mientras `generando`; cliente solo en `enviado_cliente`; conductor en borrador. |
@@ -75,9 +76,11 @@ Códigos propios `H1501`–`H1509` (clase «H15», como `H13xx`); el backend los
 | `hu15_reclamar_reporte(reporte, max_intentos, lease_s)` | **Actualización condicional**: solo uno gana; reclamo caducado se puede retomar; agotados los intentos pasa solo a `borrador_manual`. |
 | `hu15_agregar_hallazgos_ia(reporte, hallazgos, llamadas, tokens, lotes)` | Inserta hallazgos ya validados y suma consumo, **todo en una transacción**; solo en `generando`. |
 | `hu15_terminar_analisis(...)` | `borrador_ia` o `borrador_manual` (+motivo, parcial); idempotente. |
-| `hu15_enviar_reporte(reporte, usuario)` | **Bloquea mientras quede un `propuesto`** (`H1506`); limpia marcas de la ronda anterior; idempotente. |
-| `hu15_responder_reporte(...)` | Aceptar con o sin correcciones, o rechazar (exige detalle, `H1505`); **cuenta la ronda y fija `escalado_at` al tercer rechazo**; idempotente. |
-| `hu15_ajustar_reporte(reporte, usuario)` | Solo desde `con_discrepancia`; anterior → `reemplazado`; versión nueva `borrador_manual` **sin IA**; lo marcado o agregado por el cliente vuelve a `propuesto`; idempotente. |
+| `hu15_enviar_reporte(reporte, usuario)` | `usuario` debe ser el **conductor asignado** al servicio (si no, `H1508`). **Bloquea mientras quede un `propuesto`** (`H1506`); limpia marcas de la ronda anterior; idempotente. |
+| `hu15_responder_reporte(...)` | `usuario` debe ser el **cliente dueño** del servicio (si no, `H1508`). Aceptar con o sin correcciones, o rechazar (exige detalle, `H1505`); **cuenta la ronda y fija `escalado_at` al tercer rechazo**; idempotente. |
+| `hu15_ajustar_reporte(reporte, usuario)` | `usuario` debe ser el **conductor asignado** (si no, `H1508`). Solo desde `con_discrepancia`; anterior → `reemplazado`; versión nueva `borrador_manual` **sin IA**; lo marcado o agregado por el cliente vuelve a `propuesto`; idempotente. |
+
+**Defensa en profundidad (RH15-61):** las tres funciones que reciben un usuario comprueban en la base que corresponde al servicio del reporte y, si no, lanzan `H1508` —el mismo código de «reporte inexistente»— para no revelar que existe y mantener la semántica 404 del backend. **El administrador no usa estas funciones**: es de solo lectura sobre el reporte y su salida es la transición de HU09 con motivo (§9.1); por eso no necesitan un caso «admin».
 
 La auditoría del conductor (confirmar/descartar/agregar a mano) y el «visto» son `UPDATE`/`INSERT` simples del backend; los triggers hacen cumplir las reglas.
 
@@ -91,9 +94,10 @@ Marcas de tiempo `20261016…` (posteriores a `20261015120000` de HU23 y a todas
 | 2 | `…000100_hu15_b_candados_y_funciones.sql` | Triggers y 7 funciones | Después de A | `B-verificar.sql` · `prueba-ejecutable.sql` · `B-reversa.sql` |
 | 3 | **Backend de la entrega 1 desplegado** | — | Antes de C | — |
 | 4 | `…000200_hu15_c_candado_estado.sql` | Bloque `ES424` en `cambiar_estado_servicio` (guarda md5 `61bc7d81…`) | **De última** | `C-verificar.sql` · `C-reversa.sql` (restaura el cuerpo de HU09) |
-| 5 | `…000300_hu15_d_anonimizar.sql` | 3 `UPDATE` en `anonimizar_cuenta` (guarda md5 `37b2d1cf…`) | Después de B | `D-verificar.sql` · `npm run test:hu33` (107/107) · `D-reversa.sql` |
+| 5 | `…000300_hu15_d_anonimizar.sql` | 3 `UPDATE` en `anonimizar_cuenta` (guarda md5 `37b2d1cf…`) | Después de B, **y solo tras el prerrequisito de abajo** | `D-verificar.sql` · `npm run test:hu33` (107/107) · `D-reversa.sql` |
 
 - **C no puede dejar sin función a nadie hoy:** la app no tiene botón hacia el lavadero (RF-54); lo agrega la entrega 4.
+- **PRERREQUISITO EXPLÍCITO DE D:** Sofía corre [`consultas/01-prerrequisitos-hu15.sql`](consultas/01-prerrequisitos-hu15.sql) (solo lectura, un JSON) y comprueba que `md5_anonimizar_cuenta` es **igual** a `37b2d1cf778a4222445e05f3a69840a8`. Si no, **D no se ejecuta** y se rehace sobre el cuerpo vigente. Está también en la cabecera del archivo de D y será una tarea 👤 con puerta 🚧 en `tasks.md`.
 - **D: la guarda protege, no adivina.** El md5 `37b2d1cf…` es el del cuerpo de `anonimizar_cuenta` **en el archivo de HU33**; **no he visto el de la base real** (mi consulta no lo incluía). Si difiere, D se detiene sin cambiar nada. Te pediré **una consulta de solo lectura** con ese md5 antes de ejecutar D (tarea 👤 en `tasks.md`).
 - `prueba-ejecutable.sql` busca un servicio **sin inspección inicial** (hoy hay varios cancelados); todo corre en una transacción que termina en un error centinela y en `ROLLBACK`. Con C sin aplicar, los casos `C01–C03` dicen «omitida».
 
