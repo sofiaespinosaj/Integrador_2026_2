@@ -14,6 +14,11 @@ const ARCHIVOS = [
   ['errores', '../domain/errores.ts'],
   ['textos', '../domain/textos.ts'],
   ['acciones', '../domain/acciones.ts'],
+  ['hallazgos', '../domain/hallazgos.ts'],
+  ['geometria', '../domain/geometria.ts'],
+  ['formulario', '../domain/formulario.ts'],
+  ['useUrlFoto', './useUrlFoto.ts'],
+  ['useAccionesReporte', './useAccionesReporte.ts'],
 ] as const;
 
 describe.each(ARCHIVOS)('%s: reglas de la capa de datos', (_nombre, ruta) => {

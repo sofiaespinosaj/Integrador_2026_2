@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   TEXTO_SIN_HALLAZGOS,
   esBajaConfianza,
+  etiquetaFoto,
   etiquetaAccesibleHallazgo,
   etiquetaEstadoHallazgo,
   hallazgosDeFoto,
@@ -120,5 +121,20 @@ describe('etiquetaAccesibleHallazgo', () => {
 describe('TEXTO_SIN_HALLAZGOS', () => {
   it('es un texto claro en español', () => {
     expect(TEXTO_SIN_HALLAZGOS).toBe('No hay daños registrados en este reporte.');
+  });
+});
+
+describe('etiquetaFoto: lo que anuncia el lector de pantalla para una foto con zonas', () => {
+  it('EMPIEZA por el nombre visible de la foto y dice cuántos hallazgos tiene marcados', () => {
+    expect(etiquetaFoto('Frente', 0)).toBe('Frente. Sin hallazgos marcados. Los detalles están en la lista de hallazgos.');
+    expect(etiquetaFoto('Frente', 1)).toBe('Frente. 1 hallazgo marcado. Los detalles están en la lista de hallazgos.');
+    expect(etiquetaFoto('Capó', 3)).toBe('Capó. 3 hallazgos marcados. Los detalles están en la lista de hallazgos.');
+  });
+
+  it('con datos raros no muestra NaN, undefined ni null', () => {
+    for (const [nombre, n] of [[undefined, 2], ['', 1], [null, 0], ['Frente', Number.NaN], ['Frente', -3]] as const) {
+      expect(etiquetaFoto(nombre as never, n)).not.toMatch(FEO);
+    }
+    expect(etiquetaFoto(undefined as never, 1).startsWith('Foto. ')).toBe(true);
   });
 });

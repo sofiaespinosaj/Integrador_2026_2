@@ -1,4 +1,4 @@
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, BackHandler, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -98,6 +98,11 @@ export default function InspeccionScreen() {
     setRetomada(toma);
     setPantalla(toma ? 'revision' : 'captura');
   };
+
+  // HU15: tras cerrar la inspección se pide el reporte de estado inicial (la pantalla del reporte lo crea o lo retoma, idempotente).
+  const abrirReporte = useCallback(() => {
+    router.push(`/reporte-inicial/${encodeURIComponent(id)}` as Href);
+  }, [router, id]);
 
   // Repetir una foto ya confirmada: deliberado (botón «Repetir»); la nueva toma reemplaza a la anterior.
   const repetirConfirmada = (a: AnguloVista) => {
@@ -222,7 +227,9 @@ export default function InspeccionScreen() {
         vista={vista}
         onCerrada={() => {
           void carga.recargar();
+          abrirReporte();
         }}
+        onAbrirReporte={abrirReporte}
       />
 
       <View style={styles.pie}>

@@ -48,3 +48,12 @@ export function etiquetaAccesibleHallazgo(h: HallazgoVista, numero: number): str
   const partes = [tituloHallazgo(h, numero), ubicacionDeHallazgo(h), textoBanda(h.banda), etiquetaEstadoHallazgo(h.estado, h.origen), h.noCoincide === true ? 'El cliente marcó que no coincide' : null];
   return partes.filter((p): p is string => p !== null).map((p) => `${p}.`).join(' ');
 }
+
+// Lo que anuncia el lector de pantalla para una foto con zonas: EMPIEZA por el nombre visible de la foto. Las zonas dibujadas se ocultan al lector;
+// el detalle de cada hallazgo está en la lista.
+export function etiquetaFoto(nombre: unknown, hallazgosMarcados: number): string {
+  const titulo = typeof nombre === 'string' && nombre.trim() !== '' && !/^(null|undefined|nan)$/i.test(nombre.trim()) ? nombre.trim() : 'Foto';
+  const n = Number.isInteger(hallazgosMarcados) && hallazgosMarcados > 0 ? hallazgosMarcados : 0;
+  const marcados = n === 0 ? 'Sin hallazgos marcados' : n === 1 ? '1 hallazgo marcado' : `${n} hallazgos marcados`;
+  return `${titulo}. ${marcados}. Los detalles están en la lista de hallazgos.`;
+}

@@ -5,6 +5,9 @@ import { RespuestaNoValida, normalizarAvisos, normalizarPendientes, normalizarRe
 import {
   ESTADOS_REPORTE,
   type AvisoDelConductor,
+  type CambiosAuditoria,
+  type EntradaHallazgo,
+  type EntradaRespuesta,
   type EstadoHallazgo,
   type EstadoReporte,
   type PendienteDelCliente,
@@ -12,13 +15,12 @@ import {
   type ResultadoAjuste,
   type ResultadoEnvio,
   type ResultadoRespuesta,
-  type TipoDano,
   type UrlFirmada,
   type VistaReporte,
-  type ZonaAproximada,
 } from '../domain/tipos';
 
 export { ErrorReporteApp };
+export type { CambiosAuditoria, EntradaHallazgo, EntradaMarca, EntradaRespuesta } from '../domain/tipos';
 
 // HU15 · T33 — Cliente HTTP del reporte de estado inicial. Todo error sale como ErrorReporteApp: mensaje en español, status, code, espera (429) y
 // pendientes (409), sin dejar pasar el error crudo de la librería ni el texto del servidor para un code conocido. Toda respuesta se comprueba
@@ -84,31 +86,6 @@ const ESTADOS_HALLAZGO: readonly string[] = ['propuesto', 'confirmado', 'descart
 
 // Texto opcional: en blanco = no se manda.
 const texto = (v: string | undefined): { comentario?: string } => (typeof v === 'string' && v.trim() !== '' ? { comentario: v.trim() } : {});
-
-export interface EntradaHallazgo {
-  fotoId: string;
-  tipo: TipoDano;
-  zona?: ZonaAproximada;
-  comentario?: string;
-}
-
-export interface CambiosAuditoria {
-  estado?: 'confirmado' | 'descartado';
-  comentario?: string;
-}
-
-export interface EntradaMarca {
-  hallazgoId: string;
-  noCoincide: boolean;
-  comentario?: string;
-}
-
-export interface EntradaRespuesta {
-  aceptar: boolean;
-  comentario?: string;
-  marcas?: EntradaMarca[];
-  agregados?: EntradaHallazgo[];
-}
 
 const base = (servicioId: string) => `/servicios/${servicioId}/reporte-inicial`;
 

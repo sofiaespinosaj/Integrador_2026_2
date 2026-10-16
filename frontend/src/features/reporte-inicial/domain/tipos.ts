@@ -128,3 +128,29 @@ export interface ResultadoAjuste {
   reporteId: string;
   repetida: boolean;
 }
+
+// Lo que la app manda al servidor.
+export interface EntradaHallazgo {
+  fotoId: string;
+  tipo: TipoDano;
+  zona?: ZonaAproximada;
+  comentario?: string;
+}
+
+export interface CambiosAuditoria {
+  estado?: 'confirmado' | 'descartado';
+  comentario?: string;
+}
+
+export interface EntradaMarca {
+  hallazgoId: string;
+  noCoincide: boolean;
+  comentario?: string;
+}
+
+export interface EntradaRespuesta {
+  aceptar: boolean;
+  comentario?: string;
+  marcas?: EntradaMarca[];
+  agregados?: EntradaHallazgo[];
+}
