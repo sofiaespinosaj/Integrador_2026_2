@@ -24,7 +24,16 @@ export function useChatServicio(servicioId: string, estaEnFoco: boolean = true) 
   const [enviando, setEnviando] = useState(false);
 
   const enFocoRef = useRef(estaEnFoco);
-  enFocoRef.current = estaEnFoco;
+  const canalRef = useRef<CanalChat | null>(null);
+  const estadoRef = useRef<EstadoChatServicioUI | null>(null);
+
+  useEffect(() => {
+    enFocoRef.current = estaEnFoco;
+  }, [estaEnFoco]);
+
+  useEffect(() => {
+    estadoRef.current = estadoChat;
+  }, [estadoChat]);
 
   useEffect(() => {
     if (estaEnFoco) {
@@ -32,10 +41,6 @@ export function useChatServicio(servicioId: string, estaEnFoco: boolean = true) 
       void chatApi.marcarLeido(servicioId).catch(() => {});
     }
   }, [servicioId, estaEnFoco, removerNotificacionesPorServicio]);
-
-  const canalRef = useRef<CanalChat | null>(null);
-  const estadoRef = useRef<EstadoChatServicioUI | null>(null);
-  estadoRef.current = estadoChat;
 
   const marcarLeidosRemotos = useCallback(async () => {
     try {
@@ -47,8 +52,8 @@ export function useChatServicio(servicioId: string, estaEnFoco: boolean = true) 
 
   const cargar = useCallback(async () => {
     try {
-      setError(null);
       const data = await chatApi.obtenerHistorialYEstado(servicioId);
+      setError(null);
       setEstadoChat(data.estado);
       const otroNombreReal = data.estado.otroParticipante?.nombre;
       const otroRolReal = data.estado.otroParticipante?.rol;
@@ -99,7 +104,9 @@ export function useChatServicio(servicioId: string, estaEnFoco: boolean = true) 
   // Carga inicial y suscripción al canal WebSocket
   useEffect(() => {
     let cancelado = false;
-    void cargar();
+    const timerCarga = setTimeout(() => {
+      void cargar();
+    }, 0);
 
     const iniciarCanal = async () => {
       const rolOpuestoLabel = user?.role === 'conductor' ? 'Cliente' : 'Conductor';
@@ -194,6 +201,7 @@ export function useChatServicio(servicioId: string, estaEnFoco: boolean = true) 
 
     return () => {
       cancelado = true;
+      clearTimeout(timerCarga);
       desuscribirRenovacion();
       canalRef.current?.cerrar();
     };

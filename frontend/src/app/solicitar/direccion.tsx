@@ -64,9 +64,11 @@ export default function DireccionScreen() {
         datos.coordenadas.latitud,
         datos.coordenadas.longitud,
       );
-      setFueraDeCobertura(!dentro);
+      const t = setTimeout(() => setFueraDeCobertura(!dentro), 0);
+      return () => clearTimeout(t);
     } else {
-      setFueraDeCobertura(false);
+      const t = setTimeout(() => setFueraDeCobertura(false), 0);
+      return () => clearTimeout(t);
     }
   }, [datos.coordenadas]);
 

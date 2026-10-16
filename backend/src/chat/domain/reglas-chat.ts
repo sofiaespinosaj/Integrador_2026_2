@@ -51,8 +51,8 @@ export function motivoSegunModo(modo: ModoChat, estadoServicio: string): string 
 // caracteres de puntuación como puntos, barras, guiones, paréntesis o indicativos internacionales).
 // 1) Celulares colombianos que inician con 3 (10 dígitos en total), con indicativo (+57) opcional.
 // 2) Secuencias numéricas disimuladas de 7 a 10 dígitos (fijos o móviles).
-const PATRON_CELULAR_COL = /(?:\+?57[\s._\-\/\(\)]*)?3(?:[\s._\-\/\(\)]*\d){9}/gi;
-const PATRON_NUMERO_7_A_10 = /\b\d(?:[\s._\-\/\(\)]*\d){6,9}\b/g;
+const PATRON_CELULAR_COL = /(?:\+?57[\s._/() -]*)?3(?:[\s._/() -]*\d){9}/gi;
+const PATRON_NUMERO_7_A_10 = /\b\d(?:[\s._/() -]*\d){6,9}\b/g;
 
 export function sanitizarPrivacidadContenido(texto: string): string {
   if (!texto) return '';

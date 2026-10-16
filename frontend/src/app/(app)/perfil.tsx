@@ -20,7 +20,6 @@ import { BotonVerificacionDidit } from '@/features/didit/presentation/BotonVerif
 import { EnlaceEliminarCuenta } from '@/features/cuenta/presentation/EnlaceEliminarCuenta';
 import { EnlaceRevocarBiometria } from '@/features/cuenta/presentation/EnlaceRevocarBiometria';
 import { ConAutorizacionBiometrica } from '@/features/legal/ConAutorizacionBiometrica';
-import type { DatosExtraidos } from '@/features/ocr/domain/tipos';
 import { obtenerMisVehiculos, eliminarVehiculo } from '@/features/vehiculos/infrastructure/vehiculosApi';
 import type { VehiculoRegistrado } from '@/features/vehiculos/domain/tipos';
 import {
@@ -279,7 +278,8 @@ export default function PerfilScreen() {
 
   useEffect(() => {
     if (seccion === 'licencia') {
-      setSeccionLicenciaAbierta(true);
+      const t = setTimeout(() => setSeccionLicenciaAbierta(true), 0);
+      return () => clearTimeout(t);
     }
   }, [seccion]);
   const [vehiculos, setVehiculos] = useState<VehiculoRegistrado[]>([]);
@@ -291,7 +291,7 @@ export default function PerfilScreen() {
   // HU04: Estados de licencia para el conductor
   const [detalleLicencia, setDetalleLicencia] = useState<ConductorLicenciaDetalleResponse | null>(null);
   const [cargandoLicencia, setCargandoLicencia] = useState(false);
-  const [errorLicencia, setErrorLicencia] = useState<string | null>(null);
+  const [, setErrorLicencia] = useState<string | null>(null);
 
   // Campos para el modo de completar perfil (onboarding inicial)
   const [numeroCedula, setNumeroCedula] = useState('');
@@ -373,20 +373,6 @@ export default function PerfilScreen() {
       }
     }, [user?.profileCompleted, esConductor, cargarDetalleLicencia, cargarVehiculos])
   );
-
-  const handleDatosExtraidos = (datos: DatosExtraidos) => {
-    setNumeroCedula(datos.documentNumber || '');
-    setNombres(datos.names || '');
-    setApellidos(datos.lastNames || '');
-    setFechaNacimiento(datos.birthDate || '');
-    setTipoSangre(datos.bloodType || '');
-    setFechaExpedicion(datos.expeditionDate || '');
-    setLugarExpedicion(datos.expeditionPlace || '');
-    setGenero(datos.gender || '');
-
-    setAutocompletado(true);
-    setTimeout(() => setAutocompletado(false), 3500);
-  };
 
   const valido = numeroCedula.length > 5 && nombres.length > 2 && apellidos.length > 2;
 

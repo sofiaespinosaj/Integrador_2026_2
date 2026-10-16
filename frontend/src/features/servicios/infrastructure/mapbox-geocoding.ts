@@ -139,8 +139,8 @@ export async function buscarSugerenciasMapbox(
   const features = data.features ?? [];
 
   return features.map((feat: any): SugerenciaDireccion => {
-    const latitud = feat.center[1];
-    const longitud = feat.center[0];
+    const latitud = feat.center?.[1] ?? feat.geometry?.coordinates?.[1] ?? 0;
+    const longitud = feat.center?.[0] ?? feat.geometry?.coordinates?.[0] ?? 0;
     const estaEnManizales = estaEnZonaCoberturaManizales(latitud, longitud);
 
     const lugarCompleto = feat.place_name_es || feat.place_name || '';
