@@ -23,6 +23,7 @@ import { BarridoReportes } from './infrastructure/barrido-reportes.js';
 import { DetectorDanosSimulado } from './infrastructure/detector-danos.simulado.js';
 import { LectorFotosUrlFirmada } from './infrastructure/lector-fotos-url-firmada.js';
 import { LimitadorReportes } from './infrastructure/limitador-reportes.js';
+import { PrecondicionReporteAceptado } from './infrastructure/precondicion-reporte-aceptado.js';
 import { SupabaseReportesRepositorio, crearClienteAdmin } from './infrastructure/supabase-reportes.repositorio.js';
 import { ReportesInicialController } from './presentation/reportes-inicial.controller.js';
 import { ReportesPendientesController } from './presentation/reportes-pendientes.controller.js';
@@ -47,6 +48,8 @@ import { ReportesPendientesController } from './presentation/reportes-pendientes
     },
     // Los casos de uso piden la COLA (la abstracción): es el mismo procesador.
     { provide: ColaAnalisis, useExisting: ProcesadorReportes },
+    // Candado hacia `en_camino_lavadero` (HU09 lo enchufa en su gancho de precondiciones; ver servicios.module.ts).
+    { provide: PrecondicionReporteAceptado, useFactory: (repositorio: ReportesRepositorio) => new PrecondicionReporteAceptado(repositorio), inject: [ReportesRepositorio] },
     // Cupo de peticiones por usuario, en memoria (ver limitador-reportes.ts: se reinicia con el contenedor).
     { provide: LimitadorReportes, useFactory: () => new LimitadorReportes() },
     {
@@ -67,5 +70,7 @@ import { ReportesPendientesController } from './presentation/reportes-pendientes
     ListarAvisosConductorUseCase,
     ObtenerUrlFotoReporteUseCase,
   ],
+  // Lo único que otro módulo necesita: la precondición del candado.
+  exports: [PrecondicionReporteAceptado],
 })
 export class ReportesInicialModule {}
