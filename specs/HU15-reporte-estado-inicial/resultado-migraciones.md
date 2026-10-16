@@ -1,6 +1,6 @@
 # HU15 — Resultado de las migraciones (registro)
 
-## A y B — ejecutadas por Sofía el 2026-10-16
+## A y B — ejecutadas por Sofía el 2026-10-16 (JSON de verificación recibidos)
 
 ### A · `sql/A-verificar.sql` → `todo_ok = true`
 
@@ -44,10 +44,41 @@ md5 del cuerpo (sin `\r`) de cada función, para detectar cambios posteriores:
 | `hu15_responder_reporte` | `84339755931828f6feeea92621f62aca` |
 | `hu15_terminar_analisis` | `4481aecae048c8f99971b2aa0ee87b70` |
 
-### `sql/prueba-ejecutable.sql` (final, con C sin aplicar)
+### `sql/prueba-ejecutable.sql`
 
-Informado por Sofía: `ok = true`, 45 claves evaluadas, 5 omitidas. Las 5 omitidas son las que dependen de C (aún sin aplicar). **El JSON completo de esta prueba sigue sin adjuntarse.**
+- **Con C sin aplicar** (informado por Sofía, sin el JSON completo): `ok = true`, 45 claves evaluadas, 5 omitidas.
+- **Tras aplicar C y D** (informado por Sofía): `ok = true`. `R20` y `R21` salen «omitida» solo por `SERVICIO_EN_CURSO` (un servicio en curso bloquea la eliminación de cuenta dentro de la prueba); se verifican de verdad con `test:hu15 --con-eliminacion` (67/67).
 
-## C y D
+## C — ejecutada por Sofía el 2026-10-16 (de última, con el backend ya desplegado)
 
-Sin ejecutar (T22 y T23).
+La primera ejecución falló con `function replace(text, unknown) does not exist` (la guardia usaba `replace(p.prosrc, E'\r')` con 2 argumentos); la transacción se revirtió y no se aplicó nada. Se corrigió en C y D y en sus reversas, `comprobar_md5.py` ahora detecta ese error, y se volvió a ejecutar.
+
+### `sql/C-verificar.sql` → `todo_ok = true`
+
+| Puerta | Resultado |
+|---|---|
+| md5 (sin `\r`) de `cambiar_estado_servicio` | `665474b64b768d8cf14ca31db1d02ed2` (el esperado de la migración C) |
+| `security_definer` | true |
+| `config` | `search_path=public, pg_temp` |
+| Filas de `transiciones_estado` | 86 (la matriz no cambió) |
+
+## D — ejecutada por Sofía el 2026-10-16 (con el md5 real de HU33 comprobado antes)
+
+### `sql/D-verificar.sql` → `todo_ok = true`
+
+| Puerta | Resultado |
+|---|---|
+| md5 (sin `\r`) de `anonimizar_cuenta` | `3c000832dcf552bcc03964e0c754a449` (el esperado de la migración D) |
+
+## Pruebas de integración tras C y D (informado por Sofía, 2026-10-16)
+
+| Prueba | Resultado |
+|---|---|
+| `test:hu33` | 107/107 |
+| `test:hu15 --confirmo` | 53/53 |
+| `test:hu15 --confirmo --con-eliminacion` | 67/67, limpieza en 0 |
+| `test:hu09` | 76/77. La única falla es la comprobación final: 4 cuentas `hu09-` que no figuran en el registro del script (ajenas a la corrida; no se tocan) |
+
+## Estado
+
+Entrega 1 cerrada: migraciones A, B, C y D aplicadas y verificadas; backend desplegado; candado activo en las dos capas (backend y base). Pendiente: revisar a mano las 4 cuentas `hu09-` ajenas.
