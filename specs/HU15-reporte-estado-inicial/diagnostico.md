@@ -115,3 +115,29 @@ Proveedor y presupuesto de IA · texto de privacidad y consentimiento (transfere
 ## 11. Pendientes para continuar
 
 1. Tu OK a la rama (P0). 2. Pegar el JSON de [`consultas/00-diagnostico.sql`](consultas/00-diagnostico.sql) (solo lectura; sin datos personales; casteos `::text`; no la he podido validar con `pglast` porque no hay Python en esta máquina, la revisé a mano). 3. Aprobar este diagnóstico y las respuestas a P1, P3, P5, P7, P9, P12 para pasar a `requirements.md`.
+
+---
+
+## 12. Adenda — respuestas aprobadas y resultado de la consulta (2026-10-15)
+
+**Resultado de `00-diagnostico.sql` (confirma el diagnóstico):**
+- Migración C aplicada: solo `SELECT` para `authenticated` (conductor asignado y admin); `anon` sin privilegios; `service_role` conserva escritura. `es_admin` md5 `53517ae9…` y `es_conductor_de` md5 `be693843…`.
+- `cambiar_estado_servicio`: md5 **`61bc7d8169dbe53d675c8dc7a5ae5de6`**, `SECURITY DEFINER`, `search_path = public, pg_temp`, ejecutable solo por `service_role`. Esa es la guarda de la migración del candado.
+- **No existe tabla de notificaciones** (solo `mensajes` y `parametros_cancelacion`). Hay 1 inspección inicial cerrada y 1 servicio en `inspeccion_inicial`: es el de la prueba manual de HU13; **no se modifica sin tu confirmación**.
+- Discrepancia menor: las funciones `hu13_*` están como **`SECURITY INVOKER`** (no `DEFINER`). Lo decide el diseño (§2 del prompt pide `DEFINER` para lo nuevo).
+
+**Quién llega hoy a `en_camino_lavadero` (de `transiciones_estado`):**
+
+| Rol | Orígenes | Motivo |
+|---|---|---|
+| `conductor` | **solo `inspeccion_inicial`** | no |
+| `admin` | `conductor_asignado`, `en_camino_recogida`, `inspeccion_inicial`, `en_camino_regreso`, `en_lavadero`, `lavado_en_proceso`, `lavado_terminado`, `vehiculo_entregado` (8) | **sí, obligatorio (≥ 10 caracteres)**; queda en el historial |
+| `sistema` | ninguno | — |
+
+**Consecuencia (P7):** el candado se aplica **solo al rol `conductor`**. El **admin conserva su salida con motivo** (es la vía cuando el cliente no responde) y queda registrado por el historial de HU09. El admin puede además saltarse el reporte desde otros orígenes; es una corrección administrativa, no un hueco: queda con actor, rol y motivo.
+
+**Nota de privacidad que faltaba:** **HU13 ya envía fotos con placa al proveedor** en la revisión «¿es vehículo?» (`RevisorContenidoVision`, foto limpia de EXIF, 1600 px, a Kavanti/`ap-southeast-1`). `VISION_ACTIVA=false` (o dejar sin llave) la apaga. La política de privacidad debe cubrir **también** esa revisión, no solo la HU15. Decisión de privacidad (P9): **IA apagada por defecto en producción** (modo manual); solo se enciende en pruebas con consentimiento.
+
+**Respuestas aprobadas:** P0 rama desde HU13 sin `develop` · P1 puerto `DetectorDanos` con adaptador compatible con OpenAI reutilizando `VISION_*`; en la Fase 2 consultar documentación **oficial** de Claude y OpenAI (modelo con visión más barato y su precio), averiguar qué es Kavanti y qué dicen sus términos; **no se envían fotos reales sin tu confirmación** · P3 bandas baja/media/alta con umbrales 0,4 y 0,75 en un solo archivo, provisionales · P5 asíncrono sin Redis, con **reclamo por actualización condicional** (clave única `inspeccion_id` + versión), 2 reintentos y concurrencia 2 · P6 banner + recordatorio cada 10 min con la app abierta; correo solo si lo apruebas; sin vencimiento automático y a las 24 h «sin respuesta» visible para conductor y administración · P7 candado solo para `conductor`, guarda md5, reversa, verificación, código de error nuevo y aviso a HU09 · P9 IA apagada por defecto; cuenta eliminada: se conserva el reporte sin vínculo y se borran los comentarios libres (`anonimizar_cuenta`); plazo igual al de las fotos de HU13 · P12 tope de 6 llamadas y 40 000 tokens por servicio y alerta mensual por variable de entorno; al superarlo, modo manual · P14 las 5 entregas, con el candado en la entrega 1 y **sin PDF**.
+
+**Proceso:** las migraciones de HU15 llevan marca de tiempo posterior a `20261015120000` (HU23) y a las de HU13; no se toca `develop` ni el lint ajeno; las correcciones de HU13 van en su rama y luego se fusiona HU13 en HU15 con `merge`.
