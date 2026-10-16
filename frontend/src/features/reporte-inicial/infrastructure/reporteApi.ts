@@ -169,6 +169,14 @@ export const reporteApi = {
       return { url: data.url, expiraEnSegundos: data.expiraEnSegundos };
     }),
 
+  // Conductor: «Llevar al lavadero» (HU09: inspeccion_inicial → en_camino_lavadero). El servidor solo lo permite con el reporte ACEPTADO; si no, 409 en español.
+  llevarAlLavadero: (servicioId: string): Promise<{ resultado: 'cambiado' | 'idempotente' }> =>
+    conTraduccion(async () => {
+      const { data } = await api.post<unknown>(`/servicios/${servicioId}/transicion`, { estadoEsperado: 'inspeccion_inicial', estadoDestino: 'en_camino_lavadero' });
+      if (!esObjeto(data) || (data.resultado !== 'cambiado' && data.resultado !== 'idempotente')) return invalida();
+      return { resultado: data.resultado };
+    }),
+
   // Conductor: respuestas del cliente sin marcar como vistas (banner del panel).
   avisos: (): Promise<AvisoDelConductor[]> => conTraduccion(async () => normalizarAvisos((await api.get<unknown>('/reportes-inicial/avisos')).data)),
 

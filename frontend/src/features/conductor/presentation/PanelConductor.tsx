@@ -17,6 +17,7 @@ import { AsignacionCard } from './AsignacionCard';
 import { destinoDeInspeccion, MENSAJE_SIN_SERVICIO_PARA_INSPECCIONAR } from '@/features/inspeccion/domain/acceso';
 import { useAvanceInspeccion } from '@/features/inspeccion/application/useAvanceInspeccion';
 import { useAvisosReporte } from '@/features/reporte-inicial/application/useAvisosReporte';
+import { useLlevarAlLavadero } from '@/features/reporte-inicial/application/useLlevarAlLavadero';
 import { useReporteTarjeta } from '@/features/reporte-inicial/application/useReporteTarjeta';
 import { BannerAvisosReporte } from '@/features/reporte-inicial/presentation/BannerAvisosReporte';
 
@@ -49,6 +50,8 @@ export function PanelConductor() {
   // HU15: estado del reporte de estado inicial para la tarjeta (solo con la inspección cerrada) y avisos de las respuestas del cliente (banner).
   const reporteTarjeta = useReporteTarjeta(servicioActivo?.id ?? null, avanceInspeccion?.cerrada === true);
   const avisosReporte = useAvisosReporte(true);
+  // HU15 · T41: «Llevar al lavadero»; tras intentarlo se relee el servicio activo (el estado cambia, o se muestra el motivo del servidor).
+  const llevarAlLavadero = useLlevarAlLavadero(servicioActivo?.id ?? null, cargarServicioActivo);
   const abrirReporte = (servicioId: string) => router.push(`/reporte-inicial/${encodeURIComponent(servicioId)}` as Href);
 
   // HU13: abre la inspección guiada del servicio activo (en camino a recoger o en inspección inicial). Lo usan «Nueva Inspección» y
@@ -239,6 +242,9 @@ export function PanelConductor() {
             onPressInspeccion={abrirInspeccion}
             avanceInspeccion={avanceInspeccion}
             reporteTarjeta={reporteTarjeta}
+            onPressLlevarAlLavadero={() => void llevarAlLavadero.llevar()}
+            llevandoAlLavadero={llevarAlLavadero.enviando}
+            errorLlevarAlLavadero={llevarAlLavadero.error}
             onPressReporte={() => {
               if (servicioActivo) abrirReporte(servicioActivo.id);
             }}
