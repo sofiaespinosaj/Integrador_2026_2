@@ -1,11 +1,11 @@
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import { useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Boton } from '@/core/ui/Boton';
 import { colores, radio, tipografia } from '@/core/ui/tema';
-import { textoIntento, tituloAngulo } from '../domain/inspeccion';
+import { textoIntento, textoRotacion, tituloAngulo } from '../domain/inspeccion';
 import type { EstadoSubida } from '../domain/subida';
 import type { AnguloVista } from '../domain/tipos';
 import { OPCIONES_CAPTURA } from '../infrastructure/prepararFoto';
@@ -30,6 +30,8 @@ const PANEL_LATERAL = 230;
 export function CapturaAngulo({ angulo, estado, onCapturada, onReintentar, onTomarOtra, onVolver }: Props) {
   const [permiso, pedirPermiso] = useCameraPermissions();
   const [lista, setLista] = useState(false);
+  // Linterna (la luz del celular encendida mientras se encuadra). Apagada al entrar; se apaga sola mientras se prepara o sube la foto.
+  const [linterna, setLinterna] = useState(false);
   const camara = useRef<CameraView>(null);
   // La referencia responde en el mismo instante; el estado tarda un ciclo y dos toques rápidos dispararían dos fotos.
   const capturando = useRef(false);
@@ -43,6 +45,8 @@ export function CapturaAngulo({ angulo, estado, onCapturada, onReintentar, onTom
 
   const ocupado = estado.fase === 'preparando' || estado.fase === 'subiendo';
   const mostrandoResultado = estado.fase !== 'inactiva';
+  // Solo con el celular en vertical y en los ángulos apaisados; la app no puede leer el bloqueo de rotación del sistema.
+  const avisoGiro = textoRotacion(angulo.orientacion, Platform.OS);
 
   const tomar = async () => {
     if (capturando.current) return;
@@ -90,6 +94,19 @@ export function CapturaAngulo({ angulo, estado, onCapturada, onReintentar, onTom
     </>
   );
 
+  const botonLinterna = !mostrandoResultado && (
+    <Pressable
+      onPress={() => setLinterna((encendida) => !encendida)}
+      accessibilityRole="switch"
+      accessibilityLabel="Linterna"
+      accessibilityState={{ checked: linterna }}
+      style={({ pressed }) => [styles.linterna, linterna && styles.linternaEncendida, pressed && styles.obturadorPresionado]}
+    >
+      <MaterialCommunityIcons name={linterna ? 'flashlight' : 'flashlight-off'} size={24} color={linterna ? colores.texto : colores.blanco} />
+      <Text style={[styles.linternaTexto, linterna && styles.linternaTextoEncendida]}>Linterna</Text>
+    </Pressable>
+  );
+
   const obturador = !mostrandoResultado && (
     <Pressable
       onPress={() => void tomar()}
@@ -110,6 +127,7 @@ export function CapturaAngulo({ angulo, estado, onCapturada, onReintentar, onTom
         style={horizontal ? [styles.camaraLateral, { right: anchoPanel }] : StyleSheet.absoluteFill}
         facing="back"
         autofocus="on"
+        enableTorch={linterna && !mostrandoResultado}
         onCameraReady={() => setLista(true)}
       />
 
@@ -121,16 +139,20 @@ export function CapturaAngulo({ angulo, estado, onCapturada, onReintentar, onTom
         <View style={[styles.panel, { width: anchoPanel, paddingRight: insets.right + 16, paddingTop: insets.top + 12, paddingBottom: insets.bottom + 16 }]}>
           <View style={styles.cabeceraLateral}>{cabecera}</View>
           <Text style={styles.instruccion}>{angulo.instruccion}</Text>
-          <View style={styles.obturadorLateral}>{obturador}</View>
+          <View style={styles.obturadorLateral}>
+            {botonLinterna}
+            {obturador}
+          </View>
         </View>
       ) : (
         <>
-          <View style={[styles.encabezado, { paddingTop: insets.top + 8 }]}>{cabecera}</View>
+          <View style={[styles.encabezado, { paddingTop: insets.top + 8 }]}>
+            {cabecera}
+            {botonLinterna}
+          </View>
           <View style={[styles.pie, { paddingBottom: insets.bottom + 16 }]}>
             <Text style={styles.instruccion}>{angulo.instruccion}</Text>
-            {angulo.orientacion === 'apaisada' && (
-              <Text style={styles.sugerencia}>Sostén el celular en horizontal para que la foto salga completa.</Text>
-            )}
+            {avisoGiro && <Text style={styles.sugerencia}>{avisoGiro}</Text>}
             {obturador}
           </View>
         </>
@@ -183,7 +205,11 @@ const styles = StyleSheet.create({
   pie: { position: 'absolute', left: 0, right: 0, bottom: 0, alignItems: 'center', gap: 10, paddingTop: 14, paddingHorizontal: 20, backgroundColor: colores.texto },
   panel: { position: 'absolute', top: 0, right: 0, bottom: 0, paddingLeft: 16, justifyContent: 'space-between', backgroundColor: colores.texto },
   cabeceraLateral: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  obturadorLateral: { alignItems: 'center' },
+  obturadorLateral: { alignItems: 'center', gap: 16 },
+  linterna: { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 10, paddingVertical: 4, borderRadius: radio.campo },
+  linternaEncendida: { backgroundColor: colores.celeste },
+  linternaTexto: { ...tipografia.detalle, color: colores.blanco },
+  linternaTextoEncendida: { color: colores.texto },
   instruccion: { ...tipografia.cuerpoFuerte, color: colores.blanco, textAlign: 'center' },
   sugerencia: { ...tipografia.ayuda, color: colores.celeste, textAlign: 'center' },
   obturador: { width: OBTURADOR, height: OBTURADOR, borderRadius: OBTURADOR / 2, borderWidth: 4, borderColor: colores.blanco, alignItems: 'center', justifyContent: 'center' },

@@ -45,7 +45,7 @@ export class SupabaseVehiculosRepositorio extends VehiculosRepositorio {
   async guardar(userId: string, datos: DatosTarjetaPropiedad): Promise<{ id: string }> {
     // 1. Obtener o asociar el cliente_id a partir del userId autenticado
     let clienteId: string | null = null;
-    const { data: cliente, error: errCliente } = await this.admin
+    const { data: cliente } = await this.admin
       .from('clientes')
       .select('id')
       .eq('user_id', userId)

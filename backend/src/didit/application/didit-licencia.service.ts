@@ -976,6 +976,42 @@ export class DiditLicenciaService {
   }
 
   /**
+   * Historial del conductor autenticado: servicios entregados, finalizados o cancelados.
+   */
+  async obtenerHistorialServicios(user: AuthUser): Promise<{ servicios: any[] }> {
+    if (user.role !== 'conductor') {
+      throw new ForbiddenException('Solo los conductores pueden consultar su historial.');
+    }
+
+    const { data: conductor, error } = await this.admin
+      .from('conductores')
+      .select('id')
+      .eq('user_id', user.id)
+      .maybeSingle();
+
+    if (error || !conductor) {
+      throw new ForbiddenException('Perfil de conductor no encontrado.');
+    }
+
+    const { data, error: errorServicios } = await this.admin
+      .from('servicios')
+      .select(
+        'id, cliente_id, vehiculo_id, tipo_lavado_id, lavadero_id, estado, direccion_recogida, latitud_recogida, longitud_recogida, direccion_entrega, latitud_entrega, longitud_entrega, fecha_hora_recogida, indicaciones_acceso, created_at, precio, vehiculos(placa, marca, linea), tipos_lavado(nombre), clientes(nombre, apellido), lavaderos(nombre, direccion)',
+      )
+      .eq('conductor_id', conductor.id)
+      .in('estado', ['vehiculo_entregado', 'servicio_finalizado', 'cancelado'])
+      .order('created_at', { ascending: false })
+      .limit(50);
+
+    if (errorServicios) {
+      this.logger.error(`Error consultando historial del conductor ${conductor.id}: ${errorServicios.message}`);
+      throw new InternalServerErrorException('No se pudo consultar el historial de servicios.');
+    }
+
+    return { servicios: data ?? [] };
+  }
+
+  /**
    * Registra una traza de geolocalización en la tabla `ubicaciones_conductor` (HU11).
    */
   async registrarUbicacion(

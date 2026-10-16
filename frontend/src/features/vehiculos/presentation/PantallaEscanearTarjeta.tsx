@@ -93,10 +93,7 @@ export function PantallaEscanearTarjeta({ onGuardado, onCancelar, vehiculoId, pl
     datos,
     alertas,
     mensajeError,
-    runtJobId,
-    runtEstado,
     runtDatos,
-    runtError,
     escanear,
     esperarResultadoRunt,
     limpiarDatos,
@@ -393,7 +390,7 @@ export function PantallaEscanearTarjeta({ onGuardado, onCancelar, vehiculoId, pl
                     No se puede guardar: {camposFaltantes.length} campo{camposFaltantes.length === 1 ? '' : 's'} no detectado{camposFaltantes.length === 1 ? '' : 's'}
                   </Text>
                   <Text style={styles.bannerErrorCamposTexto}>
-                    Todos los campos de la tarjeta deben estar llenos para poder {esModoActualizacion ? 'actualizar' : 'registrar'} el vehículo. Por favor presiona "Re-escanear" asegurando buena luz y enfoque.
+                    Todos los campos de la tarjeta deben estar llenos para poder {esModoActualizacion ? 'actualizar' : 'registrar'} el vehículo. Por favor presiona &quot;Re-escanear&quot; asegurando buena luz y enfoque.
                   </Text>
                   <Text style={styles.bannerErrorCamposLista}>
                     Faltan: {camposFaltantes.map((c) => c.etiqueta).join(', ')}

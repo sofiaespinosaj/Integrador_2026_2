@@ -51,7 +51,7 @@ export async function verificarPermisoUbicacion(): Promise<ResultadoPermisoGps> 
       estado: 'denegado',
       mensaje: 'LavaCarTi requiere acceso a tu ubicación para activar tu disponibilidad.',
     };
-  } catch (error) {
+  } catch {
     return {
       ok: false,
       estado: 'error',
@@ -84,7 +84,7 @@ export async function solicitarPermisoUbicacion(): Promise<ResultadoPermisoGps> 
       estado: 'denegado',
       mensaje: 'Permiso de ubicación denegado. Es indispensable para recibir viajes y transmitir tu posición.',
     };
-  } catch (error) {
+  } catch {
     return {
       ok: false,
       estado: 'error',

@@ -1,6 +1,6 @@
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
-import { colores, radio, tipografia } from '@/core/ui/tema';
+import { colores, tipografia } from '@/core/ui/tema';
 import { formatearCop } from '@/features/servicios/domain/precio';
 import { formatearDuracionMinutos } from '../domain/catalogo';
 import type { TipoLavadoLavadero } from '../domain/lavadero';

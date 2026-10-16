@@ -18,7 +18,7 @@ export class ConsultarRuntDto {
 
   @IsNotEmpty({ message: 'La cédula es obligatoria.' })
   @IsString({ message: 'La cédula debe ser una cadena de texto.' })
-  @Transform(({ value }) => (typeof value === 'string' ? value.replace(/[\.\s\-_,]/g, '').trim() : value))
+  @Transform(({ value }) => (typeof value === 'string' ? value.replace(/[.\s\-_,]/g, '').trim() : value))
   @Matches(/^\d{5,12}$/, {
     message: 'La cédula debe contener exclusivamente entre 5 y 12 dígitos numéricos.',
   })

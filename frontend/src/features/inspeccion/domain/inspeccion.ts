@@ -1,4 +1,4 @@
-import type { Advertencia, AnguloVista, EstadoAvance, VistaInspeccion } from './tipos';
+import type { Advertencia, AnguloVista, EstadoAvance, Orientacion, VistaInspeccion } from './tipos';
 
 // HU13 · T40 — Dominio puro de la inspección en la app: textos y cuentas que muestran la lista de ángulos y el resumen. Todo en
 // español y sin «NaN», «undefined» ni «null» en pantalla aunque falten datos (RF-47).
@@ -43,6 +43,18 @@ export function primerAnguloPendiente(v: VistaInspeccion | null | undefined): An
 export function tituloAngulo(a: Pick<AnguloVista, 'etiqueta' | 'obligatorio'>): string {
   const etiqueta = typeof a.etiqueta === 'string' && a.etiqueta.trim().length > 0 ? a.etiqueta.trim() : 'Foto';
   return a.obligatorio === false ? `${etiqueta} (opcional)` : etiqueta;
+}
+
+// Aviso para girar el celular. Los ángulos apaisados (frente, trasera, laterales, capó, tablero y habitáculo) salen completos con el
+// celular en horizontal, y la pantalla de captura gira SOLA con él. La app no puede leer el bloqueo de rotación del sistema: por eso,
+// en vertical y solo en esos ángulos, explica cómo activar el giro según la plataforma. Los demás ángulos no muestran nada.
+const GIRA = 'Gira el celular a horizontal.';
+
+export function textoRotacion(orientacion: Orientacion | string | null | undefined, plataforma: string | null | undefined): string | null {
+  if (orientacion !== 'apaisada') return null;
+  if (plataforma === 'ios') return `${GIRA} Si la pantalla no gira, desactiva el bloqueo de orientación en el Centro de control.`;
+  if (plataforma === 'android') return `${GIRA} Si la pantalla no gira, activa «Rotación automática» en el panel rápido.`;
+  return `${GIRA} Si la pantalla no gira, activa la rotación automática de tu celular.`;
 }
 
 // «Intento 3»: solo desde el segundo.
