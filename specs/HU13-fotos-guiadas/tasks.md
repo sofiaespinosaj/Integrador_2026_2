@@ -172,7 +172,7 @@ La migración C se detiene sola si su guardia falla. **No ejecuto ninguna.** `C-
 | P5 🚧 | Migración C (la última) | 👤 | Aviso 4 |
 | T41a 🚧 | Confirmar dependencias de cámara/manipulador (ya están; no se instala nada) | yo, con tu OK si faltara algo | — |
 | T50 🚧 | Cambios al panel de HU25/HU29 | yo, con tu OK | Aviso 5 |
-| T52 👤 | Prueba manual en el celular (incluida la rotación en Android) | 👤 | — |
+| T52 👤 | Prueba manual en el celular (incluida la rotación en Android) | 👤 | iPhone hecho el 2026-10-15 (ver `resultado-prueba-manual.md`); falta Android |
 | T61 👤 | ~30 fotos reales fuera del repo | 👤 | — |
 
 **Avisos redactados:** están en `design.md` §13 (1 a 8); el aviso 7 (sin candado hacia `en_camino_lavadero` y sin botón para llegar a `en_camino_recogida`) y el 8 (`evidencias_lavado`) se repiten en el README (T63).
