@@ -1,0 +1,409 @@
+// HU15 · T28 · RH15-76 — Guion de la PRUEBA COMPARATIVA de modelos de visión para el reporte de estado inicial (design §14). Mide, con fotos que una
+// persona marcó, qué tan bien detecta y UBICA cada modelo los daños; cuántos falsos positivos da en un carro sin daños; cuántas respuestas son
+// inválidas; y cuánto cuesta y tarda. NO decide por sí solo: aplica el criterio de design §14 y deja la privacidad como un requisito aparte.
+//
+// NO SE EJECUTA SIN TU AUTORIZACIÓN: las llamadas reales cuestan dinero y mandan fotos con placa a un proveedor.
+//
+// Uso (desde backend/, con el backend compilado: `npm run build` deja el detector nuevo en dist):
+//   node scripts/comparar-detectores-hu15.mjs <carpeta-fuera-del-repo> --modelos=deepseek,openai,claude
+//        → EN SECO (por defecto): valida las fotos y los manifiestos, y muestra el plan (casos, fotos, lotes, llamadas y costo máximo por modelo).
+//          No llama a nadie.
+//   node scripts/comparar-detectores-hu15.mjs <carpeta> --modelos=… --llamadas-reales --confirmo
+//        → llama de verdad a los proveedores configurados y calcula las métricas.
+// Opciones: --dist=<carpeta del build> (por defecto dist) · --maximo-llamadas=<n> por modelo (por defecto 60).
+//
+// Carpeta de entrada (FUERA del repositorio; el guion se niega a leerla si está dentro): una subcarpeta por carro con sus .jpg y un `verdad.json`:
+//   { "dano": true, "fotos": [ { "archivo": "frontal.jpg", "angulo": "frontal", "danos": [ { "tipo": "rayon", "zona": [x, y, ancho, alto] } ] } ] }
+//   `zona` = cuadro del daño que marcó una persona, normalizado 0–1. Un carro sin daños lleva "dano": false y todas las fotos con "danos": [].
+//
+// Cada modelo se configura SOLO por entorno (nunca por argumento ni en el repo), con la etiqueta en mayúsculas:
+//   COMPARAR_<ETIQUETA>_BASE_URL · _MODEL · _API_KEY · _PRECIO_USD_POR_MILLON (un solo valor, conservador) · _PRIVACIDAD_VERIFICADA=si (opcional)
+//
+// SEGURIDAD: solo lectura. No escribe archivos ni toca la base ni Storage. La llave solo vive en el entorno y no se imprime; las fotos y las respuestas del
+// modelo no se imprimen ni se guardan (solo métricas y códigos). Las fotos se limpian (sin EXIF) como en producción antes de enviarse.
+
+import { readdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
+import { join, relative, resolve, isAbsolute } from 'node:path';
+import { performance } from 'node:perf_hooks';
+import { pathToFileURL } from 'node:url';
+
+export const TIPOS = ['rayon', 'golpe', 'abolladura', 'pieza_faltante', 'alteracion_pintura'];
+// Fracción del daño marcado que debe caer dentro de la zona del modelo para decir «la zona lo contiene».
+export const UMBRAL_CONTENCION = 0.5;
+// Criterio de design §14.
+export const CRITERIO = Object.freeze({ minimoDetectadosPct: 70, minimoLotesValidosPct: 95, maximoFalsosPositivosConfianzaBaja: 1 });
+export const LIMITES_ENTRADA = Object.freeze({ maxCasos: 30, maxFotosPorCaso: 20, maxFotosTotal: 200, maxBytesFoto: 10 * 1024 * 1024, maxDanosPorFoto: 20 });
+
+export class ErrorComparativa extends Error {
+  constructor(mensaje) {
+    super(mensaje);
+    this.name = 'ErrorComparativa';
+  }
+}
+
+// ------------------------------------------------------------------------------------------------------------------------------ carpeta
+// La carpeta de fotos reales NUNCA debe estar dentro del repositorio (no se versionan fotos con placas). Compara rutas ya resueltas.
+export function carpetaDentroDelRepo(carpeta, raizRepo) {
+  const rel = relative(resolve(raizRepo), resolve(carpeta));
+  return rel === '' || (!rel.startsWith('..') && !isAbsolute(rel));
+}
+
+export function rechazarCarpetaDelRepo(carpeta, raizRepo) {
+  const real = (ruta) => {
+    try {
+      return realpathSync(ruta);
+    } catch {
+      return resolve(ruta);
+    }
+  };
+  if (carpetaDentroDelRepo(carpeta, raizRepo) || carpetaDentroDelRepo(real(carpeta), real(raizRepo))) {
+    throw new ErrorComparativa('La carpeta de fotos está dentro del repositorio: no se lee. Pon las fotos FUERA del repo (nunca se versionan fotos con placas).');
+  }
+}
+
+// ----------------------------------------------------------------------------------------------------------------------------- manifiesto
+const NOMBRE_SEGURO = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
+const esNumero = (v) => typeof v === 'number' && Number.isFinite(v);
+const esObjeto = (v) => typeof v === 'object' && v !== null && !Array.isArray(v);
+
+export function zonaDeArreglo(z) {
+  return { x: z[0], y: z[1], ancho: z[2], alto: z[3] };
+}
+
+function zonaValida(z) {
+  if (!Array.isArray(z) || z.length !== 4 || !z.every(esNumero)) return false;
+  const [x, y, ancho, alto] = z.map((n) => Math.round(n * 10_000));
+  return x >= 0 && y >= 0 && ancho > 0 && alto > 0 && x + ancho <= 10_000 && y + alto <= 10_000;
+}
+
+// Valida el verdad.json de UN carro. Lanza ErrorComparativa nombrando qué está mal (sin repetir contenido de las fotos).
+export function validarManifiesto(m, nombreCaso = 'caso') {
+  const fallo = (texto) => {
+    throw new ErrorComparativa(`${nombreCaso}: ${texto}`);
+  };
+  if (!esObjeto(m)) fallo('verdad.json no es un objeto');
+  if (typeof m.dano !== 'boolean') fallo('«dano» debe ser true o false');
+  if (!Array.isArray(m.fotos) || m.fotos.length === 0) fallo('«fotos» debe ser una lista con al menos una foto');
+  if (m.fotos.length > LIMITES_ENTRADA.maxFotosPorCaso) fallo(`demasiadas fotos (máximo ${LIMITES_ENTRADA.maxFotosPorCaso})`);
+  const vistos = new Set();
+  let totalDanos = 0;
+  for (const f of m.fotos) {
+    if (!esObjeto(f)) fallo('una foto no es un objeto');
+    if (typeof f.archivo !== 'string' || !NOMBRE_SEGURO.test(f.archivo) || !/\.jpe?g$/i.test(f.archivo)) fallo('«archivo» debe ser un nombre de .jpg sin rutas');
+    if (vistos.has(f.archivo)) fallo('un archivo se repite');
+    vistos.add(f.archivo);
+    if (typeof f.angulo !== 'string' || f.angulo === '') fallo('«angulo» es obligatorio');
+    if (!Array.isArray(f.danos) || f.danos.length > LIMITES_ENTRADA.maxDanosPorFoto) fallo('«danos» debe ser una lista corta (puede estar vacía)');
+    for (const d of f.danos) {
+      if (!esObjeto(d) || !TIPOS.includes(d.tipo)) fallo(`«tipo» debe ser uno de: ${TIPOS.join(', ')}`);
+      if (!zonaValida(d.zona)) fallo('«zona» debe ser [x, y, ancho, alto] con números entre 0 y 1, ancho y alto > 0 y dentro de la imagen');
+      totalDanos += 1;
+    }
+  }
+  if (m.dano && totalDanos === 0) fallo('«dano» es true pero ninguna foto marca un daño');
+  if (!m.dano && totalDanos > 0) fallo('«dano» es false pero hay daños marcados');
+  return m;
+}
+
+// ------------------------------------------------------------------------------------------------------------------------------ geometría
+function interseccion(a, b) {
+  const ancho = Math.min(a.x + a.ancho, b.x + b.ancho) - Math.max(a.x, b.x);
+  const alto = Math.min(a.y + a.alto, b.y + b.alto) - Math.max(a.y, b.y);
+  return ancho > 0 && alto > 0 ? ancho * alto : 0;
+}
+// Solapamiento (intersección sobre unión) entre dos zonas {x, y, ancho, alto}.
+export function iou(a, b) {
+  const i = interseccion(a, b);
+  const union = a.ancho * a.alto + b.ancho * b.alto - i;
+  return union > 0 ? i / union : 0;
+}
+// Fracción del daño marcado (`real`) que cae dentro de la zona del modelo.
+export function contencion(detectada, real) {
+  const area = real.ancho * real.alto;
+  return area > 0 ? interseccion(detectada, real) / area : 0;
+}
+
+// -------------------------------------------------------------------------------------------------------------------------------- métricas
+// Evalúa UN carro. `hallazgos` son los válidos del modelo: { fotoId (el nombre del archivo), tipo, zona: {x,y,ancho,alto} | null, confianza }.
+// Un daño marcado cuenta como DETECTADO si el modelo señaló, en esa foto, un hallazgo del mismo tipo (el de mayor solapamiento; cada hallazgo se usa una vez);
+// además está LOCALIZADO si la zona del modelo contiene al menos UMBRAL_CONTENCION del daño marcado. Todo hallazgo en un carro SIN daños es un
+// falso positivo; en un carro con daños, los hallazgos sin pareja se cuentan aparte (no son falsos positivos: pueden ser daños reales sin marcar).
+export function evaluarCaso({ caso, hallazgos, bandaDe }) {
+  const usados = new Set();
+  const danos = [];
+  for (const foto of caso.fotos) {
+    for (const real of foto.danos) {
+      const zonaReal = zonaDeArreglo(real.zona);
+      let mejor = null;
+      hallazgos.forEach((h, i) => {
+        if (usados.has(i) || h.fotoId !== foto.archivo || h.tipo !== real.tipo) return;
+        const solape = h.zona ? iou(h.zona, zonaReal) : 0;
+        if (mejor === null || solape > mejor.solape) mejor = { i, h, solape };
+      });
+      if (mejor) usados.add(mejor.i);
+      const localizado = Boolean(mejor?.h.zona) && contencion(mejor.h.zona, zonaReal) >= UMBRAL_CONTENCION - 1e-9;
+      danos.push({ foto: foto.archivo, tipo: real.tipo, detectado: mejor !== null, localizado, iou: mejor?.h.zona ? mejor.solape : null });
+    }
+  }
+  const sobrantes = hallazgos.filter((_h, i) => !usados.has(i));
+  const bandaOf = bandaDe ?? (() => 'desconocida');
+  const falsosPositivos = caso.dano ? [] : hallazgos.map((h) => ({ banda: bandaOf(h.confianza) }));
+  return { danos, falsosPositivos, noCoincidentes: caso.dano ? sobrantes.length : 0 };
+}
+
+export function costoUsd(tokens, precioUsdPorMillon) {
+  if (!esNumero(tokens) || tokens < 0 || !esNumero(precioUsdPorMillon) || precioUsdPorMillon < 0) return null;
+  return (tokens / 1_000_000) * precioUsdPorMillon;
+}
+
+const porcentaje = (parte, total) => (total > 0 ? (parte / total) * 100 : null);
+
+// Junta los resultados de un modelo. `evaluaciones`: salida de evaluarCaso por carro. `lotes`: { ok, causa?, tokens, ms } por llamada.
+export function resumir({ modelo, evaluaciones, lotes, servicios, precioUsdPorMillon }) {
+  const danos = evaluaciones.flatMap((e) => e.danos);
+  const detectados = danos.filter((d) => d.detectado);
+  const localizados = danos.filter((d) => d.localizado);
+  const conZona = detectados.filter((d) => d.iou !== null);
+  const falsos = evaluaciones.flatMap((e) => e.falsosPositivos);
+  const cuenta = (banda) => falsos.filter((f) => f.banda === banda).length;
+  const validos = lotes.filter((l) => l.ok);
+  const causas = {};
+  for (const l of lotes.filter((x) => !x.ok)) causas[l.causa ?? 'desconocida'] = (causas[l.causa ?? 'desconocida'] ?? 0) + 1;
+  const tokens = lotes.reduce((s, l) => s + (esNumero(l.tokens) ? l.tokens : 0), 0);
+  const ms = lotes.reduce((s, l) => s + (esNumero(l.ms) ? l.ms : 0), 0);
+  const costoTotal = costoUsd(tokens, precioUsdPorMillon);
+  return {
+    modelo,
+    danosTotal: danos.length,
+    danosDetectados: detectados.length,
+    detectadosPct: porcentaje(detectados.length, danos.length),
+    localizados: localizados.length,
+    localizadosPctDeDetectados: porcentaje(localizados.length, detectados.length),
+    iouPromedio: conZona.length > 0 ? conZona.reduce((s, d) => s + d.iou, 0) / conZona.length : null,
+    falsosPositivosSinDanos: { total: falsos.length, baja: cuenta('baja'), media: cuenta('media'), alta: cuenta('alta') },
+    noCoincidentes: evaluaciones.reduce((s, e) => s + e.noCoincidentes, 0),
+    lotes: { total: lotes.length, validos: validos.length, invalidos: lotes.length - validos.length, validosPct: porcentaje(validos.length, lotes.length), causas },
+    tokens,
+    costoPorServicioUsd: costoTotal === null || servicios <= 0 ? null : costoTotal / servicios,
+    msPorServicio: servicios > 0 ? ms / servicios : null,
+  };
+}
+
+// Criterio de design §14: ≥ 70 % de daños detectados; 0 falsos positivos en los carros sin daños, o a lo sumo 1 y de confianza BAJA; y respuestas
+// válidas en ≥ 95 % de los lotes. La PRIVACIDAD es un requisito aparte: sin retención y no entrenamiento verificables, el modelo no pasa a producción
+// aunque gane en calidad.
+export function decidir(resumen, { privacidadVerificada = false } = {}) {
+  const motivos = [];
+  if (resumen.detectadosPct === null || resumen.detectadosPct < CRITERIO.minimoDetectadosPct) {
+    motivos.push(`detecta ${resumen.detectadosPct === null ? 'n/d' : resumen.detectadosPct.toFixed(0)} % de los daños (mínimo ${CRITERIO.minimoDetectadosPct} %)`);
+  }
+  const fp = resumen.falsosPositivosSinDanos;
+  const fpAceptable = fp.total === 0 || (fp.total <= CRITERIO.maximoFalsosPositivosConfianzaBaja && fp.baja === fp.total);
+  if (!fpAceptable) motivos.push(`${fp.total} falsos positivos en carros sin daños (${fp.baja} de confianza baja)`);
+  if (resumen.lotes.validosPct === null || resumen.lotes.validosPct < CRITERIO.minimoLotesValidosPct) {
+    motivos.push(`respuestas válidas en ${resumen.lotes.validosPct === null ? 'n/d' : resumen.lotes.validosPct.toFixed(0)} % de los lotes (mínimo ${CRITERIO.minimoLotesValidosPct} %)`);
+  }
+  const pasaCalidad = motivos.length === 0;
+  const veredicto = !pasaCalidad ? 'no_apto_calidad' : privacidadVerificada ? 'apto' : 'no_apto_privacidad';
+  return { pasaCalidad, pasaPrivacidad: privacidadVerificada, motivos, veredicto };
+}
+
+// Recomendación: entre los «apto», el que más daños detecta (y, a igualdad, el más barato). Si ninguno, la IA queda apagada y se opera en manual.
+export function recomendar(resultados) {
+  const aptos = resultados.filter((r) => r.decision.veredicto === 'apto');
+  if (aptos.length === 0) return { modelo: null, texto: 'Ningún modelo cumple calidad y privacidad: la IA queda APAGADA y se opera en modo manual.' };
+  aptos.sort((a, b) => (b.resumen.detectadosPct ?? 0) - (a.resumen.detectadosPct ?? 0) || (a.resumen.costoPorServicioUsd ?? Infinity) - (b.resumen.costoPorServicioUsd ?? Infinity));
+  return { modelo: aptos[0].resumen.modelo, texto: `Recomendado: ${aptos[0].resumen.modelo}.` };
+}
+
+// ----------------------------------------------------------------------------------------------------------------------------- entrada
+export function leerEtiquetas(argumento) {
+  const etiquetas = (argumento ?? '').split(',').map((e) => e.trim()).filter(Boolean);
+  if (etiquetas.length === 0) throw new ErrorComparativa('Indica los modelos con --modelos=etiqueta1,etiqueta2 (letras y números).');
+  for (const e of etiquetas) if (!/^[A-Za-z][A-Za-z0-9]{0,19}$/.test(e)) throw new ErrorComparativa('Una etiqueta de modelo solo admite letras y números (máximo 20).');
+  if (new Set(etiquetas.map((e) => e.toUpperCase())).size !== etiquetas.length) throw new ErrorComparativa('Hay etiquetas de modelo repetidas.');
+  return etiquetas;
+}
+
+export const variablesDe = (etiqueta) => {
+  const base = `COMPARAR_${etiqueta.toUpperCase()}_`;
+  return { baseUrl: `${base}BASE_URL`, modelo: `${base}MODEL`, llave: `${base}API_KEY`, precio: `${base}PRECIO_USD_POR_MILLON`, privacidad: `${base}PRIVACIDAD_VERIFICADA` };
+};
+
+// Lee la configuración de un modelo del entorno. Devuelve los NOMBRES de lo que falta (nunca valores).
+export function configuracionDe(etiqueta, env) {
+  const v = variablesDe(etiqueta);
+  const t = (n) => env[n]?.trim() ?? '';
+  const faltan = [v.baseUrl, v.modelo, v.llave, v.precio].filter((n) => t(n) === '');
+  const precio = /^\d{1,6}(\.\d{1,6})?$/.test(t(v.precio)) ? Number(t(v.precio)) : Number.NaN;
+  const problemas = [];
+  if (t(v.precio) !== '' && !(precio > 0)) problemas.push(`${v.precio} no es un número mayor que 0`);
+  let https = true;
+  try {
+    const u = new URL(t(v.baseUrl));
+    https = u.protocol === 'https:' && u.username === '' && u.password === '';
+  } catch {
+    https = t(v.baseUrl) === '';
+  }
+  if (!https) problemas.push(`${v.baseUrl} debe ser una URL https sin credenciales`);
+  return {
+    etiqueta,
+    completa: faltan.length === 0 && problemas.length === 0,
+    faltan,
+    problemas,
+    baseUrl: t(v.baseUrl),
+    modelo: t(v.modelo),
+    llave: t(v.llave),
+    precioUsdPorMillon: precio,
+    privacidadVerificada: t(v.privacidad).toLowerCase() === 'si',
+  };
+}
+
+export function leerCasos(carpeta) {
+  const casos = [];
+  let fotosTotal = 0;
+  for (const nombre of readdirSync(carpeta).sort()) {
+    const ruta = join(carpeta, nombre);
+    if (!statSync(ruta).isDirectory()) continue;
+    if (!NOMBRE_SEGURO.test(nombre)) throw new ErrorComparativa('El nombre de una subcarpeta de carro solo admite letras, números, punto, guion y guion bajo.');
+    let crudo;
+    try {
+      crudo = JSON.parse(readFileSync(join(ruta, 'verdad.json'), 'utf8'));
+    } catch {
+      throw new ErrorComparativa(`${nombre}: falta verdad.json o no es JSON`);
+    }
+    const manifiesto = validarManifiesto(crudo, nombre);
+    for (const foto of manifiesto.fotos) {
+      let tamano;
+      try {
+        tamano = statSync(join(ruta, foto.archivo)).size;
+      } catch {
+        throw new ErrorComparativa(`${nombre}: no existe una de las fotos del manifiesto`);
+      }
+      if (tamano > LIMITES_ENTRADA.maxBytesFoto) throw new ErrorComparativa(`${nombre}: una foto pasa de ${LIMITES_ENTRADA.maxBytesFoto / 1024 / 1024} MB`);
+    }
+    fotosTotal += manifiesto.fotos.length;
+    casos.push({ nombre, ruta, ...manifiesto });
+  }
+  if (casos.length === 0) throw new ErrorComparativa('La carpeta no tiene ninguna subcarpeta de carro.');
+  if (casos.length > LIMITES_ENTRADA.maxCasos) throw new ErrorComparativa(`Demasiados carros (máximo ${LIMITES_ENTRADA.maxCasos}).`);
+  if (fotosTotal > LIMITES_ENTRADA.maxFotosTotal) throw new ErrorComparativa(`Demasiadas fotos (máximo ${LIMITES_ENTRADA.maxFotosTotal}).`);
+  return casos;
+}
+
+// =============================================================================================================================== principal
+function leerArgumentos(argv) {
+  const conocidos = ['--modelos', '--dist', '--maximo-llamadas'];
+  const banderas = ['--llamadas-reales', '--confirmo'];
+  const opciones = {};
+  let carpeta = null;
+  for (const a of argv) {
+    if (banderas.includes(a)) opciones[a] = true;
+    else if (a.startsWith('--') && conocidos.includes(a.split('=')[0]) && a.includes('=')) opciones[a.split('=')[0]] = a.slice(a.indexOf('=') + 1);
+    else if (!a.startsWith('--') && carpeta === null) carpeta = a;
+    else throw new ErrorComparativa('Argumento no permitido. Uso: <carpeta> --modelos=a,b [--llamadas-reales --confirmo] [--dist=dist] [--maximo-llamadas=60]. Las llaves y URLs van SOLO por entorno.');
+  }
+  if (carpeta === null) throw new ErrorComparativa('Falta la carpeta de fotos (fuera del repositorio).');
+  const reales = opciones['--llamadas-reales'] === true;
+  if (reales && opciones['--confirmo'] !== true) throw new ErrorComparativa('--llamadas-reales exige --confirmo: cuestan dinero y mandan fotos con placa a un proveedor.');
+  const maximo = Number(opciones['--maximo-llamadas'] ?? 60);
+  if (!Number.isInteger(maximo) || maximo < 1 || maximo > 500) throw new ErrorComparativa('--maximo-llamadas debe ser un entero entre 1 y 500.');
+  return { carpeta, modelos: leerEtiquetas(opciones['--modelos']), dist: opciones['--dist'] ?? 'dist', reales, maximo };
+}
+
+const redondear = (n, d = 1) => (n === null ? 'n/d' : n.toFixed(d));
+
+async function principal() {
+  const args = leerArgumentos(process.argv.slice(2));
+  const raizRepo = resolve(import.meta.dirname, '..', '..');
+  rechazarCarpetaDelRepo(args.carpeta, raizRepo);
+  const casos = leerCasos(args.carpeta);
+
+  const cargar = (rel) => import(pathToFileURL(join(resolve(args.dist), rel)).href);
+  const { DetectorDanosCompatibleOpenAi } = await cargar('reportes-inicial/infrastructure/detector-danos.compatible-openai.js');
+  const { LIMITES_REPORTE, estimarTokensLote } = await cargar('reportes-inicial/domain/limites.js');
+  const { construirLotes } = await cargar('reportes-inicial/domain/lotes.js');
+  const { validarSalida } = await cargar('reportes-inicial/domain/validador-salida.js');
+  const { bandaDeConfianza } = await cargar('reportes-inicial/domain/bandas-confianza.js');
+  const { VERSION_PROMPT } = await cargar('reportes-inicial/domain/prompt-danos.js');
+  const { analizarJpeg } = await cargar('inspecciones/infrastructure/analizador-jpeg.js');
+
+  const configuraciones = args.modelos.map((e) => configuracionDe(e, process.env));
+  const lotesPorCaso = casos.map((c) => ({ caso: c, lotes: construirLotes(c.fotos.map((f) => ({ fotoId: f.archivo, angulo: f.angulo }))) }));
+  const llamadasPorModelo = lotesPorCaso.reduce((s, x) => s + x.lotes.length, 0);
+  const tokensMaximos = lotesPorCaso.reduce((s, x) => s + x.lotes.reduce((t, l) => t + estimarTokensLote(l.fotos.length, LIMITES_REPORTE), 0), 0);
+
+  console.log(`\n=== HU15 · comparativa de detectores (${args.reales ? 'LLAMADAS REALES' : 'EN SECO: no se llama a nadie'}) ===`);
+  console.log(`Carros: ${casos.length} (${casos.filter((c) => c.dano).length} con daños, ${casos.filter((c) => !c.dano).length} sin daños) · fotos: ${casos.reduce((s, c) => s + c.fotos.length, 0)} · llamadas por modelo: ${llamadasPorModelo} · tokens máximos por modelo (peor caso): ${tokensMaximos}`);
+  for (const c of configuraciones) {
+    const maxUsd = costoUsd(tokensMaximos, c.precioUsdPorMillon);
+    console.log(`- ${c.etiqueta}: ${c.completa ? 'configurado' : `INCOMPLETO (${[...c.faltan, ...c.problemas].join('; ')})`}${maxUsd === null || Number.isNaN(c.precioUsdPorMillon) ? '' : ` · costo máximo ≈ US$${maxUsd.toFixed(3)}`} · privacidad verificada: ${c.privacidadVerificada ? 'sí' : 'no'}`);
+  }
+  if (llamadasPorModelo > args.maximo) throw new ErrorComparativa(`El plan hace ${llamadasPorModelo} llamadas por modelo y el máximo es ${args.maximo}: súbelo con --maximo-llamadas solo si lo autorizas.`);
+  if (!args.reales) {
+    console.log('\nEn seco: no se llamó a ningún proveedor. Para correr de verdad: --llamadas-reales --confirmo (cuestan dinero y mandan las fotos, con la placa, a cada proveedor).');
+    return;
+  }
+  const incompletas = configuraciones.filter((c) => !c.completa);
+  if (incompletas.length > 0) throw new ErrorComparativa(`Falta configuración en el entorno: ${incompletas.map((c) => `${c.etiqueta} (${[...c.faltan, ...c.problemas].join('; ')})`).join(' · ')}`);
+
+  // Fotos limpias (sin EXIF), como llegan al detector en producción. Se leen una vez.
+  const fotos = new Map();
+  for (const c of casos) {
+    for (const f of c.fotos) {
+      const analisis = analizarJpeg(readFileSync(join(c.ruta, f.archivo)));
+      if (!analisis.ok) throw new ErrorComparativa(`${c.nombre}: una foto no es un JPEG válido (${analisis.codigo})`);
+      fotos.set(`${c.nombre}/${f.archivo}`, analisis.limpio);
+    }
+  }
+
+  const resultados = [];
+  for (const cfg of configuraciones) {
+    const silencio = { warn: () => undefined };
+    const detector = new DetectorDanosCompatibleOpenAi({ baseUrl: cfg.baseUrl, modelo: cfg.modelo, llave: cfg.llave, proveedor: cfg.etiqueta, limites: LIMITES_REPORTE }, undefined, silencio);
+    const evaluaciones = [];
+    const lotesMedidos = [];
+    for (const { caso, lotes } of lotesPorCaso) {
+      const hallazgos = [];
+      for (const lote of lotes) {
+        const t0 = performance.now();
+        const salida = await detector.detectar({
+          versionPrompt: VERSION_PROMPT,
+          lote: lote.fotos.map((f) => ({ alias: f.alias, angulo: f.angulo, jpeg: fotos.get(`${caso.nombre}/${f.fotoId}`) })),
+        });
+        const ms = performance.now() - t0;
+        if (!salida.ok) {
+          lotesMedidos.push({ ok: false, causa: salida.causa, tokens: salida.tokens ?? 0, ms });
+          continue;
+        }
+        const validado = validarSalida(salida.textoRespuesta, lote.fotos.map((f) => ({ alias: f.alias, fotoId: f.fotoId })));
+        if (!validado.ok) {
+          lotesMedidos.push({ ok: false, causa: validado.fallo, tokens: salida.tokens, ms });
+          continue;
+        }
+        lotesMedidos.push({ ok: true, tokens: salida.tokens, ms });
+        hallazgos.push(...validado.hallazgos);
+      }
+      evaluaciones.push(evaluarCaso({ caso, hallazgos, bandaDe: bandaDeConfianza }));
+    }
+    const resumen = resumir({ modelo: cfg.etiqueta, evaluaciones, lotes: lotesMedidos, servicios: casos.length, precioUsdPorMillon: cfg.precioUsdPorMillon });
+    resultados.push({ resumen, decision: decidir(resumen, { privacidadVerificada: cfg.privacidadVerificada }) });
+  }
+
+  console.log('\n--- Resultados (solo métricas; ninguna foto ni respuesta del modelo) ---');
+  for (const { resumen: r, decision: d } of resultados) {
+    console.log(`\n[${r.modelo}] ${d.veredicto}${d.motivos.length ? ' · ' + d.motivos.join('; ') : ''}`);
+    console.log(`  daños detectados: ${r.danosDetectados}/${r.danosTotal} (${redondear(r.detectadosPct, 0)} %) · localizados: ${r.localizados} (${redondear(r.localizadosPctDeDetectados, 0)} % de los detectados) · solapamiento medio: ${redondear(r.iouPromedio, 2)}`);
+    console.log(`  falsos positivos en carros sin daños: ${r.falsosPositivosSinDanos.total} (baja ${r.falsosPositivosSinDanos.baja}, media ${r.falsosPositivosSinDanos.media}, alta ${r.falsosPositivosSinDanos.alta}) · hallazgos sin pareja en carros con daños: ${r.noCoincidentes}`);
+    console.log(`  lotes: ${r.lotes.validos}/${r.lotes.total} válidos (${redondear(r.lotes.validosPct, 0)} %) ${Object.keys(r.lotes.causas).length ? JSON.stringify(r.lotes.causas) : ''}`);
+    console.log(`  tokens: ${r.tokens} · costo por servicio ≈ US$${redondear(r.costoPorServicioUsd, 4)} · tiempo por servicio ≈ ${redondear(r.msPorServicio === null ? null : r.msPorServicio / 1000, 1)} s`);
+  }
+  console.log(`\n${recomendar(resultados).texto}`);
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
+  principal().catch((e) => {
+    console.error(e instanceof ErrorComparativa ? `⛔ ${e.message}` : '⛔ La comparativa terminó con un error inesperado (sin detalles para no filtrar datos).');
+    process.exit(1);
+  });
+}
