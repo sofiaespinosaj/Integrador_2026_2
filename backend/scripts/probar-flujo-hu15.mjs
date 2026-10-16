@@ -80,9 +80,17 @@ const anotar = (linea) => appendFileSync(RUTA_REGISTRO, linea);
 // ---------------------------------------------------------------------------------------------- utilidades
 const resultados = [];
 let saltadas = 0;
+// Las últimas peticiones HTTP (método, ruta, código y cuerpo recortado; nunca el token ni las URL firmadas). Cada FAIL las imprime SIEMPRE,
+// aunque la prueba no pase detalle: sin ellas un 409 y un 500 se ven igual.
+const recientes = [];
+const resumenCuerpo = (cuerpo) => {
+  const texto = JSON.stringify(cuerpo, (k, v) => (k === 'url' ? '[omitida]' : v)) ?? 'sin cuerpo';
+  return texto.length > 300 ? `${texto.slice(0, 300)}…` : texto;
+};
 const prueba = (nombre, ok, detalle = '') => {
   resultados.push(Boolean(ok));
   console.log(`${ok ? '✔ PASS' : '✘ FAIL'} ${nombre}${detalle ? ' — ' + detalle : ''}`);
+  if (!ok) for (const r of recientes) console.log(`      HTTP reciente: ${r.metodo} ${r.ruta} → ${r.status} ${resumenCuerpo(r.body)}`);
 };
 const saltada = (nombre, motivo) => {
   saltadas++;
@@ -108,6 +116,8 @@ async function http_(metodo, ruta, { token, cuerpo } = {}) {
   } catch {
     body = null;
   }
+  recientes.push({ metodo, ruta, status: res.status, body });
+  if (recientes.length > 3) recientes.shift();
   return { status: res.status, body };
 }
 
@@ -661,7 +671,18 @@ async function escenarioReporte() {
   const v1 = (await admin.from('reportes_estado_inicial').select('estado').eq('servicio_id', S).eq('version', 1).single()).data;
   prueba('la versión 2 es manual por ajuste (sin llamar a la IA) y la 1 queda «reemplazado»', v2?.generado_por === 'manual' && v2.motivo_manual === 'ajuste_discrepancia' && v1?.estado === 'reemplazado', JSON.stringify(v2));
   prueba('ajustar otra vez es idempotente → 200', (await ajustarReporte(D.token, S)).status === 200);
-  prueba('el conductor envía la versión 2 → 200', (await enviarReporte(D.token, S)).status === 200);
+  // El «no coincide» del cliente devuelve el hallazgo a «propuesto» en la versión 2 (hu15_ajustar_reporte): hay que decidirlo antes de enviar.
+  const vistaV2 = await verReporte(D.token, S);
+  const propuestosV2 = (vistaV2.body?.hallazgos ?? []).filter((h) => h.estado === 'propuesto');
+  prueba('la versión 2 trae «propuesto» el hallazgo que el cliente marcó «no coincide»', vistaV2.status === 200 && propuestosV2.length === 1, `propuestos: ${propuestosV2.length}`);
+  const sinRevisar = await enviarReporte(D.token, S);
+  prueba('enviar la versión 2 con un hallazgo «propuesto» → 409 HALLAZGOS_SIN_REVISAR con cuántos faltan', sinRevisar.status === 409 && sinRevisar.body?.code === 'HALLAZGOS_SIN_REVISAR' && sinRevisar.body?.pendientes === 1, `HTTP ${sinRevisar.status} ${resumenCuerpo(sinRevisar.body)}`);
+  prueba('y el reporte sigue en borrador (no se envió)', (await reporteVigenteBase(S))?.estado === 'borrador_manual');
+  for (const h of propuestosV2) {
+    const revisado = await auditarHallazgo(D.token, S, h.id, { estado: 'confirmado' });
+    prueba('el conductor revisa el hallazgo (lo confirma) → 200', revisado.status === 200 && revisado.body?.estado === 'confirmado', `HTTP ${revisado.status}`);
+  }
+  prueba('el conductor envía la versión 2 ya revisada → 200', (await enviarReporte(D.token, S)).status === 200);
   const acepta = await responderReporte(C.token, S, { aceptar: true });
   prueba('el cliente acepta → 200 aceptado', acepta.status === 200 && acepta.body?.resultado === 'aceptado', `HTTP ${acepta.status} ${JSON.stringify(acepta.body)}`);
   const ajusteTarde = await ajustarReporte(D.token, S);
