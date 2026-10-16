@@ -215,7 +215,7 @@ describe('CrearServicioUseCase', () => {
       });
 
       it('rechaza coordenadas de Bogotá con 400', async () => {
-        const { repo, useCase } = preparar();
+        const { useCase } = preparar();
         const e = await fallo(
           useCase.execute('u-1', {
             ...SOLICITUD,

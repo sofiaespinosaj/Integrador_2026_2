@@ -58,9 +58,7 @@ describe('DiditLicenciaService', () => {
         if (key === 'SUPABASE_SERVICE_ROLE_KEY') return 'test_service_key';
         return '';
       }),
-      get: vi.fn((key: string) => {
-        return undefined;
-      }),
+      get: vi.fn(() => undefined),
     };
 
     service = new DiditLicenciaService(
