@@ -26,7 +26,7 @@ do $$
 declare
   v_md5 text;
 begin
-  select md5(replace(p.prosrc, E'\r')) into v_md5
+  select md5(replace(p.prosrc, E'\r', '')) into v_md5
     from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname = 'cambiar_estado_servicio';
   if v_md5 is null or v_md5 not in ('61bc7d8169dbe53d675c8dc7a5ae5de6', '665474b64b768d8cf14ca31db1d02ed2') then
     raise exception 'cambiar_estado_servicio no es la definición esperada (md5 %): no se continúa', v_md5;
@@ -177,7 +177,7 @@ grant execute on function public.cambiar_estado_servicio(uuid, estado_servicio, 
 
 do $$
 begin
-  if (select md5(replace(p.prosrc, E'\r')) from pg_proc p
+  if (select md5(replace(p.prosrc, E'\r', '')) from pg_proc p
        where p.pronamespace = 'public'::regnamespace and p.proname = 'cambiar_estado_servicio') is distinct from '665474b64b768d8cf14ca31db1d02ed2' then
     raise exception 'La función quedó distinta de la esperada: se revierte todo';
   end if;

@@ -9,6 +9,7 @@ Qué hace: para C (cambiar_estado_servicio, delimitador $function$) y D (anonimi
 """
 import difflib
 import hashlib
+import os
 import re
 import sys
 
@@ -59,8 +60,69 @@ def caso(titulo, original, nuevo, funcion, delim, guardia, verificar, reversa):
     return ok
 
 
+def argumentos_de_llamada(texto, abre):
+    """Dado el índice del '(' de una llamada, devuelve el número de argumentos de primer nivel (respeta comillas, E'..' y paréntesis anidados)."""
+    nivel, comas, i, n = 0, 0, abre, len(texto)
+    vacio = True
+    while i < n:
+        c = texto[i]
+        if c == "'":  # cadena SQL: '' es una comilla escapada; en E'..' la barra invertida también escapa
+            escapa = i > 0 and texto[i - 1] in 'eE'
+            i += 1
+            while i < n:
+                if escapa and texto[i] == chr(92):
+                    i += 2
+                    continue
+                if texto[i] == "'":
+                    if i + 1 < n and texto[i + 1] == "'":
+                        i += 2
+                        continue
+                    break
+                i += 1
+            vacio = False
+        elif c == '(':
+            nivel += 1
+            if nivel > 1:
+                vacio = False
+        elif c == ')':
+            nivel -= 1
+            if nivel == 0:
+                return 0 if vacio else comas + 1
+        elif c == ',' and nivel == 1:
+            comas += 1
+        elif not c.isspace() and nivel >= 1:
+            vacio = False
+        i += 1
+    return -1
+
+
+def revisar_replace(carpetas):
+    """Busca llamadas a replace( con un número de argumentos distinto de 3 (PostgreSQL: replace(texto, desde, hacia)).
+    pglast solo valida sintaxis, no que la función exista con esa firma: replace(x, E'\\r') pasó la validación y falló al ejecutar."""
+    malas = []
+    for carpeta in carpetas:
+        for raiz, _, archivos in os.walk(carpeta):
+            for nombre in archivos:
+                if not nombre.endswith('.sql'):
+                    continue
+                ruta = os.path.join(raiz, nombre)
+                texto = leer(ruta)
+                for m in re.finditer(r'(?<![A-Za-z0-9_])replace\s*\(', texto):
+                    n = argumentos_de_llamada(texto, m.end() - 1)
+                    if n != 3:
+                        linea = texto.count('\n', 0, m.start()) + 1
+                        malas.append((ruta, linea, n))
+    return malas
+
+
 if __name__ == '__main__':
     sys.stdout.reconfigure(encoding='utf-8')
+    print('=' * 100)
+    print('replace( con un número de argumentos distinto de 3 en .sql (migraciones y SQL de HU15)')
+    malas = revisar_replace(['supabase/migrations', 'specs/HU15-reporte-estado-inicial'])
+    for ruta, linea, n in malas:
+        print('  ', ruta, 'línea', linea, '->', n, 'argumentos')
+    print('RESULTADO:', 'OK (todas las llamadas a replace tienen 3 argumentos)' if not malas else 'FALLA (%d llamadas)' % len(malas))
     base = 'specs/HU15-reporte-estado-inicial/sql/'
     ok1 = caso('C · cambiar_estado_servicio (HU09 → HU15)',
                'supabase/migrations/20261007130100_hu09_b_transicion.sql',
@@ -72,4 +134,4 @@ if __name__ == '__main__':
                'supabase/migrations/20261016000300_hu15_d_anonimizar.sql',
                'anonimizar_cuenta', '$$',
                'supabase/migrations/20261016000300_hu15_d_anonimizar.sql', base + 'D-verificar.sql', base + 'D-reversa.sql')
-    sys.exit(0 if ok1 and ok2 else 1)
+    sys.exit(0 if ok1 and ok2 and not malas else 1)

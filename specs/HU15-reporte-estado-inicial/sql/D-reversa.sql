@@ -6,7 +6,7 @@ do $$
 declare
   v_md5 text;
 begin
-  select md5(replace(p.prosrc, E'\r')) into v_md5
+  select md5(replace(p.prosrc, E'\r', '')) into v_md5
     from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname = 'anonimizar_cuenta';
   if v_md5 is null or v_md5 not in ('37b2d1cf778a4222445e05f3a69840a8', '3c000832dcf552bcc03964e0c754a449') then
     raise exception 'anonimizar_cuenta no es la definición esperada (md5 %): no se continúa', v_md5;
@@ -106,7 +106,7 @@ end $$;
 
 do $$
 begin
-  if (select md5(replace(p.prosrc, E'\r')) from pg_proc p
+  if (select md5(replace(p.prosrc, E'\r', '')) from pg_proc p
        where p.pronamespace = 'public'::regnamespace and p.proname = 'anonimizar_cuenta') is distinct from '37b2d1cf778a4222445e05f3a69840a8' then
     raise exception 'La función no quedó como la de HU33: se revierte todo';
   end if;
