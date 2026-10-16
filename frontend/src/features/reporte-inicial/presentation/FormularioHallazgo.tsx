@@ -3,7 +3,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import { Aviso } from '@/core/ui/Aviso';
 import { Boton } from '@/core/ui/Boton';
 import { CampoTexto } from '@/core/ui/CampoTexto';
-import { colores, radio, tipografia } from '@/core/ui/tema';
+import { colores, tipografia } from '@/core/ui/tema';
 import { CELDAS, LIMITE_COMENTARIO, OPCIONES_TIPO, construirEntradaHallazgo, validarFormularioHallazgo, type FormularioHallazgo as Formulario } from '../domain/formulario';
 import type { EntradaHallazgo, FotoVista } from '../domain/tipos';
 import { SelectorDesplegable } from './SelectorDesplegable';
@@ -48,6 +48,7 @@ export function FormularioHallazgo({ fotos, fotoInicial, guardando, error, onGua
 
       <SelectorDesplegable
         etiqueta="¿En qué foto se ve?"
+        icono="camera-outline"
         textoSinElegir="Elige la foto"
         opciones={fotos.map((f) => ({ valor: f.fotoId, etiqueta: f.etiqueta }))}
         valor={fotoId}
@@ -56,6 +57,7 @@ export function FormularioHallazgo({ fotos, fotoInicial, guardando, error, onGua
 
       <SelectorDesplegable
         etiqueta="Tipo de daño"
+        icono="alert-circle-outline"
         textoSinElegir="Elige el tipo de daño"
         opciones={OPCIONES_TIPO.map((o) => ({ valor: o.tipo, etiqueta: o.etiqueta }))}
         valor={tipo}
@@ -64,6 +66,7 @@ export function FormularioHallazgo({ fotos, fotoInicial, guardando, error, onGua
 
       <SelectorDesplegable
         etiqueta="Parte de la foto (aproximada, opcional)"
+        icono="crosshairs-gps"
         textoSinElegir="Sin parte (sin ubicar)"
         permitirQuitar="Sin parte (sin ubicar)"
         opciones={CELDAS.map((c) => ({ valor: claveCelda(c.fila, c.columna), etiqueta: `${c.corto}: ${c.largo}` }))}
@@ -87,7 +90,7 @@ export function FormularioHallazgo({ fotos, fotoInicial, guardando, error, onGua
 }
 
 const styles = StyleSheet.create({
-  caja: { gap: 12, backgroundColor: colores.blanco, borderRadius: radio.tarjeta, borderWidth: 1, borderColor: colores.borde, padding: 18 },
+  caja: { gap: 14 },
   titulo: { ...tipografia.seccion, color: colores.texto },
   ayuda: { ...tipografia.ayuda, color: colores.textoSuave },
 });

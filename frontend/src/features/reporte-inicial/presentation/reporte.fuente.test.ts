@@ -99,6 +99,10 @@ describe('FormularioHallazgo', () => {
     expect(codigo).toContain('textoSinElegir=');
   });
 
+  it('el formulario va plano, sin tarjeta con borde alrededor (como el resto de las pantallas de la app)', () => {
+    expect(codigo).not.toMatch(/caja:\s*\{[^}]*(borderWidth|backgroundColor)/);
+  });
+
   it('la zona es opcional y aproximada, y se puede quitar tocando otra vez la parte elegida', () => {
     expect(codigo).toContain('aproximada, opcional');
     expect(codigo).toContain('permitirQuitar');
@@ -123,7 +127,7 @@ describe('SelectorDesplegable', () => {
     expect(codigo).toContain('accessibilityRole="combobox"');
     expect(codigo).toContain('accessibilityState={{ expanded: abierto }}');
     expect(codigo).toContain('accessibilityLabel={`${etiqueta}: ${textoVisible}`}');
-    expect(codigo).toMatch(/cabecera:\s*\{[^}]*minHeight:\s*48/);
+    expect(codigo).toMatch(/cabecera:\s*\{[^}]*minHeight:\s*52/);
   });
 
   it('cada opción es un radio de al menos 44 dp que anuncia si está elegida, y al elegir el menú se cierra', () => {
@@ -131,6 +135,13 @@ describe('SelectorDesplegable', () => {
     expect(codigo).toContain('accessibilityState={{ selected: elegida }}');
     expect(codigo).toMatch(/opcion:\s*\{[^}]*minHeight:\s*44/);
     expect(codigo).toContain('setAbierto(false)');
+  });
+
+  it('la lista se abre en una hoja sobre la pantalla (Modal): no empuja ni mueve el contenido de abajo, y se cierra tocando fuera o con «atrás»', () => {
+    expect(codigo).toContain('<Modal');
+    expect(codigo).toContain('transparent');
+    expect(codigo).toContain('onRequestClose={() => setAbierto(false)}');
+    expect(codigo).toContain('accessibilityLabel="Cerrar la lista"');
   });
 
   it('con muchas opciones la lista se desplaza dentro de una altura máxima (no alarga toda la pantalla)', () => {
