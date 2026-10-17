@@ -95,3 +95,11 @@ Entrega 1 cerrada: migraciones A, B, C y D aplicadas y verificadas; backend desp
 | Triggers | `hu15_notificacion_upd` y `hu15_notificacion_trunc` |
 | Realtime | la tabla está en `supabase_realtime` |
 
+## F — ejecutada por Sofía el 2026-10-18 (notificación «el cliente aceptó el reporte»)
+
+| Comprobación | Resultado |
+|---|---|
+| md5 (sin `\r`) del archivo | `b1ba5327e4dc518ba5819b8d1bef0304` |
+| `F-verificar.sql` | `"todo_ok": true` |
+| CHECK de `tipo` | `reporte_enviado`, `reporte_no_aceptado`, `reporte_aceptado` (un solo CHECK sobre `tipo`) |
+
