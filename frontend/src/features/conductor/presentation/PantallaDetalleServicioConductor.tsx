@@ -4,16 +4,24 @@ import {
   Text,
   View,
   TouchableOpacity,
+  ActivityIndicator,
+  Alert,
 } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { colores } from '@/core/ui/tema';
 import { FondoLavado } from '@/core/ui/FondoLavado';
 import type { ServicioActivoConductorDetalle } from '@/features/didit/infrastructure/didit-licencia-api';
+import { registrarUbicacionConductor } from '@/features/didit/infrastructure/didit-licencia-api';
 import { BotonAccesoChat } from '@/features/chat/presentation/BotonAccesoChat';
+import { useTransicionServicio } from '../application/useTransicionServicio';
+import { useGeolocalizacionConductor } from '../application/useGeolocalizacionConductor';
+import { consultarRutaMapbox } from '@/features/servicios/infrastructure/mapbox-directions';
 
 interface PantallaDetalleServicioConductorProps {
   servicio: ServicioActivoConductorDetalle;
   onVolver: () => void;
+  ubicacionActual?: { latitud: number; longitud: number } | null;
+  onTransicionExitosa?: () => void;
 }
 
 const COMISION_CONDUCTOR = 0.15; // 15%
@@ -73,10 +81,155 @@ function formatearEstado(estado: string): { texto: string; icono: keyof typeof M
   }
 }
 
+const ESTADOS_EN_MOVIMIENTO = [
+  'conductor_asignado',
+  'en_camino_recogida',
+  'en_camino_lavadero',
+  'en_camino_regreso',
+];
+
 export function PantallaDetalleServicioConductor({
   servicio,
   onVolver,
+  ubicacionActual,
+  onTransicionExitosa,
 }: PantallaDetalleServicioConductorProps) {
+  const { gpsActivo, ubicacion, activarGps, detenerGps } = useGeolocalizacionConductor();
+
+  // Activar GPS automáticamente al entrar a la pantalla si el servicio está en ruta
+  React.useEffect(() => {
+    if (ESTADOS_EN_MOVIMIENTO.includes(servicio.estado)) {
+      void activarGps();
+    }
+    return () => {
+      detenerGps();
+    };
+  }, [servicio.estado, activarGps, detenerGps]);
+
+  // Simulación de avance GPS para pruebas sin desplazamiento físico (Expo Go)
+  const [simulandoGps, setSimulandoGps] = React.useState(false);
+  const [progresoGps, setProgresoGps] = React.useState(0);
+  const simGpsTimerRef = React.useRef<ReturnType<typeof setInterval> | null>(null);
+
+  // Transmisión continua de telemetría GPS del conductor al backend cada 4 segundos
+  const ultimaTransmisionRef = React.useRef<number>(0);
+  React.useEffect(() => {
+    // Si la simulación está activa, la simulación misma se encarga de transmitir los puntos de la ruta
+    if (!ubicacion || !ESTADOS_EN_MOVIMIENTO.includes(servicio.estado) || simulandoGps) return;
+
+    const ahora = Date.now();
+    if (ahora - ultimaTransmisionRef.current >= 4000 || ultimaTransmisionRef.current === 0) {
+      ultimaTransmisionRef.current = ahora;
+      void registrarUbicacionConductor({
+        latitud: ubicacion.latitud,
+        longitud: ubicacion.longitud,
+        servicio_id: servicio.id,
+      }).catch(() => {});
+    }
+  }, [ubicacion, servicio.estado, servicio.id, simulandoGps]);
+
+  const detenerSimulacionGps = React.useCallback(() => {
+    if (simGpsTimerRef.current) {
+      clearInterval(simGpsTimerRef.current);
+      simGpsTimerRef.current = null;
+    }
+    setSimulandoGps(false);
+  }, [setSimulandoGps]);
+
+  const iniciarSimulacionGps = React.useCallback(async () => {
+    let origLat = ubicacion?.latitud ?? (ubicacionActual?.latitud || 5.0689);
+    let origLng = ubicacion?.longitud ?? (ubicacionActual?.longitud || -75.5173);
+    let destLat = Number(servicio.latitud_recogida);
+    let destLng = Number(servicio.longitud_recogida);
+
+    const lav = Array.isArray(servicio.lavaderos) ? servicio.lavaderos[0] : servicio.lavaderos;
+    const lavLat = (lav as any)?.latitud ? Number((lav as any).latitud) : 5.056;
+    const lavLng = (lav as any)?.longitud ? Number((lav as any).longitud) : -75.489;
+
+    if (servicio.estado === 'en_camino_recogida' || servicio.estado === 'conductor_asignado') {
+      // Origen: Posición actual del conductor -> Destino: Punto de recogida
+      destLat = Number(servicio.latitud_recogida);
+      destLng = Number(servicio.longitud_recogida);
+    } else if (servicio.estado === 'en_camino_lavadero') {
+      // Origen: Punto de recogida (donde se recibió el vehículo) -> Destino: Lavadero Aliado
+      origLat = Number(servicio.latitud_recogida);
+      origLng = Number(servicio.longitud_recogida);
+      destLat = lavLat;
+      destLng = lavLng;
+    } else if (servicio.estado === 'en_camino_regreso') {
+      // Origen: Lavadero Aliado (de donde sale el vehículo limpio) -> Destino: Domicilio del cliente
+      origLat = lavLat;
+      origLng = lavLng;
+      destLat = Number(servicio.latitud_recogida);
+      destLng = Number(servicio.longitud_recogida);
+    }
+
+    const ruta = await consultarRutaMapbox(
+      { latitud: origLat, longitud: origLng },
+      { latitud: destLat, longitud: destLng },
+    );
+
+    if (!ruta?.coordenadasGeoJson || ruta.coordenadasGeoJson.length < 2) {
+      Alert.alert('Simulación no disponible', 'No se pudo trazar la ruta hacia el destino.');
+      return;
+    }
+
+    const coords = ruta.coordenadasGeoJson;
+    const numPasos = Math.min(22, Math.max(8, Math.floor(coords.length / 2)));
+    const pasoIndex = Math.max(1, Math.floor(coords.length / numPasos));
+
+    let paso = 0;
+    setSimulandoGps(true);
+    setProgresoGps(0);
+
+    // Emitir inmediatamente el punto inicial para posicionar el vehículo sin demoras
+    const coord0 = coords[0];
+    void registrarUbicacionConductor({
+      latitud: coord0[1],
+      longitud: coord0[0],
+      servicio_id: servicio.id,
+    }).catch(() => {});
+
+    if (simGpsTimerRef.current) clearInterval(simGpsTimerRef.current);
+
+    simGpsTimerRef.current = setInterval(() => {
+      paso++;
+      const idx = Math.min(paso * pasoIndex, coords.length - 1);
+      const coord = coords[idx];
+      const pct = Math.round((idx / (coords.length - 1)) * 100);
+      setProgresoGps(pct);
+
+      void registrarUbicacionConductor({
+        latitud: coord[1],
+        longitud: coord[0],
+        servicio_id: servicio.id,
+      }).catch(() => {});
+
+      if (idx >= coords.length - 1) {
+        if (simGpsTimerRef.current) clearInterval(simGpsTimerRef.current);
+        simGpsTimerRef.current = null;
+        setSimulandoGps(false);
+        Alert.alert('¡Destino alcanzado!', 'La simulación GPS ha llegado al destino.');
+      }
+    }, 2500);
+  }, [servicio, ubicacion, ubicacionActual, setSimulandoGps, setProgresoGps]);
+
+  React.useEffect(() => {
+    return () => {
+      if (simGpsTimerRef.current) clearInterval(simGpsTimerRef.current);
+    };
+  }, []);
+
+  const ubicacionEfectiva = ubicacion
+    ? { latitud: ubicacion.latitud, longitud: ubicacion.longitud }
+    : ubicacionActual ?? null;
+
+  const { cargando, accionSiguiente, avanzarEstado } = useTransicionServicio(
+    servicio,
+    ubicacionEfectiva,
+    onTransicionExitosa,
+  );
+
   const vehiculo = obtenerVehiculo(servicio);
   const clienteNombre = obtenerClienteNombre(servicio);
   const tipoLavado = obtenerTipoLavadoNombre(servicio);
@@ -117,10 +270,36 @@ export function PantallaDetalleServicioConductor({
             {estadoInfo.texto}
           </Text>
           <Text style={styles.subtextoEstado}>
-            Seguimiento de telemetría y GPS en tiempo real
+            {simulandoGps
+              ? `Simulando avance GPS (${progresoGps}%) · Transmitiendo a la BD`
+              : gpsActivo
+              ? 'GPS en vivo activo · Transmitiendo posición'
+              : 'Seguimiento de telemetría y GPS en tiempo real'}
           </Text>
         </View>
       </View>
+
+      {/* Botón de simulación GPS para pruebas en Expo Go */}
+      {ESTADOS_EN_MOVIMIENTO.includes(servicio.estado) && (
+        <View style={styles.contenedorSimuladorGps}>
+          <TouchableOpacity
+            style={[styles.botonSimuladorGps, simulandoGps && styles.botonSimuladorGpsActivo]}
+            onPress={simulandoGps ? detenerSimulacionGps : iniciarSimulacionGps}
+            activeOpacity={0.8}
+          >
+            <MaterialCommunityIcons
+              name={simulandoGps ? 'stop-circle' : 'navigation-variant'}
+              size={18}
+              color={simulandoGps ? '#DC2626' : '#0284C7'}
+            />
+            <Text style={[styles.textoSimuladorGps, simulandoGps && styles.textoSimuladorGpsActivo]}>
+              {simulandoGps
+                ? `Transmitiendo recorrido GPS (${progresoGps}%) · Detener`
+                : '🚗 Simular avance GPS en vivo (Modo Prueba)'}
+            </Text>
+          </TouchableOpacity>
+        </View>
+      )}
 
         {/* Tarjeta de Ganancia y Valores */}
         <View style={styles.tarjetaSeccion}>
@@ -246,6 +425,27 @@ export function PantallaDetalleServicioConductor({
         ) : null}
 
         <View style={styles.espacioFinal} />
+
+        {/* Botón de acción operativa / transición de estado (HU12) */}
+        {accionSiguiente ? (
+          <TouchableOpacity
+            style={[styles.botonAccionTransicion, { backgroundColor: accionSiguiente.colorFondo }]}
+            onPress={avanzarEstado}
+            disabled={cargando}
+            activeOpacity={0.85}
+            accessibilityRole="button"
+            accessibilityLabel={accionSiguiente.textoBoton}
+          >
+            {cargando ? (
+              <ActivityIndicator color={colores.blanco} size="small" />
+            ) : (
+              <View style={styles.filaBotonAccion}>
+                <MaterialCommunityIcons name={accionSiguiente.icono as any} size={20} color={colores.blanco} />
+                <Text style={styles.textoBotonAccionTransicion}>{accionSiguiente.textoBoton}</Text>
+              </View>
+            )}
+          </TouchableOpacity>
+        ) : null}
 
         {/* Botón inferior volver */}
         <TouchableOpacity style={styles.botonVolverLista} onPress={onVolver} activeOpacity={0.85}>
@@ -590,5 +790,57 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: '700',
     color: colores.textoSuave,
+  },
+  botonAccionTransicion: {
+    borderRadius: 12,
+    paddingVertical: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 10,
+    elevation: 3,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.15,
+    shadowRadius: 4,
+  },
+  filaBotonAccion: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+  },
+  textoBotonAccionTransicion: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: colores.blanco,
+  },
+  contenedorSimuladorGps: {
+    marginHorizontal: 16,
+    marginTop: 8,
+    marginBottom: 4,
+  },
+  botonSimuladorGps: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#E0F2FE',
+    borderWidth: 1,
+    borderColor: '#BAE6FD',
+    borderRadius: 10,
+    paddingVertical: 10,
+    paddingHorizontal: 14,
+    gap: 8,
+  },
+  botonSimuladorGpsActivo: {
+    backgroundColor: '#FEE2E2',
+    borderColor: '#FECACA',
+  },
+  textoSimuladorGps: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#0284C7',
+  },
+  textoSimuladorGpsActivo: {
+    color: '#DC2626',
   },
 });

@@ -6,16 +6,20 @@ import {
   View,
   TouchableOpacity,
   ScrollView,
+  ActivityIndicator,
 } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { colores, radio } from '@/core/ui/tema';
 import type { ServicioActivoConductorDetalle } from '@/features/didit/infrastructure/didit-licencia-api';
+import { useTransicionServicio } from '../application/useTransicionServicio';
 import { BotonAccesoChat } from '@/features/chat/presentation/BotonAccesoChat';
 
 interface ModalDetalleServicioConductorProps {
   visible: boolean;
   servicio: ServicioActivoConductorDetalle | null;
   onCerrar: () => void;
+  ubicacionActual?: { latitud: number; longitud: number } | null;
+  onTransicionExitosa?: () => void;
 }
 
 const COMISION_CONDUCTOR = 0.15; // 15%
@@ -75,7 +79,15 @@ export function ModalDetalleServicioConductor({
   visible,
   servicio,
   onCerrar,
+  ubicacionActual,
+  onTransicionExitosa,
 }: ModalDetalleServicioConductorProps) {
+  const { cargando, accionSiguiente, avanzarEstado } = useTransicionServicio(
+    servicio,
+    ubicacionActual,
+    onTransicionExitosa,
+  );
+
   if (!servicio) return null;
 
   const vehiculo = obtenerVehiculo(servicio);
@@ -268,8 +280,26 @@ export function ModalDetalleServicioConductor({
             <View style={styles.espacioFinal} />
           </ScrollView>
 
-          {/* Botón inferior para cerrar */}
+          {/* Botones inferiores de acción */}
           <View style={styles.pieModal}>
+            {accionSiguiente ? (
+              <TouchableOpacity
+                style={[styles.botonAccionTransicion, { backgroundColor: accionSiguiente.colorFondo }]}
+                onPress={avanzarEstado}
+                disabled={cargando}
+                activeOpacity={0.85}
+              >
+                {cargando ? (
+                  <ActivityIndicator color={colores.blanco} size="small" />
+                ) : (
+                  <View style={styles.filaBotonAccion}>
+                    <MaterialCommunityIcons name={accionSiguiente.icono as any} size={20} color={colores.blanco} />
+                    <Text style={styles.textoBotonAccionTransicion}>{accionSiguiente.textoBoton}</Text>
+                  </View>
+                )}
+              </TouchableOpacity>
+            ) : null}
+
             <TouchableOpacity style={styles.botonEntendido} onPress={onCerrar} activeOpacity={0.85}>
               <Text style={styles.textoBotonEntendido}>Cerrar detalle</Text>
             </TouchableOpacity>
@@ -609,20 +639,44 @@ const styles = StyleSheet.create({
   },
   pieModal: {
     padding: 16,
+    gap: 10,
     borderTopWidth: 1,
     borderTopColor: '#F1F5F9',
     backgroundColor: colores.blanco,
   },
-  botonEntendido: {
-    backgroundColor: '#0284C7',
+  botonAccionTransicion: {
     borderRadius: radio.boton,
     paddingVertical: 14,
     alignItems: 'center',
     justifyContent: 'center',
+    elevation: 3,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.15,
+    shadowRadius: 4,
   },
-  textoBotonEntendido: {
+  filaBotonAccion: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+  },
+  textoBotonAccionTransicion: {
     fontSize: 15,
     fontWeight: '700',
     color: colores.blanco,
   },
+  botonEntendido: {
+    backgroundColor: '#F1F5F9',
+    borderRadius: radio.boton,
+    paddingVertical: 13,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  textoBotonEntendido: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#64748B',
+  },
 });
+

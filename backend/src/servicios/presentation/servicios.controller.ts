@@ -11,13 +11,16 @@ import {
   Query,
   Req,
   Res,
+  UseGuards,
 } from '@nestjs/common';
+import { SkipThrottle, Throttle, ThrottlerGuard } from '@nestjs/throttler';
 import type { Response } from 'express';
 import { ActualizarServicioUseCase } from '../application/actualizar-servicio.use-case.js';
 import { CrearServicioUseCase } from '../application/crear-servicio.use-case.js';
 import { ListarServiciosUseCase } from '../application/listar-servicios.use-case.js';
 import { ObtenerServicioUseCase } from '../application/obtener-servicio.use-case.js';
 import { ObtenerTrazabilidadClienteUseCase } from '../application/obtener-trazabilidad-cliente.use-case.js';
+import { ObtenerTrackingServicioUseCase } from '../application/obtener-tracking-servicio.use-case.js';
 import type { FiltroServicios } from '../domain/servicio.js';
 import { ActualizarServicioDto } from './dto/actualizar-servicio.dto.js';
 import { CrearServicioDto } from './dto/crear-servicio.dto.js';
@@ -46,6 +49,7 @@ export class ServiciosController {
     private readonly obtenerServicioUseCase: ObtenerServicioUseCase,
     private readonly actualizarServicioUseCase: ActualizarServicioUseCase,
     private readonly obtenerTrazabilidadUseCase: ObtenerTrazabilidadClienteUseCase,
+    private readonly obtenerTrackingUseCase: ObtenerTrackingServicioUseCase,
   ) {}
 
   @Get('catalogo')
@@ -99,6 +103,15 @@ export class ServiciosController {
   @Get(':id/trazabilidad')
   trazabilidad(@CurrentUser() user: AuthUser, @Param('id', idValido) id: string) {
     return this.obtenerTrazabilidadUseCase.execute(user.id, id);
+  }
+
+  // HU12: datos espaciales y de seguimiento en vivo del conductor para el mapa del cliente.
+  @Get(':id/tracking')
+  @UseGuards(ThrottlerGuard)
+  @SkipThrottle({ login: true, registro: true, didit_session: true, simit_consultar: true, runt_consultar: true, chat_envio: true })
+  @Throttle({ tracking_servicio: { ttl: 60_000, limit: 60 } })
+  tracking(@CurrentUser() user: AuthUser, @Param('id', idValido) id: string) {
+    return this.obtenerTrackingUseCase.execute(user.id, id);
   }
 
   // Edita dirección (con sus coordenadas), fecha y hora o indicaciones; solo en «solicitado» y con 2 h o más.
