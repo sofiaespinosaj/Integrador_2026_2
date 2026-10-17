@@ -44,7 +44,7 @@ describe('evaluarCuentaDePrueba: solo una cuenta creada por ESTA corrida pasa', 
   });
 
   it.each([
-    ['una cuenta real', 'sofia@gmail.com'],
+    ['una cuenta real', 'persona.real@gmail.com'],
     ['otra corrida', 'hu15-otra0000-1@example.com'],
     ['otro dominio', `hu15-${CORRIDA}-1@gmail.com`],
     ['el prefijo de la HU33', `hu33-${CORRIDA}-1@example.com`],
@@ -71,7 +71,7 @@ describe('esMarcadaPropia', () => {
     expect(esMarcadaPropia({ email: 'hu15-zz99-3@example.com', app_metadata: { [MARCA]: 'zz99' } })).toBe(true);
   });
   it.each([
-    ['correo real', { email: 'sofia@gmail.com', app_metadata: { [MARCA]: 'zz99' } }],
+    ['correo real', { email: 'persona.real@gmail.com', app_metadata: { [MARCA]: 'zz99' } }],
     ['prefijo sin marca', { email: 'hu15-zz99-3@example.com', app_metadata: {} }],
     ['marca sin prefijo', { email: 'prueba@example.com', app_metadata: { [MARCA]: 'zz99' } }],
     ['otro dominio', { email: 'hu15-zz99-3@empresa.co', app_metadata: { [MARCA]: 'zz99' } }],
@@ -118,9 +118,9 @@ describe('registro persistente y huérfanos de una corrida que murió sin pasar 
   });
 
   it('en el registro pero sin la marca, o con un correo real, → NO se toca', () => {
-    const r = registro(lineaIntencion('zz99', 'sofia@gmail.com'), lineaIntencion('zz99', EMAIL));
+    const r = registro(lineaIntencion('zz99', 'persona.real@gmail.com'), lineaIntencion('zz99', EMAIL));
     expect(() => evaluarHuerfano({ usuario: huerfano({ app_metadata: { role: 'admin' } }), registro: r })).toThrow(ErrorSeguridad);
-    expect(() => evaluarHuerfano({ usuario: huerfano({ email: 'sofia@gmail.com' }), registro: r })).toThrow(ErrorSeguridad);
+    expect(() => evaluarHuerfano({ usuario: huerfano({ email: 'persona.real@gmail.com' }), registro: r })).toThrow(ErrorSeguridad);
   });
 
   it('si el registro conoce un id distinto, o la marca es de otra corrida, → NO se toca', () => {
@@ -242,7 +242,7 @@ describe('evaluarArgumentos: el script solo admite banderas conocidas y --con-el
   });
 
   it.each([
-    ['un correo', ['sofia@gmail.com']],
+    ['un correo', ['persona.real@gmail.com']],
     ['un id', ['--id=1111']],
     ['un token', ['--token', 'abc']],
     ['la bandera de otra HU', ['--despues-de-c']],
