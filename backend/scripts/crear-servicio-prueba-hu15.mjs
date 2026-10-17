@@ -219,6 +219,6 @@ async function principal() {
 }
 
 principal().catch((e) => {
-  console.error(e instanceof ErrorServicioPrueba ? `⛔ ${e.message}` : '⛔ El script terminó con un error inesperado (sin detalles para no filtrar datos).');
+  console.error(e instanceof ErrorServicioPrueba || e?.name === 'ErrorComparativa' ? `⛔ ${e.message}` :'⛔ El script terminó con un error inesperado (sin detalles para no filtrar datos).');
   process.exit(1);
 });

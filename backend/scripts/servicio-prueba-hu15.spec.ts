@@ -228,6 +228,10 @@ describe('crear-servicio-prueba-hu15.mjs respeta las reglas (contrato de fuente)
     expect(sinComentarios).toMatch(/catch\s*\([^)]*\)\s*\{[\s\S]*limpiarLoCreado\(/);
   });
 
+  it('el rechazo de una carpeta dentro del repo (ErrorComparativa) sale con su mensaje claro, no como «error inesperado»', () => {
+    expect(sinComentarios).toContain("e?.name === 'ErrorComparativa'");
+  });
+
   it('lee backend/.env como los demás scripts y el error inesperado no lleva detalles', () => {
     expect(sinComentarios).toContain("process.loadEnvFile('.env')");
     expect(sinComentarios).toContain('sin detalles para no filtrar datos');
