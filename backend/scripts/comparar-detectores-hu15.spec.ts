@@ -469,6 +469,17 @@ describe('evaluarCaso', () => {
     expect(evaluar([], limpio)).toEqual({ danos: [], falsosPositivos: [], noCoincidentes: 0, hallazgos: [] });
   });
 
+  it('cada daño detectado dice en qué celda estaba el hallazgo con el que se emparejó (dato para diagnosticar los detectados fuera de lugar); el perdido, null', () => {
+    // rayón marcado [0.4, 0.4, 0.1, 0.1] (centro «center»); el modelo lo señala en «top» (celda vecina)
+    const e = evaluar([enCelda('top', 'frontal.jpg', 'rayon')]);
+    expect(e.danos[0]).toMatchObject({ detectado: true, localizado: false, celdaDelHallazgo: 'top' });
+    expect(e.danos[1]).toMatchObject({ tipo: 'golpe', detectado: false, celdaDelHallazgo: null });
+    // un hallazgo sin celda (sin zona) empareja pero no tiene celda
+    expect(evaluar([h('frontal.jpg', 'rayon', null)]).danos[0]).toMatchObject({ detectado: true, celdaDelHallazgo: null });
+    // no cambia nada de lo demás
+    expect(e.danos[0]!.localizado).toBe(false);
+  });
+
   it('devuelve cada hallazgo con su celda, su confianza y si tiene PAREJA en la verdad (en un carro sin daños, nunca)', () => {
     const e = evaluar([enCelda('center', 'frontal.jpg', 'rayon', 0.72), enCelda('top-left', 'capo.jpg', 'golpe', 0.3)]);
     expect(e.hallazgos).toEqual([

@@ -272,7 +272,7 @@ export function evaluarCaso({ caso, hallazgos, bandaDe }) {
       usados.add(mejor.i);
       if (mejor.rango === 1) porBorde.add(mejor.i);
     }
-    danos.push({ foto: e.foto, tipo: e.tipo, detectado: mejor !== null, localizado: (mejor?.rango ?? 0) > 0, borde: mejor?.rango === 1, iou: mejor && hallazgos[mejor.i].zona ? mejor.solape : null });
+    danos.push({ foto: e.foto, tipo: e.tipo, detectado: mejor !== null, localizado: (mejor?.rango ?? 0) > 0, borde: mejor?.rango === 1, iou: mejor && hallazgos[mejor.i].zona ? mejor.solape : null, celdaDelHallazgo: mejor ? (hallazgos[mejor.i].celda ?? null) : null });
     reales.push(e.zonaReal);
   });
   // Dato APARTE (no cambia ninguna métrica): «mismo lugar, tipo distinto». Un daño perdido por tipo (ningún hallazgo de su tipo en esa foto) que tiene un hallazgo de OTRO

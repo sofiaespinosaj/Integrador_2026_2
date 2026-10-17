@@ -41,7 +41,7 @@ export interface HallazgoEvaluado {
   borde: boolean;
 }
 export interface EvaluacionCaso {
-  danos: Array<{ foto: string; tipo: string; detectado: boolean; localizado: boolean; borde?: boolean; iou: number | null; mismoLugarTipoDistinto?: { tipo: string; borde: boolean } | null }>;
+  danos: Array<{ foto: string; tipo: string; detectado: boolean; localizado: boolean; borde?: boolean; iou: number | null; celdaDelHallazgo?: string | null; mismoLugarTipoDistinto?: { tipo: string; borde: boolean } | null }>;
   falsosPositivos: Array<{ banda: string }>;
   noCoincidentes: number;
   hallazgos?: HallazgoEvaluado[];
