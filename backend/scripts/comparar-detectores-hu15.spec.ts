@@ -852,6 +852,13 @@ describe('el guion respeta las reglas (contrato de fuente)', () => {
     expect(sinComentarios).not.toMatch(/console\.\w+\([^)]*(textoRespuesta|jpeg|readFileSync)/);
   });
 
+  it('--tamano-lote=N es el mismo ajuste que --lote=N (solo para el diagnóstico, no toca TAMANO_LOTE ni los topes de producción) y no se pueden dar los dos', () => {
+    expect(sinComentarios).toContain("'--tamano-lote'");
+    expect(sinComentarios).toContain("opciones['--tamano-lote'] ?? opciones['--lote'] ?? 5");
+    expect(sinComentarios).toContain('--lote y --tamano-lote son lo mismo: usa solo uno');
+    expect(sinComentarios).not.toMatch(/TAMANO_LOTE|maxLlamadasPorServicio|maxTokensPorServicio/);
+  });
+
   it('pone un tope a las llamadas (--maximo-llamadas) y a las fotos y casos de entrada', () => {
     expect(sinComentarios).toContain('--maximo-llamadas');
     expect(sinComentarios).toContain('LIMITES_ENTRADA.maxFotosTotal');

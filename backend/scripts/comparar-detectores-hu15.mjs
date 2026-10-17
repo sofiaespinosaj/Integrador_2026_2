@@ -454,7 +454,7 @@ export function leerCasos(carpeta) {
 
 // =============================================================================================================================== principal
 function leerArgumentos(argv) {
-  const conocidos = ['--modelos', '--dist', '--maximo-llamadas', '--lote'];
+  const conocidos = ['--modelos', '--dist', '--maximo-llamadas', '--lote', '--tamano-lote'];
   const banderas = ['--llamadas-reales', '--confirmo', '--diagnostico'];
   const opciones = {};
   let carpeta = null;
@@ -469,7 +469,8 @@ function leerArgumentos(argv) {
   if (reales && opciones['--confirmo'] !== true) throw new ErrorComparativa('--llamadas-reales exige --confirmo: cuestan dinero y mandan fotos con placa a un proveedor.');
   const maximo = Number(opciones['--maximo-llamadas'] ?? 60);
   if (!Number.isInteger(maximo) || maximo < 1 || maximo > 500) throw new ErrorComparativa('--maximo-llamadas debe ser un entero entre 1 y 500.');
-  const lote = Number(opciones['--lote'] ?? 5);
+  if (opciones['--lote'] !== undefined && opciones['--tamano-lote'] !== undefined) throw new ErrorComparativa('--lote y --tamano-lote son lo mismo: usa solo uno.');
+  const lote = Number(opciones['--tamano-lote'] ?? opciones['--lote'] ?? 5);
   if (!Number.isInteger(lote) || lote < 1 || lote > 5) throw new ErrorComparativa('--lote debe ser un entero entre 1 y 5.');
   return { carpeta, modelos: leerEtiquetas(opciones['--modelos']), dist: opciones['--dist'] ?? 'dist', reales, maximo, lote, diagnostico: opciones['--diagnostico'] === true };
 }
