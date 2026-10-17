@@ -10,6 +10,7 @@ const PANTALLAS = [
   ['FotoConZonas', './FotoConZonas.tsx'],
   ['FormularioHallazgo', './FormularioHallazgo.tsx'],
   ['SelectorDesplegable', './SelectorDesplegable.tsx'],
+  ['VisorFoto', './VisorFoto.tsx'],
   ['ruta /reporte-inicial/[servicioId]', '../../../app/reporte-inicial/[servicioId].tsx'],
 ] as const;
 
@@ -70,10 +71,47 @@ describe('FotoConZonas', () => {
     expect(ruta).toContain('fotoParaAgregar === null');
   });
 
+  it('la foto se puede abrir en grande (tocándola o con «Ver en grande», ≥ 44 dp) en el visor con zoom; sirve al conductor y al cliente porque los dos usan esta pieza', () => {
+    expect(codigo).toContain('<VisorFoto');
+    expect(codigo).toContain('Ver en grande');
+    expect(codigo).toContain('accessibilityLabel={`Ver en grande ${foto.etiqueta}`}');
+    expect(codigo).toMatch(/ampliar:\s*\{[^}]*minHeight:\s*44/);
+    expect(codigo).toContain('setVisorAbierto(true)');
+  });
+
   it('«Agregar hallazgo aquí» es un botón de al menos 44 dp cuya etiqueta accesible EMPIEZA por el texto visible', () => {
     expect(codigo).toContain('Agregar hallazgo aquí');
     expect(codigo).toContain('accessibilityLabel={`Agregar hallazgo aquí, en ${foto.etiqueta}`}');
     expect(codigo).toMatch(/agregar:\s*\{[^}]*minHeight:\s*44/);
+  });
+});
+
+describe('VisorFoto', () => {
+  const codigo = sinComentarios(leer('./VisorFoto.tsx'));
+
+  it('pantalla completa en un Modal que se cierra con «atrás» y con un botón «Cerrar» de al menos 44 dp', () => {
+    expect(codigo).toContain('<Modal');
+    expect(codigo).toContain('onRequestClose={onCerrar}');
+    expect(codigo).toContain('accessibilityLabel="Cerrar"');
+    expect(codigo).toMatch(/cerrar:\s*\{[^}]*minHeight:\s*44/);
+  });
+
+  it('zoom con los dedos (pellizcar y arrastrar) y doble toque para volver, con las librerías que ya trae la app (sin dependencias nuevas)', () => {
+    expect(codigo).toContain("from 'react-native-gesture-handler'");
+    expect(codigo).toContain("from 'react-native-reanimated'");
+    expect(codigo).toContain('Gesture.Pinch()');
+    expect(codigo).toContain('Gesture.Pan()');
+    expect(codigo).toContain('numberOfTaps(2)');
+    expect(codigo).toContain('<GestureHandlerRootView');
+    expect(codigo).toMatch(/ZOOM_MAXIMO\s*=\s*\d/);
+  });
+
+  it('muestra las mismas zonas aproximadas encima de la foto, que crecen con el zoom', () => {
+    expect(codigo).toContain('<ZonaAproximada');
+  });
+
+  it('dice cómo usarlo, en texto', () => {
+    expect(codigo).toContain('Pellizca para acercar');
   });
 });
 

@@ -5,6 +5,7 @@ import {
   TEXTO_ZONAS_APROXIMADAS,
   hayHallazgosDeIa,
   esBajaConfianza,
+  estaRevisado,
   etiquetaDeFoto,
   etiquetaFoto,
   etiquetaAccesibleHallazgo,
@@ -67,6 +68,19 @@ describe('etiquetaEstadoHallazgo', () => {
     const t = etiquetaEstadoHallazgo(estado);
     expect(t).toBe('Sin estado');
     expect(t).not.toMatch(FEO);
+  });
+});
+
+describe('estaRevisado', () => {
+  it('confirmado o descartado = el conductor ya lo contestó (la fila se ve apagada)', () => {
+    expect(estaRevisado({ estado: 'confirmado' } as never)).toBe(true);
+    expect(estaRevisado({ estado: 'descartado' } as never)).toBe(true);
+  });
+
+  it('propuesto (pendiente) o agregado a mano (no se contesta) no cuentan como revisados', () => {
+    expect(estaRevisado({ estado: 'propuesto' } as never)).toBe(false);
+    expect(estaRevisado({ estado: 'agregado_a_mano' } as never)).toBe(false);
+    expect(estaRevisado({ estado: 'raro' } as never)).toBe(false);
   });
 });
 

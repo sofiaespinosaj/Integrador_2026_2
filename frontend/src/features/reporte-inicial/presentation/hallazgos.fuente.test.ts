@@ -117,6 +117,16 @@ describe('FilaHallazgo', () => {
     expect(codigo).toMatch(/<View style=\{styles\.textos\} accessible accessibilityLabel=\{etiquetaAccesibleHallazgo\(hallazgo, numero, fotoEtiqueta\)\}>/);
   });
 
+  it('un hallazgo ya contestado (confirmado o descartado) se ve APAGADO: fondo gris claro, borde punteado y «Revisado» con ícono, sin bajar el contraste del texto', () => {
+    expect(codigo).toContain('estaRevisado(hallazgo)');
+    expect(codigo).toMatch(/filaRevisada:\s*\{[^}]*backgroundColor:\s*colores\.fondo/);
+    expect(codigo).toMatch(/filaRevisada:\s*\{[^}]*borderStyle:\s*'dashed'/);
+    expect(codigo).toContain('>Revisado</Text>');
+    expect(codigo).toContain('check-decagram');
+    // el borde rojo de «confianza baja» ya no se pone sobre un hallazgo contestado (deja de reclamar atención)
+    expect(codigo).toMatch(/baja && !revisado && styles\.filaBaja/);
+  });
+
   it('un hallazgo descartado se ve tachado', () => {
     expect(codigo).toContain("textDecorationLine: 'line-through'");
   });

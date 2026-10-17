@@ -2,7 +2,7 @@ import { MaterialCommunityIcons } from '@expo/vector-icons';
 import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { colores, radio, tipografia } from '@/core/ui/tema';
-import { esBajaConfianza, etiquetaAccesibleHallazgo, etiquetaEstadoHallazgo, tituloHallazgo, ubicacionDeHallazgo } from '../domain/hallazgos';
+import { esBajaConfianza, estaRevisado, etiquetaAccesibleHallazgo, etiquetaEstadoHallazgo, tituloHallazgo, ubicacionDeHallazgo } from '../domain/hallazgos';
 import { textoBanda } from '../domain/textos';
 import type { HallazgoVista } from '../domain/tipos';
 
@@ -31,9 +31,16 @@ export function FilaHallazgo({ hallazgo, numero, fotoEtiqueta, auditable, ocupad
   const banda = textoBanda(hallazgo.banda);
   const confirmado = hallazgo.estado === 'confirmado';
   const descartado = hallazgo.estado === 'descartado';
+  const revisado = estaRevisado(hallazgo);
 
   return (
-    <View style={[styles.fila, baja && styles.filaBaja, descartado && styles.filaDescartada]}>
+    <View style={[styles.fila, baja && !revisado && styles.filaBaja, revisado && styles.filaRevisada]}>
+      {revisado ? (
+        <View style={styles.revisado}>
+          <MaterialCommunityIcons name="check-decagram" size={16} color={colores.textoSuave} />
+          <Text style={styles.revisadoTexto}>Revisado</Text>
+        </View>
+      ) : null}
       {/* Texto de la fila: un solo bloque para el lector de pantalla, cuya etiqueta EMPIEZA por el título visible. */}
       <View style={styles.textos} accessible accessibilityLabel={etiquetaAccesibleHallazgo(hallazgo, numero, fotoEtiqueta)}>
         <Text style={[styles.titulo, descartado && styles.tituloDescartado]}>{titulo}</Text>
@@ -93,8 +100,10 @@ const styles = StyleSheet.create({
   },
   // Confianza baja: borde más grueso y del color de error, además del ícono y del texto.
   filaBaja: { borderWidth: 2, borderColor: colores.error },
-  // Descartado: tachado (sin bajar el contraste del texto).
-  filaDescartada: { backgroundColor: colores.fondo },
+  // Ya contestado (confirmado o descartado): fondo gris claro y borde punteado, sin bajar el contraste del texto; el descartado además va tachado.
+  filaRevisada: { backgroundColor: colores.fondo, borderStyle: 'dashed', borderColor: colores.textoSuave },
+  revisado: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  revisadoTexto: { ...tipografia.etiqueta, color: colores.textoSuave },
   textos: { gap: 2 },
   titulo: { ...tipografia.cuerpoFuerte, color: colores.texto },
   tituloDescartado: { textDecorationLine: 'line-through' },

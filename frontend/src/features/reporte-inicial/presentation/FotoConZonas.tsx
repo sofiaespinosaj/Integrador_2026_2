@@ -5,6 +5,7 @@ import { colores, radio, tipografia } from '@/core/ui/tema';
 import { useUrlFoto } from '../application/useUrlFoto';
 import { esBajaConfianza, etiquetaFoto, type HallazgoNumerado } from '../domain/hallazgos';
 import type { FotoVista } from '../domain/tipos';
+import { VisorFoto } from './VisorFoto';
 import { ZonaAproximada } from './ZonaAproximada';
 
 // HU15 · T35 · RH15-63, RH15-68 — Una foto del reporte con las zonas APROXIMADAS de sus hallazgos encima (punteadas y con rótulo). La foto se pide por URL
@@ -24,6 +25,7 @@ const PROPORCION_INICIAL = 4 / 3;
 export function FotoConZonas({ servicioId, foto, hallazgos, onAgregar }: Props) {
   const { uri, estado, reintentar } = useUrlFoto(servicioId, foto.fotoId);
   const [proporcion, setProporcion] = useState(PROPORCION_INICIAL);
+  const [visorAbierto, setVisorAbierto] = useState(false);
   const dibujables = hallazgos.filter((n) => n.hallazgo.estado !== 'descartado' && n.hallazgo.zona !== undefined);
   const hayBaja = dibujables.some((n) => esBajaConfianza(n.hallazgo));
 
@@ -34,6 +36,7 @@ export function FotoConZonas({ servicioId, foto, hallazgos, onAgregar }: Props) 
       <View style={[styles.marco, { aspectRatio: proporcion }]} accessible accessibilityRole="image" accessibilityLabel={etiquetaFoto(foto.etiqueta, dibujables.length)}>
         {uri !== null ? (
           <>
+            <Pressable style={StyleSheet.absoluteFill} onPress={() => setVisorAbierto(true)} accessible={false}>
             <Image
               source={{ uri }}
               style={StyleSheet.absoluteFill}
@@ -43,6 +46,7 @@ export function FotoConZonas({ servicioId, foto, hallazgos, onAgregar }: Props) 
                 if (width > 0 && height > 0) setProporcion(width / height);
               }}
             />
+            </Pressable>
             {dibujables.map(({ hallazgo, numero }) =>
               hallazgo.zona ? <ZonaAproximada key={hallazgo.id} zona={hallazgo.zona} numero={numero} baja={esBajaConfianza(hallazgo)} /> : null,
             )}
@@ -69,6 +73,17 @@ export function FotoConZonas({ servicioId, foto, hallazgos, onAgregar }: Props) 
             ? 'Las marcas son aproximadas: el número es el de la lista de abajo y «?» significa que la IA no está segura.'
             : 'Las marcas son aproximadas: el número es el de la lista de abajo.'}
         </Text>
+      ) : null}
+
+      {uri !== null ? (
+        <Pressable onPress={() => setVisorAbierto(true)} accessibilityRole="button" accessibilityLabel={`Ver en grande ${foto.etiqueta}`} style={({ pressed }) => [styles.ampliar, pressed && styles.presionado]}>
+          <MaterialCommunityIcons name="magnify-plus-outline" size={20} color={colores.azul} />
+          <Text style={styles.agregarTexto}>Ver en grande</Text>
+        </Pressable>
+      ) : null}
+
+      {uri !== null ? (
+        <VisorFoto visible={visorAbierto} onCerrar={() => setVisorAbierto(false)} uri={uri} proporcion={proporcion} etiqueta={foto.etiqueta} dibujables={dibujables} />
       ) : null}
 
       {onAgregar ? (
@@ -116,5 +131,18 @@ const styles = StyleSheet.create({
     backgroundColor: colores.blanco,
   },
   agregarTexto: { ...tipografia.etiqueta, color: colores.azul },
+  ampliar: {
+    minHeight: 44,
+    minWidth: 44,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingHorizontal: 12,
+    borderRadius: radio.campo,
+    borderWidth: 1.5,
+    borderColor: colores.azul,
+    backgroundColor: colores.blanco,
+  },
   presionado: { opacity: 0.85 },
 });

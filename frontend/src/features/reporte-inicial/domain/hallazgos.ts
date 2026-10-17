@@ -44,6 +44,9 @@ export function etiquetaEstadoHallazgo(estado: unknown, origen?: unknown): strin
 // La banda «baja» se distingue SIN depender solo del color (RH15-68): con un rótulo y un ícono propios.
 export const esBajaConfianza = (h: Pick<HallazgoVista, 'banda'>): boolean => h.banda === 'baja';
 
+// El conductor ya lo contestó (confirmado o descartado): la fila se ve apagada para que sepa que no tiene que volver a mirarla.
+export const estaRevisado = (h: Pick<HallazgoVista, 'estado'>): boolean => h.estado === 'confirmado' || h.estado === 'descartado';
+
 // El nombre de la foto donde está el hallazgo (Frente, Trasera…), o null si no se sabe: nunca se inventa.
 export function etiquetaDeFoto(fotos: readonly FotoVista[] | null | undefined, fotoId: string): string | null {
   const etiqueta = fotos?.find((f) => f.fotoId === fotoId)?.etiqueta;
