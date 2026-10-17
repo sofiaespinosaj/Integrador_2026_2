@@ -101,12 +101,6 @@ interface FilaLavaderoTracking {
   longitud: number | null;
 }
 
-interface FilaUbicacionTracking {
-  latitud: number | null;
-  longitud: number | null;
-  created_at: string;
-}
-
 interface ErrorPostgrest {
   code?: string;
   message?: string;
