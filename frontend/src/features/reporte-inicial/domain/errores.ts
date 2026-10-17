@@ -7,6 +7,7 @@ export const MENSAJES_POR_CODIGO: Readonly<Record<string, string>> = Object.free
   // Acceso
   NO_ENCONTRADO: 'No encontramos este servicio.',
   REPORTE_NO_ENCONTRADO: 'No encontramos este reporte.',
+  NOTIFICACION_NO_ENCONTRADA: 'No encontramos esta notificación.',
   PROHIBIDO: 'No tienes permiso para esta operación.',
   // Estado
   ESTADO_SERVICIO_INVALIDO: 'El reporte inicial solo se hace con el servicio en inspección inicial.',

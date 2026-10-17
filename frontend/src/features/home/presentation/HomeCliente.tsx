@@ -6,7 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colores } from '@/core/ui/tema';
 import { useChatNotificaciones } from '@/features/chat/application/ChatNotificacionesContext';
 import { usePendientesReporte } from '@/features/reporte-inicial/application/usePendientesReporte';
-import { notificacionesCliente } from '@/features/reporte-inicial/domain/notificaciones';
+import { useNotificacionesReporte } from '@/features/reporte-inicial/application/NotificacionesReporteContext';
 import { useRecordatorioReporte } from '@/features/reporte-inicial/application/useRecordatorioReporte';
 import { BannerReportePendiente } from '@/features/reporte-inicial/presentation/BannerReportePendiente';
 import { useHomeCliente } from '../application/useHomeCliente';
@@ -28,8 +28,9 @@ export function HomeCliente() {
   const home = useHomeCliente();
   // HU15: reporte del estado del vehículo esperando la respuesta del cliente (banner) y recordatorio cada 10 minutos con la app abierta.
   const { pendientes } = usePendientesReporte(true);
-  // La campana cuenta los mensajes del chat y los reportes por revisar (HU15).
+  // La campana cuenta los mensajes del chat y las notificaciones del reporte no leídas (HU15).
   const { conteoNoLeidas } = useChatNotificaciones();
+  const { noLeidas: noLeidasReporte } = useNotificacionesReporte();
   const abrirReporte = useCallback((servicioId: string) => router.push(`/servicios/${encodeURIComponent(servicioId)}/reporte` as Href), [router]);
   useRecordatorioReporte(pendientes.length > 0, abrirReporte);
 
@@ -42,7 +43,7 @@ export function HomeCliente() {
       >
         <View style={styles.columna}>
           <EncabezadoHome
-            pendientes={conteoNoLeidas + notificacionesCliente(pendientes).length}
+            pendientes={conteoNoLeidas + noLeidasReporte}
             saludo={home.saludo}
             iniciales={home.iniciales}
             onCampana={() => router.push('/notificaciones' as Href)}

@@ -1,40 +1,53 @@
-import type { AvisoDelConductor, PendienteDelCliente } from './tipos';
+// HU15 · D13 · RH15-81 — Notificaciones del reporte guardadas en la base (tabla «notificaciones», migración E). Llegan por la API (camelCase) y en tiempo real
+// (la fila de la tabla, snake_case). PURO. Se leen con desconfianza: lo raro se descarta y la ruta solo puede ser una de las dos pantallas del reporte.
+export type TipoNotificacionReporte = 'reporte_enviado' | 'reporte_no_aceptado';
 
-// HU15 — Notificaciones del reporte para el apartado «Notificaciones» (y la campana). PURO. Salen de lo que el servidor ya calcula:
-//  · al CLIENTE, cada reporte que su conductor le envió y que todavía no respondió (desaparece al responder);
-//  · al CONDUCTOR, cada respuesta en la que el cliente NO aceptó y que todavía no vio (desaparece al abrir el reporte, que la marca como vista).
 export interface NotificacionReporte {
   id: string;
   servicioId: string;
+  tipo: TipoNotificacionReporte;
   titulo: string;
   texto: string;
   ruta: string;
+  leida: boolean;
+  creadaAt: string;
 }
 
-export function notificacionesCliente(pendientes: readonly PendienteDelCliente[] | null | undefined): NotificacionReporte[] {
-  if (!Array.isArray(pendientes)) return [];
-  return pendientes.map((p) => ({
-    id: `reporte-${p.reporteId}-v${p.version}`,
-    servicioId: p.servicioId,
-    titulo: 'Tienes un reporte por revisar',
-    texto: p.sinRespuesta
-      ? 'Tu conductor sigue esperando que revises el reporte del estado inicial de tu vehículo.'
-      : 'Tu conductor te envió el reporte del estado inicial de tu vehículo. Revísalo y responde.',
-    ruta: `/servicios/${encodeURIComponent(p.servicioId)}/reporte`,
-  }));
+const TIPOS: readonly string[] = ['reporte_enviado', 'reporte_no_aceptado'];
+const SEGMENTO = '[A-Za-z0-9%_-]+';
+const RUTAS = [new RegExp(`^/servicios/${SEGMENTO}/reporte$`), new RegExp(`^/reporte-inicial/${SEGMENTO}$`)];
+
+export const rutaPermitida = (ruta: unknown): boolean => typeof ruta === 'string' && RUTAS.some((r) => r.test(ruta));
+
+const texto = (v: unknown): string | null => (typeof v === 'string' && v.trim() !== '' ? v : null);
+
+export function leerNotificacion(dato: unknown): NotificacionReporte | null {
+  if (typeof dato !== 'object' || dato === null || Array.isArray(dato)) return null;
+  const d = dato as Record<string, unknown>;
+  const id = texto(d.id);
+  const servicioId = texto(d.servicioId ?? d.servicio_id);
+  const titulo = texto(d.titulo);
+  const cuerpo = texto(d.texto);
+  const creadaAt = texto(d.creadaAt ?? d.created_at);
+  const tipo = typeof d.tipo === 'string' && TIPOS.includes(d.tipo) ? (d.tipo as TipoNotificacionReporte) : null;
+  if (!id || !servicioId || !titulo || !cuerpo || !creadaAt || !tipo || !rutaPermitida(d.ruta)) return null;
+  const leida = typeof d.leida === 'boolean' ? d.leida : d.leida_at !== null && d.leida_at !== undefined;
+  return { id, servicioId, tipo, titulo, texto: cuerpo, ruta: d.ruta as string, leida, creadaAt };
 }
 
-export function notificacionesConductor(avisos: readonly AvisoDelConductor[] | null | undefined): NotificacionReporte[] {
-  if (!Array.isArray(avisos)) return [];
-  return avisos
-    .filter((a) => a.estado === 'con_discrepancia')
-    .map((a) => ({
-      id: `respuesta-${a.reporteId}-v${a.version}`,
-      servicioId: a.servicioId,
-      titulo: 'El cliente no aceptó el reporte',
-      texto: a.escalado
-        ? 'El cliente no estuvo de acuerdo otra vez y el reporte pasó a administración. Revisa lo que marcó.'
-        : 'El cliente no estuvo de acuerdo con el reporte. Revisa lo que marcó y ajústalo.',
-      ruta: `/reporte-inicial/${encodeURIComponent(a.servicioId)}`,
-    }));
+export function leerNotificaciones(datos: unknown): NotificacionReporte[] {
+  if (!Array.isArray(datos)) return [];
+  return datos.map(leerNotificacion).filter((n): n is NotificacionReporte => n !== null);
 }
+
+// Una nueva va primero; si ya estaba (llegó por la API y por tiempo real), no se repite.
+export function agregarNueva(lista: readonly NotificacionReporte[], nueva: NotificacionReporte): NotificacionReporte[] {
+  return lista.some((n) => n.id === nueva.id) ? [...lista] : [nueva, ...lista];
+}
+
+// Marcarla leída NO la quita: se queda en el apartado, solo se ve apagada.
+export function marcarLeidaEnLista(lista: readonly NotificacionReporte[], id: string): NotificacionReporte[] {
+  return lista.map((n) => (n.id === id ? { ...n, leida: true } : n));
+}
+
+export const contarNoLeidas = (lista: readonly NotificacionReporte[]): number => lista.filter((n) => !n.leida).length;

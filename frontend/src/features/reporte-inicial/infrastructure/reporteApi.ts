@@ -1,6 +1,7 @@
 import { isAxiosError } from 'axios';
 import { api } from '@/core/api/client';
 import { ErrorReporteApp, MENSAJE_GENERICO, mensajeParaCodigo } from '../domain/errores';
+import { leerNotificaciones, type NotificacionReporte } from '../domain/notificaciones';
 import { RespuestaNoValida, normalizarAvisos, normalizarPendientes, normalizarRespuesta } from '../domain/normalizar';
 import {
   ESTADOS_REPORTE,
@@ -182,4 +183,11 @@ export const reporteApi = {
 
   // Cliente: reportes enviados que todavía no respondió (banner y recordatorio).
   pendientes: (): Promise<PendienteDelCliente[]> => conTraduccion(async () => normalizarPendientes((await api.get<unknown>('/reportes-inicial/pendientes')).data)),
+
+  // D13: la bandeja de notificaciones del usuario (más nuevas primero) y marcar una leída (no se borra).
+  notificaciones: (): Promise<NotificacionReporte[]> => conTraduccion(async () => leerNotificaciones((await api.get<unknown>('/reportes-inicial/notificaciones')).data)),
+  marcarNotificacionLeida: (id: string): Promise<void> =>
+    conTraduccion(async () => {
+      await api.post<unknown>(`/reportes-inicial/notificaciones/${encodeURIComponent(id)}/leida`, {});
+    }),
 };

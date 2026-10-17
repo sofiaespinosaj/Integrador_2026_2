@@ -4,20 +4,17 @@ import { useCallback } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { FondoLavado } from '@/core/ui/FondoLavado';
 import { colores, radio, tipografia } from '@/core/ui/tema';
-import { useAuth } from '@/features/auth/application/AuthContext';
 import {
   useChatNotificaciones,
   type NotificacionChatUI,
 } from '@/features/chat/application/ChatNotificacionesContext';
-import { useNotificacionesReporte } from '@/features/reporte-inicial/application/useNotificacionesReporte';
+import { useNotificacionesReporte } from '@/features/reporte-inicial/application/NotificacionesReporteContext';
 
 export default function NotificacionesScreen() {
   const router = useRouter();
   const { notificaciones, removerNotificacionesPorServicio, recargarNotificaciones } = useChatNotificaciones();
-  // HU15: el reporte del estado inicial (cliente: te enviaron el reporte; conductor: el cliente no lo aceptó).
-  const { user } = useAuth();
-  const esConductor = user?.role === 'conductor';
-  const { notificaciones: notificacionesReporte, recargar: recargarReporte } = useNotificacionesReporte(esConductor);
+  // HU15: el reporte del estado inicial (cliente: te enviaron el reporte; conductor: el cliente no lo aceptó). Llegan en tiempo real y no se borran.
+  const { notificaciones: notificacionesReporte, recargar: recargarReporte, marcarLeida } = useNotificacionesReporte();
   const volver = () => (router.canGoBack() ? router.back() : router.replace('/' as Href));
 
   useFocusEffect(
@@ -44,18 +41,21 @@ export default function NotificacionesScreen() {
           {notificacionesReporte.map((item) => (
             <Pressable
               key={item.id}
-              onPress={() => router.push(item.ruta as Href)}
-              style={styles.tarjeta}
+              onPress={() => {
+                marcarLeida(item.id);
+                router.push(item.ruta as Href);
+              }}
+              style={[styles.tarjeta, item.leida && styles.tarjetaLeida]}
               accessibilityRole="button"
-              accessibilityLabel={`${item.titulo}. ${item.texto}`}
+              accessibilityLabel={`${item.titulo}. ${item.texto}${item.leida ? ' Leída.' : ''}`}
             >
-              <View style={styles.iconoContenedor}>
+              <View style={[styles.iconoContenedor, item.leida && styles.iconoLeido]}>
                 <MaterialCommunityIcons name="clipboard-text-outline" size={24} color={colores.blanco} />
               </View>
               <View style={styles.cuerpo}>
                 <Text style={styles.nombre}>{item.titulo}</Text>
                 <Text style={styles.contenido}>{item.texto}</Text>
-                <Text style={styles.subtexto}>Toca para abrir el reporte</Text>
+                <Text style={styles.subtexto}>{item.leida ? 'Leída · toca para abrir el reporte' : 'Nueva · toca para abrir el reporte'}</Text>
               </View>
               <MaterialCommunityIcons name="chevron-right" size={22} color={colores.textoSuave} />
             </Pressable>
@@ -118,6 +118,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  tarjetaLeida: { backgroundColor: colores.fondo, borderStyle: 'dashed' },
+  iconoLeido: { backgroundColor: colores.textoSuave },
   cuerpo: { flex: 1, gap: 4 },
   filaSuperior: {
     flexDirection: 'row',

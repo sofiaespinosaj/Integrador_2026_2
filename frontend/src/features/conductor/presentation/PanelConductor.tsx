@@ -17,7 +17,7 @@ import { AsignacionCard } from './AsignacionCard';
 import { destinoDeInspeccion, MENSAJE_SIN_SERVICIO_PARA_INSPECCIONAR } from '@/features/inspeccion/domain/acceso';
 import { useAvanceInspeccion } from '@/features/inspeccion/application/useAvanceInspeccion';
 import { useAvisosReporte } from '@/features/reporte-inicial/application/useAvisosReporte';
-import { notificacionesConductor } from '@/features/reporte-inicial/domain/notificaciones';
+import { useNotificacionesReporte } from '@/features/reporte-inicial/application/NotificacionesReporteContext';
 import { useLlevarAlLavadero } from '@/features/reporte-inicial/application/useLlevarAlLavadero';
 import { useReporteTarjeta } from '@/features/reporte-inicial/application/useReporteTarjeta';
 import { BannerAvisosReporte } from '@/features/reporte-inicial/presentation/BannerAvisosReporte';
@@ -143,6 +143,7 @@ export function PanelConductor() {
 
   const nombreConductor = user?.names || '';
   const { conteoNoLeidas } = useChatNotificaciones();
+  const { noLeidas: noLeidasReporte } = useNotificacionesReporte();
 
   return (
     <View style={styles.raiz}>
@@ -150,7 +151,7 @@ export function PanelConductor() {
       <EncabezadoConductor
         infoLicencia={infoLicencia}
         nombreConductor={nombreConductor}
-        pendientes={conteoNoLeidas + notificacionesConductor(avisosReporte).length}
+        pendientes={conteoNoLeidas + noLeidasReporte}
         onPressLicencia={manejarPressLicencia}
         onPressNotificaciones={() => router.push('/notificaciones' as Href)}
       />

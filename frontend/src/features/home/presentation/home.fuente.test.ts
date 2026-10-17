@@ -149,7 +149,7 @@ describe('espacios opcionales: solo con datos reales', () => {
     const encabezado = codigoDe('presentation/EncabezadoHome.tsx');
     expect(encabezado).toContain('indicadorNotificaciones(pendientes)');
     expect(encabezado).toMatch(/\{indicador \? \(/);
-    expect(codigoDe('presentation/HomeCliente.tsx').match(/pendientes={[^}]*}/g)).toEqual(['pendientes={conteoNoLeidas + notificacionesCliente(pendientes).length}']);
+    expect(codigoDe('presentation/HomeCliente.tsx').match(/pendientes={[^}]*}/g)).toEqual(['pendientes={conteoNoLeidas + noLeidasReporte}']);
   });
 
   it('el banner solo muestra la bienvenida sin servicios activos', () => {
