@@ -52,6 +52,8 @@ grant select, insert on table public.notificaciones to service_role;
 grant update (leida_at) on table public.notificaciones to service_role;
 grant select on table public.notificaciones to authenticated;
 
+-- Una versión anterior de esta migración daba al usuario permiso para marcar leídas; ahora lo hace el backend: se quita su política si existe.
+drop policy if exists "destinatario_marca_leida_notificaciones" on public.notificaciones;
 drop policy if exists "destinatario_lee_notificaciones" on public.notificaciones;
 create policy "destinatario_lee_notificaciones" on public.notificaciones
   for select to authenticated
