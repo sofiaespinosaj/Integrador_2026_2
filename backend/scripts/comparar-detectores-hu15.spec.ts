@@ -77,6 +77,18 @@ describe('validarManifiesto (verdad.json de un carro)', () => {
     expect(validarManifiesto({ dano: false, fotos: [{ archivo: 'a.JPG', angulo: 'frontal', danos: [] }] }, 'c2')).toBeTruthy();
   });
 
+  it('ignora las claves que no conoce (por ejemplo «nota» en un daño, en una foto o en el carro) y la nota no cambia nada', () => {
+    const con = { ...bueno(), nota: 'revisado a mano', comentario: 'x' } as unknown as Manifiesto;
+    (con.fotos[0] as unknown as Record<string, unknown>).nota = 'foto revisada';
+    (con.fotos[0]!.danos[0] as unknown as Record<string, unknown>).nota = 'añadido tras corrida';
+    const validado = validarManifiesto(con, 'c1');
+    expect(validado.fotos[0]!.danos[0]).toMatchObject({ tipo: 'rayon', nota: 'añadido tras corrida' });
+    // el daño con nota se evalúa igual que sin ella
+    const sinNota = bueno();
+    const hallazgo: Hallazgo = { fotoId: 'frontal.jpg', tipo: 'rayon', zona: zonaDeCelda('top-left'), confianza: 0.9, celda: 'top-left' };
+    expect(evaluarCaso({ caso: con, hallazgos: [hallazgo] })).toEqual(evaluarCaso({ caso: sinNota, hallazgos: [hallazgo] }));
+  });
+
   it('«grupo» es opcional: sin él es «ajuste»; solo «ajuste» o «examen»', () => {
     expect(grupoDe(validarManifiesto(bueno(), 'c1'))).toBe('ajuste');
     for (const grupo of ['ajuste', 'examen'] as const) expect(grupoDe(validarManifiesto({ ...bueno(), grupo }, 'c1'))).toBe(grupo);
