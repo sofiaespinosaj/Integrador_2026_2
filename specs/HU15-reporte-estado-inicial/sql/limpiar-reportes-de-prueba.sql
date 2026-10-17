@@ -18,7 +18,7 @@
 --   · Supabase no deja borrar objetos con SQL (hay que usar el panel de Storage o la API); por eso la consulta A2 te lista las rutas.
 --   · LOS CLONES COMPARTEN ARCHIVOS: un servicio creado con clonar-inspeccion-para-prueba.sql apunta a los MISMOS objetos que la inspección de
 --     origen. Borrar de Storage una ruta que usa otra inspección rompe esas fotos. La columna «usada_por_otras» de A2 te dice cuáles NO tocar.
---   · Por eso, por defecto, se CONSERVAN los dos servicios de origen de los clones (12bf2e46… y 402d468a…, las dos inspecciones del Getz FCU207).
+--   · Por eso, por defecto, se CONSERVAN los dos servicios de origen de los clones (PEGA-AQUI-EL-ID-DEL-SERVICIO-ORIGEN-1 y PEGA-AQUI-EL-ID-DEL-SERVICIO-ORIGEN-2, las dos inspecciones del carro de prueba PEGA-AQUI-LA-PLACA).
 --
 -- CÓMO SE IDENTIFICAN «TUS» SERVICIOS DE PRUEBA (los tres criterios a la vez):
 --   1. por CORREO de tus cuentas (cliente y conductor de prueba): auth.users.email → clientes.user_id / conductores.user_id → servicios;
@@ -34,12 +34,12 @@ select u.id as user_id, u.email,
        (select count(*) from clientes c where c.user_id = u.id) as perfil_cliente,
        (select count(*) from conductores d where d.user_id = u.id) as perfil_conductor
   from auth.users u
- where lower(u.email) = any (array['PEGA-AQUI-EL-CORREO-DE-TU-CUENTA-CLIENTE-DE-PRUEBA', 'juan.molina28801@ucaldas.edu.co']);
+ where lower(u.email) = any (array['PEGA-AQUI-EL-CORREO-DE-TU-CUENTA-CLIENTE-DE-PRUEBA', 'PEGA-AQUI-EL-CORREO-DEL-CONDUCTOR-DE-PRUEBA']);
 
 -- ───────────── PARTE A1 · qué se borraría, servicio por servicio, con conteos (solo lectura) ─────────────
 with parametros as (
-  select array['PEGA-AQUI-EL-CORREO-DE-TU-CUENTA-CLIENTE-DE-PRUEBA', 'juan.molina28801@ucaldas.edu.co']::text[] as correos,
-         array['12bf2e46-0a0d-4f37-8092-76eb6707dac3', '402d468a-4154-4559-a875-df516f7a69c5']::uuid[] as conservar,
+  select array['PEGA-AQUI-EL-CORREO-DE-TU-CUENTA-CLIENTE-DE-PRUEBA', 'PEGA-AQUI-EL-CORREO-DEL-CONDUCTOR-DE-PRUEBA']::text[] as correos,
+         array['PEGA-AQUI-EL-ID-DEL-SERVICIO-ORIGEN-1', 'PEGA-AQUI-EL-ID-DEL-SERVICIO-ORIGEN-2']::uuid[] as conservar,
          true as solo_marcados
 ),
 cuentas as (
@@ -65,8 +65,8 @@ select m.id as servicio_id, m.estado, m.direccion_recogida, m.fecha_hora_recogid
 -- ───────────── PARTE A2 · archivos del bucket que quedarían huérfanos (solo lectura) ─────────────
 -- «usada_por_otras» > 0 = esa misma ruta la usa una inspección que NO se borra (p. ej. el servicio de origen de un clon): NO la borres de Storage.
 with parametros as (
-  select array['PEGA-AQUI-EL-CORREO-DE-TU-CUENTA-CLIENTE-DE-PRUEBA', 'juan.molina28801@ucaldas.edu.co']::text[] as correos,
-         array['12bf2e46-0a0d-4f37-8092-76eb6707dac3', '402d468a-4154-4559-a875-df516f7a69c5']::uuid[] as conservar,
+  select array['PEGA-AQUI-EL-CORREO-DE-TU-CUENTA-CLIENTE-DE-PRUEBA', 'PEGA-AQUI-EL-CORREO-DEL-CONDUCTOR-DE-PRUEBA']::text[] as correos,
+         array['PEGA-AQUI-EL-ID-DEL-SERVICIO-ORIGEN-1', 'PEGA-AQUI-EL-ID-DEL-SERVICIO-ORIGEN-2']::uuid[] as conservar,
          true as solo_marcados
 ),
 cuentas as (
@@ -95,8 +95,8 @@ begin;
 
 create temp table _mios on commit drop as
 with parametros as (
-  select array['PEGA-AQUI-EL-CORREO-DE-TU-CUENTA-CLIENTE-DE-PRUEBA', 'juan.molina28801@ucaldas.edu.co']::text[] as correos,
-         array['12bf2e46-0a0d-4f37-8092-76eb6707dac3', '402d468a-4154-4559-a875-df516f7a69c5']::uuid[] as conservar,
+  select array['PEGA-AQUI-EL-CORREO-DE-TU-CUENTA-CLIENTE-DE-PRUEBA', 'PEGA-AQUI-EL-CORREO-DEL-CONDUCTOR-DE-PRUEBA']::text[] as correos,
+         array['PEGA-AQUI-EL-ID-DEL-SERVICIO-ORIGEN-1', 'PEGA-AQUI-EL-ID-DEL-SERVICIO-ORIGEN-2']::uuid[] as conservar,
          true as solo_marcados
 ),
 cuentas as (

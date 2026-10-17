@@ -12,19 +12,19 @@
 --   · Se corre en el SQL Editor (rol postgres). Si el resultado final no cuadra, usa rollback en vez de commit.
 --
 -- Cómo usarlo:
---   1. PASO 1 (solo lectura): confirma que la inspección origen es la del carro azul (placa FCU207) y cuántas fotos confirmadas tiene.
+--   1. PASO 1 (solo lectura): confirma que la inspección origen es la del carro de prueba (placa PEGA-AQUI-LA-PLACA) y cuántas fotos confirmadas tiene.
 --   2. PASO 2: crea el servicio, la inspección y copia las fotos. Revisa la tabla que devuelve al final; si todo cuadra, commit.
 --   3. Limpieza al terminar: PASO 3.
 
 -- ───────────── PASO 1 · la inspección origen (solo lectura) ─────────────
--- Debe salir placa FCU207 y 12 fotos confirmadas (una por ángulo).
+-- Debe salir placa PEGA-AQUI-LA-PLACA y 12 fotos confirmadas (una por ángulo).
 select i.id as inspeccion_id, i.servicio_id, i.estado, v.placa,
        count(f.id) filter (where f.estado = 'confirmada') as fotos_confirmadas
   from inspecciones i
   join servicios s on s.id = i.servicio_id
   join vehiculos v on v.id = s.vehiculo_id
   left join inspeccion_fotos f on f.inspeccion_id = i.id
- where i.id = 'b41d1f9a-e6ba-4572-a1e2-e8060ba30e86'
+ where i.id = 'PEGA-AQUI-EL-ID-DE-LA-INSPECCION-ORIGEN'
  group by i.id, i.servicio_id, i.estado, v.placa;
 
 -- ───────────── PASO 2 · crear servicio + inspección + fotos (cambia los uuid solo si hace falta) ─────────────
@@ -34,9 +34,9 @@ create temp table _clon (servicio_id uuid, inspeccion_id uuid) on commit drop;
 
 do $$
 declare
-  c_origen    constant uuid := 'b41d1f9a-e6ba-4572-a1e2-e8060ba30e86';  -- inspección con las fotos del carro azul (FCU207)
-  c_cliente   constant uuid := '158952ca-beec-4362-bb85-e246baead410';  -- cliente del vehículo FCU207
-  c_conductor constant uuid := 'b977bd6f-096a-49b3-921b-64b5c43d9f89';  -- juan.molina28801@ucaldas.edu.co
+  c_origen    constant uuid := 'PEGA-AQUI-EL-ID-DE-LA-INSPECCION-ORIGEN';  -- inspección con las fotos del carro de prueba (PEGA-AQUI-LA-PLACA)
+  c_cliente   constant uuid := 'PEGA-AQUI-EL-ID-DEL-CLIENTE';  -- cliente del vehículo PEGA-AQUI-LA-PLACA
+  c_conductor constant uuid := 'PEGA-AQUI-EL-ID-DEL-CONDUCTOR';  -- PEGA-AQUI-EL-CORREO-DEL-CONDUCTOR-DE-PRUEBA
   v_usuario   uuid;
   v_servicio  uuid;
   v_inspeccion uuid;
@@ -60,7 +60,7 @@ begin
   )
   values (
     c_cliente,
-    (select v.id from vehiculos v where v.cliente_id = c_cliente and v.placa = 'FCU207' limit 1),
+    (select v.id from vehiculos v where v.cliente_id = c_cliente and v.placa = 'PEGA-AQUI-LA-PLACA' limit 1),
     (select t.id from tipos_lavado t where t.activo order by t.id limit 1),
     c_conductor,
     'inspeccion_inicial',

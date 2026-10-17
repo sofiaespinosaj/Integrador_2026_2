@@ -20,10 +20,10 @@ const PLANTILLA = [
 ].map(([id, obligatorio], i) => ({ id: id as string, obligatorio: obligatorio as boolean, orden: i + 1 }));
 
 describe('leerEntorno', () => {
-  const base = { HU15_CLIENTE_CORREO: ' Cliente.Prueba@Example.com ', HU15_CONDUCTOR_CORREO: 'juan.conductor@example.com', HU15_PLACA: 'djp744' };
+  const base = { HU15_CLIENTE_CORREO: ' Cliente.Prueba@Example.com ', HU15_CONDUCTOR_CORREO: 'juan.conductor@example.com', HU15_PLACA: 'abc123' };
 
   it('normaliza correos (minúsculas, sin espacios) y la placa (mayúsculas) y usa el puerto 3000 por defecto', () => {
-    expect(leerEntorno(base)).toEqual({ clienteCorreo: 'cliente.prueba@example.com', conductorCorreo: 'juan.conductor@example.com', placa: 'DJP744', api: 'http://localhost:3000' });
+    expect(leerEntorno(base)).toEqual({ clienteCorreo: 'cliente.prueba@example.com', conductorCorreo: 'juan.conductor@example.com', placa: 'ABC123', api: 'http://localhost:3000' });
   });
 
   it('acepta HU15_API_URL local (localhost o 127.0.0.1, con puerto) y le quita la barra final', () => {
@@ -39,18 +39,18 @@ describe('leerEntorno', () => {
 
   it('lo que falta se nombra (solo nombres de variables, nunca valores)', () => {
     try {
-      leerEntorno({ HU15_PLACA: 'DJP744' });
+      leerEntorno({ HU15_PLACA: 'ABC123' });
       throw new Error('debió fallar');
     } catch (e) {
       expect(e).toBeInstanceOf(ErrorServicioPrueba);
       expect((e as Error).message).toMatch(/HU15_CLIENTE_CORREO/);
       expect((e as Error).message).toMatch(/HU15_CONDUCTOR_CORREO/);
-      expect((e as Error).message).not.toMatch(/DJP744/);
+      expect((e as Error).message).not.toMatch(/ABC123/);
     }
   });
 
   it('rechaza correos o placa mal formados y que el cliente y el conductor sean la misma cuenta', () => {
-    for (const cambio of [{ HU15_CLIENTE_CORREO: 'no es un correo' }, { HU15_CONDUCTOR_CORREO: 'a@b' }, { HU15_PLACA: 'DJP-744' }, { HU15_PLACA: 'DJ7441' }, { HU15_CONDUCTOR_CORREO: 'CLIENTE.prueba@example.com' }]) {
+    for (const cambio of [{ HU15_CLIENTE_CORREO: 'no es un correo' }, { HU15_CONDUCTOR_CORREO: 'a@b' }, { HU15_PLACA: 'ABC-123' }, { HU15_PLACA: 'AB1234' }, { HU15_CONDUCTOR_CORREO: 'CLIENTE.prueba@example.com' }]) {
       expect(() => leerEntorno({ ...base, ...cambio }), JSON.stringify(cambio)).toThrow(ErrorServicioPrueba);
     }
   });

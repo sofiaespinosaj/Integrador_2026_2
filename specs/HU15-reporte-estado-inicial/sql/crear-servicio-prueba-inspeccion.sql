@@ -23,8 +23,8 @@ begin;
 
 with datos as (
   select
-    '158952ca-beec-4362-bb85-e246baead410'::uuid as cliente_id,    -- vehículo FCU207
-    'b977bd6f-096a-49b3-921b-64b5c43d9f89'::uuid as conductor_id   -- juan.molina28801@ucaldas.edu.co
+    'PEGA-AQUI-EL-ID-DEL-CLIENTE'::uuid as cliente_id,    -- vehículo PEGA-AQUI-LA-PLACA
+    'PEGA-AQUI-EL-ID-DEL-CONDUCTOR'::uuid as conductor_id   -- PEGA-AQUI-EL-CORREO-DEL-CONDUCTOR-DE-PRUEBA
 )
 insert into servicios (
   cliente_id, vehiculo_id, tipo_lavado_id, conductor_id, estado,
