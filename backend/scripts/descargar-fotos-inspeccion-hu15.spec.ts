@@ -4,7 +4,7 @@ import { ErrorDescarga, manifiestoBorrador, nombresDeArchivo, validarEntrada } f
 
 // HU15 · T29/T30. Reglas del script que baja las fotos de UNA inspección a una carpeta fuera del repo. Sin red ni base: solo las funciones puras y el
 // contrato de la fuente (de solo lectura, sin imprimir rutas ni llaves).
-const ID = '16b8bc76-c834-49c1-a3cd-caa9275ea5d6';
+const ID = '44444444-4444-4444-8444-444444444444';
 
 describe('validarEntrada', () => {
   it('un UUID y una carpeta → pasa (el id se pone en minúsculas)', () => {

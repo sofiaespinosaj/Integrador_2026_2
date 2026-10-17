@@ -107,7 +107,7 @@ async function http_(metodo, ruta, { token, cuerpo } = {}) {
   const res = await fetch(API + ruta, {
     method: metodo,
     headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}), ...(cuerpo !== undefined ? { 'Content-Type': 'application/json' } : {}) },
-    body: cuerpo !== undefined ? JSON.stringify(cuerpo) : undefined,
+    ...(cuerpo !== undefined ? { body: JSON.stringify(cuerpo) } : {}),
     signal: AbortSignal.timeout(30_000),
   });
   let body = null;

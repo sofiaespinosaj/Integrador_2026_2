@@ -168,23 +168,25 @@ export function ubicacionDelCentro(zona, real) {
 // `hallazgos` de la salida: cada uno con su celda, su confianza y si tiene PAREJA en la verdad (para el desglose por foto).
 // Asignación de peso máximo entre filas (daños) y columnas (hallazgos): para cada fila, la columna que le toca (o -1). Algoritmo húngaro (e-maxx), O(n²·m): sirve para
 // cualquier tamaño de este problema (a lo sumo 20 daños y 10 hallazgos por foto y tipo). Si hay más filas que columnas, resuelve la traspuesta.
+const lleno = (n, valor) => Array.from({ length: n }, () => valor);
+
 function asignarMaximo(pesos) {
   const n = pesos.length;
   const m = n === 0 ? 0 : pesos[0].length;
-  if (n === 0 || m === 0) return new Array(n).fill(-1);
+  if (n === 0 || m === 0) return lleno(n, -1);
   const traspuesta = n > m;
   const costo = traspuesta ? Array.from({ length: m }, (_f, j) => Array.from({ length: n }, (_c, i) => -pesos[i][j])) : pesos.map((fila) => fila.map((x) => -x));
   const N = costo.length;
   const M = costo[0].length;
-  const u = new Array(N + 1).fill(0);
-  const v = new Array(M + 1).fill(0);
-  const p = new Array(M + 1).fill(0);
-  const via = new Array(M + 1).fill(0);
+  const u = lleno(N + 1, 0);
+  const v = lleno(M + 1, 0);
+  const p = lleno(M + 1, 0);
+  const via = lleno(M + 1, 0);
   for (let i = 1; i <= N; i++) {
     p[0] = i;
     let j0 = 0;
-    const minimo = new Array(M + 1).fill(Infinity);
-    const usado = new Array(M + 1).fill(false);
+    const minimo = lleno(M + 1, Infinity);
+    const usado = lleno(M + 1, false);
     do {
       usado[j0] = true;
       const i0 = p[j0];
@@ -216,7 +218,7 @@ function asignarMaximo(pesos) {
       j0 = j1;
     } while (j0 !== 0);
   }
-  const resultado = new Array(n).fill(-1);
+  const resultado = lleno(n, -1);
   for (let j = 1; j <= M; j++) {
     if (p[j] === 0) continue;
     if (traspuesta) resultado[j - 1] = p[j] - 1;
@@ -240,7 +242,7 @@ export function evaluarCaso({ caso, hallazgos, bandaDe }) {
 
   // EMPAREJAMIENTO por foto y tipo: la asignación entre daños y hallazgos que maximiza los bien ubicados, sin cambiar cuántos daños se detectan (siempre se empareja
   // tanto como se puede: el menor entre daños y hallazgos). Antes cada daño, en el orden de verdad.json, se quedaba con el mejor hallazgo libre y podía quitárselo a otro.
-  const asignado = new Array(entradas.length).fill(null);
+  const asignado = lleno(entradas.length, null);
   const grupos = new Map();
   entradas.forEach((e, k) => {
     const clave = JSON.stringify([e.foto, e.tipo]);

@@ -1,12 +1,11 @@
 import jpeg from 'jpeg-js';
 import { BUCKET, OBLIGATORIOS, borrarObjetosDeInspecciones, contarObjetos, dejarReporteAceptado, fotoDeRelleno } from './hu15-reporte-aceptado.mjs';
 
-// Consulta de PostgREST falsa: cada método devuelve la misma consulta, y al esperarla (o con maybeSingle) entrega `resultado`.
+// Consulta de PostgREST falsa: una promesa que entrega `resultado` al esperarla, con los métodos encadenables (cada uno devuelve la misma consulta) y maybeSingle.
 function consulta(resultado: unknown) {
-  const q: Record<string, unknown> = {};
+  const q = Object.assign(Promise.resolve({ data: resultado }), {} as Record<string, unknown>);
   for (const m of ['select', 'eq', 'neq', 'in']) q[m] = () => q;
   q.maybeSingle = async () => ({ data: resultado });
-  q.then = (ok: (v: unknown) => unknown) => Promise.resolve({ data: resultado }).then(ok);
   return q;
 }
 
