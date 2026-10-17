@@ -9,7 +9,7 @@ import { colores, tipografia } from '@/core/ui/tema';
 import { useAccionesReporte } from '@/features/reporte-inicial/application/useAccionesReporte';
 import { useReporteInicial } from '@/features/reporte-inicial/application/useReporteInicial';
 import { accionesConductor } from '@/features/reporte-inicial/domain/acciones';
-import { hallazgosDeFoto, numerarHallazgos } from '@/features/reporte-inicial/domain/hallazgos';
+import { TEXTO_ZONAS_APROXIMADAS, hallazgosDeFoto, hayHallazgosDeIa, numerarHallazgos } from '@/features/reporte-inicial/domain/hallazgos';
 import { etiquetaEstado, resumenTexto } from '@/features/reporte-inicial/domain/textos';
 import { reporteApi } from '@/features/reporte-inicial/infrastructure/reporteApi';
 import { FormularioHallazgo } from '@/features/reporte-inicial/presentation/FormularioHallazgo';
@@ -117,6 +117,7 @@ export default function ReporteInicialScreen() {
           </View>
         ) : null}
         {a.mensaje ? <Aviso tipo="info" texto={a.mensaje} /> : null}
+        {a.fase !== 'generando' && hayHallazgosDeIa(vista.hallazgos) ? <Aviso tipo="info" texto={TEXTO_ZONAS_APROXIMADAS} /> : null}
         {a.comentarioAnterior ? <Aviso tipo="info" texto={`Lo que dijo el cliente: ${a.comentarioAnterior}`} /> : null}
         {comentarioDelCliente ? <Aviso tipo="info" texto={`Comentario del cliente: ${comentarioDelCliente}`} /> : null}
 

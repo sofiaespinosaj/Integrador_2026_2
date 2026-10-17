@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import {
   TEXTO_SIN_HALLAZGOS,
   TEXTO_SIN_HALLAZGOS_FOTO,
+  TEXTO_ZONAS_APROXIMADAS,
+  hayHallazgosDeIa,
   esBajaConfianza,
   etiquetaDeFoto,
   etiquetaFoto,
@@ -140,6 +142,22 @@ describe('etiquetaAccesibleHallazgo', () => {
     for (const raro of [{ etiquetaTipo: undefined }, { estado: undefined }, { banda: undefined, zona: undefined }, { textoBanda: 'null' }]) {
       expect(etiquetaAccesibleHallazgo(h(raro as never), 1)).not.toMatch(FEO);
     }
+  });
+});
+
+describe('aviso de zonas aproximadas al inicio del reporte', () => {
+  it('dice que la marca puede no coincidir con el daño y que se lea la descripción del hallazgo', () => {
+    expect(TEXTO_ZONAS_APROXIMADAS).toBe(
+      'Las zonas marcadas por la IA son aproximadas y pueden no coincidir exactamente con el daño: indican en qué parte de la foto está. Para saber qué es y dónde, lee la descripción de cada hallazgo.',
+    );
+  });
+
+  it('se muestra solo si hay algún hallazgo propuesto por la IA (no en un reporte hecho a mano)', () => {
+    const h = (origen: string) => ({ origen }) as never;
+    expect(hayHallazgosDeIa([h('conductor'), h('ia')])).toBe(true);
+    expect(hayHallazgosDeIa([h('conductor'), h('cliente')])).toBe(false);
+    expect(hayHallazgosDeIa([])).toBe(false);
+    expect(hayHallazgosDeIa(undefined as never)).toBe(false);
   });
 });
 

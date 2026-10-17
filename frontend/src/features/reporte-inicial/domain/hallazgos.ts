@@ -8,6 +8,12 @@ import type { FotoVista, HallazgoVista } from './tipos';
 export const TEXTO_SIN_HALLAZGOS = 'No hay daños registrados en este reporte.';
 // Debajo de UNA foto sin hallazgos (la lista por foto de la pantalla del conductor).
 export const TEXTO_SIN_HALLAZGOS_FOTO = 'Sin hallazgos en esta foto.';
+// Al inicio del reporte del conductor: la zona que marca la IA es aproximada (puede no coincidir con el daño); lo que vale es la descripción del hallazgo.
+export const TEXTO_ZONAS_APROXIMADAS =
+  'Las zonas marcadas por la IA son aproximadas y pueden no coincidir exactamente con el daño: indican en qué parte de la foto está. Para saber qué es y dónde, lee la descripción de cada hallazgo.';
+// El aviso solo tiene sentido si la IA propuso algo (un reporte hecho a mano no lo lleva).
+export const hayHallazgosDeIa = (hallazgos: readonly Pick<HallazgoVista, 'origen'>[] | null | undefined): boolean =>
+  Array.isArray(hallazgos) && hallazgos.some((h) => h.origen === 'ia');
 export const TEXTO_SIN_ZONA = 'Sin zona marcada';
 
 export interface HallazgoNumerado {

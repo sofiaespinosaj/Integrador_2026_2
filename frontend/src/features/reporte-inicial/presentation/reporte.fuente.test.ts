@@ -160,6 +160,11 @@ describe('ruta /reporte-inicial/[servicioId]', () => {
     for (const p of ['<FotoConZonas', '<ListaHallazgos', '<FormularioHallazgo']) expect(codigo, p).toContain(p);
   });
 
+  it('al inicio, antes de las fotos, avisa que las zonas de la IA son aproximadas y que se lea la descripción (solo si hay hallazgos de IA)', () => {
+    expect(codigo).toMatch(/hayHallazgosDeIa\(vista\.hallazgos\)[\s\S]{0,120}<Aviso tipo="info" texto=\{TEXTO_ZONAS_APROXIMADAS\}/);
+    expect(codigo.indexOf('TEXTO_ZONAS_APROXIMADAS}')).toBeLessThan(codigo.indexOf('vista.fotos.map('));
+  });
+
   it('los hallazgos de cada foto se muestran DEBAJO de esa foto (no en una lista larga al final): el conductor no tiene que subir y bajar', () => {
     const bloque = /vista\.fotos\.map\(\(foto\) => \([\s\S]*?<FotoConZonas[\s\S]*?<ListaHallazgos[\s\S]*?fotoId=\{foto\.fotoId\}[\s\S]*?\)\)/.exec(codigo);
     expect(bloque, 'ListaHallazgos con fotoId dentro del recorrido de las fotos').not.toBeNull();
