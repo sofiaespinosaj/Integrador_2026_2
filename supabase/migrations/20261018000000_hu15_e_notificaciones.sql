@@ -5,8 +5,8 @@
 --   1. Crea public.notificaciones: una fila por aviso a un usuario (al cliente cuando le envían el reporte; al conductor cuando el cliente no lo
 --      acepta). Textos fijos del backend, sin datos personales. user_id SIN FK a auth.users (misma regla de HU33: el uuid puede quedar
 --      huérfano al anonimizar). servicio_id con ON DELETE CASCADE: borrar el servicio borra sus notificaciones (como inspecciones y reportes).
---   2. Permisos: el backend (service_role) solo SELECT e INSERT. El usuario (authenticated) LEE las suyas (RLS) y solo puede marcar leida_at
---      (privilegio por columna). Nadie las borra desde la API; no se vacían.
+--   2. Permisos: el backend (service_role) SELECT, INSERT y UPDATE solo de leida_at (privilegio por columna): la app lista y marca leídas por el
+--      backend. El usuario (authenticated) solo LEE las suyas (RLS), lo justo para recibirlas por Realtime. Nadie las borra desde la API; no se vacían.
 --   3. Trigger: leida_at la pone la base (now()) la primera vez y ya no cambia ni vuelve a NULL; ninguna otra columna cambia.
 --   4. Realtime: la tabla entra en la publicación supabase_realtime (como «mensajes» del chat) para que la app reciba el aviso al instante.
 --      Supabase Realtime respeta la RLS: cada usuario solo recibe las suyas.
@@ -49,19 +49,14 @@ comment on column public.notificaciones.leida_at is 'HU15: hora del SERVIDOR (la
 alter table public.notificaciones enable row level security;
 revoke all on table public.notificaciones from public, anon, authenticated, service_role;
 grant select, insert on table public.notificaciones to service_role;
+grant update (leida_at) on table public.notificaciones to service_role;
 grant select on table public.notificaciones to authenticated;
-grant update (leida_at) on table public.notificaciones to authenticated;
 
 drop policy if exists "destinatario_lee_notificaciones" on public.notificaciones;
 create policy "destinatario_lee_notificaciones" on public.notificaciones
   for select to authenticated
   using (user_id = (select auth.uid()));
 
-drop policy if exists "destinatario_marca_leida_notificaciones" on public.notificaciones;
-create policy "destinatario_marca_leida_notificaciones" on public.notificaciones
-  for update to authenticated
-  using (user_id = (select auth.uid()))
-  with check (user_id = (select auth.uid()));
 
 -- 3. Trigger -------------------------------------------------------------------------
 create or replace function public.hu15_notificacion_antes_update()

@@ -29,7 +29,7 @@ function montar(limitador: Pick<LimitadorReportes, 'exigir'> = { exigir: vi.fn()
     casos.crear as never, casos.obtener as never, casos.auditar as never, casos.agregar as never, casos.enviar as never,
     casos.ajustar as never, casos.responder as never, casos.visto as never, casos.url as never, limitador as never,
   );
-  const pendientes = new ReportesPendientesController(casos.pendientes as never, casos.avisos as never, limitador as never);
+  const pendientes = new ReportesPendientesController(casos.pendientes as never, casos.avisos as never, limitador as never, caso([]) as never, caso(undefined) as never);
   const res = () => ({ status: vi.fn() });
   return { casos, controlador, pendientes, res };
 }

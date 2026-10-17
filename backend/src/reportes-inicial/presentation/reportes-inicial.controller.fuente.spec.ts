@@ -34,6 +34,8 @@ const RUTAS_REPORTE = [
 const RUTAS_LISTAS = [
   ['pendientes', RequestMethod.GET, 'pendientes'],
   ['avisos', RequestMethod.GET, 'avisos'],
+  ['notificaciones', RequestMethod.GET, 'notificaciones'],
+  ['leida', RequestMethod.POST, 'notificaciones/:id/leida'],
 ] as const;
 
 describe('rutas', () => {
@@ -51,7 +53,7 @@ describe('rutas', () => {
     }
   });
 
-  it('el de las listas tiene exactamente «pendientes» y «avisos»', () => {
+  it('el de las listas tiene exactamente «pendientes», «avisos» y la bandeja de notificaciones (D13)', () => {
     const metodos = Object.getOwnPropertyNames(ReportesPendientesController.prototype).filter((m) => m !== 'constructor');
     expect(metodos.sort()).toEqual(RUTAS_LISTAS.map((r) => r[0]).sort());
     for (const [metodo, verbo, ruta] of RUTAS_LISTAS) {

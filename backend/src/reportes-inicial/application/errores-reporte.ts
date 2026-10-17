@@ -12,6 +12,7 @@ export const ERRORES_REPORTE = {
   // Acceso
   NO_ENCONTRADO: { estado: 404, mensaje: 'No encontramos este servicio' },
   REPORTE_NO_ENCONTRADO: { estado: 404, mensaje: 'No encontramos este reporte' },
+  NOTIFICACION_NO_ENCONTRADA: { estado: 404, mensaje: 'No encontramos esta notificación' },
   PROHIBIDO: { estado: 403, mensaje: 'No tienes permiso para esta operación' },
   // Estado
   ESTADO_SERVICIO_INVALIDO: { estado: 409, mensaje: 'El reporte inicial solo se hace con el servicio en inspección inicial' },

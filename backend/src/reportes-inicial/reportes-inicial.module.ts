@@ -12,7 +12,8 @@ import { LectorFotos } from './application/lector-fotos.js';
 import { ListarAvisosConductorUseCase } from './application/listar-avisos-conductor.use-case.js';
 import { ListarPendientesClienteUseCase } from './application/listar-pendientes-cliente.use-case.js';
 import { MarcarVistoUseCase } from './application/marcar-visto.use-case.js';
-import { NotificadorReporte } from './application/notificador-reporte.js';
+import { BandejaNotificaciones, NotificadorReporte } from './application/notificador-reporte.js';
+import { ListarNotificacionesUseCase, MarcarNotificacionLeidaUseCase } from './application/notificaciones.use-cases.js';
 import { ObtenerReporteUseCase } from './application/obtener-reporte.use-case.js';
 import { ObtenerUrlFotoReporteUseCase } from './application/obtener-url-foto-reporte.use-case.js';
 import { ColaAnalisis, ProcesadorReportes } from './application/procesador-reportes.service.js';
@@ -40,7 +41,11 @@ import { ReportesPendientesController } from './presentation/reportes-pendientes
     { provide: ReportesRepositorio, useFactory: (config: ConfigService) => new SupabaseReportesRepositorio(crearClienteAdmin(config)), inject: [ConfigService] },
     { provide: AlmacenFotos, useClass: SupabaseAlmacenFotos },
     // HU15 · D13: notificaciones del reporte (tabla de la migración E, en Realtime).
-    { provide: NotificadorReporte, useFactory: (config: ConfigService) => new SupabaseNotificadorReporte(crearClienteAdmin(config)), inject: [ConfigService] },
+    { provide: SupabaseNotificadorReporte, useFactory: (config: ConfigService) => new SupabaseNotificadorReporte(crearClienteAdmin(config)), inject: [ConfigService] },
+    { provide: NotificadorReporte, useExisting: SupabaseNotificadorReporte },
+    { provide: BandejaNotificaciones, useExisting: SupabaseNotificadorReporte },
+    { provide: ListarNotificacionesUseCase, useFactory: (b: BandejaNotificaciones) => new ListarNotificacionesUseCase(b), inject: [BandejaNotificaciones] },
+    { provide: MarcarNotificacionLeidaUseCase, useFactory: (b: BandejaNotificaciones) => new MarcarNotificacionLeidaUseCase(b), inject: [BandejaNotificaciones] },
     // Detector y límites según el entorno (T26): apagado salvo DANOS_IA_ACTIVA=true con las tres VISION_* completas y válidas. Se calcula una vez.
     {
       provide: ConfiguracionDanosToken,

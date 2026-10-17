@@ -20,7 +20,8 @@ select jsonb_build_object(
          || (case when has_table_privilege('authenticated', 'public.notificaciones', 'INSERT') then 'I' else '' end)
          || (case when has_table_privilege('authenticated', 'public.notificaciones', 'DELETE') then 'D' else '' end),
     'authenticated_update_leida_at', has_column_privilege('authenticated', 'public.notificaciones', 'leida_at', 'UPDATE'),
-    'authenticated_update_texto', has_column_privilege('authenticated', 'public.notificaciones', 'texto', 'UPDATE'),
+    'service_role_update_leida_at', has_column_privilege('service_role', 'public.notificaciones', 'leida_at', 'UPDATE'),
+    'service_role_update_texto', has_column_privilege('service_role', 'public.notificaciones', 'texto', 'UPDATE'),
     'service_role', (case when has_table_privilege('service_role', 'public.notificaciones', 'SELECT') then 'S' else '' end)
          || (case when has_table_privilege('service_role', 'public.notificaciones', 'INSERT') then 'I' else '' end)
          || (case when has_table_privilege('service_role', 'public.notificaciones', 'UPDATE') then 'U' else '' end)
@@ -31,13 +32,14 @@ select jsonb_build_object(
     to_regclass('public.notificaciones') is not null
     and exists (select 1 from pg_constraint k where k.contype = 'f' and k.conrelid = 'public.notificaciones'::regclass and k.confrelid = 'public.servicios'::regclass and k.confdeltype = 'c')
     and (select c.relrowsecurity from pg_class c where c.oid = 'public.notificaciones'::regclass)
-    and (select count(*) from pg_policies p where p.schemaname = 'public' and p.tablename = 'notificaciones') = 2
+    and (select count(*) from pg_policies p where p.schemaname = 'public' and p.tablename = 'notificaciones') = 1
     and not has_table_privilege('anon', 'public.notificaciones', 'SELECT')
     and has_table_privilege('authenticated', 'public.notificaciones', 'SELECT')
     and not has_table_privilege('authenticated', 'public.notificaciones', 'INSERT')
     and not has_table_privilege('authenticated', 'public.notificaciones', 'DELETE')
-    and has_column_privilege('authenticated', 'public.notificaciones', 'leida_at', 'UPDATE')
-    and not has_column_privilege('authenticated', 'public.notificaciones', 'texto', 'UPDATE')
+    and not has_column_privilege('authenticated', 'public.notificaciones', 'leida_at', 'UPDATE')
+    and has_column_privilege('service_role', 'public.notificaciones', 'leida_at', 'UPDATE')
+    and not has_column_privilege('service_role', 'public.notificaciones', 'texto', 'UPDATE')
     and has_table_privilege('service_role', 'public.notificaciones', 'INSERT')
     and not has_table_privilege('service_role', 'public.notificaciones', 'DELETE')
     and (select count(*) from pg_trigger t where t.tgrelid = 'public.notificaciones'::regclass and t.tgname in ('hu15_notificacion_upd', 'hu15_notificacion_trunc')) = 2
