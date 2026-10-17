@@ -5,11 +5,13 @@ import { Aviso } from '@/core/ui/Aviso';
 import { Boton } from '@/core/ui/Boton';
 import { CampoTexto } from '@/core/ui/CampoTexto';
 import { FondoLavado } from '@/core/ui/FondoLavado';
-import { colores, tipografia } from '@/core/ui/tema';
+import { colores, radio, tipografia } from '@/core/ui/tema';
 import { ErrorReporteApp, MENSAJE_GENERICO } from '@/features/reporte-inicial/domain/errores';
 import { hallazgosDeFoto, numerarHallazgos } from '@/features/reporte-inicial/domain/hallazgos';
 import {
   LIMITE_COMENTARIO_GENERAL,
+  PASOS_REVISION_CLIENTE,
+  resumenParaCliente,
   textoEstadoParaCliente,
   type BorradorRespuesta,
   type MarcaBorrador,
@@ -95,7 +97,7 @@ export default function ReporteClienteScreen() {
   const etiquetaDeTipo = (tipo: string) => OPCIONES_TIPO.find((o) => o.tipo === tipo)?.etiqueta ?? 'Otro daño';
 
   return (
-    <FondoLavado titulo="Reporte del vehículo" subtitulo="Estado inicial de tu vehículo" encabezadoFijo onVolver={() => router.back()}>
+    <FondoLavado titulo="Reporte del vehículo" subtitulo="Estado inicial de tu vehículo" encabezadoFijo sinTarjeta onVolver={() => router.back()}>
       {fase === 'cargando' ? (
         <View style={styles.centro}>
           <ActivityIndicator size="large" color={colores.azulMedio} />
@@ -115,30 +117,41 @@ export default function ReporteClienteScreen() {
         <View style={styles.pila}>
           {recargaFallida ? <Aviso tipo="info" texto="No pudimos actualizar el reporte. Revisa tu conexión; te mostramos lo último que conocíamos." /> : null}
           {textoEstado ? <Aviso tipo="info" texto={textoEstado} /> : null}
+          <Text style={styles.resumen}>{resumenParaCliente(vista.hallazgos)}</Text>
           {puedeResponder ? (
-            <Text style={styles.ayuda}>
-              Compara cada foto con tu vehículo. Las zonas marcadas son aproximadas: la lista de abajo dice en qué parte de la foto está cada daño. Lo que aceptes queda como constancia del estado
-              inicial de tu vehículo.
-            </Text>
+            <View style={styles.pasos}>
+              {PASOS_REVISION_CLIENTE.map((paso, i) => (
+                <View key={paso} style={styles.paso}>
+                  <Text style={styles.pasoNumero}>{i + 1}</Text>
+                  <Text style={styles.pasoTexto}>{paso}</Text>
+                </View>
+              ))}
+              <Text style={styles.ayudaPequena}>Las marcas sobre las fotos son aproximadas. Lo que aceptes queda como constancia del estado inicial de tu vehículo.</Text>
+            </View>
           ) : null}
 
           {vista.fotos.map((foto) => (
-            <FotoConZonas key={foto.fotoId} servicioId={servicioId} foto={foto} hallazgos={hallazgosDeFoto(numerados, foto.fotoId)} />
+            <View key={foto.fotoId} style={styles.bloque}>
+              <FotoConZonas servicioId={servicioId} foto={foto} hallazgos={hallazgosDeFoto(numerados, foto.fotoId)} />
+              <ListaHallazgos
+                hallazgos={vista.hallazgos}
+                fotoId={foto.fotoId}
+                paraCliente
+                auditable={false}
+                pie={
+                  puedeResponder
+                    ? (h) => <MarcaHallazgo marca={borrador.marcas[h.id] ?? MARCA_VACIA} deshabilitado={respuesta.enviando} onCambiar={(m) => cambiarMarca(h.id, m)} />
+                    : undefined
+                }
+              />
+            </View>
           ))}
-
-          <ListaHallazgos
-            hallazgos={vista.hallazgos}
-            fotos={vista.fotos}
-            auditable={false}
-            pie={
-              puedeResponder
-                ? (h) => <MarcaHallazgo marca={borrador.marcas[h.id] ?? MARCA_VACIA} deshabilitado={respuesta.enviando} onCambiar={(m) => cambiarMarca(h.id, m)} />
-                : undefined
-            }
-          />
 
           {puedeResponder ? (
             <>
+              <Text style={styles.seccion} accessibilityRole="header">
+                Tu respuesta
+              </Text>
               {borrador.agregados.length > 0 ? (
                 <View style={styles.bloque}>
                   <Text style={styles.seccion} accessibilityRole="header">
@@ -156,7 +169,7 @@ export default function ReporteClienteScreen() {
               {formularioAbierto ? (
                 <FormularioHallazgo fotos={vista.fotos} fotoInicial={null} guardando={false} error={null} onGuardar={agregar} onCancelar={() => setFormularioAbierto(false)} />
               ) : (
-                <Boton texto="Agregar lo que falta" variante="secundario" icono="plus-circle-outline" onPress={() => setFormularioAbierto(true)} deshabilitado={respuesta.enviando} />
+                <Boton texto="Agregar un daño que no aparece" variante="secundario" icono="plus-circle-outline" onPress={() => setFormularioAbierto(true)} deshabilitado={respuesta.enviando} />
               )}
 
               <CampoTexto
@@ -193,4 +206,10 @@ const styles = StyleSheet.create({
   agregado: { gap: 8 },
   agregadoTexto: { ...tipografia.cuerpoFuerte, color: colores.texto },
   ayuda: { ...tipografia.cuerpo, color: colores.textoSuave },
+  resumen: { ...tipografia.cuerpoFuerte, color: colores.texto },
+  pasos: { gap: 10, backgroundColor: colores.espuma, borderRadius: radio.campo, padding: 14 },
+  paso: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
+  pasoNumero: { ...tipografia.etiqueta, color: colores.blanco, backgroundColor: colores.azul, width: 24, height: 24, borderRadius: 12, textAlign: 'center', lineHeight: 24, overflow: 'hidden' },
+  pasoTexto: { ...tipografia.cuerpo, color: colores.texto, flex: 1 },
+  ayudaPequena: { ...tipografia.ayuda, color: colores.textoSuave },
 });

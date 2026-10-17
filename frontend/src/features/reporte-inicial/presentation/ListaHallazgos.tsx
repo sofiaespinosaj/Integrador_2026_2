@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { colores, radio, tipografia } from '@/core/ui/tema';
-import { TEXTO_SIN_HALLAZGOS, TEXTO_SIN_HALLAZGOS_FOTO, etiquetaDeFoto, hallazgosDeFoto, numerarHallazgos } from '../domain/hallazgos';
+import { TEXTO_SIN_DANOS_FOTO_CLIENTE, TEXTO_SIN_HALLAZGOS, TEXTO_SIN_HALLAZGOS_FOTO, etiquetaDeFoto, hallazgosDeFoto, numerarHallazgos } from '../domain/hallazgos';
 import type { FotoVista, HallazgoVista } from '../domain/tipos';
 import { FilaHallazgo } from './FilaHallazgo';
 
@@ -14,6 +14,8 @@ interface Props {
   fotos?: readonly FotoVista[];
   // Solo los de esta foto (opcional).
   fotoId?: string;
+  // La pantalla del cliente: textos en su idioma («Daños en esta foto»).
+  paraCliente?: boolean;
   // true = el conductor puede confirmar o descartar cada uno.
   auditable: boolean;
   // Id del hallazgo que tiene una operación en curso (deshabilita sus botones).
@@ -24,18 +26,18 @@ interface Props {
   pie?: (hallazgo: HallazgoVista) => ReactNode;
 }
 
-export function ListaHallazgos({ hallazgos, fotos, fotoId, auditable, ocupadoId = null, onConfirmar, onDescartar, pie }: Props) {
+export function ListaHallazgos({ hallazgos, fotos, fotoId, paraCliente = false, auditable, ocupadoId = null, onConfirmar, onDescartar, pie }: Props) {
   const numerados = numerarHallazgos(hallazgos);
   const visibles = fotoId === undefined ? numerados : hallazgosDeFoto(numerados, fotoId);
 
   return (
     <View style={styles.contenedor}>
       <Text style={styles.encabezado} accessibilityRole="header">
-        {fotoId === undefined ? `Hallazgos (${visibles.length})` : `Hallazgos de esta foto (${visibles.length})`}
+        {fotoId === undefined ? `Hallazgos (${visibles.length})` : paraCliente ? `Daños en esta foto (${visibles.length})` : `Hallazgos de esta foto (${visibles.length})`}
       </Text>
       {visibles.length === 0 ? (
         <View style={styles.vacio}>
-          <Text style={styles.vacioTexto}>{fotoId === undefined ? TEXTO_SIN_HALLAZGOS : TEXTO_SIN_HALLAZGOS_FOTO}</Text>
+          <Text style={styles.vacioTexto}>{fotoId === undefined ? TEXTO_SIN_HALLAZGOS : paraCliente ? TEXTO_SIN_DANOS_FOTO_CLIENTE : TEXTO_SIN_HALLAZGOS_FOTO}</Text>
         </View>
       ) : (
         visibles.map(({ hallazgo, numero }) => (

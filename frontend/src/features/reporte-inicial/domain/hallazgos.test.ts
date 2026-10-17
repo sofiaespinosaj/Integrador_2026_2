@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   TEXTO_SIN_HALLAZGOS,
   TEXTO_SIN_HALLAZGOS_FOTO,
+  TEXTO_SIN_DANOS_FOTO_CLIENTE,
   TEXTO_ZONAS_APROXIMADAS,
   hayHallazgosDeIa,
   esBajaConfianza,
@@ -172,6 +173,12 @@ describe('aviso de zonas aproximadas al inicio del reporte', () => {
     expect(hayHallazgosDeIa([h('conductor'), h('cliente')])).toBe(false);
     expect(hayHallazgosDeIa([])).toBe(false);
     expect(hayHallazgosDeIa(undefined as never)).toBe(false);
+  });
+});
+
+describe('TEXTO_SIN_DANOS_FOTO_CLIENTE', () => {
+  it('al cliente se le dice que su conductor no encontró daños en esa foto', () => {
+    expect(TEXTO_SIN_DANOS_FOTO_CLIENTE).toBe('Tu conductor no encontró daños en esta foto.');
   });
 });
 

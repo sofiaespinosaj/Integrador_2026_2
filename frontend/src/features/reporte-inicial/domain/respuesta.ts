@@ -52,6 +52,21 @@ export function construirEntradaRespuesta(aceptar: boolean, b: BorradorRespuesta
   };
 }
 
+// Pasos cortos al inicio de la pantalla del cliente.
+export const PASOS_REVISION_CLIENTE = [
+  'Mira cada foto. Tócala para verla en grande.',
+  'Debajo de cada foto están los daños que anotó tu conductor. Si alguno no coincide con tu vehículo, márcalo.',
+  'Al final, acepta el reporte o dinos que no estás de acuerdo.',
+] as const;
+
+// Resumen en palabras de lo que anotó el conductor: cuántos daños y en cuántas fotos.
+export function resumenParaCliente(hallazgos: readonly { fotoId: string }[] | null | undefined): string {
+  const lista = Array.isArray(hallazgos) ? hallazgos : [];
+  if (lista.length === 0) return 'Tu conductor no anotó daños en tu vehículo.';
+  const fotos = new Set(lista.map((h) => h.fotoId)).size;
+  return `Tu conductor anotó ${lista.length} ${lista.length === 1 ? 'daño' : 'daños'} en ${fotos} ${fotos === 1 ? 'foto' : 'fotos'}.`;
+}
+
 export const TEXTO_ACEPTADO_POR_CLIENTE = 'Aceptaste el reporte. Tu conductor ya puede llevar el vehículo al lavadero.';
 
 // Lo que lee el CLIENTE del estado del reporte. El cliente no ve borradores, así que los demás estados no tienen texto.

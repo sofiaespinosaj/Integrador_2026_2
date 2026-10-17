@@ -159,7 +159,13 @@ describe('ListaHallazgos', () => {
   it('debajo de una foto (con fotoId) el encabezado y el vacío hablan de ESA foto, no del reporte entero', () => {
     expect(codigo).toContain('TEXTO_SIN_HALLAZGOS_FOTO');
     expect(codigo).toContain('Hallazgos de esta foto');
-    expect(codigo).toMatch(/fotoId === undefined \? TEXTO_SIN_HALLAZGOS : TEXTO_SIN_HALLAZGOS_FOTO/);
+    expect(codigo).toContain('fotoId === undefined ? TEXTO_SIN_HALLAZGOS : paraCliente ? TEXTO_SIN_DANOS_FOTO_CLIENTE : TEXTO_SIN_HALLAZGOS_FOTO');
+  });
+
+  it('para el cliente, debajo de cada foto habla en su idioma: «Daños en esta foto» y, si no hay, que el conductor no encontró daños ahí', () => {
+    expect(codigo).toContain('paraCliente?: boolean');
+    expect(codigo).toContain('Daños en esta foto');
+    expect(codigo).toContain('TEXTO_SIN_DANOS_FOTO_CLIENTE');
   });
 
   it('tiene encabezado accesible y estado vacío con el texto del dominio', () => {

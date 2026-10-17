@@ -56,6 +56,25 @@ describe('pantalla del cliente', () => {
     for (const p of ['<FotoConZonas', '<ListaHallazgos', '<MarcaHallazgo', '<FormularioHallazgo']) expect(codigo, p).toContain(p);
   });
 
+  it('sin el recuadro blanco que envolvía todo: la pantalla usa el fondo de la app (sinTarjeta), como la del conductor', () => {
+    expect(codigo).toMatch(/<FondoLavado[^>]*sinTarjeta/);
+  });
+
+  it('los daños de cada foto van DEBAJO de esa foto (con su «No coincide»), no en una lista al final', () => {
+    const bloque = /vista\.fotos\.map\(\(foto\) => \([\s\S]*?<FotoConZonas[\s\S]*?<ListaHallazgos[\s\S]*?fotoId=\{foto\.fotoId\}[\s\S]*?\)\)/.exec(codigo);
+    expect(bloque, 'ListaHallazgos con fotoId dentro del recorrido de las fotos').not.toBeNull();
+    expect(bloque![0]).toContain('paraCliente');
+    expect(bloque![0]).toContain('<MarcaHallazgo');
+    expect(codigo.match(/<ListaHallazgos/g)).toHaveLength(1);
+  });
+
+  it('más amable: pasos cortos para revisar, un resumen en palabras y textos sencillos', () => {
+    expect(codigo).toContain('PASOS_REVISION_CLIENTE');
+    expect(codigo).toContain('resumenParaCliente(vista.hallazgos)');
+    expect(codigo).toContain('Agregar un daño que no aparece');
+    expect(codigo).toContain('Tu respuesta');
+  });
+
   it('el cliente NUNCA audita ni envía: la lista no es auditable y no usa las acciones del conductor', () => {
     expect(codigo).toContain('auditable={false}');
     expect(codigo).not.toMatch(/useAccionesReporte|\.auditarHallazgo\(|\.enviar\(|\.ajustar\(|\.crear\(/);

@@ -2,12 +2,32 @@ import { describe, expect, it } from 'vitest';
 import {
   LIMITE_COMENTARIO_GENERAL,
   MAXIMO_AGREGADOS,
+  PASOS_REVISION_CLIENTE,
   TEXTO_ACEPTADO_POR_CLIENTE,
+  resumenParaCliente,
   construirEntradaRespuesta,
   textoEstadoParaCliente,
   validarRespuestaCliente,
   type BorradorRespuesta,
 } from './respuesta';
+
+describe('textos amables para el cliente', () => {
+  it('tres pasos cortos para revisar el reporte (mirar, marcar, responder)', () => {
+    expect([...PASOS_REVISION_CLIENTE]).toEqual([
+      'Mira cada foto. Tócala para verla en grande.',
+      'Debajo de cada foto están los daños que anotó tu conductor. Si alguno no coincide con tu vehículo, márcalo.',
+      'Al final, acepta el reporte o dinos que no estás de acuerdo.',
+    ]);
+  });
+
+  it('un resumen en palabras de lo que anotó el conductor (singular y plural, y sin daños)', () => {
+    const h = (fotoId: string) => ({ fotoId }) as never;
+    expect(resumenParaCliente([])).toBe('Tu conductor no anotó daños en tu vehículo.');
+    expect(resumenParaCliente([h('a')])).toBe('Tu conductor anotó 1 daño en 1 foto.');
+    expect(resumenParaCliente([h('a'), h('a'), h('b')])).toBe('Tu conductor anotó 3 daños en 2 fotos.');
+    expect(resumenParaCliente(undefined as never)).toBe('Tu conductor no anotó daños en tu vehículo.');
+  });
+});
 
 // HU15 · T38 · RH15-28…32. La respuesta del CLIENTE al reporte: aceptar (con o sin correcciones) o «No estoy de acuerdo», que EXIGE detalle (un comentario, una marca
 // «no coincide» o algo agregado). Puro, en español, y lo que se manda al servidor sale solo de aquí.

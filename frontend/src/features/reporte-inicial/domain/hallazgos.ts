@@ -8,6 +8,8 @@ import type { FotoVista, HallazgoVista } from './tipos';
 export const TEXTO_SIN_HALLAZGOS = 'No hay daños registrados en este reporte.';
 // Debajo de UNA foto sin hallazgos (la lista por foto de la pantalla del conductor).
 export const TEXTO_SIN_HALLAZGOS_FOTO = 'Sin hallazgos en esta foto.';
+// Lo mismo, dicho al cliente.
+export const TEXTO_SIN_DANOS_FOTO_CLIENTE = 'Tu conductor no encontró daños en esta foto.';
 // Al inicio del reporte del conductor: la zona que marca la IA es aproximada (puede no coincidir con el daño); lo que vale es la descripción del hallazgo.
 export const TEXTO_ZONAS_APROXIMADAS =
   'Las zonas marcadas por la IA son aproximadas y pueden no coincidir exactamente con el daño: indican en qué parte de la foto está. Para saber qué es y dónde, lee la descripción de cada hallazgo.';
