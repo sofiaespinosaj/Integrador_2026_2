@@ -277,6 +277,46 @@ describe('evaluarCaso', () => {
     expect(evaluar([enCelda('right', 'a.jpg')], cerca).danos[0]).toMatchObject({ detectado: true, localizado: false, borde: false });
   });
 
+  // «Mismo lugar, tipo distinto» (dato aparte): un daño de la verdad PERDIDO por tipo (no hay un hallazgo de su tipo en esa foto) pero con un hallazgo de OTRO tipo en la
+  // celda de su centro (regla de borde incluida). No cambia detectado, ubicado, falsos positivos ni sin pareja.
+  describe('mismo lugar, tipo distinto', () => {
+    const abolladura = (zonaDelDano: [number, number, number, number]): Manifiesto => ({ dano: true, fotos: [{ archivo: 'f.jpg', angulo: 'frontal', danos: [{ tipo: 'abolladura', zona: zonaDelDano }] }] });
+
+    it('un daño perdido con un hallazgo de otro tipo en la celda de su centro lo anota, sin cambiar las métricas', () => {
+      // abolladura [0.4, 0.4, 0.1, 0.1] → centro (0,45; 0,45) → «center»
+      const e = evaluar([enCelda('center', 'f.jpg', 'rayon')], abolladura([0.4, 0.4, 0.1, 0.1]));
+      expect(e.danos[0]).toMatchObject({ detectado: false, localizado: false, mismoLugarTipoDistinto: { tipo: 'rayon', borde: false } });
+      expect(e.noCoincidentes).toBe(1);
+      expect(e.hallazgos![0]).toMatchObject({ pareja: false, borde: false });
+      expect(e.falsosPositivos).toEqual([]);
+    });
+
+    it('con la regla de borde: un hallazgo de otro tipo en la celda vecina a la línea también cuenta, y lo dice', () => {
+      // centro (0,3367; 0,45): «center», a 0,0034 de la línea; el hallazgo está en «left»
+      const e = evaluar([enCelda('left', 'f.jpg', 'rayon')], abolladura([0.3, 0.4, 0.0734, 0.1]));
+      expect(e.danos[0]).toMatchObject({ detectado: false, mismoLugarTipoDistinto: { tipo: 'rayon', borde: true } });
+    });
+
+    it('prefiere el hallazgo de la celda del centro al de borde', () => {
+      const e = evaluar([enCelda('left', 'f.jpg', 'rayon'), enCelda('center', 'f.jpg', 'golpe')], abolladura([0.3, 0.4, 0.0734, 0.1]));
+      expect(e.danos[0]).toMatchObject({ mismoLugarTipoDistinto: { tipo: 'golpe', borde: false } });
+    });
+
+    it('no cuenta si el hallazgo está en otra celda, en otra foto o es del MISMO tipo; y un daño detectado queda en null', () => {
+      const caso = abolladura([0.4, 0.4, 0.1, 0.1]);
+      expect(evaluar([enCelda('top', 'f.jpg', 'rayon')], caso).danos[0]!.mismoLugarTipoDistinto ?? null).toBeNull();
+      expect(evaluar([enCelda('center', 'otra.jpg', 'rayon')], caso).danos[0]!.mismoLugarTipoDistinto ?? null).toBeNull();
+      const detectado = evaluar([enCelda('center', 'f.jpg', 'abolladura')], caso);
+      expect(detectado.danos[0]).toMatchObject({ detectado: true });
+      expect(detectado.danos[0]!.mismoLugarTipoDistinto ?? null).toBeNull();
+    });
+
+    it('sin zona no hay lugar: un hallazgo de otro tipo sin zona no cuenta', () => {
+      const e = evaluar([h('f.jpg', 'rayon', null)], abolladura([0.4, 0.4, 0.1, 0.1]));
+      expect(e.danos[0]!.mismoLugarTipoDistinto ?? null).toBeNull();
+    });
+  });
+
   it('con varios candidatos prefiere el del centro, luego el de borde y al final el que no ubica', () => {
     const cerca: Manifiesto = { dano: true, fotos: [{ archivo: 'a.jpg', angulo: 'frontal', danos: [{ tipo: 'rayon', zona: [0.3, 0.4, 0.0734, 0.1] }] }] };
     const e = evaluar([enCelda('right', 'a.jpg'), enCelda('left', 'a.jpg'), enCelda('center', 'a.jpg')], cerca);
@@ -343,9 +383,19 @@ describe('desglosePorFoto y lineasDeDesglose: por foto, sin imágenes ni texto d
 
   it('una fila por foto de la verdad, con alias, toma, hallazgos (tipo, celda, confianza, pareja) y los daños perdidos', () => {
     expect(filas).toEqual([
-      { foto: 'trasera.jpg', alias: 'F2', toma: 'trasera', hallazgos: [{ tipo: 'abolladura', celda: 'center', confianza: 0.82, pareja: true, borde: false }], perdidos: ['rayon'] },
-      { foto: 'capo.jpg', alias: 'F5', toma: 'capo', hallazgos: [{ tipo: 'rayon', celda: 'top', confianza: 0.31, pareja: false, borde: false }], perdidos: [] },
+      { foto: 'trasera.jpg', alias: 'F2', toma: 'trasera', hallazgos: [{ tipo: 'abolladura', celda: 'center', confianza: 0.82, pareja: true, borde: false }], perdidos: ['rayon'], mismoLugar: [] },
+      { foto: 'capo.jpg', alias: 'F5', toma: 'capo', hallazgos: [{ tipo: 'rayon', celda: 'top', confianza: 0.31, pareja: false, borde: false }], perdidos: [], mismoLugar: [] },
     ]);
+  });
+
+  it('anota por foto los daños perdidos que tienen «mismo lugar, tipo distinto» (perdido, tipo del hallazgo y si fue por borde)', () => {
+    // el rayón marcado [0.66, 0.73, 0.07, 0.04] (centro 0,695; 0,75 → bottom-right) lo señala el modelo como «golpe» en bottom-right
+    const ev2 = evaluarCaso({ caso, hallazgos: [hall('trasera.jpg', 'abolladura', 'center', 0.82), hall('trasera.jpg', 'golpe', 'bottom-right', 0.6)], bandaDe: banda });
+    const f = desglosePorFoto({ caso, evaluacion: ev2, aliasDe: new Map([['trasera.jpg', 'F2']]) });
+    expect(f[0]!.perdidos).toEqual(['rayon']);
+    expect(f[0]!.mismoLugar).toEqual([{ perdido: 'rayon', tipo: 'golpe', borde: false }]);
+    const t = lineasDeDesglose({ nombre: 'app-01', grupo: 'ajuste', conDanos: true, filas: f }).join('\n');
+    expect(t).toMatch(/perdidos: rayon · mismo lugar, tipo distinto: rayon ← golpe/);
   });
 
   it('sin alias conocido la fila dice «-» (nunca undefined)', () => {
@@ -417,6 +467,24 @@ describe('resumir', () => {
     expect(r.tokens).toBe(5000);
     expect(r.costoPorServicioUsd).toBeCloseTo((5000 / 1_000_000) * 2 / 2, 10);
     expect(r.msPorServicio).toBe(5000);
+  });
+
+  it('cuenta los daños perdidos y, aparte, cuántos de ellos tienen «mismo lugar, tipo distinto» (sin tocar las demás métricas)', () => {
+    const e = {
+      danos: [
+        { foto: 'a.jpg', tipo: 'rayon', detectado: true, localizado: true, iou: null },
+        { foto: 'a.jpg', tipo: 'golpe', detectado: false, localizado: false, iou: null, mismoLugarTipoDistinto: { tipo: 'rayon', borde: false } },
+        { foto: 'a.jpg', tipo: 'golpe', detectado: false, localizado: false, iou: null, mismoLugarTipoDistinto: null },
+        { foto: 'a.jpg', tipo: 'golpe', detectado: false, localizado: false, iou: null },
+      ],
+      falsosPositivos: [] as Array<{ banda: string }>,
+      noCoincidentes: 0,
+    };
+    const r = resumir({ modelo: 'm', evaluaciones: [e], lotes: [lote(true)], servicios: 1, precioUsdPorMillon: 1 });
+    expect(r.danosPerdidos).toBe(3);
+    expect(r.mismoLugarTipoDistinto).toBe(1);
+    expect(r.danosDetectados).toBe(1);
+    expect(r.localizados).toBe(1);
   });
 
   it('cuenta cuántos de los ubicados bien lo son por la regla de borde', () => {
@@ -677,6 +745,7 @@ describe('grupos «ajuste» y «examen»: el informe los separa', () => {
     const t = informeModelo({ modelo: 'm', grupos: g, privacidadVerificada: false }).join('\n');
     expect(t).toMatch(/ubicados bien: 2/);
     expect(t).toMatch(/por borde: 0/);
+    expect(t).toMatch(/mismo lugar, tipo distinto: 0 de 1 perdidos/);
     expect(t).not.toMatch(/solapamiento/i);
   });
 });

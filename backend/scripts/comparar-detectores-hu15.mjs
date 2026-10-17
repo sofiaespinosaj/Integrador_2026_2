@@ -170,6 +170,7 @@ export function evaluarCaso({ caso, hallazgos, bandaDe }) {
   const usados = new Set();
   const porBorde = new Set();
   const danos = [];
+  const reales = [];
   for (const foto of caso.fotos) {
     for (const real of foto.danos) {
       const zonaReal = zonaDeArreglo(real.zona);
@@ -186,8 +187,22 @@ export function evaluarCaso({ caso, hallazgos, bandaDe }) {
         if (mejor.rango === 1) porBorde.add(mejor.i);
       }
       danos.push({ foto: foto.archivo, tipo: real.tipo, detectado: mejor !== null, localizado: (mejor?.rango ?? 0) > 0, borde: mejor?.rango === 1, iou: mejor?.h.zona ? mejor.solape : null });
+      reales.push(zonaReal);
     }
   }
+  // Dato APARTE (no cambia ninguna métrica): «mismo lugar, tipo distinto». Un daño perdido por tipo (ningún hallazgo de su tipo en esa foto) que tiene un hallazgo de OTRO
+  // tipo en la celda de su centro (regla de borde incluida); se prefiere el del centro al de borde.
+  danos.forEach((d, i) => {
+    d.mismoLugarTipoDistinto = null;
+    if (d.detectado) return;
+    let mejor = null;
+    for (const h of hallazgos) {
+      if (h.fotoId !== d.foto || h.tipo === d.tipo || !h.zona) continue;
+      const ubicacion = ubicacionDelCentro(h.zona, reales[i]);
+      if (ubicacion !== null && (mejor === null || (ubicacion === 'centro' && mejor.borde))) mejor = { tipo: h.tipo, borde: ubicacion === 'borde' };
+    }
+    d.mismoLugarTipoDistinto = mejor;
+  });
   const sobrantes = hallazgos.filter((_h, i) => !usados.has(i));
   const bandaOf = bandaDe ?? (() => 'desconocida');
   const falsosPositivos = caso.dano ? [] : hallazgos.map((h) => ({ banda: bandaOf(h.confianza) }));
@@ -204,6 +219,9 @@ export function desglosePorFoto({ caso, evaluacion, aliasDe }) {
     toma: foto.angulo,
     hallazgos: evaluacion.hallazgos.filter((h) => h.fotoId === foto.archivo).map((h) => ({ tipo: h.tipo, celda: h.celda, confianza: h.confianza, pareja: h.pareja, borde: h.borde })),
     perdidos: evaluacion.danos.filter((d) => d.foto === foto.archivo && !d.detectado).map((d) => d.tipo),
+    mismoLugar: evaluacion.danos
+      .filter((d) => d.foto === foto.archivo && !d.detectado && d.mismoLugarTipoDistinto)
+      .map((d) => ({ perdido: d.tipo, tipo: d.mismoLugarTipoDistinto.tipo, borde: d.mismoLugarTipoDistinto.borde })),
   }));
 }
 
@@ -211,7 +229,7 @@ export function lineasDeDesglose({ nombre, grupo, conDanos, filas }) {
   const lineas = [`    ${nombre} · grupo ${grupo} · ${conDanos ? 'con daños' : 'sin daños'}`];
   for (const f of filas) {
     const hallazgos = f.hallazgos.length === 0 ? 'sin hallazgos' : f.hallazgos.map((h) => `${h.tipo} ${h.celda ?? 'sin zona'} ${h.confianza.toFixed(2)} ${h.pareja ? 'con pareja' : 'sin pareja'}${h.borde ? ' (borde)' : ''}`).join(' | ');
-    lineas.push(`      ${f.alias} · ${f.toma} · ${hallazgos}${f.perdidos.length > 0 ? ` · perdidos: ${f.perdidos.join(', ')}` : ''}`);
+    lineas.push(`      ${f.alias} · ${f.toma} · ${hallazgos}${f.perdidos.length > 0 ? ` · perdidos: ${f.perdidos.join(', ')}` : ''}${(f.mismoLugar ?? []).length > 0 ? ` · mismo lugar, tipo distinto: ${f.mismoLugar.map((x) => `${x.perdido} ← ${x.tipo}${x.borde ? ' (borde)' : ''}`).join(', ')}` : ''}`);
   }
   return lineas;
 }
@@ -272,6 +290,8 @@ export function resumir({ modelo, evaluaciones, lotes, servicios, precioUsdPorMi
     detectadosPct: porcentaje(detectados.length, danos.length),
     localizados: localizados.length,
     ubicadosPorBorde: localizados.filter((d) => d.borde).length,
+    danosPerdidos: danos.length - detectados.length,
+    mismoLugarTipoDistinto: danos.filter((d) => !d.detectado && d.mismoLugarTipoDistinto).length,
     localizadosPctDeDetectados: porcentaje(localizados.length, detectados.length),
     iouPromedio: conZona.length > 0 ? conZona.reduce((s, d) => s + d.iou, 0) / conZona.length : null,
     falsosPositivosSinDanos: { total: falsos.length, baja: cuenta('baja'), media: cuenta('media'), alta: cuenta('alta') },
@@ -330,6 +350,7 @@ function lineasDeResumen(r) {
   const fp = r.falsosPositivosSinDanos;
   return [
     `    daños detectados: ${r.danosDetectados}/${r.danosTotal} (${redondear(r.detectadosPct, 0)} %) · ubicados bien: ${r.localizados} (${redondear(r.localizadosPctDeDetectados, 0)} % de los detectados, por borde: ${r.ubicadosPorBorde})`,
+    `    mismo lugar, tipo distinto: ${r.mismoLugarTipoDistinto} de ${r.danosPerdidos} perdidos (dato aparte: no cambia lo anterior)`,
     `    falsos positivos en carros sin daños: ${fp.total} (baja ${fp.baja}, media ${fp.media}, alta ${fp.alta}) · hallazgos sin pareja en carros con daños: ${r.noCoincidentes}`,
     `    lotes: ${r.lotes.validos}/${r.lotes.total} válidos (${redondear(r.lotes.validosPct, 0)} %)${Object.keys(r.lotes.causas).length ? ' ' + JSON.stringify(r.lotes.causas) : ''}`,
     `    tokens: ${r.tokens} · costo por servicio ≈ ${dolares(r.costoPorServicioUsd)} · tiempo por servicio ≈ ${redondear(r.msPorServicio === null ? null : r.msPorServicio / 1000, 1)} s`,

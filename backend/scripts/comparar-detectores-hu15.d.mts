@@ -41,7 +41,7 @@ export interface HallazgoEvaluado {
   borde: boolean;
 }
 export interface EvaluacionCaso {
-  danos: Array<{ foto: string; tipo: string; detectado: boolean; localizado: boolean; borde?: boolean; iou: number | null }>;
+  danos: Array<{ foto: string; tipo: string; detectado: boolean; localizado: boolean; borde?: boolean; iou: number | null; mismoLugarTipoDistinto?: { tipo: string; borde: boolean } | null }>;
   falsosPositivos: Array<{ banda: string }>;
   noCoincidentes: number;
   hallazgos?: HallazgoEvaluado[];
@@ -59,6 +59,8 @@ export interface Resumen {
   detectadosPct: number | null;
   localizados: number;
   ubicadosPorBorde: number;
+  danosPerdidos: number;
+  mismoLugarTipoDistinto: number;
   localizadosPctDeDetectados: number | null;
   iouPromedio: number | null;
   falsosPositivosSinDanos: { total: number; baja: number; media: number; alta: number };
@@ -105,6 +107,7 @@ export interface FilaDesglose {
   toma: string;
   hallazgos: Array<{ tipo: string; celda: string | null; confianza: number; pareja: boolean; borde?: boolean }>;
   perdidos: string[];
+  mismoLugar?: Array<{ perdido: string; tipo: string; borde: boolean }>;
 }
 export function desglosePorFoto(args: { caso: Manifiesto; evaluacion: EvaluacionCaso; aliasDe: Map<string, string> }): FilaDesglose[];
 export function lineasDeDesglose(args: { nombre: string; grupo: Grupo; conDanos: boolean; filas: FilaDesglose[] }): string[];
