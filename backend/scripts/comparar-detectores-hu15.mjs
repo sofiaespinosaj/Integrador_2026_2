@@ -161,35 +161,120 @@ export function ubicacionDelCentro(zona, real) {
 
 // -------------------------------------------------------------------------------------------------------------------------------- métricas
 // Evalúa UN carro. `hallazgos` son los válidos del modelo: { fotoId (el nombre del archivo), tipo, zona: {x,y,ancho,alto} | null, celda?, confianza }.
-// Un daño marcado cuenta como DETECTADO si el modelo señaló, en esa foto, un hallazgo del mismo tipo (se prefiere el bien ubicado y, entre iguales, el de mayor
-// solapamiento; cada hallazgo se usa una vez); además está UBICADO BIEN (`localizado`) si la zona del modelo contiene el CENTRO del daño marcado o, por la regla de borde,
+// Un daño marcado cuenta como DETECTADO si el modelo señaló, en esa foto, un hallazgo del mismo tipo (la asignación entre daños y hallazgos maximiza los bien ubicados;
+// cada hallazgo se usa una vez); además está UBICADO BIEN (`localizado`) si la zona del modelo contiene el CENTRO del daño marcado o, por la regla de borde,
 // la celda vecina a una línea cercana (`borde`: true cuando acierta solo por esa regla; el del centro se prefiere). Todo hallazgo en
 // un carro SIN daños es un falso positivo; en un carro con daños, los hallazgos sin pareja se cuentan aparte (no son falsos positivos: pueden ser daños reales sin marcar).
 // `hallazgos` de la salida: cada uno con su celda, su confianza y si tiene PAREJA en la verdad (para el desglose por foto).
+// Asignación de peso máximo entre filas (daños) y columnas (hallazgos): para cada fila, la columna que le toca (o -1). Algoritmo húngaro (e-maxx), O(n²·m): sirve para
+// cualquier tamaño de este problema (a lo sumo 20 daños y 10 hallazgos por foto y tipo). Si hay más filas que columnas, resuelve la traspuesta.
+function asignarMaximo(pesos) {
+  const n = pesos.length;
+  const m = n === 0 ? 0 : pesos[0].length;
+  if (n === 0 || m === 0) return new Array(n).fill(-1);
+  const traspuesta = n > m;
+  const costo = traspuesta ? Array.from({ length: m }, (_f, j) => Array.from({ length: n }, (_c, i) => -pesos[i][j])) : pesos.map((fila) => fila.map((x) => -x));
+  const N = costo.length;
+  const M = costo[0].length;
+  const u = new Array(N + 1).fill(0);
+  const v = new Array(M + 1).fill(0);
+  const p = new Array(M + 1).fill(0);
+  const via = new Array(M + 1).fill(0);
+  for (let i = 1; i <= N; i++) {
+    p[0] = i;
+    let j0 = 0;
+    const minimo = new Array(M + 1).fill(Infinity);
+    const usado = new Array(M + 1).fill(false);
+    do {
+      usado[j0] = true;
+      const i0 = p[j0];
+      let delta = Infinity;
+      let j1 = 0;
+      for (let j = 1; j <= M; j++) {
+        if (usado[j]) continue;
+        const actual = costo[i0 - 1][j - 1] - u[i0] - v[j];
+        if (actual < minimo[j]) {
+          minimo[j] = actual;
+          via[j] = j0;
+        }
+        if (minimo[j] < delta) {
+          delta = minimo[j];
+          j1 = j;
+        }
+      }
+      for (let j = 0; j <= M; j++) {
+        if (usado[j]) {
+          u[p[j]] += delta;
+          v[j] -= delta;
+        } else minimo[j] -= delta;
+      }
+      j0 = j1;
+    } while (p[j0] !== 0);
+    do {
+      const j1 = via[j0];
+      p[j0] = p[j1];
+      j0 = j1;
+    } while (j0 !== 0);
+  }
+  const resultado = new Array(n).fill(-1);
+  for (let j = 1; j <= M; j++) {
+    if (p[j] === 0) continue;
+    if (traspuesta) resultado[j - 1] = p[j] - 1;
+    else resultado[p[j] - 1] = j - 1;
+  }
+  return resultado;
+}
+
+// Pesos del emparejamiento (lexicográfico): primero emparejar (un daño detectado), luego que esté bien ubicado (centro o borde), luego que sea del centro, luego solapamiento.
+const PESO_PAREJA = 1e6;
+const PESO_UBICADO = 1e3;
+const PESO_CENTRO = 1e2;
+
 export function evaluarCaso({ caso, hallazgos, bandaDe }) {
   const usados = new Set();
   const porBorde = new Set();
   const danos = [];
   const reales = [];
-  for (const foto of caso.fotos) {
-    for (const real of foto.danos) {
-      const zonaReal = zonaDeArreglo(real.zona);
-      let mejor = null;
-      hallazgos.forEach((h, i) => {
-        if (usados.has(i) || h.fotoId !== foto.archivo || h.tipo !== real.tipo) return;
-        const solape = h.zona ? iou(h.zona, zonaReal) : 0;
-        const ubicacion = h.zona ? ubicacionDelCentro(h.zona, zonaReal) : null;
-        const rango = ubicacion === 'centro' ? 2 : ubicacion === 'borde' ? 1 : 0;
-        if (mejor === null || rango > mejor.rango || (rango === mejor.rango && solape > mejor.solape)) mejor = { i, h, solape, rango };
-      });
-      if (mejor) {
-        usados.add(mejor.i);
-        if (mejor.rango === 1) porBorde.add(mejor.i);
-      }
-      danos.push({ foto: foto.archivo, tipo: real.tipo, detectado: mejor !== null, localizado: (mejor?.rango ?? 0) > 0, borde: mejor?.rango === 1, iou: mejor?.h.zona ? mejor.solape : null });
-      reales.push(zonaReal);
-    }
+  const entradas = [];
+  for (const foto of caso.fotos) for (const real of foto.danos) entradas.push({ foto: foto.archivo, tipo: real.tipo, zonaReal: zonaDeArreglo(real.zona) });
+
+  // EMPAREJAMIENTO por foto y tipo: la asignación entre daños y hallazgos que maximiza los bien ubicados, sin cambiar cuántos daños se detectan (siempre se empareja
+  // tanto como se puede: el menor entre daños y hallazgos). Antes cada daño, en el orden de verdad.json, se quedaba con el mejor hallazgo libre y podía quitárselo a otro.
+  const asignado = new Array(entradas.length).fill(null);
+  const grupos = new Map();
+  entradas.forEach((e, k) => {
+    const clave = JSON.stringify([e.foto, e.tipo]);
+    grupos.set(clave, [...(grupos.get(clave) ?? []), k]);
+  });
+  for (const [clave, ks] of grupos) {
+    const [fotoId, tipo] = JSON.parse(clave);
+    const hs = [];
+    hallazgos.forEach((h, i) => {
+      if (h.fotoId === fotoId && h.tipo === tipo) hs.push(i);
+    });
+    if (hs.length === 0) continue;
+    const candidatos = ks.map((k) =>
+      hs.map((i) => {
+        const h = hallazgos[i];
+        const solape = h.zona ? iou(h.zona, entradas[k].zonaReal) : 0;
+        const ubicacion = h.zona ? ubicacionDelCentro(h.zona, entradas[k].zonaReal) : null;
+        return { i, solape, rango: ubicacion === 'centro' ? 2 : ubicacion === 'borde' ? 1 : 0 };
+      }),
+    );
+    const pesos = candidatos.map((fila) => fila.map((c) => PESO_PAREJA + (c.rango > 0 ? PESO_UBICADO : 0) + (c.rango === 2 ? PESO_CENTRO : 0) + c.solape * 10));
+    asignarMaximo(pesos).forEach((columna, fila) => {
+      if (columna >= 0) asignado[ks[fila]] = candidatos[fila][columna];
+    });
   }
+  entradas.forEach((e, k) => {
+    const mejor = asignado[k];
+    if (mejor) {
+      usados.add(mejor.i);
+      if (mejor.rango === 1) porBorde.add(mejor.i);
+    }
+    danos.push({ foto: e.foto, tipo: e.tipo, detectado: mejor !== null, localizado: (mejor?.rango ?? 0) > 0, borde: mejor?.rango === 1, iou: mejor && hallazgos[mejor.i].zona ? mejor.solape : null });
+    reales.push(e.zonaReal);
+  });
   // Dato APARTE (no cambia ninguna métrica): «mismo lugar, tipo distinto». Un daño perdido por tipo (ningún hallazgo de su tipo en esa foto) que tiene un hallazgo de OTRO
   // tipo en la celda de su centro (regla de borde incluida); se prefiere el del centro al de borde.
   danos.forEach((d, i) => {

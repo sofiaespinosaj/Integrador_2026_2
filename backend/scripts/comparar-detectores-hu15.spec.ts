@@ -277,6 +277,105 @@ describe('evaluarCaso', () => {
     expect(evaluar([enCelda('right', 'a.jpg')], cerca).danos[0]).toMatchObject({ detectado: true, localizado: false, borde: false });
   });
 
+  // EMPAREJAMIENTO. Antes se recorrían los daños de verdad.json en orden y cada uno se quedaba con el mejor hallazgo de su tipo que quedara libre: un daño sin lugar
+  // podía «robarle» el hallazgo a otro que sí estaba bien ubicado. Ahora, por cada foto y tipo, se busca la ASIGNACIÓN que maximiza los emparejados bien ubicados
+  // (primero los del centro y los de borde, luego más del centro, luego solapamiento), sin cambiar cuántos daños se detectan.
+  describe('emparejamiento: la asignación que maximiza los bien ubicados', () => {
+    it('app-02/capo: la abolladura «bottom» se empareja con la caja pequeña de esa celda, no con la grande que va primero', () => {
+      const capo: Manifiesto = {
+        dano: true,
+        fotos: [{ archivo: 'capo.jpg', angulo: 'capo', danos: [{ tipo: 'abolladura', zona: [0.3, 0.3, 0.5, 0.55] }, { tipo: 'abolladura', zona: [0.37, 0.72, 0.14, 0.08] }] }],
+      };
+      const e = evaluar([enCelda('bottom', 'capo.jpg', 'abolladura', 0.4)], capo);
+      // la caja grande (centro 0,55; 0,575 → center) queda perdida; la pequeña (centro 0,44; 0,76 → bottom) se detecta y ubica
+      expect(e.danos[0]).toMatchObject({ detectado: false, localizado: false });
+      expect(e.danos[1]).toMatchObject({ detectado: true, localizado: true, borde: false });
+      expect(e.hallazgos![0]).toMatchObject({ pareja: true });
+    });
+
+    it('carro-07: el rayón «center» se empareja con el rayón del arco (por la regla de borde) y no con el de la puerta, que va antes', () => {
+      const carro07: Manifiesto = {
+        dano: true,
+        fotos: [
+          {
+            archivo: 'foto1.jpg',
+            angulo: 'lateral_derecho',
+            danos: [{ tipo: 'abolladura', zona: [0.3, 0.3, 0.35, 0.38] }, { tipo: 'rayon', zona: [0.6, 0.15, 0.25, 0.4] }, { tipo: 'rayon', zona: [0.26, 0.5, 0.12, 0.06] }],
+          },
+        ],
+      };
+      const hallazgos = [enCelda('center', 'foto1.jpg', 'rayon', 0.85), enCelda('bottom', 'foto1.jpg', 'rayon', 0.8), enCelda('top', 'foto1.jpg', 'rayon', 0.7), enCelda('center', 'foto1.jpg', 'abolladura', 0.5)];
+      const e = evaluar(hallazgos, carro07);
+      expect(e.danos.map((d) => d.detectado)).toEqual([true, true, true]);
+      expect(e.danos[0]).toMatchObject({ localizado: true, borde: false });
+      // el rayón del arco (centro 0,32; 0,53: a 0,0133 de la línea) queda ubicado POR BORDE con el hallazgo «center»; el de la puerta, con otro hallazgo, sin ubicar
+      expect(e.danos[2]).toMatchObject({ localizado: true, borde: true });
+      expect(e.danos[1]).toMatchObject({ localizado: false });
+      expect(e.hallazgos!.filter((x) => x.pareja)).toHaveLength(3);
+      expect(e.noCoincidentes).toBe(1);
+    });
+
+    it('nunca cambia cuántos daños se detectan: son tantos como el menor entre daños y hallazgos del mismo tipo y foto', () => {
+      let semilla = 12345;
+      const azar = () => {
+        semilla = (semilla * 1664525 + 1013904223) % 4294967296;
+        return semilla / 4294967296;
+      };
+      const tipos = ['rayon', 'golpe'];
+      for (let vuelta = 0; vuelta < 200; vuelta++) {
+        const danos = Array.from({ length: 1 + Math.floor(azar() * 5) }, () => ({ tipo: tipos[Math.floor(azar() * 2)]!, zona: [azar() * 0.7, azar() * 0.7, 0.1, 0.1] as [number, number, number, number] }));
+        const caso: Manifiesto = { dano: true, fotos: [{ archivo: 'a.jpg', angulo: 'frontal', danos }] };
+        const hs = Array.from({ length: Math.floor(azar() * 6) }, () => enCelda(CELDAS_IA[Math.floor(azar() * 9)]!, 'a.jpg', tipos[Math.floor(azar() * 2)]!));
+        const e = evaluar(hs, caso);
+        const esperado = tipos.reduce((suma, t) => suma + Math.min(danos.filter((d) => d.tipo === t).length, hs.filter((x) => x.tipo === t).length), 0);
+        expect(e.danos.filter((d) => d.detectado).length).toBe(esperado);
+        expect(e.hallazgos!.filter((x) => x.pareja).length).toBe(esperado);
+      }
+    });
+
+    it('no depende del orden de los daños en verdad.json: el número de ubicados es el mismo con el orden invertido', () => {
+      const zonas: Array<[number, number, number, number]> = [[0.3, 0.3, 0.5, 0.55], [0.37, 0.72, 0.14, 0.08], [0.05, 0.05, 0.1, 0.1]];
+      const hs = [enCelda('bottom', 'a.jpg', 'abolladura'), enCelda('top-left', 'a.jpg', 'abolladura'), enCelda('center', 'a.jpg', 'abolladura')];
+      const de = (orden: Array<[number, number, number, number]>) => {
+        const caso: Manifiesto = { dano: true, fotos: [{ archivo: 'a.jpg', angulo: 'frontal', danos: orden.map((zona) => ({ tipo: 'abolladura', zona })) }] };
+        return evaluar(hs, caso).danos.filter((d) => d.localizado).length;
+      };
+      expect(de(zonas)).toBe(3);
+      expect(de([...zonas].reverse())).toBe(3);
+    });
+
+    it('prefiere dos ubicados (uno por borde) a uno solo del centro, y entre empates elige el del centro', () => {
+      // dos rayones: A con centro en «center»; B con el centro a 0,01 de la línea 0,3333 (vale «left» o «center»). Dos hallazgos: «center» y «left».
+      const caso: Manifiesto = {
+        dano: true,
+        fotos: [{ archivo: 'a.jpg', angulo: 'frontal', danos: [{ tipo: 'rayon', zona: [0.3, 0.4, 0.0434, 0.1] }, { tipo: 'rayon', zona: [0.5, 0.4, 0.1, 0.1] }] }],
+      };
+      // A: centro (0,3217; 0,45) → «left» (a 0,0116 de la línea → «center» por borde). B: centro (0,55; 0,45) → «center».
+      const e = evaluar([enCelda('center', 'a.jpg', 'rayon'), enCelda('left', 'a.jpg', 'rayon')], caso);
+      expect(e.danos.map((d) => d.localizado)).toEqual([true, true]);
+      expect(e.danos[0]).toMatchObject({ borde: false }); // A con «left» (su celda)
+      expect(e.danos[1]).toMatchObject({ borde: false }); // B con «center» (su celda)
+    });
+
+    it('un hallazgo de otra foto o de otro tipo nunca se usa, y el resultado es siempre el mismo con la misma entrada', () => {
+      const caso: Manifiesto = { dano: true, fotos: [{ archivo: 'a.jpg', angulo: 'frontal', danos: [{ tipo: 'rayon', zona: [0.4, 0.4, 0.1, 0.1] }] }, { archivo: 'b.jpg', angulo: 'capo', danos: [] }] };
+      const hs = [enCelda('center', 'b.jpg', 'rayon'), enCelda('center', 'a.jpg', 'golpe'), enCelda('top', 'a.jpg', 'rayon')];
+      const e1 = evaluar(hs, caso);
+      expect(e1.hallazgos!.map((x) => x.pareja)).toEqual([false, false, true]);
+      expect(evaluar(hs, caso)).toEqual(e1);
+    });
+
+    it('un caso grande (20 daños y 10 hallazgos de un tipo en una foto) se resuelve al instante', () => {
+      const danos = Array.from({ length: 20 }, (_v, i) => ({ tipo: 'rayon', zona: [(i % 10) / 12, Math.floor(i / 10) / 3, 0.05, 0.05] as [number, number, number, number] }));
+      const caso: Manifiesto = { dano: true, fotos: [{ archivo: 'a.jpg', angulo: 'frontal', danos }] };
+      const hs = Array.from({ length: 10 }, (_v, i) => enCelda(CELDAS_IA[i % 9]!, 'a.jpg', 'rayon'));
+      const t0 = Date.now();
+      const e = evaluar(hs, caso);
+      expect(Date.now() - t0).toBeLessThan(500);
+      expect(e.danos.filter((d) => d.detectado)).toHaveLength(10);
+    });
+  });
+
   // «Mismo lugar, tipo distinto» (dato aparte): un daño de la verdad PERDIDO por tipo (no hay un hallazgo de su tipo en esa foto) pero con un hallazgo de OTRO tipo en la
   // celda de su centro (regla de borde incluida). No cambia detectado, ubicado, falsos positivos ni sin pareja.
   describe('mismo lugar, tipo distinto', () => {
