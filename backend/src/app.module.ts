@@ -42,6 +42,7 @@ import { validateEnv } from './config/env.validation.js';
         { name: 'simit_consultar', ttl: 15 * 60_000, limit: 5 },
         { name: 'runt_consultar', ttl: 15 * 60_000, limit: 5 },
         { name: 'chat_envio', ttl: 60_000, limit: 30 },
+        { name: 'tracking_servicio', ttl: 60_000, limit: 60 },
       ],
       errorMessage: 'Demasiados intentos. Intenta de nuevo en unos minutos',
     }),

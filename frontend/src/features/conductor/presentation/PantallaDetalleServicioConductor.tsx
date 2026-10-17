@@ -109,7 +109,7 @@ export function PantallaDetalleServicioConductor({
   // Simulación de avance GPS para pruebas sin desplazamiento físico (Expo Go)
   const [simulandoGps, setSimulandoGps] = React.useState(false);
   const [progresoGps, setProgresoGps] = React.useState(0);
-  const simGpsTimerRef = React.useRef<NodeJS.Timeout | null>(null);
+  const simGpsTimerRef = React.useRef<ReturnType<typeof setInterval> | null>(null);
 
   // Transmisión continua de telemetría GPS del conductor al backend cada 4 segundos
   const ultimaTransmisionRef = React.useRef<number>(0);

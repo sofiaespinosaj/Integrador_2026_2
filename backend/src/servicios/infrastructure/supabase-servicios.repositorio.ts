@@ -66,6 +66,47 @@ export interface FilaDetalle {
   vehiculos: RelacionUno<{ placa: string; marca: string; linea: string }>;
 }
 
+interface FilaServicioTracking {
+  id: string;
+  estado: string;
+  direccion_recogida: string;
+  latitud_recogida: number;
+  longitud_recogida: number;
+  direccion_entrega: string | null;
+  latitud_entrega: number | null;
+  longitud_entrega: number | null;
+  indicaciones_acceso: string | null;
+  conductor_id: string | null;
+  lavadero_id: string | null;
+  vehiculo_id: string | null;
+}
+
+interface FilaConductorTracking {
+  id: string;
+  nombre: string;
+  apellido: string;
+}
+
+interface FilaVehiculoTracking {
+  placa: string;
+  marca: string;
+  linea: string;
+}
+
+interface FilaLavaderoTracking {
+  id: string;
+  nombre: string;
+  direccion: string | null;
+  latitud: number | null;
+  longitud: number | null;
+}
+
+interface FilaUbicacionTracking {
+  latitud: number | null;
+  longitud: number | null;
+  created_at: string;
+}
+
 interface ErrorPostgrest {
   code?: string;
   message?: string;
@@ -301,6 +342,7 @@ export class SupabaseServiciosRepositorio extends ServiciosRepositorio {
       .from('servicios')
       .select(
         'id, estado, direccion_recogida, latitud_recogida, longitud_recogida, ' +
+        'direccion_entrega, latitud_entrega, longitud_entrega, ' +
         'indicaciones_acceso, conductor_id, lavadero_id, vehiculo_id',
       )
       .eq('id', id)
@@ -309,12 +351,12 @@ export class SupabaseServiciosRepositorio extends ServiciosRepositorio {
 
     if (error) this.fallar('buscar el tracking del servicio', error);
     if (!data) return null;
-    const svc = data as any;
+    const svc = data as unknown as FilaServicioTracking;
 
     let ultimaUbicacion: UltimaUbicacionConductor | null = null;
-    let cond: { id: string; nombre: string; apellido: string } | null = null;
-    let veh: { placa: string; marca: string; linea: string } | null = null;
-    let lav: { id: string; nombre: string; direccion: string | null; latitud: number | null; longitud: number | null } | null = null;
+    let cond: FilaConductorTracking | null = null;
+    let veh: FilaVehiculoTracking | null = null;
+    let lav: FilaLavaderoTracking | null = null;
 
     const ESTADOS_RASTREO_PERMITIDO = [
       'conductor_asignado',
@@ -329,20 +371,26 @@ export class SupabaseServiciosRepositorio extends ServiciosRepositorio {
 
     if (svc.conductor_id) {
       try {
-        const { data: condData } = await this.admin
+        const { data: condData, error: condErr } = await this.admin
           .from('conductores')
           .select('id, nombre, apellido')
           .eq('id', svc.conductor_id)
           .maybeSingle();
-        if (condData) cond = condData as { id: string; nombre: string; apellido: string };
-      } catch {}
+        if (condErr) {
+          this.logger.error(`Error consultando conductor ${svc.conductor_id}: ${condErr.message}`);
+        } else if (condData) {
+          cond = condData as unknown as FilaConductorTracking;
+        }
+      } catch (err: unknown) {
+        this.logger.error(`Fallo inesperado al consultar conductor: ${err instanceof Error ? err.message : String(err)}`);
+      }
 
       // HU12 / Privacidad: Solo devolver telemetría en vivo mientras el servicio esté en curso activo.
       // Cuando el vehículo es entregado, finalizado o cancelado, se protege la privacidad del conductor.
       if (ESTADOS_RASTREO_PERMITIDO.includes(svc.estado)) {
         try {
-          // Priorizar telemetría asociada directamente a este servicio
-          let { data: ultUbic } = await this.admin
+          // HU12: Solo telemetría asociada directamente a este servicio (no de otros servicios)
+          const { data: ultUbic, error: ubicErr } = await this.admin
             .from('ubicaciones_conductor')
             .select('latitud, longitud, created_at')
             .eq('servicio_id', svc.id)
@@ -350,19 +398,9 @@ export class SupabaseServiciosRepositorio extends ServiciosRepositorio {
             .limit(1)
             .maybeSingle();
 
-          // Si aún no hay registros con servicio_id (ej. recién asignado), consultar por conductor_id
-          if (!ultUbic) {
-            const { data: ultUbicCond } = await this.admin
-              .from('ubicaciones_conductor')
-              .select('latitud, longitud, created_at')
-              .eq('conductor_id', svc.conductor_id)
-              .order('created_at', { ascending: false })
-              .limit(1)
-              .maybeSingle();
-            ultUbic = ultUbicCond;
-          }
-
-          if (
+          if (ubicErr) {
+            this.logger.error(`Error consultando ubicación del servicio ${svc.id}: ${ubicErr.message}`);
+          } else if (
             ultUbic &&
             ultUbic.latitud !== null &&
             ultUbic.longitud !== null &&
@@ -375,42 +413,53 @@ export class SupabaseServiciosRepositorio extends ServiciosRepositorio {
               fechaHora: new Date(ultUbic.created_at).toISOString(),
             };
           }
-        } catch {}
+        } catch (err: unknown) {
+          this.logger.error(`Fallo inesperado al consultar ubicación: ${err instanceof Error ? err.message : String(err)}`);
+        }
       }
     }
 
     if (svc.vehiculo_id) {
       try {
-        const { data: vehData } = await this.admin
+        const { data: vehData, error: vehErr } = await this.admin
           .from('vehiculos')
           .select('placa, marca, linea')
           .eq('id', svc.vehiculo_id)
           .maybeSingle();
-        if (vehData) veh = vehData as { placa: string; marca: string; linea: string };
-      } catch {}
+        if (vehErr) {
+          this.logger.error(`Error consultando vehículo ${svc.vehiculo_id}: ${vehErr.message}`);
+        } else if (vehData) {
+          veh = vehData as unknown as FilaVehiculoTracking;
+        }
+      } catch (err: unknown) {
+        this.logger.error(`Fallo inesperado al consultar vehículo: ${err instanceof Error ? err.message : String(err)}`);
+      }
     }
 
     if (svc.lavadero_id) {
       try {
-        const { data: lavData } = await this.admin
+        const { data: lavData, error: lavErr } = await this.admin
           .from('lavaderos')
           .select('id, nombre, direccion, latitud, longitud')
           .eq('id', svc.lavadero_id)
           .maybeSingle();
-        if (lavData) lav = lavData as { id: string; nombre: string; direccion: string | null; latitud: number | null; longitud: number | null };
-      } catch {}
-    } else {
-      try {
-        const { data: lavData } = await this.admin
-          .from('lavaderos')
-          .select('id, nombre, direccion, latitud, longitud')
-          .eq('estado', 'activo')
-          .not('latitud', 'is', null)
-          .limit(1)
-          .maybeSingle();
-        if (lavData) lav = lavData as { id: string; nombre: string; direccion: string | null; latitud: number | null; longitud: number | null };
-      } catch {}
+        if (lavErr) {
+          this.logger.error(`Error consultando lavadero ${svc.lavadero_id}: ${lavErr.message}`);
+        } else if (lavData) {
+          lav = lavData as unknown as FilaLavaderoTracking;
+        }
+      } catch (err: unknown) {
+        this.logger.error(`Fallo inesperado al consultar lavadero: ${err instanceof Error ? err.message : String(err)}`);
+      }
     }
+
+    const dirEntrega = svc.direccion_entrega || svc.direccion_recogida || '';
+    const latEntrega = svc.latitud_entrega !== null && svc.latitud_entrega !== undefined && !Number.isNaN(Number(svc.latitud_entrega))
+      ? Number(svc.latitud_entrega)
+      : Number(svc.latitud_recogida || 0);
+    const lngEntrega = svc.longitud_entrega !== null && svc.longitud_entrega !== undefined && !Number.isNaN(Number(svc.longitud_entrega))
+      ? Number(svc.longitud_entrega)
+      : Number(svc.longitud_recogida || 0);
 
     return {
       servicioId: svc.id,
@@ -421,9 +470,9 @@ export class SupabaseServiciosRepositorio extends ServiciosRepositorio {
         longitud: Number(svc.longitud_recogida || 0),
       },
       entrega: {
-        direccion: svc.direccion_recogida || '',
-        latitud: Number(svc.latitud_recogida || 0),
-        longitud: Number(svc.longitud_recogida || 0),
+        direccion: dirEntrega,
+        latitud: latEntrega,
+        longitud: lngEntrega,
       },
       indicacionesAcceso: svc.indicaciones_acceso ?? null,
       lavadero: lav

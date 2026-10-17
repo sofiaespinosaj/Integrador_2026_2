@@ -1165,8 +1165,6 @@ export class DiditLicenciaService {
             // Traslado del vehículo desde el punto de recogida hacia el lavadero aliado
             origLat = Number(servInfo.latitud_recogida);
             origLng = Number(servInfo.longitud_recogida);
-            destLat = 5.0560; // fallback lavadero
-            destLng = -75.4890;
             if (servInfo.lavadero_id) {
               const { data: lav } = await this.admin
                 .from('lavaderos')
@@ -1180,8 +1178,6 @@ export class DiditLicenciaService {
             }
           } else if (estado === 'en_camino_regreso') {
             // Retorno del vehículo desde el lavadero aliado hacia el cliente
-            origLat = 5.0560;
-            origLng = -75.4890;
             destLat = Number(servInfo.latitud_recogida);
             destLng = Number(servInfo.longitud_recogida);
             if (servInfo.lavadero_id) {
@@ -1214,7 +1210,9 @@ export class DiditLicenciaService {
               );
             }
           }
-        } catch {}
+        } catch (err: unknown) {
+          this.logger.error(`Error verificando corredor de ruta: ${err instanceof Error ? err.message : String(err)}`);
+        }
       }
 
     const payload: Record<string, any> = {

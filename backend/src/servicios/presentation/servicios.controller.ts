@@ -11,7 +11,9 @@ import {
   Query,
   Req,
   Res,
+  UseGuards,
 } from '@nestjs/common';
+import { SkipThrottle, Throttle, ThrottlerGuard } from '@nestjs/throttler';
 import type { Response } from 'express';
 import { ActualizarServicioUseCase } from '../application/actualizar-servicio.use-case.js';
 import { CrearServicioUseCase } from '../application/crear-servicio.use-case.js';
@@ -105,6 +107,9 @@ export class ServiciosController {
 
   // HU12: datos espaciales y de seguimiento en vivo del conductor para el mapa del cliente.
   @Get(':id/tracking')
+  @UseGuards(ThrottlerGuard)
+  @SkipThrottle({ login: true, registro: true, didit_session: true, simit_consultar: true, runt_consultar: true, chat_envio: true })
+  @Throttle({ tracking_servicio: { ttl: 60_000, limit: 60 } })
   tracking(@CurrentUser() user: AuthUser, @Param('id', idValido) id: string) {
     return this.obtenerTrackingUseCase.execute(user.id, id);
   }

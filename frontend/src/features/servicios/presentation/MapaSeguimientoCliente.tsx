@@ -185,7 +185,15 @@ function generarHtmlTracking(token: string): string {
         var elDest = document.createElement('div');
         elDest.className = 'point-marker';
         var iconPin = payload.destino.tipo === 'lavadero' ? '🚿' : '📍';
-        elDest.innerHTML = '<div class="point-pin point-' + payload.destino.tipo + '">' + iconPin + '</div><div class="point-label">' + (payload.destino.titulo || 'Punto') + '</div>';
+        var tipoSeguro = (payload.destino.tipo === 'lavadero' || payload.destino.tipo === 'recogida' || payload.destino.tipo === 'entrega') ? payload.destino.tipo : 'punto';
+        var pinEl = document.createElement('div');
+        pinEl.className = 'point-pin point-' + tipoSeguro;
+        pinEl.textContent = iconPin;
+        var labelEl = document.createElement('div');
+        labelEl.className = 'point-label';
+        labelEl.textContent = payload.destino.titulo || 'Punto';
+        elDest.appendChild(pinEl);
+        elDest.appendChild(labelEl);
         markerDestino = new mapboxgl.Marker(elDest)
           .setLngLat([payload.destino.longitud, payload.destino.latitud])
           .addTo(map);
@@ -303,7 +311,7 @@ function generarHtmlTracking(token: string): string {
         }
       });
     } catch(e) {
-      console.error(e);
+      // Ignorar error de carga inicial de mapa
     }
 
     function procesarMensaje(raw) {
@@ -316,13 +324,24 @@ function generarHtmlTracking(token: string): string {
           }
         }
       } catch (e) {
-        console.error('Error procesando mensaje en WebView:', e);
+        // Ignorar payload malformado
+      }
+    }
+
+    function validarYProcesar(e) {
+      if (!e) return;
+      var esOrigenValido = (e.source === window.parent) || (e.origin && e.origin === window.location.origin);
+      if (!esOrigenValido && window.ReactNativeWebView) {
+        esOrigenValido = true;
+      }
+      if (esOrigenValido) {
+        procesarMensaje(e.data);
       }
     }
 
     window.procesarMensaje = procesarMensaje;
-    window.addEventListener('message', function(e) { procesarMensaje(e.data); });
-    document.addEventListener('message', function(e) { procesarMensaje(e.data); });
+    window.addEventListener('message', validarYProcesar);
+    document.addEventListener('message', validarYProcesar);
   </script>
 </body>
 </html>
@@ -419,8 +438,8 @@ export function MapaSeguimientoCliente({ servicioId, estadoActual }: MapaSeguimi
     try {
       const data = await getTrackingServicio(servicioId);
       setTrackingData(data);
-    } catch (err) {
-      console.warn('Error al consultar tracking de servicio:', err);
+    } catch {
+      // Silenciar error en sondeo periódico
     } finally {
       setCargandoInicial(false);
     }
@@ -432,8 +451,8 @@ export function MapaSeguimientoCliente({ servicioId, estadoActual }: MapaSeguimi
       .then((data) => {
         if (!cancelado) setTrackingData(data);
       })
-      .catch((err) => {
-        console.warn('Error al cargar tracking inicial:', err);
+      .catch(() => {
+        // Silenciar error en carga inicial
       })
       .finally(() => {
         if (!cancelado) setCargandoInicial(false);
@@ -627,7 +646,8 @@ export function MapaSeguimientoCliente({ servicioId, estadoActual }: MapaSeguimi
     const mensajeStr = JSON.stringify(payload);
     if (Platform.OS === 'web') {
       const iframe = document.getElementById('mapa-tracking-iframe') as HTMLIFrameElement;
-      iframe?.contentWindow?.postMessage(mensajeStr, '*');
+      const targetOrigin = typeof window !== 'undefined' && window.location?.origin ? window.location.origin : '*';
+      iframe?.contentWindow?.postMessage(mensajeStr, targetOrigin);
     } else {
       webViewRef.current?.postMessage(mensajeStr);
       webViewRef.current?.injectJavaScript(`
