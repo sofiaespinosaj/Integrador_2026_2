@@ -46,6 +46,12 @@ describe('MarcaHallazgo (la marca del cliente en un hallazgo)', () => {
     expect(codigo).toContain('maxLength={LIMITE_COMENTARIO_HALLAZGO}');
     expect(codigo).toContain('Comentario');
   });
+
+  it('en iOS con modo oscuro el texto y la ayuda del comentario se leen: colores fijados (texto, ayuda y teclado claro)', () => {
+    expect(codigo).toContain('placeholderTextColor={colores.textoSuave}');
+    expect(codigo).toContain('keyboardAppearance="light"');
+    expect(codigo).toMatch(/comentario:\s*\{[^}]*color:\s*colores\.texto/);
+  });
 });
 
 describe('pantalla del cliente', () => {

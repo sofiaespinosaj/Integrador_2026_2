@@ -33,6 +33,8 @@ export function MarcaHallazgo({ marca, deshabilitado = false, onCambiar }: Props
         maxLength={LIMITE_COMENTARIO_HALLAZGO}
         multiline
         placeholder="Comentario sobre este daño (opcional)"
+        placeholderTextColor={colores.textoSuave}
+        keyboardAppearance="light"
         accessibilityLabel="Comentario sobre este daño"
         style={styles.comentario}
       />
