@@ -182,3 +182,61 @@ describe('accionesDeTarjeta', () => {
     }
   });
 });
+
+// HU15 · T36 · RH15-63, RH15-72. Con la inspección CERRADA y el estado del reporte conocido, la tarjeta ofrece el reporte de estado inicial como
+// acción principal y dice en qué va. Sin dato del reporte (todavía cargando, sin red o no se pidió) la tarjeta queda EXACTAMENTE como en la HU13.
+describe('accionesDeTarjeta con el reporte de estado inicial (HU15)', () => {
+  const cerrada = { confirmados: 10, total: 10, cerrada: true };
+  const tarjeta = (reporte: Parameters<typeof accionesDeTarjeta>[2]) => accionesDeTarjeta('inspeccion_inicial', cerrada, reporte);
+
+  it('sin el estado del reporte (undefined o null) no cambia nada: sigue sin botón principal, con «Ver fotos» y el sello', () => {
+    for (const reporte of [undefined, null]) {
+      const a = tarjeta(reporte);
+      expect(a.principal).toBeNull();
+      expect(a.secundaria).toMatchObject({ texto: TEXTO_VER_FOTOS, destino: 'inspeccion' });
+      expect(a.sello).toBe(SELLO_INSPECCION_COMPLETA);
+      expect(a.ayuda).toBeNull();
+    }
+    expect(accionesDeTarjeta('inspeccion_inicial', cerrada)).toEqual(tarjeta(undefined));
+  });
+
+  it.each([
+    [{ estado: null }, 'Elaborar reporte de estado inicial', 'Falta elaborar el reporte de estado inicial'],
+    [{ estado: 'generando' }, 'Ver reporte de estado inicial', 'Generando reporte…'],
+    [{ estado: 'borrador_ia' }, 'Revisar y enviar el reporte', 'Borrador por revisar'],
+    [{ estado: 'borrador_manual' }, 'Revisar y enviar el reporte', 'Borrador por elaborar'],
+    [{ estado: 'enviado_cliente' }, 'Ver reporte enviado', 'Enviado al cliente'],
+    [{ estado: 'enviado_cliente', sinRespuesta: true }, 'Ver reporte enviado', 'El cliente no ha respondido'],
+    [{ estado: 'con_discrepancia' }, 'Revisar respuesta del cliente', 'El cliente no estuvo de acuerdo'],
+    [{ estado: 'aceptado' }, 'Ver reporte aceptado', 'Aceptado por el cliente'],
+  ])('reporte %j → principal «%s» hacia el reporte, con la ayuda «%s»', (reporte, texto, ayuda) => {
+    const a = tarjeta(reporte);
+    expect(a.principal).toEqual({ texto, destino: 'reporte', etiqueta: texto });
+    expect(a.ayuda).toBe(ayuda);
+    // «Ver fotos» y el sello de la inspección se conservan.
+    expect(a.secundaria).toMatchObject({ texto: TEXTO_VER_FOTOS, destino: 'inspeccion' });
+    expect(a.sello).toBe(SELLO_INSPECCION_COMPLETA);
+  });
+
+  it('un estado raro del reporte no inventa nada: «Ver reporte de estado inicial» y un texto neutro', () => {
+    const a = tarjeta({ estado: 'inventado' });
+    expect(a.principal?.texto).toBe('Ver reporte de estado inicial');
+    expect(a.ayuda).toBe('Estado desconocido');
+  });
+
+  it('el reporte solo se ofrece con la inspección CERRADA: antes de cerrar la tarjeta no cambia', () => {
+    const sinCerrar = { confirmados: 10, total: 10, cerrada: false };
+    expect(accionesDeTarjeta('inspeccion_inicial', sinCerrar, { estado: 'aceptado' })).toEqual(accionesDeTarjeta('inspeccion_inicial', sinCerrar));
+    expect(accionesDeTarjeta('en_camino_recogida', null, { estado: 'aceptado' })).toEqual(accionesDeTarjeta('en_camino_recogida', null));
+    expect(accionesDeTarjeta('en_lavadero', cerrada, { estado: 'aceptado' })).toEqual(accionesDeTarjeta('en_lavadero', cerrada));
+  });
+
+  it('la etiqueta accesible EMPIEZA por el texto visible y ningún texto muestra NaN, undefined ni null', () => {
+    for (const estado of [null, 'generando', 'borrador_ia', 'borrador_manual', 'enviado_cliente', 'con_discrepancia', 'aceptado', 'raro']) {
+      const a = tarjeta({ estado });
+      expect(a.principal?.etiqueta.startsWith(a.principal?.texto ?? '?')).toBe(true);
+      const mostrado = [a.principal?.texto, a.principal?.etiqueta, a.ayuda, a.sello, a.secundaria?.texto].filter(Boolean).join('|');
+      expect(mostrado).not.toMatch(/NaN|undefined|null/);
+    }
+  });
+});

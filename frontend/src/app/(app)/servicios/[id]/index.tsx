@@ -29,6 +29,8 @@ import {
   type ServicioActivoConductorDetalle,
 } from '@/features/didit/infrastructure/didit-licencia-api';
 import { PantallaDetalleServicioConductor } from '@/features/conductor/presentation/PantallaDetalleServicioConductor';
+import { usePendientesReporte } from '@/features/reporte-inicial/application/usePendientesReporte';
+import { BannerReportePendiente } from '@/features/reporte-inicial/presentation/BannerReportePendiente';
 
 type Fase = 'cargando' | 'error' | 'noEncontrado' | 'listo';
 
@@ -53,6 +55,9 @@ export default function DetalleServicioScreen() {
   const [hojaAbierta, setHojaAbierta] = useState(false);
   const trazabilidad = useTrazabilidad(String(id));
   const hayDatos = useRef(false);
+  // HU15: el reporte del estado del vehículo que espera la respuesta del cliente en ESTE servicio (banner).
+  const { pendientes } = usePendientesReporte(!esConductor);
+  const pendienteDeEste = pendientes.find((p) => p.servicioId === String(id)) ?? null;
 
   const volverALista = useCallback(() => {
     if (esConductor) {
@@ -198,6 +203,7 @@ export default function DetalleServicioScreen() {
           {recargaFallida ? (
             <Aviso tipo="info" texto="No pudimos actualizar el detalle. Revisa tu conexión; te mostramos lo último que conocíamos" />
           ) : null}
+          <BannerReportePendiente pendiente={pendienteDeEste} onAbrir={() => router.push(`/servicios/${encodeURIComponent(String(id))}/reporte` as Href)} />
           <ResumenSolicitud filas={filasDetalle(servicio)} />
           <BotonAccesoChat
             servicioId={String(id)}

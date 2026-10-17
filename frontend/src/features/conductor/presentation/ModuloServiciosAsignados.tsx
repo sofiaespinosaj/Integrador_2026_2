@@ -5,7 +5,9 @@ import { colores, radio, tipografia } from '@/core/ui/tema';
 
 import type { ServicioActivoConductorDetalle } from '@/features/didit/infrastructure/didit-licencia-api';
 import type { AvanceInspeccion } from '@/features/inspeccion/domain/avance';
+import type { ReporteParaTarjeta } from '@/features/reporte-inicial/domain/acciones';
 import { accionesDeTarjeta, type AccionTarjeta } from '../domain/accionesTarjeta';
+import { motivoLlevarAlLavadero } from '@/features/reporte-inicial/domain/acciones';
 
 interface ModuloServiciosAsignadosProps {
   servicioActivo?: ServicioActivoConductorDetalle | null;
@@ -16,6 +18,14 @@ interface ModuloServiciosAsignadosProps {
   onPressInspeccion?: () => void;
   // Avance de la inspección (solo se consulta con el servicio en inspeccion_inicial); null = todavía no se sabe.
   avanceInspeccion?: AvanceInspeccion | null;
+  // HU15: abre la pantalla del reporte de estado inicial (botón del reporte, con la inspección cerrada).
+  onPressReporte?: () => void;
+  // HU15: estado del reporte (solo con la inspección cerrada); null = todavía no se sabe y la tarjeta queda como en la HU13.
+  reporteTarjeta?: ReporteParaTarjeta | null;
+  // HU15 · T41: «Llevar al lavadero» (transición de la HU09; solo con el reporte aceptado).
+  onPressLlevarAlLavadero?: () => void;
+  llevandoAlLavadero?: boolean;
+  errorLlevarAlLavadero?: string | null;
 }
 
 const COMISION_CONDUCTOR = 0.15; // 15 % comisión/ganancia del conductor sobre el valor del servicio
@@ -77,9 +87,20 @@ export function ModuloServiciosAsignados({
   onPressServicio,
   onPressInspeccion,
   avanceInspeccion,
+  onPressReporte,
+  reporteTarjeta,
+  onPressLlevarAlLavadero,
+  llevandoAlLavadero,
+  errorLlevarAlLavadero,
 }: ModuloServiciosAsignadosProps) {
-  const acciones = servicioActivo ? accionesDeTarjeta(servicioActivo.estado, avanceInspeccion ?? null) : null;
-  const pulsar = (accion: AccionTarjeta) => (accion.destino === 'inspeccion' ? onPressInspeccion?.() : onPressServicio?.());
+  const acciones = servicioActivo ? accionesDeTarjeta(servicioActivo.estado, avanceInspeccion ?? null, reporteTarjeta ?? null) : null;
+  const pulsar = (accion: AccionTarjeta) => {
+    if (accion.destino === 'reporte') onPressReporte?.();
+    else if (accion.destino === 'inspeccion') onPressInspeccion?.();
+    else onPressServicio?.();
+  };
+  // HU15 · T41: con la inspección cerrada (el panel solo pasa el reporte entonces) el botón está VISIBLE; habilitado solo con el reporte aceptado.
+  const paso = servicioActivo?.estado === 'inspeccion_inicial' && reporteTarjeta ? motivoLlevarAlLavadero(reporteTarjeta.estado) : null;
   const vehiculo = servicioActivo ? obtenerVehiculo(servicioActivo) : null;
   const clienteNombre = servicioActivo ? obtenerClienteNombre(servicioActivo) : '';
   const tipoLavado = servicioActivo ? obtenerTipoLavadoNombre(servicioActivo) : '';
@@ -260,6 +281,25 @@ export function ModuloServiciosAsignados({
                   <MaterialCommunityIcons name="arrow-right" size={18} color={colores.blanco} />
                 </TouchableOpacity>
                 {acciones.ayuda ? <Text style={styles.ayudaAccion}>{acciones.ayuda}</Text> : null}
+              </>
+            ) : null}
+
+            {paso ? (
+              <>
+                <TouchableOpacity
+                  style={[styles.botonLavadero, (!paso.habilitado || llevandoAlLavadero) && styles.botonLavaderoInactivo]}
+                  activeOpacity={0.85}
+                  disabled={!paso.habilitado || llevandoAlLavadero === true}
+                  onPress={onPressLlevarAlLavadero}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Llevar al lavadero. ${paso.motivo ?? 'El cliente aceptó el reporte.'}`}
+                  accessibilityState={{ disabled: !paso.habilitado || llevandoAlLavadero === true, busy: llevandoAlLavadero === true }}
+                >
+                  <MaterialCommunityIcons name="car-arrow-right" size={18} color={colores.blanco} />
+                  <Text style={styles.textoBotonAccion}>{llevandoAlLavadero ? 'Enviando…' : 'Llevar al lavadero'}</Text>
+                </TouchableOpacity>
+                {paso.motivo ? <Text style={styles.ayudaAccion}>{paso.motivo}</Text> : null}
+                {errorLlevarAlLavadero ? <Text style={styles.errorLavadero}>{errorLlevarAlLavadero}</Text> : null}
               </>
             ) : null}
 
@@ -663,6 +703,20 @@ const styles = StyleSheet.create({
     flexShrink: 1,
     textAlign: 'center',
   },
+  botonLavadero: {
+    backgroundColor: colores.azul,
+    borderRadius: radio.boton,
+    paddingVertical: 12,
+    paddingHorizontal: 16,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    marginTop: 6,
+    minHeight: 48,
+  },
+  botonLavaderoInactivo: { opacity: 0.5 },
+  errorLavadero: { ...tipografia.detalle, color: colores.error, textAlign: 'center' },
   ayudaAccion: {
     fontSize: 12,
     color: colores.textoSuave,

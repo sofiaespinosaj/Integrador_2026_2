@@ -14,6 +14,7 @@ import {
   MSG_ESTADO_CAMBIO,
   MSG_MOTIVO_OBLIGATORIO,
   MSG_NO_SE_PUDO_CAMBIAR,
+  MSG_REPORTE_NO_ACEPTADO,
   MSG_SERVICIO_NO_ENCONTRADO,
   MSG_SIN_PERMISO,
   MSG_SOLICITUD_INVALIDA,
@@ -82,6 +83,9 @@ describe('SupabaseMotorEstadosGateway', () => {
     ['ES423', 'conductor_no_disponible', ConflictException, 'El conductor no está disponible'],
     ['ES423', 'conductor_cuenta_no_activa', ConflictException, 'La cuenta del conductor no está activa'],
     ['ES423', 'otra_cosa', ConflictException, 'El conductor no puede atender este servicio'],
+    // HU15: el conductor no lleva el vehículo al lavadero sin un reporte de estado inicial aceptado por el cliente.
+    ['ES424', 'reporte_no_aceptado', ConflictException, MSG_REPORTE_NO_ACEPTADO],
+    ['ES424', null, ConflictException, MSG_REPORTE_NO_ACEPTADO],
     ['ES400', 'rol', ForbiddenException, MSG_SIN_PERMISO],
     ['ES400', 'motivo', BadRequestException, MSG_MOTIVO_OBLIGATORIO],
     ['ES400', 'actor', BadRequestException, MSG_SOLICITUD_INVALIDA],

@@ -15,9 +15,11 @@ interface Props {
   servicioId: string;
   vista: VistaInspeccion;
   onCerrada: () => void;
+  // HU15: con la inspección cerrada, abre el reporte de estado inicial (se crea o se retoma).
+  onAbrirReporte?: () => void;
 }
 
-export function ResumenInspeccion({ servicioId, vista, onCerrada }: Props) {
+export function ResumenInspeccion({ servicioId, vista, onCerrada, onAbrirReporte }: Props) {
   const [cerrando, setCerrando] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // La referencia responde en el mismo instante; el estado tarda un ciclo y dos toques rápidos enviarían dos cierres.
@@ -48,6 +50,7 @@ export function ResumenInspeccion({ servicioId, vista, onCerrada }: Props) {
       <View style={styles.caja}>
         <Text style={styles.titulo}>Inspección cerrada</Text>
         <Text style={styles.cuerpo}>Las fotos del estado inicial del vehículo quedaron guardadas. Ya no se pueden cambiar.</Text>
+        {onAbrirReporte ? <Boton texto="Elaborar reporte de estado inicial" onPress={onAbrirReporte} icono="file-document-edit-outline" /> : null}
       </View>
     );
   }

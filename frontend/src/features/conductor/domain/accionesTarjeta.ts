@@ -1,4 +1,5 @@
 import type { AvanceInspeccion } from '@/features/inspeccion/domain/avance';
+import { accionReporteTarjeta, type ReporteParaTarjeta } from '@/features/reporte-inicial/domain/acciones';
 
 // HU13 · T53 — Qué botones muestra la tarjeta del servicio asignado según el estado del servicio. Solo decide la INTERFAZ: no cambia
 // la máquina de estados ni llama a nada. El texto de cada botón no promete más de lo que hace:
@@ -6,9 +7,11 @@ import type { AvanceInspeccion } from '@/features/inspeccion/domain/avance';
 //  · «Iniciar inspección del vehículo» lleva a la pantalla de la inspección, donde se confirma el inicio (transición de HU09);
 //  · con las obligatorias confirmadas pero sin cerrar, el principal es «Revisar y cerrar inspección»;
 //  · cerrada la inspección NO hay «siguiente paso» (pasar a `en_camino_lavadero` no tiene botón en la app: lo habilita HU15, RF-54).
+//  · HU15: con la inspección cerrada y el estado del reporte CONOCIDO, el principal es el reporte de estado inicial («Elaborar…», «Revisar y
+//    enviar…», «Ver reporte enviado»…) y la ayuda dice en qué va; sin ese dato (cargando, sin red) la tarjeta queda exactamente como arriba.
 // Etiquetas accesibles: empiezan por el texto visible del botón; no repiten la línea de ayuda, que ya se lee como texto aparte; y el
 // avance se lee «n de total fotos obligatorias» (el texto visible sigue siendo «(n/total)»).
-export type DestinoAccion = 'detalle' | 'inspeccion';
+export type DestinoAccion = 'detalle' | 'inspeccion' | 'reporte';
 
 export interface AccionTarjeta {
   texto: string;
@@ -48,6 +51,8 @@ const fotosObligatorias = (avance: AvanceInspeccion) =>
 export function accionesDeTarjeta(
   estado: string,
   avance: AvanceInspeccion | null,
+  // HU15: estado del reporte de estado inicial (solo se usa con la inspección cerrada). null o ausente = todavía no se sabe.
+  reporte?: ReporteParaTarjeta | null,
 ): AccionesTarjeta {
   switch (estado) {
     case 'en_camino_recogida':
@@ -63,6 +68,19 @@ export function accionesDeTarjeta(
       };
     case 'inspeccion_inicial': {
       if (avance?.cerrada) {
+        if (reporte) {
+          const r = accionReporteTarjeta(reporte);
+          return {
+            principal: { texto: r.texto, destino: 'reporte', etiqueta: r.texto },
+            secundaria: {
+              texto: TEXTO_VER_FOTOS,
+              destino: 'inspeccion',
+              etiqueta: ETIQUETA_VER_FOTOS,
+            },
+            ayuda: r.ayuda,
+            sello: SELLO_INSPECCION_COMPLETA,
+          };
+        }
         return {
           principal: null,
           secundaria: {
