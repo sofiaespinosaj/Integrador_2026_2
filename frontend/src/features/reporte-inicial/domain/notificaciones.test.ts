@@ -43,6 +43,10 @@ describe('leerNotificacion', () => {
     expect(leerNotificacion({ ...fila, leida_at: '2026-10-18T12:00:00Z' })?.leida).toBe(true);
   });
 
+  it('también lee la de «el cliente aceptó el reporte»', () => {
+    expect(leerNotificacion({ ...fila, tipo: 'reporte_aceptado', titulo: 'El cliente aceptó el reporte' })?.tipo).toBe('reporte_aceptado');
+  });
+
   it('descarta lo raro: sin id, tipo desconocido, textos vacíos o una ruta que no es del reporte', () => {
     for (const malo of [null, 5, 'x', { ...api, id: '' }, { ...api, tipo: 'otro' }, { ...api, titulo: '' }, { ...api, ruta: 'https://malo.test' }, { ...api, ruta: '/perfil' }]) {
       expect(leerNotificacion(malo), JSON.stringify(malo)).toBeNull();

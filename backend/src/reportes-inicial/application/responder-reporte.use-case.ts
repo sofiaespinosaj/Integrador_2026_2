@@ -1,5 +1,5 @@
 import { LIMITES_REPORTE, type LimitesReporte } from '../domain/limites.js';
-import { notificacionNoAceptado } from '../domain/notificaciones.js';
+import { notificacionAceptado, notificacionNoAceptado } from '../domain/notificaciones.js';
 import { LIMITE_COMENTARIO, sanearTexto } from '../domain/saneador-texto.js';
 import { esTipoDano } from '../domain/tipos-dano.js';
 import { leerZonaObjeto } from '../domain/zona.js';
@@ -25,7 +25,7 @@ const LIMITE_COMENTARIO_GENERAL = 500;
 // idempotente. Puede marcar «no coincide» y comentar los hallazgos, agregar los que falten y dejar un comentario general. Para no aceptar
 // debe indicar algo (si no, 400). Al tercer rechazo (límite configurable) el reporte queda escalado a administración. La hora, el usuario y
 // la versión aceptada los pone la base. Todo texto se sanea. Sin @Injectable: lleva los límites como parámetro (el módulo lo arma con una fábrica).
-// Si NO acepta (y no es una repetición), el CONDUCTOR recibe una notificación (RH15-81); si guardarla falla, la respuesta no falla.
+// Al responder (no al repetir), el CONDUCTOR recibe una notificación: aceptó (con o sin correcciones) o no aceptó (RH15-81); si guardarla falla, la respuesta no falla.
 export class ResponderReporteUseCase {
   constructor(
     private readonly repositorio: ReportesRepositorio,
@@ -49,6 +49,9 @@ export class ResponderReporteUseCase {
       agregados: leerAgregados(agregados),
       maxRondas: this.limites.maxRondas,
     });
+    if (resultado.resultado === 'aceptado' && !resultado.repetida && servicio.conductorUserId) {
+      await notificarSinFallar(this.notificador, { userId: servicio.conductorUserId, servicioId, ...notificacionAceptado(servicioId, resultado.conCorrecciones) });
+    }
     if (resultado.resultado === 'con_discrepancia' && !resultado.repetida && servicio.conductorUserId) {
       const escalado = (await this.repositorio.obtenerReporte(reporte.id).catch(() => null))?.escaladoAt != null;
       await notificarSinFallar(this.notificador, { userId: servicio.conductorUserId, servicioId, ...notificacionNoAceptado(servicioId, escalado) });

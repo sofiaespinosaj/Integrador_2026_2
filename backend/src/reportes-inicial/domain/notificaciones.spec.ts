@@ -1,4 +1,4 @@
-import { notificacionNoAceptado, notificacionReporteEnviado } from './notificaciones.js';
+import { notificacionAceptado, notificacionNoAceptado, notificacionReporteEnviado } from './notificaciones.js';
 
 // HU15 · D13 · RH15-81 — Los textos de las notificaciones del reporte son FIJOS (sin datos personales) y llevan la ruta de la app a la que abren.
 describe('notificacionReporteEnviado (al cliente)', () => {
@@ -32,9 +32,24 @@ describe('notificacionNoAceptado (al conductor)', () => {
   });
 
   it('los textos caben en los CHECK de la tabla (título ≤ 120, texto ≤ 300)', () => {
-    for (const n of [notificacionReporteEnviado('x'), notificacionNoAceptado('x', false), notificacionNoAceptado('x', true)]) {
+    for (const n of [notificacionReporteEnviado('x'), notificacionNoAceptado('x', false), notificacionNoAceptado('x', true), notificacionAceptado('x', false), notificacionAceptado('x', true)]) {
       expect(n.titulo.length).toBeLessThanOrEqual(120);
       expect(n.texto.length).toBeLessThanOrEqual(300);
     }
+  });
+});
+
+describe('notificacionAceptado (al conductor)', () => {
+  it('cuando el cliente acepta: tipo, texto y la ruta del reporte del conductor', () => {
+    expect(notificacionAceptado('serv-9', false)).toEqual({
+      tipo: 'reporte_aceptado',
+      titulo: 'El cliente aceptó el reporte',
+      texto: 'El cliente aceptó el reporte del estado inicial. Ya puedes llevar el vehículo al lavadero.',
+      ruta: '/reporte-inicial/serv-9',
+    });
+  });
+
+  it('si aceptó con correcciones, lo dice', () => {
+    expect(notificacionAceptado('serv-9', true).texto).toBe('El cliente aceptó el reporte con algunas correcciones. Revísalas; ya puedes llevar el vehículo al lavadero.');
   });
 });

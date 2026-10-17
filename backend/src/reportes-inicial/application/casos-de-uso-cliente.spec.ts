@@ -264,11 +264,28 @@ describe('ResponderReporteUseCase (RH15-28…32)', () => {
     ]);
   });
 
-  it('si el cliente ACEPTA no se notifica al conductor por aquí (ya tiene el aviso del panel)', async () => {
+  it('cuando el cliente ACEPTA, el conductor también recibe una notificación (una sola, aunque repita la respuesta)', async () => {
     const m = montar();
     await enviado(m);
     await m.responder.execute(cliente, 's1', { aceptar: true });
-    expect(m.notificador.enviadas).toEqual([]);
+    await m.responder.execute(cliente, 's1', { aceptar: true });
+    expect(m.notificador.enviadas).toEqual([
+      {
+        userId: 'u-cond',
+        servicioId: 's1',
+        tipo: 'reporte_aceptado',
+        titulo: 'El cliente aceptó el reporte',
+        texto: 'El cliente aceptó el reporte del estado inicial. Ya puedes llevar el vehículo al lavadero.',
+        ruta: '/reporte-inicial/s1',
+      },
+    ]);
+  });
+
+  it('si acepta CON correcciones, el texto lo dice', async () => {
+    const m = montar();
+    const b = await enviado(m);
+    await m.responder.execute(cliente, 's1', { aceptar: true, marcas: [{ hallazgoId: b.confirmado, noCoincide: true }] });
+    expect(m.notificador.enviadas.map((n) => n.texto)).toEqual(['El cliente aceptó el reporte con algunas correcciones. Revísalas; ya puedes llevar el vehículo al lavadero.']);
   });
 
   it('si guardar la notificación falla, la respuesta NO falla', async () => {
