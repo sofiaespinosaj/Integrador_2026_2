@@ -412,6 +412,20 @@ El administrador **no** acepta el reporte por el cliente: el reporte queda sin a
 
 **No se tocan:** `cuenta.controller.ts`, `ThrottlerModule`, `legal/`, `develop`, columnas de IA de `inspecciones`, matriz `transiciones_estado`, ningún archivo de backend de HU13.
 
+## 15b. Notificaciones del reporte (D13, RH15-81; aprobado el 2026-10-18)
+
+| # | Decisión | Por qué |
+|---|---|---|
+| D13 | **Tabla `notificaciones` (migración E)** que crea el backend al enviar el reporte (aviso al cliente) y cuando el cliente no lo acepta (aviso al conductor), publicada en **Supabase Realtime** como `mensajes` del chat. | Las tablas del reporte no son legibles por la app (D3), así que el teléfono no puede escuchar sus cambios; y un aviso calculado desde «pendientes» desaparece al responder. Guardarlo resuelve las dos cosas. |
+
+- **Tabla:** `id`, `user_id` (destinatario, **sin FK a auth.users**, regla HU33), `servicio_id` (FK con **ON DELETE CASCADE**), `tipo` (`reporte_enviado` | `reporte_no_aceptado`), `titulo`, `texto`, `ruta` (ruta de la app; CHECK de solo caracteres de ruta), `leida_at`, `created_at`.
+- **Permisos:** `service_role` solo SELECT e INSERT (el backend las crea). `authenticated` LEE las suyas (RLS `user_id = auth.uid()`) y solo puede actualizar **`leida_at`** (privilegio por columna). Nadie borra por la API; TRUNCATE bloqueado. Trigger: `leida_at` la pone la base (`now()`) la primera vez y no cambia ni vuelve a NULL; ninguna otra columna cambia.
+- **Backend:** puerto `NotificadorReporte` (adaptador Supabase que inserta con la llave de servicio). `EnviarReporteUseCase` avisa al cliente cuando el envío no es repetido; `ResponderReporteUseCase` avisa al conductor cuando el resultado es `con_discrepancia` y no es repetido (texto de escalado si `escalado_at`). **Si guardar el aviso falla, el envío o la respuesta NO fallan**: se registra un código (`NOTIFICACION_NO_CREADA`) sin datos.
+- **App:** un proveedor global carga las notificaciones del usuario y se suscribe a los INSERT (Realtime, filtrado por `user_id`): al llegar una muestra un aviso arriba de la pantalla y sube la campana. El apartado «Notificaciones» las lista (más nuevas primero), al tocarla la marca leída (se ve apagada) y abre su ruta; no desaparece. La campana cuenta las **no leídas**. Se retira el cálculo anterior desde pendientes y avisos (los banners del inicio y del panel siguen igual).
+- **Decisiones del usuario:** se quedan siempre (solo se borran en cascada con el servicio); **no se toca `anonimizar_cuenta`** (los textos no llevan datos personales; el `user_id` queda huérfano, como otras columnas).
+- **Fuera de alcance:** push con la app cerrada (`expo-notifications`, dependencia nueva).
+- **Orden:** E va después de A–D y es independiente de ellas (no toca tablas ni funciones existentes). Hasta ejecutar E el backend registra `NOTIFICACION_NO_CREADA` y la app muestra el apartado vacío; nada más se rompe.
+
 ## 16. Variables de entorno nuevas (solo en `backend/.env`; `.env.example` sin valores)
 
 `DANOS_IA_ACTIVA` (apagada si falta) · `VISION_BASE_URL`, `VISION_MODEL`, `VISION_API_KEY` (**reutilizadas**) · `DANOS_TIMEOUT_MS` (60 000) · `DANOS_MAX_LLAMADAS` (6) · `DANOS_MAX_TOKENS` (40 000) · `DANOS_MAX_RONDAS` (3) · `DANOS_PRECIO_USD_POR_MILLON` y `DANOS_ALERTA_MENSUAL_USD` (alerta mensual; sin ellas no hay alerta) · umbrales de bandas en `bandas-confianza.ts` (no por entorno).
