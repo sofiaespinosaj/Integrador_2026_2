@@ -428,8 +428,8 @@ export function resumirPorGrupo({ modelo, items, precioUsdPorMillon }) {
 const redondear = (n, d = 1) => (n === null || n === undefined || Number.isNaN(n) ? 'n/d' : n.toFixed(d));
 const dolares = (n) => `US$${redondear(n, 4)}`;
 
-// El veredicto sale del grupo examen si tiene carros; si no, de todos.
-export const baseDelVeredicto = (grupos) => grupos.examen ?? grupos.todos;
+// El veredicto sale del grupo examen si tiene daños (un examen independiente de detección); si no (sin carros de examen o solo carros limpios), de ajuste.
+export const baseDelVeredicto =(grupos) => (grupos.examen && grupos.examen.danosTotal > 0 ? grupos.examen : (grupos.ajuste ?? grupos.todos));
 
 function lineasDeResumen(r) {
   const fp = r.falsosPositivosSinDanos;
@@ -447,7 +447,7 @@ export function informeModelo({ modelo, grupos, privacidadVerificada }) {
   const base = baseDelVeredicto(grupos);
   const d = decidir(base, { privacidadVerificada });
   const lineas = [`[${modelo}] ${d.veredicto}${d.motivos.length ? ' · ' + d.motivos.join('; ') : ''}`];
-  lineas.push(grupos.examen ? '  (veredicto calculado sobre el grupo examen)' : '  (sin carros de examen: veredicto calculado sobre todos)');
+  lineas.push(grupos.examen && grupos.examen.danosTotal > 0 ? '  (veredicto calculado sobre el grupo examen)' : '  (sin examen independiente: veredicto calculado sobre ajuste)');
   for (const g of ['ajuste', 'examen']) {
     if (!grupos[g]) continue;
     lineas.push(`  Grupo ${g} · ${grupos.carros[g]} carro${grupos.carros[g] === 1 ? '' : 's'}`);

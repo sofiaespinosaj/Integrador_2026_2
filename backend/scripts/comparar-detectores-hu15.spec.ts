@@ -4,6 +4,7 @@ import { join, resolve } from 'node:path';
 import { readFileSync } from 'node:fs';
 import { CELDAS_IA, celdaDelPunto, zonaDeCelda } from '../src/reportes-inicial/domain/celdas.js';
 import {
+  baseDelVeredicto,
   CRITERIO,
   ErrorComparativa,
   MARGEN_BORDE,
@@ -844,10 +845,30 @@ describe('grupos «ajuste» y «examen»: el informe los separa', () => {
     expect(t).not.toMatch(/undefined|null|NaN/);
   });
 
-  it('sin carros de examen el veredicto sale de todos y el informe lo avisa', () => {
+  it('un examen SIN daños (solo carros limpios) no rompe nada: el informe dice «sin examen independiente» y el veredicto sale de ajuste', () => {
+    const limpio = (fp: number) => ({ danos: [], falsosPositivos: Array.from({ length: fp }, () => ({ banda: 'baja' })), noCoincidentes: 0, hallazgos: [] });
+    const g = resumirPorGrupo({ modelo: 'm', items: [item('ajuste', ev(3, 3)), item('examen', limpio(0)), item('examen', limpio(1))], precioUsdPorMillon: Number.NaN });
+    expect(g.examen?.danosTotal).toBe(0);
+    expect(g.examen?.falsosPositivosSinDanos.total).toBe(1);
+    const t = informeModelo({ modelo: 'm', grupos: g, privacidadVerificada: false }).join('\n');
+    expect(t).toMatch(/sin examen independiente: veredicto calculado sobre ajuste/);
+    expect(t).not.toMatch(/veredicto calculado sobre el grupo examen/);
+    // ajuste detecta 3/3 y es válido: el veredicto es el de ajuste (sin privacidad verificada), no «no_apto_calidad» por un examen sin daños
+    expect(t).toMatch(/no_apto_privacidad/);
+    expect(t).toMatch(/Grupo examen · 2 carros/);
+    expect(t).not.toMatch(/undefined|null|NaN/);
+    expect(baseDelVeredicto(g)).toBe(g.ajuste);
+  });
+
+  it('con un examen que sí tiene daños el veredicto sigue saliendo del examen', () => {
+    const g = resumirPorGrupo({ modelo: 'm', items: [item('ajuste', ev(1, 4)), item('examen', ev(3, 3))], precioUsdPorMillon: 1 });
+    expect(baseDelVeredicto(g)).toBe(g.examen);
+  });
+
+  it('sin carros de examen el veredicto sale de ajuste (que es todo) y el informe lo avisa', () => {
     const g = resumirPorGrupo({ modelo: 'm', items: [item(undefined, ev(1, 4))], precioUsdPorMillon: 1 });
     const t = informeModelo({ modelo: 'm', grupos: g, privacidadVerificada: true }).join('\n');
-    expect(t).toMatch(/sin carros de examen: veredicto calculado sobre todos/);
+    expect(t).toMatch(/sin examen independiente: veredicto calculado sobre ajuste/);
     expect(t).toMatch(/no_apto_calidad/);
   });
 
