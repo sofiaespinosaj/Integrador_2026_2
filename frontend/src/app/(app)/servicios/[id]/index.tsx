@@ -20,6 +20,7 @@ import { useTrazabilidad } from '@/features/trazabilidad/application/useTrazabil
 import { construirLineaDeTiempo } from '@/features/trazabilidad/domain/lineaDeTiempo';
 import { IndicadorConexion } from '@/features/trazabilidad/presentation/IndicadorConexion';
 import { LineaDeTiempo } from '@/features/trazabilidad/presentation/LineaDeTiempo';
+import { MapaSeguimientoCliente } from '@/features/servicios/presentation/MapaSeguimientoCliente';
 import { BotonAccesoChat } from '@/features/chat/presentation/BotonAccesoChat';
 import { useAuth } from '@/features/auth/application/AuthContext';
 import {
@@ -89,7 +90,7 @@ export default function DetalleServicioScreen() {
 
         // Si no es el activo, buscarlo en el historial del conductor (backend)
         const historial = await consultarHistorialConductor();
-        const data = historial.servicios.find((s) => s.id === String(id));
+        const data = historial.servicios.find((s: ServicioActivoConductorDetalle) => s.id === String(id));
 
         if (!data) {
           mostrarNoEncontrado();
@@ -176,6 +177,7 @@ export default function DetalleServicioScreen() {
       <PantallaDetalleServicioConductor
         servicio={servicioConductor}
         onVolver={volverALista}
+        onTransicionExitosa={() => void recargarTodo()}
       />
     );
   }
@@ -213,6 +215,7 @@ export default function DetalleServicioScreen() {
               Seguimiento
             </Text>
             {paso ? <Text style={styles.paso}>{paso}</Text> : null}
+            <MapaSeguimientoCliente servicioId={servicio.id} estadoActual={estadoActual} />
             {trazabilidad.datos ? (
               <>
                 <LineaDeTiempo linea={construirLineaDeTiempo(trazabilidad.datos.estado, trazabilidad.datos.eventos)} />

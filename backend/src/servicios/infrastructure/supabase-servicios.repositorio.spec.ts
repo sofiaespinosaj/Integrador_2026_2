@@ -299,4 +299,120 @@ describe('SupabaseServiciosRepositorio', () => {
       await expect(repo.buscarPorId('x')).rejects.toThrow('No se pudo buscar el servicio (código 42501)');
     });
   });
+
+  describe('buscarTracking (HU12)', () => {
+    function crearRepoTracking(
+      servicioFila: Record<string, unknown> | null,
+      ubicacionFila?: Record<string, unknown> | null,
+    ) {
+      const from = vi.fn((tabla: string) => {
+        const q: Record<string, unknown> = {};
+        for (const m of ['select', 'eq', 'order', 'limit']) {
+          q[m] = () => q;
+        }
+        q.maybeSingle = vi.fn().mockImplementation(() => {
+          if (tabla === 'servicios') return Promise.resolve({ data: servicioFila, error: null });
+          if (tabla === 'conductores')
+            return Promise.resolve({ data: { id: 'cond-1', nombre: 'Juan', apellido: 'Perez' }, error: null });
+          if (tabla === 'ubicaciones_conductor')
+            return Promise.resolve({ data: ubicacionFila ?? null, error: null });
+          if (tabla === 'vehiculos')
+            return Promise.resolve({ data: { placa: 'ABC123', marca: 'Mazda', linea: '3' }, error: null });
+          if (tabla === 'lavaderos')
+            return Promise.resolve({
+              data: { id: 'lav-1', nombre: 'Lavadero Central', direccion: 'Cra 1 # 2', latitud: 5.06, longitud: -75.51 },
+              error: null,
+            });
+          return Promise.resolve({ data: null, error: null });
+        });
+        return q;
+      });
+      vi.mocked(createClient).mockReturnValue({ from } as never);
+      return { repo: new SupabaseServiciosRepositorio(config), from };
+    }
+
+    it.each(['vehiculo_entregado', 'servicio_finalizado', 'cancelado'])(
+      'devuelve ultimaUbicacionConductor: null en estado «%s» para proteger la privacidad del conductor',
+      async (estado) => {
+        const { repo } = crearRepoTracking(
+          {
+            id: 'srv-1',
+            estado,
+            conductor_id: 'cond-1',
+            direccion_recogida: 'Dir 1',
+            latitud_recogida: 5.06,
+            longitud_recogida: -75.51,
+          },
+          { latitud: 5.07, longitud: -75.52, created_at: new Date().toISOString() },
+        );
+
+        const tracking = await repo.buscarTracking('srv-1', 'cli-1');
+        expect(tracking).not.toBeNull();
+        expect(tracking!.ultimaUbicacionConductor).toBeNull();
+      },
+    );
+
+    it('devuelve ultimaUbicacionConductor cuando el servicio está en curso activo', async () => {
+      const { repo } = crearRepoTracking(
+        {
+          id: 'srv-1',
+          estado: 'en_camino_recogida',
+          conductor_id: 'cond-1',
+          direccion_recogida: 'Dir 1',
+          latitud_recogida: 5.06,
+          longitud_recogida: -75.51,
+        },
+        { latitud: 5.07, longitud: -75.52, created_at: new Date().toISOString() },
+      );
+
+      const tracking = await repo.buscarTracking('srv-1', 'cli-1');
+      expect(tracking).not.toBeNull();
+      expect(tracking!.ultimaUbicacionConductor).toMatchObject({
+        latitud: 5.07,
+        longitud: -75.52,
+      });
+    });
+
+    it('si no hay lavadero asignado, devuelve lavadero null y no consulta lavaderos activos arbitrarios', async () => {
+      const { repo, from } = crearRepoTracking({
+        id: 'srv-1',
+        estado: 'conductor_asignado',
+        conductor_id: 'cond-1',
+        lavadero_id: null,
+        direccion_recogida: 'Dir 1',
+        latitud_recogida: 5.06,
+        longitud_recogida: -75.51,
+      });
+
+      const tracking = await repo.buscarTracking('srv-1', 'cli-1');
+      expect(tracking!.lavadero).toBeNull();
+      expect(from).not.toHaveBeenCalledWith('lavaderos');
+    });
+
+    it('utiliza direccion_entrega, latitud_entrega y longitud_entrega reales del servicio', async () => {
+      const { repo } = crearRepoTracking({
+        id: 'srv-1',
+        estado: 'en_camino_recogida',
+        direccion_recogida: 'Recogida Cl 10',
+        latitud_recogida: 5.06,
+        longitud_recogida: -75.51,
+        direccion_entrega: 'Entrega Cra 20',
+        latitud_entrega: 5.08,
+        longitud_entrega: -75.53,
+      });
+
+      const tracking = await repo.buscarTracking('srv-1', 'cli-1');
+      expect(tracking!.entrega).toEqual({
+        direccion: 'Entrega Cra 20',
+        latitud: 5.08,
+        longitud: -75.53,
+      });
+    });
+
+    it('devuelve null si el servicio no existe o no pertenece al cliente', async () => {
+      const { repo } = crearRepoTracking(null);
+      const tracking = await repo.buscarTracking('srv-inexistente', 'cli-1');
+      expect(tracking).toBeNull();
+    });
+  });
 });

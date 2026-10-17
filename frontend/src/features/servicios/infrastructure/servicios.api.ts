@@ -81,3 +81,49 @@ export const cancelarServicio = async (id: string, visto?: CotizacionCancelacion
   const response = visto ? await api.post<ServicioCancelado>(url, { cotizacion: loVisto(visto) }) : await api.post<ServicioCancelado>(url);
   return response.data;
 };
+
+// HU12: Datos espaciales y de seguimiento del conductor en tiempo real para el cliente.
+export interface ServicioTrackingResponse {
+  servicioId: string;
+  estado: string;
+  recogida: {
+    direccion: string;
+    latitud: number;
+    longitud: number;
+  };
+  entrega: {
+    direccion: string;
+    latitud: number;
+    longitud: number;
+  };
+  indicacionesAcceso: string | null;
+  lavadero: {
+    id: string;
+    nombre: string;
+    direccion: string | null;
+    latitud: number | null;
+    longitud: number | null;
+  } | null;
+  conductor: {
+    id: string;
+    nombre: string;
+    apellido: string;
+    telefono: string | null;
+    vehiculo: {
+      placa: string;
+      marca: string;
+      linea: string;
+    } | null;
+  } | null;
+  ultimaUbicacionConductor: {
+    latitud: number;
+    longitud: number;
+    fechaHora: string;
+  } | null;
+}
+
+export const getTrackingServicio = async (id: string): Promise<ServicioTrackingResponse> => {
+  const response = await api.get<ServicioTrackingResponse>(`/servicios/${encodeURIComponent(id)}/tracking`);
+  return response.data;
+};
+

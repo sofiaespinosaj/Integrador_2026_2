@@ -10,6 +10,7 @@ import type {
   ServicioDetalleGuardado,
   ServicioGuardado,
 } from '../domain/servicio.js';
+import type { ServicioTracking, UltimaUbicacionConductor } from '../domain/servicio-tracking.js';
 import {
   IdDuplicadoError,
   LavaderoNoDisponibleError,
@@ -63,6 +64,41 @@ export interface FilaDetalle {
   created_at: string;
   tipos_lavado: RelacionUno<{ nombre: string }>;
   vehiculos: RelacionUno<{ placa: string; marca: string; linea: string }>;
+}
+
+interface FilaServicioTracking {
+  id: string;
+  estado: string;
+  direccion_recogida: string;
+  latitud_recogida: number;
+  longitud_recogida: number;
+  direccion_entrega: string | null;
+  latitud_entrega: number | null;
+  longitud_entrega: number | null;
+  indicaciones_acceso: string | null;
+  conductor_id: string | null;
+  lavadero_id: string | null;
+  vehiculo_id: string | null;
+}
+
+interface FilaConductorTracking {
+  id: string;
+  nombre: string;
+  apellido: string;
+}
+
+interface FilaVehiculoTracking {
+  placa: string;
+  marca: string;
+  linea: string;
+}
+
+interface FilaLavaderoTracking {
+  id: string;
+  nombre: string;
+  direccion: string | null;
+  latitud: number | null;
+  longitud: number | null;
 }
 
 interface ErrorPostgrest {
@@ -292,6 +328,173 @@ export class SupabaseServiciosRepositorio extends ServiciosRepositorio {
       .maybeSingle();
     if (error) this.fallar('actualizar el servicio', error);
     return data ? filaADetalle(data as unknown as FilaDetalle) : null;
+  }
+
+  // HU12 — Consulta de datos espaciales y telemetría para el seguimiento en mapa del cliente.
+  async buscarTracking(id: string, clienteId: string): Promise<ServicioTracking | null> {
+    const { data, error } = await this.admin
+      .from('servicios')
+      .select(
+        'id, estado, direccion_recogida, latitud_recogida, longitud_recogida, ' +
+        'direccion_entrega, latitud_entrega, longitud_entrega, ' +
+        'indicaciones_acceso, conductor_id, lavadero_id, vehiculo_id',
+      )
+      .eq('id', id)
+      .eq('cliente_id', clienteId)
+      .maybeSingle();
+
+    if (error) this.fallar('buscar el tracking del servicio', error);
+    if (!data) return null;
+    const svc = data as unknown as FilaServicioTracking;
+
+    let ultimaUbicacion: UltimaUbicacionConductor | null = null;
+    let cond: FilaConductorTracking | null = null;
+    let veh: FilaVehiculoTracking | null = null;
+    let lav: FilaLavaderoTracking | null = null;
+
+    const ESTADOS_RASTREO_PERMITIDO = [
+      'conductor_asignado',
+      'en_camino_recogida',
+      'inspeccion_inicial',
+      'en_camino_lavadero',
+      'en_lavadero',
+      'lavado_en_proceso',
+      'lavado_terminado',
+      'en_camino_regreso',
+    ];
+
+    if (svc.conductor_id) {
+      try {
+        const { data: condData, error: condErr } = await this.admin
+          .from('conductores')
+          .select('id, nombre, apellido')
+          .eq('id', svc.conductor_id)
+          .maybeSingle();
+        if (condErr) {
+          this.logger.error(`Error consultando conductor ${svc.conductor_id}: ${condErr.message}`);
+        } else if (condData) {
+          cond = condData as unknown as FilaConductorTracking;
+        }
+      } catch (err: unknown) {
+        this.logger.error(`Fallo inesperado al consultar conductor: ${err instanceof Error ? err.message : String(err)}`);
+      }
+
+      // HU12 / Privacidad: Solo devolver telemetría en vivo mientras el servicio esté en curso activo.
+      // Cuando el vehículo es entregado, finalizado o cancelado, se protege la privacidad del conductor.
+      if (ESTADOS_RASTREO_PERMITIDO.includes(svc.estado)) {
+        try {
+          // HU12: Solo telemetría asociada directamente a este servicio (no de otros servicios)
+          const { data: ultUbic, error: ubicErr } = await this.admin
+            .from('ubicaciones_conductor')
+            .select('latitud, longitud, created_at')
+            .eq('servicio_id', svc.id)
+            .order('created_at', { ascending: false })
+            .limit(1)
+            .maybeSingle();
+
+          if (ubicErr) {
+            this.logger.error(`Error consultando ubicación del servicio ${svc.id}: ${ubicErr.message}`);
+          } else if (
+            ultUbic &&
+            ultUbic.latitud !== null &&
+            ultUbic.longitud !== null &&
+            !Number.isNaN(Number(ultUbic.latitud)) &&
+            !Number.isNaN(Number(ultUbic.longitud))
+          ) {
+            ultimaUbicacion = {
+              latitud: Number(ultUbic.latitud),
+              longitud: Number(ultUbic.longitud),
+              fechaHora: new Date(ultUbic.created_at).toISOString(),
+            };
+          }
+        } catch (err: unknown) {
+          this.logger.error(`Fallo inesperado al consultar ubicación: ${err instanceof Error ? err.message : String(err)}`);
+        }
+      }
+    }
+
+    if (svc.vehiculo_id) {
+      try {
+        const { data: vehData, error: vehErr } = await this.admin
+          .from('vehiculos')
+          .select('placa, marca, linea')
+          .eq('id', svc.vehiculo_id)
+          .maybeSingle();
+        if (vehErr) {
+          this.logger.error(`Error consultando vehículo ${svc.vehiculo_id}: ${vehErr.message}`);
+        } else if (vehData) {
+          veh = vehData as unknown as FilaVehiculoTracking;
+        }
+      } catch (err: unknown) {
+        this.logger.error(`Fallo inesperado al consultar vehículo: ${err instanceof Error ? err.message : String(err)}`);
+      }
+    }
+
+    if (svc.lavadero_id) {
+      try {
+        const { data: lavData, error: lavErr } = await this.admin
+          .from('lavaderos')
+          .select('id, nombre, direccion, latitud, longitud')
+          .eq('id', svc.lavadero_id)
+          .maybeSingle();
+        if (lavErr) {
+          this.logger.error(`Error consultando lavadero ${svc.lavadero_id}: ${lavErr.message}`);
+        } else if (lavData) {
+          lav = lavData as unknown as FilaLavaderoTracking;
+        }
+      } catch (err: unknown) {
+        this.logger.error(`Fallo inesperado al consultar lavadero: ${err instanceof Error ? err.message : String(err)}`);
+      }
+    }
+
+    const dirEntrega = svc.direccion_entrega || svc.direccion_recogida || '';
+    const latEntrega = svc.latitud_entrega !== null && svc.latitud_entrega !== undefined && !Number.isNaN(Number(svc.latitud_entrega))
+      ? Number(svc.latitud_entrega)
+      : Number(svc.latitud_recogida || 0);
+    const lngEntrega = svc.longitud_entrega !== null && svc.longitud_entrega !== undefined && !Number.isNaN(Number(svc.longitud_entrega))
+      ? Number(svc.longitud_entrega)
+      : Number(svc.longitud_recogida || 0);
+
+    return {
+      servicioId: svc.id,
+      estado: svc.estado,
+      recogida: {
+        direccion: svc.direccion_recogida || '',
+        latitud: Number(svc.latitud_recogida || 0),
+        longitud: Number(svc.longitud_recogida || 0),
+      },
+      entrega: {
+        direccion: dirEntrega,
+        latitud: latEntrega,
+        longitud: lngEntrega,
+      },
+      indicacionesAcceso: svc.indicaciones_acceso ?? null,
+      lavadero: lav
+        ? {
+            id: lav.id,
+            nombre: lav.nombre,
+            direccion: lav.direccion ?? null,
+            latitud: lav.latitud ? Number(lav.latitud) : null,
+            longitud: lav.longitud ? Number(lav.longitud) : null,
+          }
+        : null,
+      conductor: cond
+        ? {
+            id: cond.id,
+            nombre: cond.nombre,
+            apellido: cond.apellido,
+            telefono: null,
+            vehiculo: veh
+              ? {
+                  placa: veh.placa,
+                  marca: veh.marca,
+                  linea: veh.linea,
+                }
+              : null,
+          }
+        : null,
+      ultimaUbicacionConductor: ultimaUbicacion,
+    };
   }
 
   // Solo el código de la base (no el mensaje ni los detalles, que pueden traer la fila con la dirección).

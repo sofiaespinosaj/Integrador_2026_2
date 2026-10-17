@@ -130,8 +130,11 @@ export async function registrarUbicacionConductor(datos: {
   latitud: number;
   longitud: number;
   servicio_id?: string;
-}): Promise<{ success: boolean }> {
-  const { data } = await api.post<{ success: boolean }>('/didit/licencia/ubicacion', datos);
+}): Promise<{ success: boolean; desvioDetectado?: boolean; advertencia?: string | null }> {
+  const { data } = await api.post<{ success: boolean; desvioDetectado?: boolean; advertencia?: string | null }>(
+    '/didit/licencia/ubicacion',
+    datos,
+  );
   return data;
 }
 
