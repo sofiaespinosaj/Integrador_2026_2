@@ -18,7 +18,8 @@ export interface EntradaDetector {
 export type CausaFalloDetector = 'tiempo_agotado' | 'error_proveedor' | 'limite_tasa' | 'respuesta_vacia' | 'apagado';
 
 export type SalidaDetector =
-  | { ok: true; textoRespuesta: string; tokens: number }
+  // `tokensPrompt`: lo que el proveedor informa como tokens de ENTRADA (texto + imágenes), si lo informa; sirve para saber cuánto gasta cada imagen.
+  | { ok: true; textoRespuesta: string; tokens: number; tokensPrompt?: number }
   | { ok: false; causa: CausaFalloDetector; tokens?: number };
 
 // Quién es el detector, para la trazabilidad del reporte (sin datos personales).

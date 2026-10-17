@@ -102,7 +102,33 @@ describe('camino feliz: 13 fotos en 3 lotes', () => {
     const id = await m.crear();
     await m.procesador.procesar(id);
     expect(await hallazgosDe(m, id)).toHaveLength(3); // uno válido por lote
-    expect(m.logs.filter((l) => l.startsWith('REPORTE_HALLAZGOS_DESCARTADOS'))).toEqual(['REPORTE_HALLAZGOS_DESCARTADOS n=2', 'REPORTE_HALLAZGOS_DESCARTADOS n=2', 'REPORTE_HALLAZGOS_DESCARTADOS n=2']);
+    expect(m.logs.filter((l) => l.startsWith('REPORTE_HALLAZGOS_DESCARTADOS'))).toEqual(Array(3).fill('REPORTE_HALLAZGOS_DESCARTADOS n=2 foto=1 tipo=1 confianza=0 forma=0 duplicado=0 tope=0'));
+  });
+
+  it('registra los hallazgos conservados SIN ubicación (celda ausente o inválida) como un conteo, sin contenido', async () => {
+    const m = montar({ guion: ok(hallazgo('F1'), hallazgo('F2', { celda: 'middle' }), hallazgo('F3', { celda: undefined })) });
+    const id = await m.crear();
+    await m.procesador.procesar(id);
+    expect(await hallazgosDe(m, id)).toHaveLength(9);
+    expect(m.logs.filter((l) => l.startsWith('REPORTE_UBICACIONES_IGNORADAS'))).toEqual(Array(3).fill('REPORTE_UBICACIONES_IGNORADAS n=2'));
+    expect(m.logs.some((l) => l.startsWith('REPORTE_HALLAZGOS_DESCARTADOS'))).toBe(false);
+  });
+
+  it('registra los tokens del prompt y el total de cada llamada (RH15-80); sin prompt_tokens, solo el total', async () => {
+    const con = montar({ guion: () => ({ ok: true, textoRespuesta: '{"hallazgos":[]}', tokens: TOKENS, tokensPrompt: 800 }) });
+    await con.procesador.procesar(await con.crear());
+    expect(con.logs.filter((l) => l.startsWith('REPORTE_USO'))).toEqual(Array(3).fill('REPORTE_USO prompt=800 total=1000'));
+
+    const sin = montar({ guion: ok() });
+    await sin.procesador.procesar(await sin.crear());
+    expect(sin.logs.filter((l) => l.startsWith('REPORTE_USO'))).toEqual(Array(3).fill('REPORTE_USO total=1000'));
+  });
+
+  it('los registros nuevos son solo códigos y números: ni descripciones, ni tipos, ni ids, ni texto del modelo', async () => {
+    const m = montar({ guion: ok(hallazgo('F1', { descripcion: 'texto-secreto-del-modelo' }), hallazgo('F9'), hallazgo('F2', { celda: 'nada' })) });
+    await m.procesador.procesar(await m.crear());
+    for (const l of m.logs) expect(l, l).toMatch(/^[A-Z_]+( [a-z_]+=\d+)*$/);
+    expect(m.logs.join('\n')).not.toMatch(/secreto|rayon|rayón|f\d+-|i1/);
   });
 
   it('un reporte que no se está generando (o que no existe) se ignora sin llamar a nadie', async () => {

@@ -182,6 +182,8 @@ export class ProcesadorReportes extends ColaAnalisis {
       }
 
       const gastados = tokensSeguros(salida.tokens);
+      // Solo números (RH15-80): cuántos tokens gastó la llamada y, si el proveedor lo informa, cuántos eran de entrada (el prompt y las imágenes).
+      this.logger.warn(salida.tokensPrompt === undefined ? `REPORTE_USO total=${gastados}` : `REPORTE_USO prompt=${salida.tokensPrompt} total=${gastados}`);
       const validado = validarSalida(
         salida.textoRespuesta,
         lote.fotos.map((f) => ({ alias: f.alias, fotoId: f.fotoId })),
@@ -192,7 +194,11 @@ export class ProcesadorReportes extends ColaAnalisis {
         await this.repositorio.agregarHallazgosIa(reporteId, [], { llamadas: 1, tokens: gastados, lotes: 0 });
         return this.cerrarIntento(reporteId, intentos, 'salida_invalida', completados > 0 || hallazgosTotal > 0);
       }
-      if (validado.descartados > 0) this.logger.warn(`REPORTE_HALLAZGOS_DESCARTADOS n=${validado.descartados}`);
+      if (validado.descartados > 0) {
+        const m = validado.descartadosPorMotivo;
+        this.logger.warn(`REPORTE_HALLAZGOS_DESCARTADOS n=${validado.descartados} foto=${m.foto} tipo=${m.tipo} confianza=${m.confianza} forma=${m.forma} duplicado=${m.duplicado} tope=${m.tope}`);
+      }
+      if (validado.ubicacionesIgnoradas > 0) this.logger.warn(`REPORTE_UBICACIONES_IGNORADAS n=${validado.ubicacionesIgnoradas}`);
 
       await this.repositorio.agregarHallazgosIa(
         reporteId,

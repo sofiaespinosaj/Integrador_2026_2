@@ -88,6 +88,20 @@ describe('DetectorDanosCompatibleOpenAi · éxito', () => {
     expect(r.ok && r.textoRespuesta).toBe('{"hallazgos":[]}');
   });
 
+  it('devuelve también los tokens del PROMPT (usage.prompt_tokens) cuando el proveedor los informa: sirve para saber cuánto gasta cada imagen (RH15-80)', async () => {
+    const { detector } = armar([exito(RESPUESTA_MODELO, { total_tokens: 4321, prompt_tokens: 4000 })]);
+    expect(await detector.detectar(entrada())).toEqual({ ok: true, textoRespuesta: RESPUESTA_MODELO, tokens: 4321, tokensPrompt: 4000 });
+  });
+
+  it('sin prompt_tokens, o con uno absurdo (negativo, NaN, texto, mayor que el total), no hay «tokensPrompt»', async () => {
+    for (const usage of [{ total_tokens: 4321 }, { total_tokens: 4321, prompt_tokens: -1 }, { total_tokens: 4321, prompt_tokens: 'mucho' }, { total_tokens: 4321, prompt_tokens: null }, { total_tokens: 4321, prompt_tokens: 9999 }]) {
+      const { detector } = armar([exito(RESPUESTA_MODELO, usage)]);
+      const r = await detector.detectar(entrada());
+      expect(r).toMatchObject({ ok: true, tokens: 4321 });
+      expect(r).not.toHaveProperty('tokensPrompt');
+    }
+  });
+
   it('sin «usage» cuenta el PEOR caso del lote (nunca cero, para no esquivar el tope de costo)', async () => {
     const { detector } = armar([respuesta(200, { choices: [{ message: { content: RESPUESTA_MODELO } }] })]);
     const r = await detector.detectar(entrada());

@@ -141,6 +141,9 @@ export class DetectorDanosCompatibleOpenAi extends DetectorDanos {
       this.logger.warn('DETECTOR_RESPUESTA_VACIA');
       return informado === undefined ? { ok: false, causa: 'respuesta_vacia' } : { ok: false, causa: 'respuesta_vacia', tokens: informado };
     }
-    return { ok: true, textoRespuesta: texto, tokens: informado ?? peorCaso };
+    // Los tokens de entrada solo valen si son un entero ≥ 0 y no superan el total que informa el mismo proveedor.
+    const entrada = esObjeto(datos.usage) ? datos.usage.prompt_tokens : undefined;
+    const tokensPrompt = typeof entrada === 'number' && Number.isInteger(entrada) && entrada >= 0 && informado !== undefined && entrada <= informado ? entrada : undefined;
+    return { ok: true, textoRespuesta: texto, tokens: informado ?? peorCaso, ...(tokensPrompt === undefined ? {} : { tokensPrompt }) };
   }
 }
