@@ -4,11 +4,13 @@ import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colores, radio, tipografia } from '@/core/ui/tema';
+import { indicadorNotificaciones } from '@/features/home/domain/notificaciones';
 import type { InfoEstadoLicencia } from '../domain/conductor';
 
 interface EncabezadoConductorProps {
   infoLicencia: InfoEstadoLicencia;
   nombreConductor?: string;
+  pendientes?: number | null;
   onPressLicencia?: () => void;
   onPressNotificaciones?: () => void;
 }
@@ -16,10 +18,12 @@ interface EncabezadoConductorProps {
 export function EncabezadoConductor({
   infoLicencia,
   nombreConductor,
+  pendientes,
   onPressLicencia,
   onPressNotificaciones,
 }: EncabezadoConductorProps) {
   const insets = useSafeAreaInsets();
+  const indicador = indicadorNotificaciones(pendientes);
 
   const partesNombre = nombreConductor?.trim().split(/\s+/) || [];
   const primerNombre = partesNombre[0] ? partesNombre[0] : 'Conductor';
@@ -48,10 +52,15 @@ export function EncabezadoConductor({
           <Pressable
             onPress={onPressNotificaciones}
             accessibilityRole="button"
-            accessibilityLabel="Notificaciones"
+            accessibilityLabel={indicador ? `Notificaciones, ${indicador} pendientes` : 'Notificaciones'}
             style={styles.boton}
           >
             <MaterialCommunityIcons name="bell-outline" size={24} color={colores.texto} />
+            {indicador ? (
+              <View style={styles.indicador}>
+                <Text style={styles.indicadorTexto}>{indicador}</Text>
+              </View>
+            ) : null}
           </Pressable>
 
           {/* Avatar con iniciales */}
@@ -147,6 +156,23 @@ const styles = StyleSheet.create({
     height: 44,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  indicador: {
+    position: 'absolute',
+    top: 4,
+    right: 2,
+    minWidth: 18,
+    height: 18,
+    paddingHorizontal: 4,
+    borderRadius: 9,
+    backgroundColor: colores.error,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  indicadorTexto: {
+    ...tipografia.ayuda,
+    color: colores.blanco,
+    fontWeight: '700',
   },
   avatar: {
     width: 36,

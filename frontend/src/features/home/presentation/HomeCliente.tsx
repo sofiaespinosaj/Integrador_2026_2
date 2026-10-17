@@ -12,6 +12,8 @@ import { SelectorVehiculo } from './SelectorVehiculo';
 
 // Pantalla de inicio del cliente (HU36). Está hecha de secciones independientes, cada una con su carga, su error y su
 // «Reintentar»: encabezado, banner superior, selector de vehículo y carrusel de servicios. Todo dato sale de datos
+// Marca, saludo personalizado, acceso a notificaciones y al perfil, tarjeta destacada según el estado de los
+// servicios activos, accesos rápidos a solicitar y escanear tarjeta y accesos a catálogo y vehículos. Solo datos
 // reales; lo que no tiene fuente (conductor, ETA, rastreo, contador de notificaciones, ubicaciones guardadas) son
 // espacios opcionales que no se pintan mientras no lleguen (ver «Puntos de extensión» en el README de la HU).
 export function HomeCliente() {

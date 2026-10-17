@@ -15,8 +15,10 @@ import { VehiculosModule } from './vehiculos/vehiculos.module.js';
 import { PoliticasGuard } from './legal/presentation/politicas.guard.js';
 import { RequiereAceptacionGuard } from './legal/presentation/requiere-aceptacion.guard.js';
 import { ServiciosModule } from './servicios/servicios.module.js';
+import { InspeccionesModule } from './inspecciones/inspecciones.module.js';
 import { LavaderosModule } from './lavaderos/lavaderos.module.js';
 import { VerificacionesModule } from './verificaciones/verificaciones.module.js';
+import { ChatModule } from './chat/chat.module.js';
 import { JwtAuthGuard } from './auth/presentation/guards/jwt-auth.guard.js';
 import { RolesGuard } from './auth/presentation/guards/roles.guard.js';
 import { HttpExceptionFilter } from './common/http-exception.filter.js';
@@ -39,6 +41,7 @@ import { validateEnv } from './config/env.validation.js';
         { name: 'didit_session', ttl: 15 * 60_000, limit: 5 },
         { name: 'simit_consultar', ttl: 15 * 60_000, limit: 5 },
         { name: 'runt_consultar', ttl: 15 * 60_000, limit: 5 },
+        { name: 'chat_envio', ttl: 60_000, limit: 30 },
       ],
       errorMessage: 'Demasiados intentos. Intenta de nuevo en unos minutos',
     }),
@@ -51,8 +54,10 @@ import { validateEnv } from './config/env.validation.js';
     RetencionModule,
     VehiculosModule,
     ServiciosModule,
+    InspeccionesModule,
     LavaderosModule,
     VerificacionesModule,
+    ChatModule,
     // HU33: estado de la cuenta (lo lee el guard global) y eliminación de cuenta.
     EstadoCuentaModule,
     CuentaModule,

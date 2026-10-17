@@ -1,8 +1,9 @@
 import React from 'react';
 import { StyleSheet, View, ScrollView } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { router } from 'expo-router';
+import { router, type Href } from 'expo-router';
 import { colores } from '@/core/ui/tema';
+import { useChatNotificaciones } from '@/features/chat/application/ChatNotificacionesContext';
 import { usePanelConductor } from '../application/usePanelConductor';
 import { EncabezadoConductor } from './EncabezadoConductor';
 import { BarraDisponibilidad } from './BarraDisponibilidad';
@@ -11,9 +12,14 @@ import { MapaDemandaConductor } from './MapaDemandaConductor';
 import { ModuloServiciosAsignados } from './ModuloServiciosAsignados';
 import { ModuloInspeccionIA } from './ModuloInspeccionIA';
 import { ModalProximamente } from './ModalProximamente';
-import { ModalDetalleServicioConductor } from './ModalDetalleServicioConductor';
 import { useAsignaciones } from '../application/useAsignaciones';
 import { AsignacionCard } from './AsignacionCard';
+import { destinoDeInspeccion, MENSAJE_SIN_SERVICIO_PARA_INSPECCIONAR } from '@/features/inspeccion/domain/acceso';
+import { useAvanceInspeccion } from '@/features/inspeccion/application/useAvanceInspeccion';
+import { ModalDetalleServicioConductor } from './ModalDetalleServicioConductor';
+
+// HU13 · T53: tiempo (ms) durante el que se ignora un segundo toque en los botones de inspección.
+const BLOQUEO_DOBLE_TOQUE_MS = 1000;
 
 export function PanelConductor() {
   const insets = useSafeAreaInsets();
@@ -36,6 +42,24 @@ export function PanelConductor() {
   } = usePanelConductor();
 
   const [modalDetalleServicioVisible, setModalDetalleServicioVisible] = React.useState(false);
+
+  // HU13 · T53: avance (n/10) de la inspección para la tarjeta; solo se consulta con el servicio en inspeccion_inicial.
+  const avanceInspeccion = useAvanceInspeccion(servicioActivo?.id ?? null, servicioActivo?.estado ?? null);
+
+  // HU13: abre la inspección guiada del servicio activo (en camino a recoger o en inspección inicial). Lo usan «Nueva Inspección» y
+  // los botones de la tarjeta del servicio.
+  // Un doble toque rápido no debe empujar la pantalla de inspección dos veces: bloqueo breve con una referencia (sin dependencias).
+  const abriendoInspeccion = React.useRef(false);
+  const abrirInspeccion = () => {
+    if (abriendoInspeccion.current) return;
+    abriendoInspeccion.current = true;
+    setTimeout(() => {
+      abriendoInspeccion.current = false;
+    }, BLOQUEO_DOBLE_TOQUE_MS);
+    const destino = destinoDeInspeccion(servicioActivo);
+    if (destino) router.push(destino);
+    else abrirModal('Inspección de Vehículo', MENSAJE_SIN_SERVICIO_PARA_INSPECCIONAR);
+  };
 
   const {
     ofertas,
@@ -109,6 +133,7 @@ export function PanelConductor() {
   };
 
   const nombreConductor = user?.names || '';
+  const { conteoNoLeidas } = useChatNotificaciones();
 
   return (
     <View style={styles.raiz}>
@@ -116,10 +141,9 @@ export function PanelConductor() {
       <EncabezadoConductor
         infoLicencia={infoLicencia}
         nombreConductor={nombreConductor}
+        pendientes={conteoNoLeidas}
         onPressLicencia={manejarPressLicencia}
-        onPressNotificaciones={() =>
-          abrirModal('Notificaciones', 'No tienes notificaciones pendientes en este momento.')
-        }
+        onPressNotificaciones={() => router.push('/notificaciones' as Href)}
       />
 
       <ScrollView
@@ -204,6 +228,8 @@ export function PanelConductor() {
                 setModalDetalleServicioVisible(true);
               }
             }}
+            onPressInspeccion={abrirInspeccion}
+            avanceInspeccion={avanceInspeccion}
             onPressFiltros={() =>
               abrirModal(
                 'Filtros de Servicios',
@@ -214,12 +240,7 @@ export function PanelConductor() {
 
           {/* Módulo de Inspección & Reportes de IA */}
           <ModuloInspeccionIA
-            onPressInspeccion={() =>
-              abrirModal(
-                'Inspección de Vehículo',
-                'Próximamente se implementará: Captura fotográfica guiada de 6 ángulos con verificación de IA (HU18).',
-              )
-            }
+            onPressInspeccion={abrirInspeccion}
             onPressReportes={() =>
               abrirModal(
                 'Reportes de IA',

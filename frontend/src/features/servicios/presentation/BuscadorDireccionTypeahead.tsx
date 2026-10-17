@@ -7,6 +7,7 @@ import {
   StyleSheet,
   Text,
   TextInput,
+  TouchableOpacity,
   View,
 } from 'react-native';
 import { colores, radio, tipografia } from '@/core/ui/tema';
@@ -189,41 +190,47 @@ export function BuscadorDireccionTypeahead({
       {/* Lista flotante de sugerencias tipo Typeahead */}
       {mostrarLista && sugerencias.length > 0 && (
         <View style={styles.listaSugerencias}>
-          {sugerencias.map((item, index) => (
-            <Pressable
-              key={item.id || `${item.textoPrincipal}-${index}`}
-              style={({ pressed }) => [
-                styles.itemSugerencia,
-                pressed && styles.itemPresionado,
-                index === sugerencias.length - 1 && styles.ultimoItem,
-              ]}
-              onPress={() => seleccionar(item)}
-            >
-              <MaterialCommunityIcons
-                name={item.estaEnManizales ? 'map-marker' : 'map-marker-alert-outline'}
-                size={20}
-                color={item.estaEnManizales ? colores.azul : '#D97706'}
-                style={styles.itemIcono}
-              />
-              <View style={styles.itemInfo}>
-                <View style={styles.itemTituloFila}>
-                  <Text style={styles.itemTextoPrincipal} numberOfLines={1}>
-                    {item.textoPrincipal}
-                  </Text>
-                  {!item.estaEnManizales && (
-                    <View style={styles.badgeFuera}>
-                      <Text style={styles.badgeTexto}>Fuera de cobertura</Text>
-                    </View>
-                  )}
+          {sugerencias.map((item, index) => {
+            if (!item) return null;
+            const clave = `${item.id || 'dir'}-${item.textoPrincipal || ''}-${index}`;
+            return (
+              <TouchableOpacity
+                key={clave}
+                activeOpacity={0.7}
+                style={[
+                  styles.itemSugerencia,
+                  index === sugerencias.length - 1 && styles.ultimoItem,
+                ]}
+                onPress={() => seleccionar(item)}
+                accessibilityRole="button"
+                accessibilityLabel={`Seleccionar dirección ${item.textoPrincipal || ''}`}
+              >
+                <MaterialCommunityIcons
+                  name={item.estaEnManizales ? 'map-marker' : 'map-marker-alert-outline'}
+                  size={20}
+                  color={item.estaEnManizales ? colores.azul : '#D97706'}
+                  style={styles.itemIcono}
+                />
+                <View style={styles.itemInfo}>
+                  <View style={styles.itemTituloFila}>
+                    <Text style={styles.itemTextoPrincipal} numberOfLines={1}>
+                      {item.textoPrincipal || ''}
+                    </Text>
+                    {!item.estaEnManizales && (
+                      <View style={styles.badgeFuera}>
+                        <Text style={styles.badgeTexto}>Fuera de cobertura</Text>
+                      </View>
+                    )}
+                  </View>
+                  {item.textoSecundario ? (
+                    <Text style={styles.itemTextoSecundario} numberOfLines={1}>
+                      {item.textoSecundario}
+                    </Text>
+                  ) : null}
                 </View>
-                {item.textoSecundario ? (
-                  <Text style={styles.itemTextoSecundario} numberOfLines={1}>
-                    {item.textoSecundario}
-                  </Text>
-                ) : null}
-              </View>
-            </Pressable>
-          ))}
+              </TouchableOpacity>
+            );
+          })}
         </View>
       )}
     </View>

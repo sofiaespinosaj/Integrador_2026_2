@@ -5,6 +5,7 @@ import { AuthProvider, useAuth } from '@/features/auth/application/AuthContext';
 import { SeleccionLavadoProvider } from '@/features/servicios/application/SeleccionLavadoContext';
 import { SolicitudProvider } from '@/features/servicios/application/SolicitudContext';
 import { LavaderoAsignadoProvider } from '@/features/lavaderos/application/LavaderoAsignadoContext';
+import { ChatNotificacionesProvider } from '@/features/chat/application/ChatNotificacionesContext';
 
 // El splash se mantiene hasta saber si hay sesión.
 void SplashScreen.preventAutoHideAsync();
@@ -45,6 +46,7 @@ function Navegacion() {
         <Stack.Screen name="(app)" />
         <Stack.Screen name="escanear-tarjeta" />
         <Stack.Screen name="conductor/registrar-licencia" />
+        <Stack.Screen name="inspeccion/[servicioId]" />
         <Stack.Screen name="solicitar" />
         <Stack.Screen name="notificaciones" />
       </Stack.Protected>
@@ -70,7 +72,9 @@ export default function RootLayout() {
       <LavaderoAsignadoProvider>
         <SeleccionLavadoProvider>
           <SolicitudProvider>
-            <Navegacion />
+            <ChatNotificacionesProvider>
+              <Navegacion />
+            </ChatNotificacionesProvider>
           </SolicitudProvider>
         </SeleccionLavadoProvider>
       </LavaderoAsignadoProvider>

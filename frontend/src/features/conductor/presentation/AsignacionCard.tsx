@@ -11,7 +11,7 @@ import {
   Animated,
 } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import { colores, radio, tipografia } from '@/core/ui/tema';
+import { colores, radio } from '@/core/ui/tema';
 import type { OfertaAsignacion } from '../application/useAsignaciones';
 
 interface AsignacionCardProps {
@@ -37,7 +37,7 @@ export function AsignacionCard({
   };
 
   const [segundos, setSegundos] = useState<number>(calcularSegundosIniciales);
-  const animacionProgreso = useRef(new Animated.Value(1)).current;
+  const [animacionProgreso] = useState(() => new Animated.Value(1));
   const expiradoRef = useRef(false);
 
   // 1. Reducir temporizador cada segundo sin efectos secundarios en el updater
