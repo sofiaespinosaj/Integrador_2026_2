@@ -66,7 +66,7 @@ describe('ReportesInicialModule', () => {
     const procesador = m.get(ProcesadorReportes);
     expect(procesador).toBeInstanceOf(ProcesadorReportes);
     expect(m.get(ColaAnalisis)).toBe(procesador);
-    expect((procesador as unknown as { config: { limites: unknown; versionPrompt: string } }).config).toMatchObject({ limites: LIMITES_REPORTE, versionPrompt: 'danos-v4' });
+    expect((procesador as unknown as { config: { limites: unknown; versionPrompt: string } }).config).toMatchObject({ limites: LIMITES_REPORTE, versionPrompt: 'danos-v5' });
     await m.close();
   });
 
