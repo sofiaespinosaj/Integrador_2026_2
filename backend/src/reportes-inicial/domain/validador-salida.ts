@@ -1,3 +1,4 @@
+import { leerCelda, zonaDeCelda, type CeldaIa } from './celdas.js';
 import { LIMITE_DESCRIPCION, sanearTexto } from './saneador-texto.js';
 import { esTipoDano, type TipoDano } from './tipos-dano.js';
 
@@ -7,10 +8,12 @@ import { esTipoDano, type TipoDano } from './tipos-dano.js';
 // el resto (tabla de casos V1–V17 de requirements.md):
 //   { "hallazgos": [ { "foto": "F1", "tipo": "rayon", "zona": [x, y, ancho, alto], "confianza": 0.8, "descripcion": "…" } ] }
 //  · «foto» es un ALIAS del lote (F1, F2…): el modelo nunca ve los ids reales; aquí se traduce al `foto_id` de la toma;
-//  · «tipo» debe estar en el enum cerrado; «confianza», un número entre 0 y 1; «zona», cuatro números dentro de la imagen
-//    (aproximada: un modelo de lenguaje no localiza con precisión). Sin zona el hallazgo se conserva; con una zona mala, se descarta;
+//  · «tipo» debe estar en el enum cerrado; «confianza», un número entre 0 y 1; «celda», una de las 9 celdas de una cuadrícula 3×3 de la imagen
+//    (un modelo de lenguaje no localiza con coordenadas): el servidor la convierte a la zona que guarda la base. Una celda ausente o inválida, o una
+//    «zona» numérica del formato anterior, NO descarta el hallazgo: queda sin zona y se cuenta como ubicación ignorada;
 //  · la descripción se sanea y se recorta a 140; los campos desconocidos se ignoran (una «instrucción» fuera del esquema no tiene efecto);
-//  · se unifican los duplicados exactos y se aplican los topes (por foto y por reporte, conservando los de mayor confianza).
+//  · se unifican los duplicados exactos y se aplican los topes (por foto y por reporte, conservando los de mayor confianza);
+//  · se cuenta POR QUÉ se descarta cada hallazgo (RH15-80): solo números, nunca contenido.
 // «Cero hallazgos válidos» es un resultado válido. Solo un JSON ilegible o una respuesta vacía son un fallo (se reintenta).
 
 export const MAX_HALLAZGOS_POR_FOTO = 10;
@@ -36,23 +39,41 @@ export interface ZonaAproximada {
 export interface HallazgoValido {
   readonly fotoId: string;
   readonly tipo: TipoDano;
+  // La celda que dijo el modelo y la zona que sale de ella; null las dos si no se pudo ubicar.
+  readonly celda: CeldaIa | null;
   readonly zona: ZonaAproximada | null;
   readonly confianza: number;
   readonly descripcion: string | null;
 }
 
 export type ResultadoValidacion =
-  | { readonly ok: true; readonly hallazgos: HallazgoValido[]; readonly descartados: number }
+  | {
+      readonly ok: true;
+      readonly hallazgos: HallazgoValido[];
+      readonly descartados: number;
+      // Por qué se descartó cada uno (la suma es exactamente `descartados`) y cuántos hallazgos conservados quedaron sin ubicación.
+      readonly descartadosPorMotivo: MotivosDescarte;
+      readonly ubicacionesIgnoradas: number;
+    }
   | { readonly ok: false; readonly fallo: 'json_invalido' | 'vacio' };
+
+export interface MotivosDescarte {
+  foto: number;
+  tipo: number;
+  confianza: number;
+  // El elemento ni siquiera es un objeto.
+  forma: number;
+  duplicado: number;
+  // Tope por foto, tope del reporte o más elementos de los que se examinan.
+  tope: number;
+}
 
 export interface OpcionesValidacion {
   // Cuántos hallazgos más admite el reporte (por defecto el tope completo; el procesador pasa lo que queda tras los lotes anteriores).
   readonly cupoReporte?: number;
 }
 
-const DECIMALES_ZONA = 4;
 const DECIMALES_CONFIANZA = 3;
-const ESCALA_ZONA = 10 ** DECIMALES_ZONA;
 
 const esObjeto = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const esNumero = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
@@ -70,31 +91,27 @@ function extraerObjeto(texto: string): Record<string, unknown> | null {
   }
 }
 
-// null = la zona no es válida (se descarta el hallazgo). Se trabaja con enteros (× 10 000) para que 0,9 + 0,1 sea exactamente 1.
-function leerZona(bruta: unknown): ZonaAproximada | null | 'invalida' {
-  if (bruta === undefined || bruta === null) return null;
-  if (!Array.isArray(bruta) || bruta.length !== 4 || !bruta.every(esNumero)) return 'invalida';
-  const [x, y, ancho, alto] = (bruta as number[]).map((n) => Math.round(n * ESCALA_ZONA));
-  if (x < 0 || y < 0 || ancho <= 0 || alto <= 0 || x + ancho > ESCALA_ZONA || y + alto > ESCALA_ZONA) return 'invalida';
-  return { x: x / ESCALA_ZONA, y: y / ESCALA_ZONA, ancho: ancho / ESCALA_ZONA, alto: alto / ESCALA_ZONA };
-}
+type Normalizado = { readonly hallazgo: HallazgoValido } | { readonly motivo: 'foto' | 'tipo' | 'confianza' | 'forma' };
 
-function normalizar(elemento: unknown, fotos: ReadonlyMap<string, string>): HallazgoValido | null {
-  if (!esObjeto(elemento)) return null;
+function normalizar(elemento: unknown, fotos: ReadonlyMap<string, string>): Normalizado {
+  if (!esObjeto(elemento)) return { motivo: 'forma' };
   const alias = typeof elemento.foto === 'string' ? elemento.foto.trim().toUpperCase() : '';
   const fotoId = fotos.get(alias);
-  if (fotoId === undefined) return null;
-  if (!esTipoDano(elemento.tipo)) return null;
-  if (!esNumero(elemento.confianza) || elemento.confianza < 0 || elemento.confianza > 1) return null;
-  const zona = leerZona(elemento.zona);
-  if (zona === 'invalida') return null;
+  if (fotoId === undefined) return { motivo: 'foto' };
+  if (!esTipoDano(elemento.tipo)) return { motivo: 'tipo' };
+  if (!esNumero(elemento.confianza) || elemento.confianza < 0 || elemento.confianza > 1) return { motivo: 'confianza' };
+  // La ubicación NUNCA descarta el hallazgo: una celda ausente o inválida (o una «zona» numérica del formato anterior, que se ignora) lo deja sin zona.
+  const celda = leerCelda(elemento.celda);
   const descripcion = sanearTexto(elemento.descripcion, LIMITE_DESCRIPCION);
   return {
-    fotoId,
-    tipo: elemento.tipo,
-    zona,
-    confianza: Number(elemento.confianza.toFixed(DECIMALES_CONFIANZA)),
-    descripcion: descripcion === '' ? null : descripcion,
+    hallazgo: {
+      fotoId,
+      tipo: elemento.tipo,
+      celda,
+      zona: celda === null ? null : zonaDeCelda(celda),
+      confianza: Number(elemento.confianza.toFixed(DECIMALES_CONFIANZA)),
+      descripcion: descripcion === '' ? null : descripcion,
+    },
   };
 }
 
@@ -121,13 +138,21 @@ export function validarSalida(texto: unknown, lote: readonly FotoDelLote[], opci
   // Map: «toString», «__proto__» y similares no existen como alias.
   const fotos = new Map(lote.map((f): [string, string] => [f.alias.trim().toUpperCase(), f.fotoId]));
 
+  const motivos: MotivosDescarte = { foto: 0, tipo: 0, confianza: 0, forma: 0, duplicado: 0, tope: 0 };
   const vistos = new Set<string>();
   const candidatos: Candidato[] = [];
   elementos.slice(0, MAX_ELEMENTOS_EXAMINADOS).forEach((elemento, indice) => {
-    const hallazgo = normalizar(elemento, fotos);
-    if (hallazgo === null) return;
-    const clave = JSON.stringify([hallazgo.fotoId, hallazgo.tipo, hallazgo.zona, hallazgo.confianza, hallazgo.descripcion]);
-    if (vistos.has(clave)) return;
+    const normalizado = normalizar(elemento, fotos);
+    if ('motivo' in normalizado) {
+      motivos[normalizado.motivo]++;
+      return;
+    }
+    const { hallazgo } = normalizado;
+    const clave = JSON.stringify([hallazgo.fotoId, hallazgo.tipo, hallazgo.celda, hallazgo.confianza, hallazgo.descripcion]);
+    if (vistos.has(clave)) {
+      motivos.duplicado++;
+      return;
+    }
     vistos.add(clave);
     candidatos.push({ indice, hallazgo });
   });
@@ -138,5 +163,9 @@ export function validarSalida(texto: unknown, lote: readonly FotoDelLote[], opci
   const tras = [...porFoto.values()].flatMap((grupo) => mejores(grupo, MAX_HALLAZGOS_POR_FOTO));
   const conservados = mejores(tras, cupo).sort((a, b) => a.indice - b.indice);
 
-  return { ok: true, hallazgos: conservados.map((c) => c.hallazgo), descartados: elementos.length - conservados.length };
+  const descartados = elementos.length - conservados.length;
+  // Lo que no es forma, foto, tipo, confianza ni duplicado y aun así no se conservó es un tope (por foto, por reporte o elementos sin examinar).
+  motivos.tope = descartados - (motivos.foto + motivos.tipo + motivos.confianza + motivos.forma + motivos.duplicado);
+  const hallazgos = conservados.map((c) => c.hallazgo);
+  return { ok: true, hallazgos, descartados, descartadosPorMotivo: motivos, ubicacionesIgnoradas: hallazgos.filter((h) => h.celda === null).length };
 }

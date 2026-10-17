@@ -13,7 +13,7 @@ const TOKENS = 1000;
 
 const ok = (...hallazgos: unknown[]): SalidaDetector => ({ ok: true, textoRespuesta: JSON.stringify({ hallazgos }), tokens: TOKENS });
 const fallo = (causa: 'tiempo_agotado' | 'error_proveedor' | 'limite_tasa' | 'respuesta_vacia' | 'apagado'): SalidaDetector => ({ ok: false, causa });
-const hallazgo = (foto: string, extra: Record<string, unknown> = {}) => ({ foto, tipo: 'rayon', zona: [0.1, 0.1, 0.2, 0.2], confianza: 0.8, descripcion: 'rayón', ...extra });
+const hallazgo = (foto: string, extra: Record<string, unknown> = {}) => ({ foto, tipo: 'rayon', celda: 'top-left', confianza: 0.8, descripcion: 'rayón', ...extra });
 
 interface Opciones {
   fotos?: number;
