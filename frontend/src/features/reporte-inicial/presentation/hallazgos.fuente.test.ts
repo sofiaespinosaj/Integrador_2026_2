@@ -98,7 +98,7 @@ describe('FilaHallazgo', () => {
   });
 
   it('«Confirmar» y «Descartar» son botones accesibles de al menos 44 dp con etiqueta que EMPIEZA por el texto visible', () => {
-    expect(codigo.match(/accessibilityRole="button"/g)?.length).toBe(2);
+    expect(codigo.match(/accessibilityRole="button"/g)?.length).toBe(3);
     expect(codigo).toMatch(/boton:\s*\{[^}]*minHeight:\s*44/);
     expect(codigo).toMatch(/boton:\s*\{[^}]*minWidth:\s*44/);
     expect(codigo).toContain('accessibilityLabel={`Confirmar hallazgo ${numero}`}');
@@ -108,8 +108,8 @@ describe('FilaHallazgo', () => {
   });
 
   it('los botones anuncian su estado (seleccionado, deshabilitado) y solo existen en auditoría', () => {
-    expect(codigo).toContain('accessibilityState={{ disabled: ocupado, selected: confirmado }}');
-    expect(codigo).toContain('accessibilityState={{ disabled: ocupado, selected: descartado }}');
+    expect(codigo).toContain('accessibilityState={{ disabled: bloqueado, selected: confirmado }}');
+    expect(codigo).toContain('accessibilityState={{ disabled: bloqueado, selected: descartado }}');
     expect(codigo).toMatch(/\{auditable && \(/);
   });
 
@@ -125,6 +125,16 @@ describe('FilaHallazgo', () => {
     expect(codigo).toContain('check-decagram');
     // el borde rojo de «confianza baja» ya no se pone sobre un hallazgo contestado (deja de reclamar atención)
     expect(codigo).toMatch(/baja && !revisado && styles\.filaBaja/);
+  });
+
+  it('un hallazgo ya contestado deja Confirmar y Descartar DESHABILITADOS; «Cambiar respuesta» (≥ 44 dp) los vuelve a habilitar por si se equivocó', () => {
+    expect(codigo).toContain('const bloqueado = ocupado || (revisado && !cambiando)');
+    expect(codigo.match(/disabled={bloqueado}/g)).toHaveLength(2);
+    expect(codigo).toContain('>Cambiar respuesta</Text>');
+    expect(codigo).toContain('accessibilityLabel={`Cambiar respuesta del hallazgo ${numero}`}');
+    expect(codigo).toContain('{revisado && !cambiando && (');
+    // al contestar otra vez, vuelve a quedar bloqueado
+    expect(codigo).toContain('setCambiando(false)');
   });
 
   it('un hallazgo descartado se ve tachado', () => {

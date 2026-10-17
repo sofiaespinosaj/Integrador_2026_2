@@ -1,5 +1,5 @@
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { colores, radio, tipografia } from '@/core/ui/tema';
 import { esBajaConfianza, estaRevisado, etiquetaAccesibleHallazgo, etiquetaEstadoHallazgo, tituloHallazgo, ubicacionDeHallazgo } from '../domain/hallazgos';
@@ -32,6 +32,13 @@ export function FilaHallazgo({ hallazgo, numero, fotoEtiqueta, auditable, ocupad
   const confirmado = hallazgo.estado === 'confirmado';
   const descartado = hallazgo.estado === 'descartado';
   const revisado = estaRevisado(hallazgo);
+  // Ya contestado: los botones quedan deshabilitados; «Cambiar respuesta» los vuelve a habilitar por si se equivocó.
+  const [cambiando, setCambiando] = useState(false);
+  const bloqueado = ocupado || (revisado && !cambiando);
+  const contestar = (accion?: () => void) => {
+    setCambiando(false);
+    accion?.();
+  };
 
   return (
     <View style={[styles.fila, baja && !revisado && styles.filaBaja, revisado && styles.filaRevisada]}>
@@ -61,27 +68,39 @@ export function FilaHallazgo({ hallazgo, numero, fotoEtiqueta, auditable, ocupad
       {auditable && (
         <View style={styles.botones}>
           <Pressable
-            onPress={onConfirmar}
-            disabled={ocupado}
+            onPress={() => contestar(onConfirmar)}
+            disabled={bloqueado}
             accessibilityRole="button"
             accessibilityLabel={`Confirmar hallazgo ${numero}`}
-            accessibilityState={{ disabled: ocupado, selected: confirmado }}
-            style={({ pressed }) => [styles.boton, confirmado && styles.botonActivo, ocupado && styles.botonInactivo, pressed && styles.presionado]}
+            accessibilityState={{ disabled: bloqueado, selected: confirmado }}
+            style={({ pressed }) => [styles.boton, confirmado && styles.botonActivo, bloqueado && styles.botonInactivo, pressed && styles.presionado]}
           >
             <MaterialCommunityIcons name={confirmado ? 'check-circle' : 'check-circle-outline'} size={20} color={confirmado ? colores.blanco : colores.azul} />
             <Text style={[styles.botonTexto, confirmado && styles.botonTextoActivo]}>Confirmar</Text>
           </Pressable>
           <Pressable
-            onPress={onDescartar}
-            disabled={ocupado}
+            onPress={() => contestar(onDescartar)}
+            disabled={bloqueado}
             accessibilityRole="button"
             accessibilityLabel={`Descartar hallazgo ${numero}`}
-            accessibilityState={{ disabled: ocupado, selected: descartado }}
-            style={({ pressed }) => [styles.boton, descartado && styles.botonActivo, ocupado && styles.botonInactivo, pressed && styles.presionado]}
+            accessibilityState={{ disabled: bloqueado, selected: descartado }}
+            style={({ pressed }) => [styles.boton, descartado && styles.botonActivo, bloqueado && styles.botonInactivo, pressed && styles.presionado]}
           >
             <MaterialCommunityIcons name={descartado ? 'close-circle' : 'close-circle-outline'} size={20} color={descartado ? colores.blanco : colores.azul} />
             <Text style={[styles.botonTexto, descartado && styles.botonTextoActivo]}>Descartar</Text>
           </Pressable>
+          {revisado && !cambiando && (
+            <Pressable
+              onPress={() => setCambiando(true)}
+              disabled={ocupado}
+              accessibilityRole="button"
+              accessibilityLabel={`Cambiar respuesta del hallazgo ${numero}`}
+              style={({ pressed }) => [styles.cambiar, pressed && styles.presionado]}
+            >
+              <MaterialCommunityIcons name="pencil-outline" size={18} color={colores.azul} />
+              <Text style={styles.botonTexto}>Cambiar respuesta</Text>
+            </Pressable>
+          )}
         </View>
       )}
       {pie}
@@ -128,6 +147,7 @@ const styles = StyleSheet.create({
     backgroundColor: colores.blanco,
   },
   botonActivo: { backgroundColor: colores.azul },
+  cambiar: { minHeight: 44, minWidth: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingHorizontal: 12 },
   botonInactivo: { opacity: 0.5 },
   presionado: { opacity: 0.85 },
   botonTexto: { ...tipografia.etiqueta, color: colores.azul },
