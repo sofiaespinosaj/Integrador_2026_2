@@ -2,22 +2,27 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { readFileSync } from 'node:fs';
+import { CELDAS_IA, celdaDelPunto, zonaDeCelda } from '../src/reportes-inicial/domain/celdas.js';
 import {
   CRITERIO,
-  UMBRAL_CONTENCION,
   ErrorComparativa,
   carpetaDentroDelRepo,
   configuracionDe,
-  contencion,
+  contieneCentro,
   costoUsd,
   decidir,
+  desglosePorFoto,
   evaluarCaso,
+  grupoDe,
+  informeModelo,
   iou,
   leerCasos,
+  lineasDeDesglose,
   leerEtiquetas,
   recomendar,
   rechazarCarpetaDelRepo,
   resumir,
+  resumirPorGrupo,
   resumenDiagnostico,
   validarManifiesto,
   zonaDeArreglo,
@@ -70,6 +75,12 @@ describe('validarManifiesto (verdad.json de un carro)', () => {
     expect(validarManifiesto({ dano: false, fotos: [{ archivo: 'a.JPG', angulo: 'frontal', danos: [] }] }, 'c2')).toBeTruthy();
   });
 
+  it('«grupo» es opcional: sin él es «ajuste»; solo «ajuste» o «examen»', () => {
+    expect(grupoDe(validarManifiesto(bueno(), 'c1'))).toBe('ajuste');
+    for (const grupo of ['ajuste', 'examen'] as const) expect(grupoDe(validarManifiesto({ ...bueno(), grupo }, 'c1'))).toBe(grupo);
+    for (const malo of ['prueba', 'EXAMEN', '', 5, null, true, ['examen']]) expect(() => validarManifiesto({ ...bueno(), grupo: malo }, 'c1'), JSON.stringify(malo)).toThrow(ErrorComparativa);
+  });
+
   it.each([
     ['no es un objeto', null],
     ['dano no es booleano', { dano: 'si', fotos: [] }],
@@ -90,19 +101,42 @@ describe('validarManifiesto (verdad.json de un carro)', () => {
   });
 });
 
-describe('zonas: solapamiento y contención', () => {
+describe('zonas: solapamiento y centro', () => {
   it('iou: idénticas 1, disjuntas 0, mitad de solape 1/3', () => {
     expect(iou(zona(0.1, 0.1, 0.2, 0.2), zona(0.1, 0.1, 0.2, 0.2))).toBeCloseTo(1, 10);
     expect(iou(zona(0, 0, 0.1, 0.1), zona(0.5, 0.5, 0.1, 0.1))).toBe(0);
     expect(iou(zona(0, 0, 0.2, 0.2), zona(0.1, 0, 0.2, 0.2))).toBeCloseTo(1 / 3, 10);
   });
 
-  it('contención: qué fracción del daño marcado cae dentro de la zona del modelo', () => {
-    const real = zona(0.4, 0.4, 0.1, 0.1);
-    expect(contencion(zona(0.3, 0.3, 0.4, 0.4), real)).toBeCloseTo(1, 10);
-    expect(contencion(zona(0.45, 0.4, 0.3, 0.3), real)).toBeCloseTo(0.5, 10);
-    expect(contencion(zona(0.9, 0.9, 0.05, 0.05), real)).toBe(0);
-    expect(contencion(zona(0, 0, 1, 1), zona(0.1, 0.1, 0, 0))).toBe(0);
+  // Regla de «ubicado bien» (design.md §14): la zona del modelo debe contener el CENTRO de la caja de la verdad. Los bordes pertenecen a la celda siguiente.
+  it('contieneCentro: el centro de la caja de la verdad dentro de la zona del modelo', () => {
+    const real = zona(0.4, 0.4, 0.2, 0.2); // centro (0.5, 0.5)
+    expect(contieneCentro(zona(0.3333, 0.3333, 0.3334, 0.3334), real)).toBe(true);
+    expect(contieneCentro(zona(0, 0, 0.3333, 0.3333), real)).toBe(false);
+    // la zona contiene solo una esquina del daño pero no su centro → no cuenta
+    expect(contieneCentro(zona(0.55, 0.55, 0.4, 0.4), real)).toBe(false);
+    // una zona pequeña que cae sobre el centro SÍ cuenta (la regla es la misma para una caja que para una celda)
+    expect(contieneCentro(zona(0.49, 0.49, 0.02, 0.02), real)).toBe(true);
+  });
+
+  it('los bordes de las franjas pertenecen a la celda siguiente y el 1 cuenta en la última', () => {
+    const centro = (x: number, y: number) => zona(x - 0.0001, y - 0.0001, 0.0002, 0.0002);
+    expect(contieneCentro(zonaDeCelda('top-left'), centro(0.3333, 0.1))).toBe(false);
+    expect(contieneCentro(zonaDeCelda('top'), centro(0.3333, 0.1))).toBe(true);
+    expect(contieneCentro(zonaDeCelda('top'), centro(0.6667, 0.1))).toBe(false);
+    expect(contieneCentro(zonaDeCelda('top-right'), centro(0.6667, 0.1))).toBe(true);
+    expect(contieneCentro(zonaDeCelda('bottom-right'), centro(0.99995, 0.99995))).toBe(true);
+  });
+
+  it('coincide con celdaDelPunto del backend en toda la imagen (una sola regla en los dos lados)', () => {
+    const puntos = [0, 0.0001, 0.1, 0.3332, 0.3333, 0.3334, 0.5, 0.6666, 0.6667, 0.6668, 0.9, 0.9999, 1];
+    for (const px of puntos) {
+      for (const py of puntos) {
+        const real = zona(px, py, 0, 0);
+        const porZona = CELDAS_IA.filter((c) => contieneCentro(zonaDeCelda(c), real));
+        expect(porZona, `${px},${py}`).toEqual([celdaDelPunto(px, py)]);
+      }
+    }
   });
 
   it('zonaDeArreglo convierte [x, y, ancho, alto]', () => {
@@ -118,54 +152,58 @@ describe('evaluarCaso', () => {
       { archivo: 'capo.jpg', angulo: 'capo', danos: [{ tipo: 'abolladura', zona: [0.5, 0.5, 0.2, 0.2] }] },
     ],
   };
-  const h = (fotoId: string, tipo: string, z: ReturnType<typeof zona> | null, confianza = 0.9): Hallazgo => ({ fotoId, tipo, zona: z, confianza });
+  const h = (fotoId: string, tipo: string, z: ReturnType<typeof zona> | null, confianza = 0.9, celda: string | null = null): Hallazgo => ({ fotoId, tipo, zona: z, confianza, celda });
   const evaluar = (hallazgos: Hallazgo[], caso: Manifiesto = carroConDanos) => evaluarCaso({ caso, hallazgos, bandaDe: banda });
+  const enCelda = (celda: (typeof CELDAS_IA)[number], fotoId = 'frontal.jpg', tipo = 'rayon', confianza = 0.9) => h(fotoId, tipo, zonaDeCelda(celda), confianza, celda);
 
-  it('detecta y localiza cuando el modelo señala el tipo en la foto y la zona contiene el daño', () => {
-    const e = evaluar([h('frontal.jpg', 'rayon', zona(0.35, 0.35, 0.2, 0.2))]);
+  it('detecta y ubica bien cuando el modelo señala el tipo en la foto y su celda contiene el CENTRO del daño', () => {
+    // rayón marcado [0.4, 0.4, 0.1, 0.1] → centro (0.45, 0.45) → celda «center»
+    const e = evaluar([enCelda('center')]);
     expect(e.danos[0]).toMatchObject({ foto: 'frontal.jpg', tipo: 'rayon', detectado: true, localizado: true });
-    expect(e.danos[0]!.iou).toBeGreaterThan(0);
     expect(e.danos[1]).toMatchObject({ tipo: 'golpe', detectado: false, localizado: false, iou: null });
   });
 
-  it('detectado pero MAL ubicado: la zona no contiene el daño → detectado sí, localizado no', () => {
-    const e = evaluar([h('frontal.jpg', 'rayon', zona(0.8, 0.8, 0.1, 0.1))]);
-    expect(e.danos[0]).toMatchObject({ detectado: true, localizado: false, iou: 0 });
+  it('detectado pero MAL ubicado: una celda VECINA no cuenta → detectado sí, ubicado no', () => {
+    expect(evaluar([enCelda('top')]).danos[0]).toMatchObject({ detectado: true, localizado: false });
+    expect(evaluar([enCelda('bottom-right')]).danos[0]).toMatchObject({ detectado: true, localizado: false });
   });
 
-  it('el umbral de localización es 0,5: con la mitad del daño dentro de la zona SÍ está localizado; con menos, no', () => {
-    expect(UMBRAL_CONTENCION).toBe(0.5);
-    // Daño marcado 0,4–0,5 en x e y. La zona del modelo cubre la mitad izquierda (0,4–0,45 de ancho) o solo una quinta parte.
-    const mitad = evaluar([h('frontal.jpg', 'rayon', zona(0.3, 0.3, 0.15, 0.3))]);
-    expect(mitad.danos[0]).toMatchObject({ detectado: true, localizado: true });
-    const poco = evaluar([h('frontal.jpg', 'rayon', zona(0.3, 0.3, 0.12, 0.3))]);
-    expect(poco.danos[0]).toMatchObject({ detectado: true, localizado: false });
+  it('un daño grande que ocupa varias celdas se puntúa solo por su centro', () => {
+    const grande: Manifiesto = { dano: true, fotos: [{ archivo: 'trasera.jpg', angulo: 'trasera', danos: [{ tipo: 'abolladura', zona: [0.1, 0.2, 0.8, 0.6] }] }] };
+    // centro (0.5, 0.5) → center, aunque la caja toque las 9 celdas
+    expect(evaluar([enCelda('center', 'trasera.jpg', 'abolladura')], grande).danos[0]).toMatchObject({ detectado: true, localizado: true });
+    expect(evaluar([enCelda('left', 'trasera.jpg', 'abolladura')], grande).danos[0]).toMatchObject({ detectado: true, localizado: false });
   });
 
-  it('un hallazgo sin zona detecta pero no localiza (y no tiene solapamiento)', () => {
+  it('también se puntúa una zona dibujada como caja (otro modelo, otro formato): ¿contiene el centro?', () => {
+    expect(evaluar([h('frontal.jpg', 'rayon', zona(0.44, 0.44, 0.02, 0.02))]).danos[0]).toMatchObject({ detectado: true, localizado: true });
+    expect(evaluar([h('frontal.jpg', 'rayon', zona(0.8, 0.8, 0.1, 0.1))]).danos[0]).toMatchObject({ detectado: true, localizado: false });
+  });
+
+  it('un hallazgo sin zona detecta pero no ubica (y no tiene solapamiento)', () => {
     const e = evaluar([h('frontal.jpg', 'rayon', null)]);
     expect(e.danos[0]).toMatchObject({ detectado: true, localizado: false, iou: null });
   });
 
   it('el tipo equivocado o la foto equivocada NO cuentan como detectado', () => {
-    expect(evaluar([h('frontal.jpg', 'golpe', zona(0.4, 0.4, 0.1, 0.1))]).danos[0]!.detectado).toBe(false);
-    expect(evaluar([h('capo.jpg', 'rayon', zona(0.4, 0.4, 0.1, 0.1))]).danos[0]!.detectado).toBe(false);
+    expect(evaluar([enCelda('center', 'frontal.jpg', 'golpe')]).danos[0]!.detectado).toBe(false);
+    expect(evaluar([enCelda('center', 'capo.jpg', 'rayon')]).danos[0]!.detectado).toBe(false);
   });
 
-  it('con varios candidatos elige el de mayor solapamiento y cada hallazgo se usa UNA sola vez', () => {
-    const lejos = h('frontal.jpg', 'rayon', zona(0.7, 0.7, 0.1, 0.1));
-    const cerca = h('frontal.jpg', 'rayon', zona(0.4, 0.4, 0.1, 0.1));
+  it('con varios candidatos del mismo tipo prefiere el que está bien ubicado, y cada hallazgo se usa UNA sola vez', () => {
+    const lejos = enCelda('bottom-right');
+    const cerca = enCelda('center');
     const e = evaluar([lejos, cerca]);
     expect(e.danos[0]).toMatchObject({ detectado: true, localizado: true });
     expect(e.noCoincidentes).toBe(1);
     // Dos daños del mismo tipo y un solo hallazgo: solo uno se detecta.
     const dos: Manifiesto = { dano: true, fotos: [{ archivo: 'a.jpg', angulo: 'frontal', danos: [{ tipo: 'rayon', zona: [0.1, 0.1, 0.1, 0.1] }, { tipo: 'rayon', zona: [0.6, 0.6, 0.1, 0.1] }] }] };
-    const e2 = evaluar([h('a.jpg', 'rayon', zona(0.1, 0.1, 0.1, 0.1))], dos);
+    const e2 = evaluar([enCelda('top-left', 'a.jpg')], dos);
     expect(e2.danos.filter((d) => d.detectado)).toHaveLength(1);
   });
 
   it('en un carro CON daños los hallazgos sin pareja se cuentan aparte (no son falsos positivos)', () => {
-    const e = evaluar([h('capo.jpg', 'rayon', zona(0.1, 0.1, 0.1, 0.1))]);
+    const e = evaluar([enCelda('top-left', 'capo.jpg')]);
     expect(e.noCoincidentes).toBe(1);
     expect(e.falsosPositivos).toEqual([]);
   });
@@ -179,7 +217,68 @@ describe('evaluarCaso', () => {
 
   it('un carro sin daños y sin hallazgos: todo en cero', () => {
     const limpio: Manifiesto = { dano: false, fotos: [{ archivo: 'a.jpg', angulo: 'frontal', danos: [] }] };
-    expect(evaluar([], limpio)).toEqual({ danos: [], falsosPositivos: [], noCoincidentes: 0 });
+    expect(evaluar([], limpio)).toEqual({ danos: [], falsosPositivos: [], noCoincidentes: 0, hallazgos: [] });
+  });
+
+  it('devuelve cada hallazgo con su celda, su confianza y si tiene PAREJA en la verdad (en un carro sin daños, nunca)', () => {
+    const e = evaluar([enCelda('center', 'frontal.jpg', 'rayon', 0.72), enCelda('top-left', 'capo.jpg', 'golpe', 0.3)]);
+    expect(e.hallazgos).toEqual([
+      { fotoId: 'frontal.jpg', tipo: 'rayon', celda: 'center', confianza: 0.72, pareja: true },
+      { fotoId: 'capo.jpg', tipo: 'golpe', celda: 'top-left', confianza: 0.3, pareja: false },
+    ]);
+    const limpio: Manifiesto = { dano: false, fotos: [{ archivo: 'a.jpg', angulo: 'frontal', danos: [] }] };
+    expect(evaluar([h('a.jpg', 'rayon', null, 0.6)], limpio).hallazgos).toEqual([{ fotoId: 'a.jpg', tipo: 'rayon', celda: null, confianza: 0.6, pareja: false }]);
+  });
+});
+
+describe('desglosePorFoto y lineasDeDesglose: por foto, sin imágenes ni texto del modelo', () => {
+  const caso: Manifiesto & { nombre: string } = {
+    nombre: 'app-01',
+    dano: true,
+    fotos: [
+      { archivo: 'trasera.jpg', angulo: 'trasera', danos: [{ tipo: 'abolladura', zona: [0.32, 0.42, 0.22, 0.2] }, { tipo: 'rayon', zona: [0.66, 0.73, 0.07, 0.04] }] },
+      { archivo: 'capo.jpg', angulo: 'capo', danos: [] },
+    ],
+  };
+  const hall = (fotoId: string, tipo: string, celda: (typeof CELDAS_IA)[number] | null, confianza: number): Hallazgo => ({ fotoId, tipo, zona: celda ? zonaDeCelda(celda) : null, confianza, celda });
+  const evaluacion = evaluarCaso({ caso, hallazgos: [hall('trasera.jpg', 'abolladura', 'center', 0.82), hall('capo.jpg', 'rayon', 'top', 0.31)], bandaDe: banda });
+  const filas = desglosePorFoto({ caso, evaluacion, aliasDe: new Map([['trasera.jpg', 'F2'], ['capo.jpg', 'F5']]) });
+
+  it('una fila por foto de la verdad, con alias, toma, hallazgos (tipo, celda, confianza, pareja) y los daños perdidos', () => {
+    expect(filas).toEqual([
+      { foto: 'trasera.jpg', alias: 'F2', toma: 'trasera', hallazgos: [{ tipo: 'abolladura', celda: 'center', confianza: 0.82, pareja: true }], perdidos: ['rayon'] },
+      { foto: 'capo.jpg', alias: 'F5', toma: 'capo', hallazgos: [{ tipo: 'rayon', celda: 'top', confianza: 0.31, pareja: false }], perdidos: [] },
+    ]);
+  });
+
+  it('sin alias conocido la fila dice «-» (nunca undefined)', () => {
+    const sin = desglosePorFoto({ caso, evaluacion, aliasDe: new Map() });
+    expect(sin.map((f) => f.alias)).toEqual(['-', '-']);
+  });
+
+  it('las líneas dicen carro, grupo, alias, toma, tipo, celda, confianza y pareja; sin texto de respuesta', () => {
+    const t = lineasDeDesglose({ nombre: 'app-01', grupo: 'ajuste', conDanos: true, filas }).join('\n');
+    expect(t).toContain('app-01');
+    expect(t).toContain('ajuste');
+    expect(t).toMatch(/F2 · trasera · abolladura center 0\.82 con pareja/);
+    expect(t).toMatch(/perdidos: rayon/);
+    expect(t).toMatch(/F5 · capo · rayon top 0\.31 sin pareja/);
+    expect(t).not.toMatch(/undefined|null|NaN/);
+  });
+
+  it('una foto sin hallazgos ni daños dice «sin hallazgos»; un hallazgo sin celda dice «sin zona»', () => {
+    const t = lineasDeDesglose({
+      nombre: 'c',
+      grupo: 'examen',
+      conDanos: false,
+      filas: [
+        { foto: 'a.jpg', alias: 'F1', toma: 'frontal', hallazgos: [], perdidos: [] },
+        { foto: 'b.jpg', alias: 'F2', toma: 'capo', hallazgos: [{ tipo: 'golpe', celda: null, confianza: 0.5, pareja: false }], perdidos: [] },
+      ],
+    }).join('\n');
+    expect(t).toMatch(/F1 · frontal · sin hallazgos/);
+    expect(t).toMatch(/F2 · capo · golpe sin zona 0\.50 sin pareja/);
+    expect(t).toContain('sin daños');
   });
 });
 
@@ -408,19 +507,76 @@ describe('leerCasos: lee una carpeta de carros (sintética, en el directorio tem
   });
 });
 
+describe('grupos «ajuste» y «examen»: el informe los separa', () => {
+  const lote = (ok = true): LoteMedido => ({ ok, tokens: 1000, ms: 2000 });
+  const ev = (detectados: number, total: number, fp = 0) => ({
+    danos: Array.from({ length: total }, (_v, i) => ({ foto: 'a.jpg', tipo: 'rayon', detectado: i < detectados, localizado: i < detectados, iou: null as number | null })),
+    falsosPositivos: Array.from({ length: fp }, () => ({ banda: 'baja' })),
+    noCoincidentes: 0,
+    hallazgos: [],
+  });
+  const item = (grupo: 'ajuste' | 'examen' | undefined, evaluacion: ReturnType<typeof ev>, lotes: LoteMedido[] = [lote()]) => ({ caso: { grupo }, evaluacion, lotes });
+
+  it('resumirPorGrupo da el resumen de todos y el de cada grupo con carros (sin carros del grupo → null)', () => {
+    const g = resumirPorGrupo({ modelo: 'm', items: [item(undefined, ev(2, 4)), item('ajuste', ev(1, 2)), item('examen', ev(3, 3))], precioUsdPorMillon: 1 });
+    expect(g.todos.danosTotal).toBe(9);
+    expect(g.ajuste?.danosTotal).toBe(6);
+    expect(g.ajuste?.danosDetectados).toBe(3);
+    expect(g.examen?.danosTotal).toBe(3);
+    expect(g.examen?.danosDetectados).toBe(3);
+    expect(g.todos.lotes.total).toBe(3);
+    expect(g.examen?.lotes.total).toBe(1);
+    const soloAjuste = resumirPorGrupo({ modelo: 'm', items: [item(undefined, ev(1, 2))], precioUsdPorMillon: 1 });
+    expect(soloAjuste.examen).toBeNull();
+    expect(soloAjuste.ajuste?.danosTotal).toBe(2);
+  });
+
+  it('el informe muestra cada grupo por separado y dice sobre cuál se calculó el veredicto (examen si lo hay)', () => {
+    const g = resumirPorGrupo({ modelo: 'deepseek', items: [item('ajuste', ev(1, 4)), item('examen', ev(3, 3))], precioUsdPorMillon: Number.NaN });
+    const t = informeModelo({ modelo: 'deepseek', grupos: g, privacidadVerificada: false }).join('\n');
+    expect(t).toContain('[deepseek]');
+    expect(t).toMatch(/Grupo ajuste · 1 carro/);
+    expect(t).toMatch(/Grupo examen · 1 carro/);
+    expect(t).toMatch(/veredicto calculado sobre el grupo examen/);
+    // el examen detecta 3/3 y el ajuste 1/4: el veredicto sale del examen, no del conjunto
+    expect(t).toMatch(/no_apto_privacidad/);
+    expect(t).not.toMatch(/undefined|null|NaN/);
+  });
+
+  it('sin carros de examen el veredicto sale de todos y el informe lo avisa', () => {
+    const g = resumirPorGrupo({ modelo: 'm', items: [item(undefined, ev(1, 4))], precioUsdPorMillon: 1 });
+    const t = informeModelo({ modelo: 'm', grupos: g, privacidadVerificada: true }).join('\n');
+    expect(t).toMatch(/sin carros de examen: veredicto calculado sobre todos/);
+    expect(t).toMatch(/no_apto_calidad/);
+  });
+
+  it('el informe dice «ubicados bien» (centro de la caja en la celda) y ya no imprime el solapamiento', () => {
+    const g = resumirPorGrupo({ modelo: 'm', items: [item('ajuste', ev(2, 3))], precioUsdPorMillon: 1 });
+    const t = informeModelo({ modelo: 'm', grupos: g, privacidadVerificada: false }).join('\n');
+    expect(t).toMatch(/ubicados bien: 2/);
+    expect(t).not.toMatch(/solapamiento/i);
+  });
+});
+
 describe('resumenDiagnostico: solo números y tipos del enum, nunca el texto del modelo', () => {
+  it('lista también la celda (solo si es una de las 9 del enum) para ver cómo ubica el modelo', () => {
+    const r = resumenDiagnostico('{"hallazgos":[{"tipo":"rayon","celda":"Top-Left","descripcion":"texto-secreto"},{"tipo":"golpe","celda":"en el medio"},{"tipo":"golpe"}]}');
+    expect(r.map((x) => x.celda)).toEqual(['top-left', null, null]);
+    expect(JSON.stringify(r)).not.toMatch(/secreto|medio/);
+  });
+
   it('lista tipo y zona de cada hallazgo, también los que el validador descartaría (zona fuera de la imagen)', () => {
     const texto = '{"hallazgos":[{"foto":"F1","tipo":"rayon","zona":[0.1,0.2,0.3,0.4],"confianza":0.9,"descripcion":"texto-secreto"},{"foto":"F1","tipo":"golpe","zona":[120,80,300,200],"descripcion":"otro-secreto"}]}';
     expect(resumenDiagnostico(texto)).toEqual([
-      { tipo: 'rayon', zona: [0.1, 0.2, 0.3, 0.4] },
-      { tipo: 'golpe', zona: [120, 80, 300, 200] },
+      { tipo: 'rayon', celda: null, zona: [0.1, 0.2, 0.3, 0.4] },
+      { tipo: 'golpe', celda: null, zona: [120, 80, 300, 200] },
     ]);
     expect(JSON.stringify(resumenDiagnostico(texto))).not.toContain('secreto');
   });
 
   it('un tipo que no es del enum sale como «?», y una zona que no son 4 números como null', () => {
     const r = resumenDiagnostico('{"hallazgos":[{"tipo":"texto-del-modelo","zona":"arriba"},{"tipo":"rayon","zona":[1,2,"x",4]},{"tipo":"rayon"}]}');
-    expect(r).toEqual([{ tipo: '?', zona: null }, { tipo: 'rayon', zona: null }, { tipo: 'rayon', zona: null }]);
+    expect(r).toEqual([{ tipo: '?', celda: null, zona: null }, { tipo: 'rayon', celda: null, zona: null }, { tipo: 'rayon', celda: null, zona: null }]);
   });
 
   it('texto con basura alrededor se tolera; JSON roto o sin lista da lista vacía', () => {
@@ -493,6 +649,15 @@ describe('el guion respeta las reglas (contrato de fuente)', () => {
     expect(sinComentarios).toContain("'--lote'");
     expect(sinComentarios).toContain('construirLotes(c.fotos.map((f) => ({ fotoId: f.archivo, angulo: f.angulo })), args.lote)');
     expect(sinComentarios).toMatch(/--lote debe ser un entero entre 1 y 5/);
+  });
+
+  it('el informe imprime el desglose por foto y los grupos, solo con lo que devuelven las funciones puras (nunca el texto de la respuesta)', () => {
+    expect(sinComentarios).toContain('desglosePorFoto(');
+    expect(sinComentarios).toContain('lineasDeDesglose(');
+    expect(sinComentarios).toContain('resumirPorGrupo(');
+    expect(sinComentarios).toContain('informeModelo(');
+    expect(sinComentarios).toContain('construirLotes(');
+    expect(sinComentarios).not.toMatch(/console\.\w+\([^)]*(textoRespuesta|jpeg|readFileSync)/);
   });
 
   it('pone un tope a las llamadas (--maximo-llamadas) y a las fotos y casos de entrada', () => {

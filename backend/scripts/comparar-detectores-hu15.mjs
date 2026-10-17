@@ -16,6 +16,10 @@
 //   { "dano": true, "fotos": [ { "archivo": "frontal.jpg", "angulo": "frontal", "danos": [ { "tipo": "rayon", "zona": [x, y, ancho, alto] } ] } ] }
 //   `zona` = cuadro del daño que marcó una persona, normalizado 0–1. Un carro sin daños lleva "dano": false y todas las fotos con "danos": [].
 //
+// «Ubicado bien» (design.md §14): la celda del modelo contiene el CENTRO de la caja de la verdad. Cada carro de verdad.json puede llevar `"grupo": "ajuste" | "examen"`
+// (sin él, «ajuste»): el informe separa los dos grupos y el veredicto sale del examen si lo hay. Con llamadas reales el informe trae además un desglose por foto
+// (alias, toma, tipo, celda, confianza y si tiene pareja en la verdad), nunca imágenes ni texto de la respuesta del modelo.
+//
 // Cada modelo se configura SOLO por entorno (nunca por argumento ni en el repo), con la etiqueta en mayúsculas:
 //   COMPARAR_<ETIQUETA>_BASE_URL · _MODEL · _API_KEY (si faltan, se usan VISION_BASE_URL, VISION_MODEL y VISION_API_KEY de backend/.env)
 //   · _PRECIO_USD_POR_MILLON (opcional, un solo valor conservador: sin él el costo sale «n/d») · _PRIVACIDAD_VERIFICADA=si (opcional)
@@ -29,8 +33,6 @@ import { performance } from 'node:perf_hooks';
 import { pathToFileURL } from 'node:url';
 
 export const TIPOS = ['rayon', 'golpe', 'abolladura', 'pieza_faltante', 'alteracion_pintura'];
-// Fracción del daño marcado que debe caer dentro de la zona del modelo para decir «la zona lo contiene».
-export const UMBRAL_CONTENCION = 0.5;
 // Criterio de design §14.
 export const CRITERIO = Object.freeze({ minimoDetectadosPct: 70, minimoLotesValidosPct: 95, maximoFalsosPositivosConfianzaBaja: 1 });
 export const LIMITES_ENTRADA = Object.freeze({ maxCasos: 30, maxFotosPorCaso: 20, maxFotosTotal: 200, maxBytesFoto: 10 * 1024 * 1024, maxDanosPorFoto: 20 });
@@ -101,10 +103,14 @@ export function validarManifiesto(m, nombreCaso = 'caso') {
       totalDanos += 1;
     }
   }
+  if (m.grupo !== undefined && m.grupo !== 'ajuste' && m.grupo !== 'examen') fallo('«grupo» debe ser "ajuste" o "examen" (o no ponerse: es «ajuste»)');
   if (m.dano && totalDanos === 0) fallo('«dano» es true pero ninguna foto marca un daño');
   if (!m.dano && totalDanos > 0) fallo('«dano» es false pero hay daños marcados');
   return m;
 }
+
+// El grupo del carro: «examen» solo si lo dice; sin campo, «ajuste».
+export const grupoDe = (caso) => (caso?.grupo === 'examen' ? 'examen' : 'ajuste');
 
 // ------------------------------------------------------------------------------------------------------------------------------ geometría
 function interseccion(a, b) {
@@ -119,16 +125,22 @@ export function iou(a, b) {
   return union > 0 ? i / union : 0;
 }
 // Fracción del daño marcado (`real`) que cae dentro de la zona del modelo.
-export function contencion(detectada, real) {
-  const area = real.ancho * real.alto;
-  return area > 0 ? interseccion(detectada, real) / area : 0;
+// ¿La zona del modelo contiene el CENTRO de la caja de la verdad? Es la regla de «ubicado bien» (design.md §14): igual para una celda que para una caja. Los bordes de las
+// franjas pertenecen a la celda siguiente y el 1 cuenta en la última; el épsilon absorbe el ruido de los decimales (0,3333 + 0,3334 no es exactamente 0,6667).
+export function contieneCentro(zona, real) {
+  const dentro = (c, inicio, ancho) => {
+    const fin = inicio + ancho;
+    return c >= inicio - 1e-9 && (c < fin - 1e-9 || (fin >= 1 - 1e-9 && c <= 1));
+  };
+  return dentro(real.x + real.ancho / 2, zona.x, zona.ancho) && dentro(real.y + real.alto / 2, zona.y, zona.alto);
 }
 
 // -------------------------------------------------------------------------------------------------------------------------------- métricas
-// Evalúa UN carro. `hallazgos` son los válidos del modelo: { fotoId (el nombre del archivo), tipo, zona: {x,y,ancho,alto} | null, confianza }.
-// Un daño marcado cuenta como DETECTADO si el modelo señaló, en esa foto, un hallazgo del mismo tipo (el de mayor solapamiento; cada hallazgo se usa una vez);
-// además está LOCALIZADO si la zona del modelo contiene al menos UMBRAL_CONTENCION del daño marcado. Todo hallazgo en un carro SIN daños es un
-// falso positivo; en un carro con daños, los hallazgos sin pareja se cuentan aparte (no son falsos positivos: pueden ser daños reales sin marcar).
+// Evalúa UN carro. `hallazgos` son los válidos del modelo: { fotoId (el nombre del archivo), tipo, zona: {x,y,ancho,alto} | null, celda?, confianza }.
+// Un daño marcado cuenta como DETECTADO si el modelo señaló, en esa foto, un hallazgo del mismo tipo (se prefiere el bien ubicado y, entre iguales, el de mayor
+// solapamiento; cada hallazgo se usa una vez); además está UBICADO BIEN (`localizado`) si la zona del modelo contiene el CENTRO del daño marcado. Todo hallazgo en
+// un carro SIN daños es un falso positivo; en un carro con daños, los hallazgos sin pareja se cuentan aparte (no son falsos positivos: pueden ser daños reales sin marcar).
+// `hallazgos` de la salida: cada uno con su celda, su confianza y si tiene PAREJA en la verdad (para el desglose por foto).
 export function evaluarCaso({ caso, hallazgos, bandaDe }) {
   const usados = new Set();
   const danos = [];
@@ -139,21 +151,50 @@ export function evaluarCaso({ caso, hallazgos, bandaDe }) {
       hallazgos.forEach((h, i) => {
         if (usados.has(i) || h.fotoId !== foto.archivo || h.tipo !== real.tipo) return;
         const solape = h.zona ? iou(h.zona, zonaReal) : 0;
-        if (mejor === null || solape > mejor.solape) mejor = { i, h, solape };
+        const ubicado = Boolean(h.zona) && contieneCentro(h.zona, zonaReal);
+        if (mejor === null || (ubicado && !mejor.ubicado) || (ubicado === mejor.ubicado && solape > mejor.solape)) mejor = { i, h, solape, ubicado };
       });
       if (mejor) usados.add(mejor.i);
-      const localizado = Boolean(mejor?.h.zona) && contencion(mejor.h.zona, zonaReal) >= UMBRAL_CONTENCION - 1e-9;
-      danos.push({ foto: foto.archivo, tipo: real.tipo, detectado: mejor !== null, localizado, iou: mejor?.h.zona ? mejor.solape : null });
+      danos.push({ foto: foto.archivo, tipo: real.tipo, detectado: mejor !== null, localizado: mejor?.ubicado ?? false, iou: mejor?.h.zona ? mejor.solape : null });
     }
   }
   const sobrantes = hallazgos.filter((_h, i) => !usados.has(i));
   const bandaOf = bandaDe ?? (() => 'desconocida');
   const falsosPositivos = caso.dano ? [] : hallazgos.map((h) => ({ banda: bandaOf(h.confianza) }));
-  return { danos, falsosPositivos, noCoincidentes: caso.dano ? sobrantes.length : 0 };
+  const detalle = hallazgos.map((h, i) => ({ fotoId: h.fotoId, tipo: h.tipo, celda: h.celda ?? null, confianza: h.confianza, pareja: usados.has(i) }));
+  return { danos, falsosPositivos, noCoincidentes: caso.dano ? sobrantes.length : 0, hallazgos: detalle };
+}
+
+// Desglose por foto (una fila por foto de la verdad): alias del lote, toma, hallazgos (tipo, celda, confianza, pareja) y los daños marcados que no se detectaron.
+// `aliasDe`: archivo → alias («F1»…). Solo datos del guion y de la verdad: nunca imágenes ni texto de la respuesta del modelo.
+export function desglosePorFoto({ caso, evaluacion, aliasDe }) {
+  return caso.fotos.map((foto) => ({
+    foto: foto.archivo,
+    alias: aliasDe.get(foto.archivo) ?? '-',
+    toma: foto.angulo,
+    hallazgos: evaluacion.hallazgos.filter((h) => h.fotoId === foto.archivo).map((h) => ({ tipo: h.tipo, celda: h.celda, confianza: h.confianza, pareja: h.pareja })),
+    perdidos: evaluacion.danos.filter((d) => d.foto === foto.archivo && !d.detectado).map((d) => d.tipo),
+  }));
+}
+
+export function lineasDeDesglose({ nombre, grupo, conDanos, filas }) {
+  const lineas = [`    ${nombre} · grupo ${grupo} · ${conDanos ? 'con daños' : 'sin daños'}`];
+  for (const f of filas) {
+    const hallazgos = f.hallazgos.length === 0 ? 'sin hallazgos' : f.hallazgos.map((h) => `${h.tipo} ${h.celda ?? 'sin zona'} ${h.confianza.toFixed(2)} ${h.pareja ? 'con pareja' : 'sin pareja'}`).join(' | ');
+    lineas.push(`      ${f.alias} · ${f.toma} · ${hallazgos}${f.perdidos.length > 0 ? ` · perdidos: ${f.perdidos.join(', ')}` : ''}`);
+  }
+  return lineas;
 }
 
 // Diagnóstico (--diagnostico): del texto crudo del modelo SOLO los tipos del enum y las zonas numéricas, para ver en qué convención devuelve las coordenadas
 // (fracciones 0–1, píxeles, esquinas…). Nunca imprime texto del modelo. Incluye lo que el validador descartaría.
+// Las 9 celdas de la IA (las mismas de backend/src/reportes-inicial/domain/celdas.ts; una prueba comprueba que coinciden).
+export const CELDAS = ['top-left', 'top', 'top-right', 'left', 'center', 'right', 'bottom-left', 'bottom', 'bottom-right'];
+const leerCelda = (bruta) => {
+  const limpia = typeof bruta === 'string' ? bruta.trim().toLowerCase().replace(/[\s_]+/g, '-') : '';
+  return CELDAS.includes(limpia) ? limpia : null;
+};
+
 export function resumenDiagnostico(texto) {
   if (typeof texto !== 'string') return [];
   const a = texto.indexOf('{');
@@ -168,6 +209,7 @@ export function resumenDiagnostico(texto) {
   if (!esObjeto(datos) || !Array.isArray(datos.hallazgos)) return [];
   return datos.hallazgos.slice(0, 20).map((h) => ({
     tipo: esObjeto(h) && TIPOS.includes(h.tipo) ? h.tipo : '?',
+    celda: esObjeto(h) ? leerCelda(h.celda) : null,
     zona: esObjeto(h) && Array.isArray(h.zona) && h.zona.length === 4 && h.zona.every(esNumero) ? [...h.zona] : null,
   }));
 }
@@ -235,6 +277,47 @@ export function recomendar(resultados) {
   if (aptos.length === 0) return { modelo: null, texto: 'Ningún modelo cumple calidad y privacidad: la IA queda APAGADA y se opera en modo manual.' };
   aptos.sort((a, b) => (b.resumen.detectadosPct ?? 0) - (a.resumen.detectadosPct ?? 0) || (a.resumen.costoPorServicioUsd ?? Infinity) - (b.resumen.costoPorServicioUsd ?? Infinity));
   return { modelo: aptos[0].resumen.modelo, texto: `Recomendado: ${aptos[0].resumen.modelo}.` };
+}
+
+// ---------------------------------------------------------------------------------------------------------------------------- grupos e informe
+// `items`: un elemento por carro { caso, evaluacion, lotes }. Devuelve el resumen de todos y el de cada grupo (null si el grupo no tiene carros).
+export function resumirPorGrupo({ modelo, items, precioUsdPorMillon }) {
+  const de = (lista) =>
+    lista.length === 0 ? null : resumir({ modelo, evaluaciones: lista.map((i) => i.evaluacion), lotes: lista.flatMap((i) => i.lotes), servicios: lista.length, precioUsdPorMillon });
+  const ajuste = items.filter((i) => grupoDe(i.caso) === 'ajuste');
+  const examen = items.filter((i) => grupoDe(i.caso) === 'examen');
+  return { todos: de(items), ajuste: de(ajuste), examen: de(examen), carros: { ajuste: ajuste.length, examen: examen.length } };
+}
+
+const redondear = (n, d = 1) => (n === null || n === undefined || Number.isNaN(n) ? 'n/d' : n.toFixed(d));
+const dolares = (n) => `US$${redondear(n, 4)}`;
+
+// El veredicto sale del grupo examen si tiene carros; si no, de todos.
+export const baseDelVeredicto = (grupos) => grupos.examen ?? grupos.todos;
+
+function lineasDeResumen(r) {
+  const fp = r.falsosPositivosSinDanos;
+  return [
+    `    daños detectados: ${r.danosDetectados}/${r.danosTotal} (${redondear(r.detectadosPct, 0)} %) · ubicados bien: ${r.localizados} (${redondear(r.localizadosPctDeDetectados, 0)} % de los detectados)`,
+    `    falsos positivos en carros sin daños: ${fp.total} (baja ${fp.baja}, media ${fp.media}, alta ${fp.alta}) · hallazgos sin pareja en carros con daños: ${r.noCoincidentes}`,
+    `    lotes: ${r.lotes.validos}/${r.lotes.total} válidos (${redondear(r.lotes.validosPct, 0)} %)${Object.keys(r.lotes.causas).length ? ' ' + JSON.stringify(r.lotes.causas) : ''}`,
+    `    tokens: ${r.tokens} · costo por servicio ≈ ${dolares(r.costoPorServicioUsd)} · tiempo por servicio ≈ ${redondear(r.msPorServicio === null ? null : r.msPorServicio / 1000, 1)} s`,
+  ];
+}
+
+// Las líneas del informe de UN modelo: el veredicto (con el grupo sobre el que se calcula) y los resultados de «ajuste» y «examen» por separado. Solo métricas.
+export function informeModelo({ modelo, grupos, privacidadVerificada }) {
+  const base = baseDelVeredicto(grupos);
+  const d = decidir(base, { privacidadVerificada });
+  const lineas = [`[${modelo}] ${d.veredicto}${d.motivos.length ? ' · ' + d.motivos.join('; ') : ''}`];
+  lineas.push(grupos.examen ? '  (veredicto calculado sobre el grupo examen)' : '  (sin carros de examen: veredicto calculado sobre todos)');
+  for (const g of ['ajuste', 'examen']) {
+    if (!grupos[g]) continue;
+    lineas.push(`  Grupo ${g} · ${grupos.carros[g]} carro${grupos.carros[g] === 1 ? '' : 's'}`);
+    lineas.push(...lineasDeResumen(grupos[g]));
+  }
+  lineas.push(`  Total de la corrida: tokens ${grupos.todos.tokens} · costo por servicio ≈ ${dolares(grupos.todos.costoPorServicioUsd)}`);
+  return lineas;
 }
 
 // ----------------------------------------------------------------------------------------------------------------------------- entrada
@@ -339,8 +422,6 @@ function leerArgumentos(argv) {
   return { carpeta, modelos: leerEtiquetas(opciones['--modelos']), dist: opciones['--dist'] ?? 'dist', reales, maximo, lote, diagnostico: opciones['--diagnostico'] === true };
 }
 
-const redondear = (n, d = 1) => (n === null ? 'n/d' : n.toFixed(d));
-
 async function principal() {
   const args = leerArgumentos(process.argv.slice(2));
   // Como los demás scripts: la configuración (VISION_*) sale de backend/.env, desde donde se lanza. Sin .env se usa solo el entorno del proceso.
@@ -395,10 +476,10 @@ async function principal() {
   for (const cfg of configuraciones) {
     const silencio = { warn: () => undefined };
     const detector = new DetectorDanosCompatibleOpenAi({ baseUrl: cfg.baseUrl, modelo: cfg.modelo, llave: cfg.llave, proveedor: cfg.etiqueta, limites: LIMITES_REPORTE }, undefined, silencio);
-    const evaluaciones = [];
-    const lotesMedidos = [];
+    const items = [];
     for (const { caso, lotes } of lotesPorCaso) {
       const hallazgos = [];
+      const lotesDelCaso = [];
       for (const lote of lotes) {
         const t0 = performance.now();
         const salida = await detector.detectar({
@@ -407,35 +488,35 @@ async function principal() {
         });
         const ms = performance.now() - t0;
         if (!salida.ok) {
-          lotesMedidos.push({ ok: false, causa: salida.causa, tokens: salida.tokens ?? 0, ms });
+          lotesDelCaso.push({ ok: false, causa: salida.causa, tokens: salida.tokens ?? 0, ms });
           continue;
         }
         const validado = validarSalida(salida.textoRespuesta, lote.fotos.map((f) => ({ alias: f.alias, fotoId: f.fotoId })));
         if (!validado.ok) {
-          lotesMedidos.push({ ok: false, causa: validado.fallo, tokens: salida.tokens, ms });
+          lotesDelCaso.push({ ok: false, causa: validado.fallo, tokens: salida.tokens, ms });
           continue;
         }
-        lotesMedidos.push({ ok: true, tokens: salida.tokens, ms });
+        lotesDelCaso.push({ ok: true, tokens: salida.tokens, ms });
         hallazgos.push(...validado.hallazgos);
         if (args.diagnostico) {
           const crudos = resumenDiagnostico(salida.textoRespuesta);
           console.log(`  [diagnóstico] ${caso.nombre}: ${crudos.length} hallazgos del modelo, ${validado.hallazgos.length} válidos, ${validado.descartados} descartados`);
-          for (const c of crudos) console.log(`      tipo=${c.tipo} zona=${c.zona === null ? 'sin zona válida' : JSON.stringify(c.zona)}`);
+          for (const c of crudos) console.log(`      tipo=${c.tipo} celda=${c.celda ?? 'sin celda válida'}${c.zona === null ? '' : ` zona-numérica-ignorada=${JSON.stringify(c.zona)}`}`);
         }
       }
-      evaluaciones.push(evaluarCaso({ caso, hallazgos, bandaDe: bandaDeConfianza }));
+      const evaluacion = evaluarCaso({ caso, hallazgos, bandaDe: bandaDeConfianza });
+      const aliasDe = new Map(lotes.flatMap((l) => l.fotos.map((f) => [f.fotoId, f.alias])));
+      items.push({ caso, evaluacion, lotes: lotesDelCaso, filas: desglosePorFoto({ caso, evaluacion, aliasDe }) });
     }
-    const resumen = resumir({ modelo: cfg.etiqueta, evaluaciones, lotes: lotesMedidos, servicios: casos.length, precioUsdPorMillon: cfg.precioUsdPorMillon });
-    resultados.push({ resumen, decision: decidir(resumen, { privacidadVerificada: cfg.privacidadVerificada }) });
+    const grupos = resumirPorGrupo({ modelo: cfg.etiqueta, items, precioUsdPorMillon: cfg.precioUsdPorMillon });
+    resultados.push({ resumen: baseDelVeredicto(grupos), decision: decidir(baseDelVeredicto(grupos), { privacidadVerificada: cfg.privacidadVerificada }), grupos, items, privacidadVerificada: cfg.privacidadVerificada });
   }
 
   console.log('\n--- Resultados (solo métricas; ninguna foto ni respuesta del modelo) ---');
-  for (const { resumen: r, decision: d } of resultados) {
-    console.log(`\n[${r.modelo}] ${d.veredicto}${d.motivos.length ? ' · ' + d.motivos.join('; ') : ''}`);
-    console.log(`  daños detectados: ${r.danosDetectados}/${r.danosTotal} (${redondear(r.detectadosPct, 0)} %) · localizados: ${r.localizados} (${redondear(r.localizadosPctDeDetectados, 0)} % de los detectados) · solapamiento medio: ${redondear(r.iouPromedio, 2)}`);
-    console.log(`  falsos positivos en carros sin daños: ${r.falsosPositivosSinDanos.total} (baja ${r.falsosPositivosSinDanos.baja}, media ${r.falsosPositivosSinDanos.media}, alta ${r.falsosPositivosSinDanos.alta}) · hallazgos sin pareja en carros con daños: ${r.noCoincidentes}`);
-    console.log(`  lotes: ${r.lotes.validos}/${r.lotes.total} válidos (${redondear(r.lotes.validosPct, 0)} %) ${Object.keys(r.lotes.causas).length ? JSON.stringify(r.lotes.causas) : ''}`);
-    console.log(`  tokens: ${r.tokens} · costo por servicio ≈ US$${redondear(r.costoPorServicioUsd, 4)} · tiempo por servicio ≈ ${redondear(r.msPorServicio === null ? null : r.msPorServicio / 1000, 1)} s`);
+  for (const { resumen, grupos, items, privacidadVerificada } of resultados) {
+    console.log(`\n${informeModelo({ modelo: resumen.modelo, grupos, privacidadVerificada }).join('\n')}`);
+    console.log('  Desglose por foto (alias · toma · tipo celda confianza pareja):');
+    for (const { caso, filas } of items) console.log(lineasDeDesglose({ nombre: caso.nombre, grupo: grupoDe(caso), conDanos: caso.dano, filas }).join('\n'));
   }
   console.log(`\n${recomendar(resultados).texto}`);
 }

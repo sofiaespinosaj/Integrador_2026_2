@@ -1,6 +1,5 @@
 // Tipos de comparar-detectores-hu15.mjs (solo para que su prueba compile con `tsc --noEmit`).
 export const TIPOS: string[];
-export const UMBRAL_CONTENCION: number;
 export const CRITERIO: { readonly minimoDetectadosPct: number; readonly minimoLotesValidosPct: number; readonly maximoFalsosPositivosConfianzaBaja: number };
 export const LIMITES_ENTRADA: { readonly maxCasos: number; readonly maxFotosPorCaso: number; readonly maxFotosTotal: number; readonly maxBytesFoto: number; readonly maxDanosPorFoto: number };
 export class ErrorComparativa extends Error {}
@@ -20,8 +19,10 @@ export interface FotoMarcada {
   angulo: string;
   danos: DanoMarcado[];
 }
+export type Grupo = 'ajuste' | 'examen';
 export interface Manifiesto {
   dano: boolean;
+  grupo?: Grupo;
   fotos: FotoMarcada[];
 }
 export interface Hallazgo {
@@ -29,11 +30,20 @@ export interface Hallazgo {
   tipo: string;
   zona: Zona | null;
   confianza: number;
+  celda?: string | null;
+}
+export interface HallazgoEvaluado {
+  fotoId: string;
+  tipo: string;
+  celda: string | null;
+  confianza: number;
+  pareja: boolean;
 }
 export interface EvaluacionCaso {
   danos: Array<{ foto: string; tipo: string; detectado: boolean; localizado: boolean; iou: number | null }>;
   falsosPositivos: Array<{ banda: string }>;
   noCoincidentes: number;
+  hallazgos?: HallazgoEvaluado[];
 }
 export interface LoteMedido {
   ok: boolean;
@@ -68,7 +78,8 @@ export function rechazarCarpetaDelRepo(carpeta: string, raizRepo: string): void;
 export function zonaDeArreglo(z: [number, number, number, number]): Zona;
 export function validarManifiesto(m: unknown, nombreCaso?: string): Manifiesto;
 export function iou(a: Zona, b: Zona): number;
-export function contencion(detectada: Zona, real: Zona): number;
+export function contieneCentro(zona: Zona, real: Zona): boolean;
+export function grupoDe(caso: { grupo?: Grupo } | undefined): Grupo;
 export function evaluarCaso(args: { caso: Manifiesto; hallazgos: Hallazgo[]; bandaDe?: (confianza: number) => string }): EvaluacionCaso;
 export function costoUsd(tokens: number, precioUsdPorMillon: number): number | null;
 export function resumir(args: { modelo: string; evaluaciones: EvaluacionCaso[]; lotes: LoteMedido[]; servicios: number; precioUsdPorMillon: number }): Resumen;
@@ -81,4 +92,30 @@ export function configuracionDe(
   env: Record<string, string | undefined>,
 ): { etiqueta: string; completa: boolean; faltan: string[]; problemas: string[]; baseUrl: string; modelo: string; llave: string; precioUsdPorMillon: number; privacidadVerificada: boolean };
 export function leerCasos(carpeta: string): Array<Manifiesto & { nombre: string; ruta: string }>;
-export function resumenDiagnostico(texto: unknown): Array<{ tipo: string; zona: number[] | null }>;
+export function resumenDiagnostico(texto: unknown): Array<{ tipo: string; celda: string | null; zona: number[] | null }>;
+export const CELDAS: string[];
+
+export interface FilaDesglose {
+  foto: string;
+  alias: string;
+  toma: string;
+  hallazgos: Array<{ tipo: string; celda: string | null; confianza: number; pareja: boolean }>;
+  perdidos: string[];
+}
+export function desglosePorFoto(args: { caso: Manifiesto; evaluacion: EvaluacionCaso; aliasDe: Map<string, string> }): FilaDesglose[];
+export function lineasDeDesglose(args: { nombre: string; grupo: Grupo; conDanos: boolean; filas: FilaDesglose[] }): string[];
+
+export interface ItemCarro {
+  caso: { grupo?: Grupo };
+  evaluacion: EvaluacionCaso;
+  lotes: LoteMedido[];
+}
+export interface ResumenesPorGrupo {
+  todos: Resumen;
+  ajuste: Resumen | null;
+  examen: Resumen | null;
+  carros: { ajuste: number; examen: number };
+}
+export function resumirPorGrupo(args: { modelo: string; items: ItemCarro[]; precioUsdPorMillon: number }): ResumenesPorGrupo;
+export function baseDelVeredicto(grupos: ResumenesPorGrupo): Resumen;
+export function informeModelo(args: { modelo: string; grupos: ResumenesPorGrupo; privacidadVerificada: boolean }): string[];
