@@ -20,7 +20,7 @@ export interface MapaSeguimientoClienteProps {
 }
 
 // Estados operativos donde el conductor está en movimiento sobre el mapa
-const ESTADOS_EN_MOVIMIENTO = ['en_camino_recogida', 'en_camino_lavadero', 'en_camino_regreso'];
+const ESTADOS_EN_MOVIMIENTO = ['conductor_asignado', 'en_camino_recogida', 'en_camino_lavadero', 'en_camino_regreso'];
 
 function generarHtmlTracking(token: string): string {
   return `
@@ -53,6 +53,10 @@ function generarHtmlTracking(token: string): string {
       background: rgba(2, 132, 199, 0.25);
       animation: pulseAnim 2s infinite ease-out;
     }
+    .driver-pulse.desvio {
+      background: rgba(220, 38, 38, 0.45);
+      animation: pulseAnim 1.2s infinite ease-out;
+    }
     .driver-icon-box {
       width: 32px;
       height: 32px;
@@ -65,7 +69,11 @@ function generarHtmlTracking(token: string): string {
       justify-content: center;
       color: #FFFFFF;
       z-index: 2;
-      transition: transform 0.4s ease-out;
+      transition: transform 0.4s ease-out, background 0.3s ease;
+    }
+    .driver-icon-box.desvio {
+      background: #DC2626;
+      border-color: #FEE2E2;
     }
     @keyframes pulseAnim {
       0% { transform: scale(0.6); opacity: 0.9; }
@@ -117,6 +125,129 @@ function generarHtmlTracking(token: string): string {
     var markerOrigen = null;
     var posAnterior = null;
     var animFrameId = null;
+    var mapaCargado = false;
+    var ultimoPayload = null;
+
+    function animarMarcador(inicio, fin, duracionMs) {
+      if (animFrameId) cancelAnimationFrame(animFrameId);
+      var inicioTiempo = performance.now();
+
+      var dLon = fin[0] - inicio[0];
+      var dLat = fin[1] - inicio[1];
+      var heading = Math.atan2(dLon, dLat) * (180 / Math.PI);
+
+      function paso(ahora) {
+        var progreso = Math.min((ahora - inicioTiempo) / duracionMs, 1);
+        var t = 1 - Math.pow(1 - progreso, 3);
+        var curLng = inicio[0] + (fin[0] - inicio[0]) * t;
+        var curLat = inicio[1] + (fin[1] - inicio[1]) * t;
+
+        if (markerConductor) {
+          markerConductor.setLngLat([curLng, curLat]);
+          var iconBox = document.getElementById('driver-icon-inner');
+          if (iconBox && (Math.abs(dLon) > 0.00001 || Math.abs(dLat) > 0.00001)) {
+            iconBox.style.transform = 'rotate(' + Math.round(heading) + 'deg)';
+          }
+        }
+
+        if (progreso < 1) {
+          animFrameId = requestAnimationFrame(paso);
+        } else {
+          posAnterior = fin;
+        }
+      }
+
+      animFrameId = requestAnimationFrame(paso);
+    }
+
+    function aplicarTracking(payload) {
+      if (!map || !mapaCargado || !payload) return;
+
+      // 1. Actualizar polilínea de la ruta
+      var src = map.getSource('ruta-linea-src');
+      if (src && Array.isArray(payload.coordenadasRuta)) {
+        src.setData({
+          type: 'Feature',
+          properties: {},
+          geometry: {
+            type: 'LineString',
+            coordinates: payload.coordenadasRuta
+          }
+        });
+      }
+
+      // 2. Marcador del Destino (Recogida / Lavadero / Entrega)
+      if (payload.destino && Number.isFinite(payload.destino.longitud) && Number.isFinite(payload.destino.latitud)) {
+        if (markerDestino) {
+          markerDestino.remove();
+          markerDestino = null;
+        }
+        var elDest = document.createElement('div');
+        elDest.className = 'point-marker';
+        var iconPin = payload.destino.tipo === 'lavadero' ? '🚿' : '📍';
+        elDest.innerHTML = '<div class="point-pin point-' + payload.destino.tipo + '">' + iconPin + '</div><div class="point-label">' + (payload.destino.titulo || 'Punto') + '</div>';
+        markerDestino = new mapboxgl.Marker(elDest)
+          .setLngLat([payload.destino.longitud, payload.destino.latitud])
+          .addTo(map);
+      } else if (markerDestino) {
+        markerDestino.remove();
+        markerDestino = null;
+      }
+
+      // 3. Marcador del Conductor (con animación suave o remoción si es null)
+      if (payload.conductorPos && Number.isFinite(payload.conductorPos.longitud) && Number.isFinite(payload.conductorPos.latitud)) {
+        var coordsFin = [payload.conductorPos.longitud, payload.conductorPos.latitud];
+        if (!markerConductor) {
+          var elCond = document.createElement('div');
+          elCond.className = 'driver-marker';
+          elCond.innerHTML = '<div class="driver-pulse"></div><div id="driver-icon-inner" class="driver-icon-box">🚗</div>';
+          markerConductor = new mapboxgl.Marker(elCond)
+            .setLngLat(coordsFin)
+            .addTo(map);
+          posAnterior = coordsFin;
+        } else {
+          animarMarcador(posAnterior || coordsFin, coordsFin, 1200);
+        }
+
+        var pulseEl = markerConductor.getElement().querySelector('.driver-pulse');
+        var iconEl = markerConductor.getElement().querySelector('#driver-icon-inner');
+        if (payload.desvioDetectado) {
+          if (pulseEl) pulseEl.classList.add('desvio');
+          if (iconEl) iconEl.classList.add('desvio');
+        } else {
+          if (pulseEl) pulseEl.classList.remove('desvio');
+          if (iconEl) iconEl.classList.remove('desvio');
+        }
+      } else if (markerConductor) {
+        markerConductor.remove();
+        markerConductor = null;
+        posAnterior = null;
+      }
+
+      // 4. Ajustar encuadre de cámara (fitBounds o flyTo si solo hay un punto)
+      if (payload.bounds && payload.bounds.length === 4 && payload.bounds.every(Number.isFinite)) {
+        var minLng = payload.bounds[0];
+        var minLat = payload.bounds[1];
+        var maxLng = payload.bounds[2];
+        var maxLat = payload.bounds[3];
+        if (Math.abs(minLng - maxLng) < 0.0001 && Math.abs(minLat - maxLat) < 0.0001) {
+          map.flyTo({
+            center: [minLng, minLat],
+            zoom: 15,
+            duration: 1000
+          });
+        } else {
+          map.fitBounds([
+            [minLng, minLat],
+            [maxLng, maxLat]
+          ], {
+            padding: { top: 60, bottom: 60, left: 40, right: 40 },
+            maxZoom: 16,
+            duration: 1000
+          });
+        }
+      }
+    }
 
     try {
       map = new mapboxgl.Map({
@@ -129,7 +260,6 @@ function generarHtmlTracking(token: string): string {
       map.addControl(new mapboxgl.AttributionControl({ compact: true }), 'bottom-right');
 
       map.on('load', function() {
-        // Fuente y capa para la polilínea de ruta
         map.addSource('ruta-linea-src', {
           type: 'geojson',
           data: {
@@ -139,7 +269,6 @@ function generarHtmlTracking(token: string): string {
           }
         });
 
-        // Capa con sombra para contraste elegante
         map.addLayer({
           id: 'ruta-linea-casing',
           type: 'line',
@@ -164,6 +293,11 @@ function generarHtmlTracking(token: string): string {
           }
         });
 
+        mapaCargado = true;
+        if (ultimoPayload) {
+          aplicarTracking(ultimoPayload);
+        }
+
         if (window.ReactNativeWebView) {
           window.ReactNativeWebView.postMessage(JSON.stringify({ tipo: 'MAPA_LISTO' }));
         }
@@ -172,102 +306,13 @@ function generarHtmlTracking(token: string): string {
       console.error(e);
     }
 
-    // Interpolación lineal suave de movimiento
-    function animarMarcador(inicio, fin, duracionMs) {
-      if (animFrameId) cancelAnimationFrame(animFrameId);
-      var inicioTiempo = performance.now();
-
-      // Calcular ángulo de orientación
-      var dLon = fin[0] - inicio[0];
-      var dLat = fin[1] - inicio[1];
-      var heading = Math.atan2(dLon, dLat) * (180 / Math.PI);
-
-      function paso(ahora) {
-        var progreso = Math.min((ahora - inicioTiempo) / duracionMs, 1);
-        // Función de aceleración suave (easeOutCubic)
-        var t = 1 - Math.pow(1 - progreso, 3);
-        var curLng = inicio[0] + (fin[0] - inicio[0]) * t;
-        var curLat = inicio[1] + (fin[1] - inicio[1]) * t;
-
-        if (markerConductor) {
-          markerConductor.setLngLat([curLng, curLat]);
-          var iconBox = document.getElementById('driver-icon-inner');
-          if (iconBox && (Math.abs(dLon) > 0.00001 || Math.abs(dLat) > 0.00001)) {
-            iconBox.style.transform = 'rotate(' + Math.round(heading) + 'deg)';
-          }
-        }
-
-        if (progreso < 1) {
-          animFrameId = requestAnimationFrame(paso);
-        } else {
-          posAnterior = fin;
-        }
-      }
-
-      animFrameId = requestAnimationFrame(paso);
-    }
-
     function procesarMensaje(raw) {
       try {
         var msg = typeof raw === 'string' ? JSON.parse(raw) : raw;
-        if (!map) return;
-
-        if (msg.tipo === 'ACTUALIZAR_TRACKING') {
-          var payload = msg.payload;
-
-          // 1. Actualizar polilínea de la ruta
-          var src = map.getSource('ruta-linea-src');
-          if (src) {
-            src.setData({
-              type: 'Feature',
-              properties: {},
-              geometry: {
-                type: 'LineString',
-                coordinates: payload.coordenadasRuta || []
-              }
-            });
-          }
-
-          // 2. Marcador del Destino
-          if (payload.destino) {
-            if (!markerDestino) {
-              var elDest = document.createElement('div');
-              elDest.className = 'point-marker';
-              elDest.innerHTML = '<div class="point-pin point-' + payload.destino.tipo + '">📍</div><div class="point-label">' + payload.destino.titulo + '</div>';
-              markerDestino = new mapboxgl.Marker(elDest)
-                .setLngLat([payload.destino.longitud, payload.destino.latitud])
-                .addTo(map);
-            } else {
-              markerDestino.setLngLat([payload.destino.longitud, payload.destino.latitud]);
-            }
-          }
-
-          // 3. Marcador del Conductor (con animación suave)
-          if (payload.conductorPos) {
-            var coordsFin = [payload.conductorPos.longitud, payload.conductorPos.latitud];
-            if (!markerConductor) {
-              var elCond = document.createElement('div');
-              elCond.className = 'driver-marker';
-              elCond.innerHTML = '<div class="driver-pulse"></div><div id="driver-icon-inner" class="driver-icon-box">🚗</div>';
-              markerConductor = new mapboxgl.Marker(elCond)
-                .setLngLat(coordsFin)
-                .addTo(map);
-              posAnterior = coordsFin;
-            } else {
-              animarMarcador(posAnterior || coordsFin, coordsFin, 1200);
-            }
-          }
-
-          // 4. Ajustar encuadre de cámara (fitBounds)
-          if (payload.bounds && payload.bounds.length === 4) {
-            map.fitBounds([
-              [payload.bounds[0], payload.bounds[1]],
-              [payload.bounds[2], payload.bounds[3]]
-            ], {
-              padding: { top: 60, bottom: 60, left: 40, right: 40 },
-              maxZoom: 16,
-              duration: 1000
-            });
+        if (msg && msg.tipo === 'ACTUALIZAR_TRACKING') {
+          ultimoPayload = msg.payload;
+          if (mapaCargado) {
+            aplicarTracking(msg.payload);
           }
         }
       } catch (e) {
@@ -275,6 +320,7 @@ function generarHtmlTracking(token: string): string {
       }
     }
 
+    window.procesarMensaje = procesarMensaje;
     window.addEventListener('message', function(e) { procesarMensaje(e.data); });
     document.addEventListener('message', function(e) { procesarMensaje(e.data); });
   </script>
@@ -283,6 +329,49 @@ function generarHtmlTracking(token: string): string {
   `;
 }
 
+function distanciaPuntoACoordenadasMetros(
+  lat1: number,
+  lon1: number,
+  lat2: number,
+  lon2: number,
+): number {
+  const R = 6371e3;
+  const phi1 = (lat1 * Math.PI) / 180;
+  const phi2 = (lat2 * Math.PI) / 180;
+  const deltaPhi = ((lat2 - lat1) * Math.PI) / 180;
+  const deltaLambda = ((lon2 - lon1) * Math.PI) / 180;
+
+  const a =
+    Math.sin(deltaPhi / 2) * Math.sin(deltaPhi / 2) +
+    Math.cos(phi1) * Math.cos(phi2) *
+    Math.sin(deltaLambda / 2) * Math.sin(deltaLambda / 2);
+  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+
+  return R * c;
+}
+
+function calcularDistanciaMinimaARuta(
+  pos: { latitud: number; longitud: number },
+  puntosRuta: [number, number][],
+): number {
+  if (!pos || !puntosRuta || puntosRuta.length === 0) return 0;
+  let minDist = Infinity;
+  for (let i = 0; i < puntosRuta.length; i++) {
+    const [lng, lat] = puntosRuta[i];
+    const d = distanciaPuntoACoordenadasMetros(pos.latitud, pos.longitud, lat, lng);
+    if (d < minDist) minDist = d;
+  }
+  return minDist;
+}
+
+const LAVADERO_FALLBACK = {
+  id: 'lavadero-default',
+  nombre: 'AutoSpa Palogrande (Lavadero Aliado)',
+  direccion: 'Cra 23 # 62-10, Palogrande, Manizales',
+  latitud: 5.0560,
+  longitud: -75.4890,
+};
+
 export function MapaSeguimientoCliente({ servicioId, estadoActual }: MapaSeguimientoClienteProps) {
   const webViewRef = useRef<WebView>(null);
   const [mapaListo, setMapaListo] = useState(false);
@@ -290,13 +379,48 @@ export function MapaSeguimientoCliente({ servicioId, estadoActual }: MapaSeguimi
   const [rutaInfo, setRutaInfo] = useState<RutaDirections | null>(null);
   const [cargandoInicial, setCargandoInicial] = useState(true);
 
+  // HU Seguridad: Detección de desviación de ruta comparando GPS en tiempo real contra el corredor autorizado
+  const desvioDetectado = useMemo(() => {
+    if (
+      !trackingData ||
+      !ESTADOS_EN_MOVIMIENTO.includes(estadoActual) ||
+      !rutaInfo?.coordenadasGeoJson ||
+      rutaInfo.coordenadasGeoJson.length === 0
+    ) {
+      return false;
+    }
+
+    let conductorPos: { latitud: number; longitud: number } | null = null;
+    if (estadoActual === 'en_camino_recogida' || estadoActual === 'conductor_asignado') {
+      conductorPos = trackingData.ultimaUbicacionConductor;
+    } else if (estadoActual === 'en_camino_lavadero') {
+      conductorPos = trackingData.ultimaUbicacionConductor || {
+        latitud: Number(trackingData.recogida.latitud),
+        longitud: Number(trackingData.recogida.longitud),
+      };
+    } else if (estadoActual === 'en_camino_regreso') {
+      const lav =
+        trackingData.lavadero?.latitud && trackingData.lavadero?.longitud
+          ? trackingData.lavadero
+          : LAVADERO_FALLBACK;
+      conductorPos = trackingData.ultimaUbicacionConductor || {
+        latitud: Number(lav.latitud),
+        longitud: Number(lav.longitud),
+      };
+    }
+
+    if (!conductorPos) return false;
+    const distMinMetros = calcularDistanciaMinimaARuta(conductorPos, rutaInfo.coordenadasGeoJson);
+    return distMinMetros > 1200;
+  }, [trackingData, estadoActual, rutaInfo]);
+
   // Cargar datos espaciales del servicio
   const cargarTracking = useCallback(async () => {
     try {
       const data = await getTrackingServicio(servicioId);
       setTrackingData(data);
-    } catch {
-      // Best-effort
+    } catch (err) {
+      console.warn('Error al consultar tracking de servicio:', err);
     } finally {
       setCargandoInicial(false);
     }
@@ -308,7 +432,9 @@ export function MapaSeguimientoCliente({ servicioId, estadoActual }: MapaSeguimi
       .then((data) => {
         if (!cancelado) setTrackingData(data);
       })
-      .catch(() => {})
+      .catch((err) => {
+        console.warn('Error al cargar tracking inicial:', err);
+      })
       .finally(() => {
         if (!cancelado) setCargandoInicial(false);
       });
@@ -335,30 +461,36 @@ export function MapaSeguimientoCliente({ servicioId, estadoActual }: MapaSeguimi
     let origenCoords: { latitud: number; longitud: number } | null = null;
     let destinoCoords: { latitud: number; longitud: number } | null = null;
 
-    if (estadoActual === 'en_camino_recogida') {
-      // Origen: ubicación del conductor -> Destino: dirección de recogida
+    const lavaderoEfectivo =
+      trackingData.lavadero?.latitud && trackingData.lavadero?.longitud
+        ? trackingData.lavadero
+        : LAVADERO_FALLBACK;
+
+    if (estadoActual === 'en_camino_recogida' || estadoActual === 'conductor_asignado') {
+      // Etapa 1: Conductor se desplaza al punto de recogida
       if (trackingData.ultimaUbicacionConductor) {
         origenCoords = trackingData.ultimaUbicacionConductor;
       }
       destinoCoords = trackingData.recogida;
     } else if (estadoActual === 'en_camino_lavadero') {
-      // Origen: posición del vehículo -> Destino: lavadero aliado
+      // Etapa 3: Traslado al lavadero aliado (origen: recogida del vehículo, destino: lavadero)
       origenCoords = trackingData.recogida;
-      if (trackingData.lavadero?.latitud && trackingData.lavadero?.longitud) {
-        destinoCoords = {
-          latitud: trackingData.lavadero.latitud,
-          longitud: trackingData.lavadero.longitud,
-        };
-      }
+      destinoCoords = {
+        latitud: Number(lavaderoEfectivo.latitud),
+        longitud: Number(lavaderoEfectivo.longitud),
+      };
     } else if (estadoActual === 'en_camino_regreso') {
-      // Origen: lavadero -> Destino: dirección de entrega
-      if (trackingData.lavadero?.latitud && trackingData.lavadero?.longitud) {
-        origenCoords = {
-          latitud: trackingData.lavadero.latitud,
-          longitud: trackingData.lavadero.longitud,
-        };
-      }
-      destinoCoords = trackingData.entrega;
+      // Etapa 5: Retorno al domicilio (origen: lavadero aliado, destino: recogida/entrega)
+      origenCoords = {
+        latitud: Number(lavaderoEfectivo.latitud),
+        longitud: Number(lavaderoEfectivo.longitud),
+      };
+      destinoCoords = trackingData.entrega?.latitud ? trackingData.entrega : trackingData.recogida;
+    } else {
+      // En etapas estáticas (inspeccion_inicial, en_lavadero, lavado_en_proceso, lavado_terminado, entregado):
+      // NO HAY RUTA EN CARRETERA
+      origenCoords = null;
+      destinoCoords = null;
     }
 
     let cancelado = false;
@@ -382,7 +514,12 @@ export function MapaSeguimientoCliente({ servicioId, estadoActual }: MapaSeguimi
     if (!mapaListo || !trackingData) return;
 
     let destinoItem: { latitud: number; longitud: number; titulo: string; tipo: string } | null = null;
-    let conductorPos: { latitud: number; longitud: number } | null = trackingData.ultimaUbicacionConductor;
+    let conductorPos: { latitud: number; longitud: number } | null = null;
+
+    const lavaderoEfectivo =
+      trackingData.lavadero?.latitud && trackingData.lavadero?.longitud
+        ? trackingData.lavadero
+        : LAVADERO_FALLBACK;
 
     if (estadoActual === 'en_camino_recogida' || estadoActual === 'solicitado' || estadoActual === 'conductor_asignado') {
       destinoItem = {
@@ -391,32 +528,82 @@ export function MapaSeguimientoCliente({ servicioId, estadoActual }: MapaSeguimi
         titulo: 'Punto de recogida',
         tipo: 'recogida',
       };
-    } else if (estadoActual === 'en_camino_lavadero' || estadoActual === 'en_lavadero' || estadoActual === 'lavado_en_proceso' || estadoActual === 'lavado_terminado') {
-      if (trackingData.lavadero?.latitud && trackingData.lavadero?.longitud) {
-        destinoItem = {
-          latitud: trackingData.lavadero.latitud,
-          longitud: trackingData.lavadero.longitud,
-          titulo: trackingData.lavadero.nombre || 'Lavadero aliado',
-          tipo: 'lavadero',
-        };
-      }
-    } else if (estadoActual === 'en_camino_regreso' || estadoActual === 'vehiculo_entregado') {
+      conductorPos = trackingData.ultimaUbicacionConductor;
+    } else if (estadoActual === 'inspeccion_inicial') {
+      // Conductor en domicilio; solo el pin del vehículo en inspección
       destinoItem = {
-        latitud: trackingData.entrega.latitud,
-        longitud: trackingData.entrega.longitud,
+        latitud: trackingData.recogida.latitud,
+        longitud: trackingData.recogida.longitud,
+        titulo: 'Vehículo en inspección',
+        tipo: 'recogida',
+      };
+      conductorPos = null;
+    } else if (estadoActual === 'en_camino_lavadero') {
+      destinoItem = {
+        latitud: Number(lavaderoEfectivo.latitud),
+        longitud: Number(lavaderoEfectivo.longitud),
+        titulo: lavaderoEfectivo.nombre || 'Lavadero aliado',
+        tipo: 'lavadero',
+      };
+      const recCoord = {
+        latitud: Number(trackingData.recogida.latitud),
+        longitud: Number(trackingData.recogida.longitud),
+      };
+      // En camino a lavadero, el viaje arranca desde el punto de recogida hacia el establecimiento.
+      conductorPos = trackingData.ultimaUbicacionConductor || recCoord;
+    } else if (
+      estadoActual === 'en_lavadero' ||
+      estadoActual === 'lavado_en_proceso' ||
+      estadoActual === 'lavado_terminado'
+    ) {
+      // ¡EL AUTO ESTÁ EN EL LAVADERO!
+      // Se muestra ÚNICAMENTE el pin de la ubicación del lavadero; sin conductor ni ruta
+      destinoItem = {
+        latitud: Number(lavaderoEfectivo.latitud),
+        longitud: Number(lavaderoEfectivo.longitud),
+        titulo: lavaderoEfectivo.nombre || 'Lavadero aliado',
+        tipo: 'lavadero',
+      };
+      conductorPos = null;
+    } else if (estadoActual === 'en_camino_regreso') {
+      destinoItem = {
+        latitud: trackingData.entrega?.latitud ? trackingData.entrega.latitud : trackingData.recogida.latitud,
+        longitud: trackingData.entrega?.longitud ? trackingData.entrega.longitud : trackingData.recogida.longitud,
         titulo: 'Punto de entrega',
         tipo: 'entrega',
       };
+      const lavCoord = {
+        latitud: Number(lavaderoEfectivo.latitud),
+        longitud: Number(lavaderoEfectivo.longitud),
+      };
+      // En camino de regreso, el auto parte desde el lavadero aliado hacia el domicilio del cliente.
+      conductorPos = trackingData.ultimaUbicacionConductor || lavCoord;
+    } else if (estadoActual === 'vehiculo_entregado' || estadoActual === 'servicio_finalizado') {
+      destinoItem = {
+        latitud: trackingData.entrega?.latitud ? trackingData.entrega.latitud : trackingData.recogida.latitud,
+        longitud: trackingData.entrega?.longitud ? trackingData.entrega.longitud : trackingData.recogida.longitud,
+        titulo: 'Vehículo entregado',
+        tipo: 'entrega',
+      };
+      conductorPos = null;
     }
 
     // Calcular límites de encuadre (bounds)
     let minLng = -75.52, minLat = 5.06, maxLng = -75.51, maxLat = 5.07;
     const puntosParaBounds: [number, number][] = [];
 
-    if (conductorPos) puntosParaBounds.push([conductorPos.longitud, conductorPos.latitud]);
-    if (destinoItem) puntosParaBounds.push([destinoItem.longitud, destinoItem.latitud]);
-    if (rutaInfo?.coordenadasGeoJson) {
-      rutaInfo.coordenadasGeoJson.forEach((c) => puntosParaBounds.push(c));
+    if (conductorPos && Number.isFinite(conductorPos.longitud) && Number.isFinite(conductorPos.latitud)) {
+      puntosParaBounds.push([conductorPos.longitud, conductorPos.latitud]);
+    }
+    if (destinoItem && Number.isFinite(destinoItem.longitud) && Number.isFinite(destinoItem.latitud)) {
+      puntosParaBounds.push([destinoItem.longitud, destinoItem.latitud]);
+    }
+    if (rutaInfo?.coordenadasGeoJson && ESTADOS_EN_MOVIMIENTO.includes(estadoActual)) {
+      rutaInfo.coordenadasGeoJson.forEach((c) => {
+        if (Number.isFinite(c[0]) && Number.isFinite(c[1])) {
+          puntosParaBounds.push(c);
+        }
+      });
     }
 
     if (puntosParaBounds.length > 0) {
@@ -429,10 +616,11 @@ export function MapaSeguimientoCliente({ servicioId, estadoActual }: MapaSeguimi
     const payload = {
       tipo: 'ACTUALIZAR_TRACKING',
       payload: {
-        coordenadasRuta: rutaInfo?.coordenadasGeoJson || [],
+        coordenadasRuta: ESTADOS_EN_MOVIMIENTO.includes(estadoActual) ? (rutaInfo?.coordenadasGeoJson || []) : [],
         conductorPos,
         destino: destinoItem,
         bounds: [minLng, minLat, maxLng, maxLat],
+        desvioDetectado,
       },
     };
 
@@ -442,8 +630,14 @@ export function MapaSeguimientoCliente({ servicioId, estadoActual }: MapaSeguimi
       iframe?.contentWindow?.postMessage(mensajeStr, '*');
     } else {
       webViewRef.current?.postMessage(mensajeStr);
+      webViewRef.current?.injectJavaScript(`
+        if (typeof window.procesarMensaje === 'function') {
+          window.procesarMensaje(${JSON.stringify(payload)});
+        }
+        true;
+      `);
     }
-  }, [mapaListo, trackingData, rutaInfo, estadoActual]);
+  }, [mapaListo, trackingData, rutaInfo, estadoActual, desvioDetectado]);
 
   const html = useMemo(() => generarHtmlTracking(MAPBOX_CONFIG.accessToken), []);
 
@@ -460,7 +654,9 @@ export function MapaSeguimientoCliente({ servicioId, estadoActual }: MapaSeguimi
       case 'conductor_asignado':
         return {
           titulo: 'Conductor Asignado',
-          subtitulo: 'Pronto iniciará su ruta hacia tu ubicación.',
+          subtitulo: rutaInfo
+            ? `A ~${rutaInfo.duracionMinutos} min · ${(rutaInfo.distanciaMetros / 1000).toFixed(1)} km · Pronto iniciará su ruta.`
+            : 'Pronto iniciará su ruta hacia tu ubicación.',
           icono: 'account-check',
           color: '#0284C7',
         };
@@ -469,7 +665,9 @@ export function MapaSeguimientoCliente({ servicioId, estadoActual }: MapaSeguimi
           titulo: 'Conductor en Camino',
           subtitulo: rutaInfo
             ? `Llegada estimada en ${rutaInfo.duracionMinutos} min · ${(rutaInfo.distanciaMetros / 1000).toFixed(1)} km`
-            : 'En ruta hacia tu vehículo.',
+            : trackingData?.ultimaUbicacionConductor
+              ? 'Calculando ruta hacia tu vehículo...'
+              : 'En ruta hacia tu vehículo · Obteniendo señal GPS...',
           icono: 'car-side',
           color: '#0284C7',
         };
@@ -484,7 +682,7 @@ export function MapaSeguimientoCliente({ servicioId, estadoActual }: MapaSeguimi
         return {
           titulo: 'Traslado al Lavadero Aliado',
           subtitulo: rutaInfo
-            ? `Hacia ${trackingData?.lavadero?.nombre || 'el lavadero'} en ~${rutaInfo.duracionMinutos} min`
+            ? `Hacia ${trackingData?.lavadero?.nombre || 'el lavadero'} en ~${rutaInfo.duracionMinutos} min · ${(rutaInfo.distanciaMetros / 1000).toFixed(1)} km`
             : 'En camino al establecimiento de lavado.',
           icono: 'car-arrow-right',
           color: '#0284C7',
@@ -548,6 +746,19 @@ export function MapaSeguimientoCliente({ servicioId, estadoActual }: MapaSeguimi
           </Text>
         </View>
       </View>
+
+      {/* Alerta de Desvío de Ruta (HU Seguridad y Monitoreo Espacial) */}
+      {desvioDetectado ? (
+        <View style={styles.bannerAlertaDesvio}>
+          <MaterialCommunityIcons name="alert-octagon" size={20} color="#DC2626" />
+          <View style={styles.bloqueTextosDesvio}>
+            <Text style={styles.tituloAlertaDesvio}>Alerta de Seguridad: Desvío de Ruta</Text>
+            <Text style={styles.textoAlertaDesvio}>
+              El vehículo se encuentra fuera del corredor autorizado hacia su destino. El sistema está registrando la telemetría en tiempo real.
+            </Text>
+          </View>
+        </View>
+      ) : null}
 
       {/* Contenedor del Mapa WebGL con Mapbox */}
       <View style={styles.contenedorMapa}>
@@ -654,6 +865,31 @@ const styles = StyleSheet.create({
     color: '#475569',
     marginTop: 2,
     lineHeight: 16,
+  },
+  bannerAlertaDesvio: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    padding: 12,
+    backgroundColor: '#FEF2F2',
+    borderBottomWidth: 1,
+    borderBottomColor: '#FCA5A5',
+    gap: 10,
+  },
+  bloqueTextosDesvio: {
+    flex: 1,
+  },
+  tituloAlertaDesvio: {
+    ...tipografia.cuerpoFuerte,
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#991B1B',
+  },
+  textoAlertaDesvio: {
+    ...tipografia.etiqueta,
+    fontSize: 11.5,
+    color: '#B91C1C',
+    marginTop: 2,
+    lineHeight: 15,
   },
   contenedorMapa: {
     width: '100%',

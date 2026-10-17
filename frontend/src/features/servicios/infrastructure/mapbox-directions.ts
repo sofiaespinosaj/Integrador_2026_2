@@ -21,16 +21,16 @@ export async function consultarRutaMapbox(
   destino: PuntoCoordenada,
   signal?: AbortSignal,
 ): Promise<RutaDirections | null> {
-  const lonOrigen = origen.longitud;
-  const latOrigen = origen.latitud;
-  const lonDestino = destino.longitud;
-  const latDestino = destino.latitud;
+  const lonOrigen = Number(origen.longitud);
+  const latOrigen = Number(origen.latitud);
+  const lonDestino = Number(destino.longitud);
+  const latDestino = Number(destino.latitud);
 
   if (
-    typeof lonOrigen !== 'number' ||
-    typeof latOrigen !== 'number' ||
-    typeof lonDestino !== 'number' ||
-    typeof latDestino !== 'number'
+    Number.isNaN(lonOrigen) ||
+    Number.isNaN(latOrigen) ||
+    Number.isNaN(lonDestino) ||
+    Number.isNaN(latDestino)
   ) {
     return null;
   }

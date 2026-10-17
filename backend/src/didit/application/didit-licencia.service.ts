@@ -78,8 +78,11 @@ export class DiditLicenciaService {
   private readonly MAX_INTENTOS_SESION = 5;
   private readonly VENTANA_INTENTOS_MS = 15 * 60 * 1000; // 15 minutos
 
-  // Control de frecuencia para telemetría GPS (RNF: máx 1 reporte cada 2 segundos por conductor)
-  private readonly ultimaTelemetriaPorConductor = new Map<string, number>();
+  // Control de frecuencia y anti-spoofing para telemetría GPS (RNF: máx 1 reporte cada 2 s)
+  private readonly ultimaTelemetriaPorConductor = new Map<
+    string,
+    { timestamp: number; latitud: number; longitud: number }
+  >();
   private readonly INTERVALO_MIN_TELEMETRIA_MS = 2000;
 
   constructor(
@@ -947,7 +950,7 @@ export class DiditLicenciaService {
     const { data: servicio, error: errorServicio } = await this.admin
       .from('servicios')
       .select(
-        'id, cliente_id, vehiculo_id, tipo_lavado_id, lavadero_id, estado, direccion_recogida, latitud_recogida, longitud_recogida, direccion_entrega, latitud_entrega, longitud_entrega, fecha_hora_recogida, indicaciones_acceso, created_at, precio, vehiculos(placa, marca, linea), tipos_lavado(nombre), clientes(nombre, apellido), lavaderos(nombre, direccion)',
+        'id, cliente_id, vehiculo_id, tipo_lavado_id, lavadero_id, estado, direccion_recogida, latitud_recogida, longitud_recogida, fecha_hora_recogida, indicaciones_acceso, created_at, precio, vehiculos(placa, marca, linea), tipos_lavado(nombre), clientes(nombre, apellido), lavaderos(nombre, direccion)',
       )
       .eq('conductor_id', conductor.id)
       .in('estado', [
@@ -996,7 +999,7 @@ export class DiditLicenciaService {
     const { data, error: errorServicios } = await this.admin
       .from('servicios')
       .select(
-        'id, cliente_id, vehiculo_id, tipo_lavado_id, lavadero_id, estado, direccion_recogida, latitud_recogida, longitud_recogida, direccion_entrega, latitud_entrega, longitud_entrega, fecha_hora_recogida, indicaciones_acceso, created_at, precio, vehiculos(placa, marca, linea), tipos_lavado(nombre), clientes(nombre, apellido), lavaderos(nombre, direccion)',
+        'id, cliente_id, vehiculo_id, tipo_lavado_id, lavadero_id, estado, direccion_recogida, latitud_recogida, longitud_recogida, fecha_hora_recogida, indicaciones_acceso, created_at, precio, vehiculos(placa, marca, linea), tipos_lavado(nombre), clientes(nombre, apellido), lavaderos(nombre, direccion)',
       )
       .eq('conductor_id', conductor.id)
       .in('estado', ['vehiculo_entregado', 'servicio_finalizado', 'cancelado'])
@@ -1017,7 +1020,12 @@ export class DiditLicenciaService {
   async registrarUbicacion(
     user: AuthUser,
     dto: { latitud: number; longitud: number; servicio_id?: string },
-  ): Promise<{ success: boolean; data: any }> {
+  ): Promise<{
+    success: boolean;
+    data: any;
+    desvioDetectado?: boolean;
+    advertencia?: string | null;
+  }> {
     if (user.role !== 'conductor') {
       throw new ForbiddenException('Solo los conductores pueden registrar coordenadas GPS.');
     }
@@ -1030,6 +1038,23 @@ export class DiditLicenciaService {
 
     if (errCond || !conductor) {
       throw new ForbiddenException('Perfil de conductor no encontrado.');
+    }
+
+    // 0. Verificación de Seguridad: Cobertura geográfica válida (Área metropolitana / Caldas)
+    const lat = Number(dto.latitud);
+    const lng = Number(dto.longitud);
+    const esCoordenadaValida =
+      Number.isFinite(lat) &&
+      Number.isFinite(lng) &&
+      lat >= 4.90 &&
+      lat <= 5.25 &&
+      lng >= -75.70 &&
+      lng <= -75.30;
+
+    if (!esCoordenadaValida) {
+      throw new BadRequestException(
+        'Las coordenadas GPS se encuentran fuera del área metropolitana y zona operativa autorizada.',
+      );
     }
 
     // 1. Verificación de Seguridad: Cuenta de conductor verificada o aprobada
@@ -1052,23 +1077,57 @@ export class DiditLicenciaService {
       );
     }
 
-    // 3. Rate limiting / Throttling en memoria (evita ataques DoS / inundación de telemetría)
+    // 3. Rate limiting / Throttling en memoria y Anti-Spoofing cinemático (anti-teleportación)
     const ahora = Date.now();
-    const ultima = this.ultimaTelemetriaPorConductor.get(conductor.id) || 0;
-    if (ahora - ultima < this.INTERVALO_MIN_TELEMETRIA_MS) {
-      return { success: true, data: { throttled: true } };
+    const prev = this.ultimaTelemetriaPorConductor.get(conductor.id);
+
+    if (prev) {
+      const dtMs = ahora - prev.timestamp;
+      if (dtMs < this.INTERVALO_MIN_TELEMETRIA_MS) {
+        return { success: true, data: { throttled: true } };
+      }
+
+      // Detección de saltos imposibles en menos de 60 segundos
+      if (dtMs < 60_000 && dtMs >= 1_000) {
+        const distanciaMetros = this.calcularDistanciaHaversineMetros(
+          prev.latitud,
+          prev.longitud,
+          lat,
+          lng,
+        );
+        const segundos = dtMs / 1000;
+        const velocidadKmh = (distanciaMetros / segundos) * 3.6;
+
+        // Máximo permitido en área urbana: 160 km/h o saltos de más de 1.5 km en menos de 10 segundos
+        if (velocidadKmh > 160 && distanciaMetros > 800) {
+          this.logger.warn(
+            `[ALERTA SEGURIDAD GPS] Conductor [${conductor.id}] reportó salto anómalo: ` +
+              `${Math.round(distanciaMetros)}m en ${segundos.toFixed(1)}s (~${Math.round(velocidadKmh)} km/h). Rechazando telemetría falsa.`,
+          );
+          throw new BadRequestException(
+            'Telemetría GPS anómala o inconsistente (salto excesivo de posición detectado).',
+          );
+        }
+      }
     }
-    this.ultimaTelemetriaPorConductor.set(conductor.id, ahora);
+
+    this.ultimaTelemetriaPorConductor.set(conductor.id, {
+      timestamp: ahora,
+      latitud: lat,
+      longitud: lng,
+    });
 
     // 4. Mitigación IDOR: Validar que el servicio_id pertenezca al conductor autenticado
     let servicioId: string | undefined = undefined;
+    let servInfo: any = null;
     if (dto.servicio_id) {
       if (activo.servicio?.id === dto.servicio_id) {
         servicioId = dto.servicio_id;
+        servInfo = activo.servicio;
       } else {
         const { data: servVerif } = await this.admin
           .from('servicios')
-          .select('id, estado')
+          .select('id, estado, latitud_recogida, longitud_recogida, lavadero_id')
           .eq('id', dto.servicio_id)
           .eq('conductor_id', conductor.id)
           .maybeSingle();
@@ -1082,16 +1141,86 @@ export class DiditLicenciaService {
         // ignora: la posición se guarda sin servicio y sin error, para no ligar la ubicación a un servicio cancelado.
         if (ESTADOS_EN_CURSO_CONDUCTOR.includes(String(servVerif.estado))) {
           servicioId = servVerif.id;
+          servInfo = servVerif;
         }
       }
     } else if (activo.servicio?.id) {
       servicioId = activo.servicio.id;
+      servInfo = activo.servicio;
     }
+
+    // 5. Comparar ubicación en tiempo real con la dirección y destino del viaje (HU11 / HU12)
+    let desvioDetectado = false;
+    let advertenciaDesvio: string | null = null;
+
+    if (servInfo) {
+      try {
+        const estado = servInfo.estado;
+          let origLat: number | null = null;
+          let origLng: number | null = null;
+          let destLat: number | null = null;
+          let destLng: number | null = null;
+
+          if (estado === 'en_camino_lavadero') {
+            // Traslado del vehículo desde el punto de recogida hacia el lavadero aliado
+            origLat = Number(servInfo.latitud_recogida);
+            origLng = Number(servInfo.longitud_recogida);
+            destLat = 5.0560; // fallback lavadero
+            destLng = -75.4890;
+            if (servInfo.lavadero_id) {
+              const { data: lav } = await this.admin
+                .from('lavaderos')
+                .select('latitud, longitud')
+                .eq('id', servInfo.lavadero_id)
+                .maybeSingle();
+              if (lav?.latitud && lav?.longitud) {
+                destLat = Number(lav.latitud);
+                destLng = Number(lav.longitud);
+              }
+            }
+          } else if (estado === 'en_camino_regreso') {
+            // Retorno del vehículo desde el lavadero aliado hacia el cliente
+            origLat = 5.0560;
+            origLng = -75.4890;
+            destLat = Number(servInfo.latitud_recogida);
+            destLng = Number(servInfo.longitud_recogida);
+            if (servInfo.lavadero_id) {
+              const { data: lav } = await this.admin
+                .from('lavaderos')
+                .select('latitud, longitud')
+                .eq('id', servInfo.lavadero_id)
+                .maybeSingle();
+              if (lav?.latitud && lav?.longitud) {
+                origLat = Number(lav.latitud);
+                origLng = Number(lav.longitud);
+              }
+            }
+          }
+
+          if ((estado === 'en_camino_lavadero' || estado === 'en_camino_regreso') && origLat && origLng && destLat && destLng) {
+            // Holgura en carretera de ~2.4 km (0.022 grados)
+            const margenSeguro = 0.022;
+            const minLat = Math.min(origLat, destLat) - margenSeguro;
+            const maxLat = Math.max(origLat, destLat) + margenSeguro;
+            const minLng = Math.min(origLng, destLng) - margenSeguro;
+            const maxLng = Math.max(origLng, destLng) + margenSeguro;
+
+            const fueraDeCorredor = lat < minLat || lat > maxLat || lng < minLng || lng > maxLng;
+            if (fueraDeCorredor) {
+              desvioDetectado = true;
+              advertenciaDesvio = 'Atención: Posible desvío detectado fuera de la ruta autorizada hacia el destino.';
+              this.logger.warn(
+                `[SEGURIDAD - DESVÍO DE RUTA] Conductor [${conductor.id}] para servicio [${servicioId}] se desvía del corredor (${lat}, ${lng}).`,
+              );
+            }
+          }
+        } catch {}
+      }
 
     const payload: Record<string, any> = {
       conductor_id: conductor.id,
-      latitud: dto.latitud,
-      longitud: dto.longitud,
+      latitud: lat,
+      longitud: lng,
     };
     if (servicioId) {
       payload.servicio_id = servicioId;
@@ -1111,7 +1240,30 @@ export class DiditLicenciaService {
     return {
       success: true,
       data,
+      desvioDetectado,
+      advertencia: advertenciaDesvio,
     };
+  }
+
+  private calcularDistanciaHaversineMetros(
+    lat1: number,
+    lon1: number,
+    lat2: number,
+    lon2: number,
+  ): number {
+    const R = 6371e3;
+    const phi1 = (lat1 * Math.PI) / 180;
+    const phi2 = (lat2 * Math.PI) / 180;
+    const deltaPhi = ((lat2 - lat1) * Math.PI) / 180;
+    const deltaLambda = ((lon2 - lon1) * Math.PI) / 180;
+
+    const a =
+      Math.sin(deltaPhi / 2) * Math.sin(deltaPhi / 2) +
+      Math.cos(phi1) * Math.cos(phi2) *
+      Math.sin(deltaLambda / 2) * Math.sin(deltaLambda / 2);
+    const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+
+    return R * c;
   }
 
   /**

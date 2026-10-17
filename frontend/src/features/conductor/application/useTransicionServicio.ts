@@ -1,6 +1,7 @@
 import { useState, useCallback } from 'react';
 import { Alert } from 'react-native';
 import type { ServicioActivoConductorDetalle } from '@/features/didit/infrastructure/didit-licencia-api';
+import { registrarUbicacionConductor } from '@/features/didit/infrastructure/didit-licencia-api';
 import { transicionarServicioConductor } from '../infrastructure/transicion-conductor.api';
 import { estaCercaDelLavadero } from '../domain/geofencing';
 
@@ -80,6 +81,46 @@ export function useTransicionServicio(
     try {
       const res = await transicionarServicioConductor(servicio.id, estadoEsperado, estadoDestino);
       if (res.ok) {
+        // Determinar coordenada geográfica correspondiente al nuevo hito del servicio
+        const lav = Array.isArray(servicio.lavaderos) ? servicio.lavaderos[0] : servicio.lavaderos;
+        const lavLat = (lav as any)?.latitud ? Number((lav as any).latitud) : 5.0560;
+        const lavLng = (lav as any)?.longitud ? Number((lav as any).longitud) : -75.4890;
+
+        let coordHito: { latitud: number; longitud: number } | null = null;
+        if (
+          estadoDestino === 'en_lavadero' ||
+          estadoDestino === 'lavado_en_proceso' ||
+          estadoDestino === 'lavado_terminado' ||
+          estadoDestino === 'en_camino_regreso'
+        ) {
+          // El vehículo está o arranca el viaje de retorno desde el lavadero aliado
+          coordHito = { latitud: lavLat, longitud: lavLng };
+        } else if (
+          estadoDestino === 'inspeccion_inicial' ||
+          estadoDestino === 'en_camino_lavadero'
+        ) {
+          coordHito = {
+            latitud: Number(servicio.latitud_recogida),
+            longitud: Number(servicio.longitud_recogida),
+          };
+        } else if (
+          estadoDestino === 'vehiculo_entregado' ||
+          estadoDestino === 'servicio_finalizado'
+        ) {
+          coordHito = {
+            latitud: Number(servicio.latitud_recogida),
+            longitud: Number(servicio.longitud_recogida),
+          };
+        }
+
+        const coordFinal = coordHito || ubicacionActual;
+        if (coordFinal) {
+          void registrarUbicacionConductor({
+            latitud: coordFinal.latitud,
+            longitud: coordFinal.longitud,
+            servicio_id: servicio.id,
+          }).catch(() => {});
+        }
         onExito?.();
       } else {
         Alert.alert('Transición no completada', res.mensajeError || 'No se pudo actualizar el estado.');
@@ -89,7 +130,7 @@ export function useTransicionServicio(
     } finally {
       setCargando(false);
     }
-  }, [servicio, onExito]);
+  }, [servicio, onExito, ubicacionActual]);
 
   const avanzarEstado = useCallback(async () => {
     if (!servicio) return;
@@ -109,13 +150,18 @@ export function useTransicionServicio(
         );
 
         if (!estaCerca) {
+          const mensajeDistancia = `Tu ubicación actual está a ${distanciaMetros} metros del lavadero (requerido: menos de 50m). Por seguridad y control operativo, debes estar físicamente dentro del establecimiento para confirmar la llegada.`;
+          if (!__DEV__) {
+            Alert.alert('Llegada al Lavadero (Geofencing Requerido)', mensajeDistancia);
+            return;
+          }
           Alert.alert(
             'Llegada al Lavadero (Geofencing)',
-            `Tu ubicación actual está a ${distanciaMetros} metros del lavadero (requerido: menos de 50m). Por seguridad y control operativo, asegúrate de estar dentro del establecimiento.`,
+            `${mensajeDistancia}\n\n[Modo Desarrollo: confirmación habilitada para pruebas]`,
             [
               { text: 'Cancelar', style: 'cancel' },
               {
-                text: 'Confirmar de todas formas',
+                text: 'Confirmar (Solo Dev)',
                 onPress: () => void ejecutarCambio(servicio.estado, accion.estadoDestino),
               },
             ],
