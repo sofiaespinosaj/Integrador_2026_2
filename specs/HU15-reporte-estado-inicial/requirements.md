@@ -52,12 +52,14 @@ Transiciones permitidas (todo lo demás lo rechaza la base): `generando → borr
 |---|---|---|
 | RH15-12 | El puerto **`DetectorDanos`** aísla al proveedor. Dominio y base **no** conocen el modelo; cambiar de modelo = cambiar el adaptador. Habrá un adaptador **simulado** y uno **compatible con OpenAI** que reutiliza `VISION_BASE_URL`, `VISION_MODEL`, `VISION_API_KEY`. | Falta |
 | RH15-13 | Tipos de daño en un **enum cerrado**: `rayon`, `golpe`, `abolladura`, `pieza_faltante`, `alteracion_pintura`. Cualquier otro valor se **descarta**. | Falta |
-| RH15-14 | Cada hallazgo de IA trae: la **foto de origen**, tipo, **zona aproximada** (cuadro delimitador normalizado `[x, y, ancho, alto]` en 0–1), confianza 0–1 y descripción corta (≤ 140 caracteres). **Las coordenadas de un modelo de lenguaje no son precisas**: se tratan y se muestran como «zona aproximada», nunca como un cuadro exacto; la prueba comparativa de modelos **mide qué tan bien ubican** (RH15-76). | Falta |
+| RH15-14 | Cada hallazgo de IA trae: la **foto de origen**, tipo, **ubicación aproximada** (una **celda de una cuadrícula 3×3** de la foto: `top-left`, `top`, `top-right`, `left`, `center`, `right`, `bottom-left`, `bottom`, `bottom-right`, la misma cuadrícula que «Parte de la foto» del formulario manual; el servidor la convierte a la zona `[x, y, ancho, alto]` en 0–1 que ya guarda la base, **sin migración**), confianza 0–1 y descripción corta (≤ 140 caracteres). **La ubicación de un modelo de lenguaje no es precisa** (las coordenadas numéricas que devolvía el modelo se perdían o salían mal): se pide una celda, se trata y se muestra como «zona aproximada», nunca como un cuadro exacto; **una ubicación ausente o inválida deja el hallazgo «sin zona», no lo descarta**. La prueba comparativa de modelos **mide qué tan bien ubican** (RH15-76). | Falta |
 | RH15-14b | Todo hallazgo **referencia la foto por `foto_id`** (clave foránea a `inspeccion_fotos`, que identifica la toma exacta, con su intento) y no solo por ángulo; el ángulo se deduce de esa foto. El modelo recibe un alias por foto (no el id real) y el servidor lo traduce. | Falta |
 | RH15-15 | **Toda salida del modelo se trata como no confiable:** se exige JSON con esquema estricto, se valida y se **descarta lo que no encaje** sin tumbar el resto. Máximo 10 hallazgos por foto y 60 por reporte. | Falta |
 | RH15-16 | Las **instrucciones del modelo son fijas y viven en el servidor** (versionadas). El contenido de las fotos nunca se interpreta como instrucción; solo se acepta salida estructurada. Texto libre del modelo (descripción) se **sanea** (sin saltos raros, sin marcado, longitud acotada) antes de mostrarse o guardarse. | Falta |
 | RH15-17 | La confianza se muestra en **bandas** `baja` (< 0,4), `media` (0,4 a < 0,75), `alta` (≥ 0,75), con los umbrales en **un solo archivo**, marcados **provisionales** hasta calibrar. La app **no** muestra porcentajes exactos. | Falta |
 | RH15-18 | Se guarda por reporte: proveedor, modelo y versión usada, **versión del *prompt***, tokens y número de llamadas, y la respuesta **validada**. **No** se guarda la respuesta cruda del modelo (solo un hash para trazabilidad). | Falta |
+| RH15-79 | **El modelo recibe el nombre de la toma con cada foto** (por ejemplo «Photo F1 (rear of the car):», «hood», «front left wheel»), tomado de la plantilla de ángulos del servidor, para que sepa qué parte del carro mira. Un ángulo desconocido va solo con el alias. Nunca entra ningún dato del cliente, del conductor ni de la placa. | Falta |
+| RH15-80 | **El servidor registra por qué descarta** cada hallazgo (foto desconocida, tipo fuera del enum, confianza inválida, duplicado, tope) y cuántas ubicaciones ignoró, y **cuántos tokens del prompt** gastó cada llamada: solo **números y códigos** en el registro, sin imágenes, respuestas ni descripciones, y sin columnas nuevas. Sirve para diagnosticar por qué una IA «no ve» un daño. | Falta |
 | RH15-19 | La documentación (README) dirá qué se detecta bien y qué no: reflejos, suciedad, sombras, vidrios, daños pequeños y piezas que no se ven en un solo ángulo. | Falta |
 
 **Tabla de casos de la salida del modelo** (todas son pruebas unitarias del validador; ninguna tumba el servicio):
@@ -67,8 +69,8 @@ Transiciones permitidas (todo lo demás lo rechaza la base): `generando → borr
 | V1 | JSON inválido o con texto alrededor | Se intenta extraer **un** objeto JSON; si no se puede → fallo de salida; se reintenta (RH15-06). |
 | V2 | Respuesta vacía | Fallo de salida; se reintenta. |
 | V3 | `tipo` fuera del enum | Se descarta ese hallazgo; los demás se conservan. |
-| V4 | Coordenadas fuera de 0–1, negativas, `NaN`, o `x+ancho` o `y+alto` > 1 | Se descarta ese hallazgo. |
-| V5 | Ancho o alto = 0 | Se descarta. |
+| V4 | `celda` ausente, vacía, desconocida o mal escrita | **Se conserva el hallazgo «sin zona»** (ya no se descarta); se cuenta como ubicación ignorada. |
+| V5 | El modelo manda una `zona` numérica `[x, y, ancho, alto]` (formato anterior) en lugar de `celda` | Se ignora esa zona; **se conserva el hallazgo «sin zona»**. La zona que se guarda sale solo de la celda, nunca de números del modelo. |
 | V6 | Confianza fuera de 0–1 o no numérica | Se descarta. |
 | V7 | Descripción > 140 caracteres | Se **recorta** a 140 (no se descarta). |
 | V8 | Descripción con marcado, caracteres de control o una «instrucción» (por ejemplo, texto de la foto que pide ignorar reglas) | Se sanea; la instrucción **no cambia** el comportamiento (la salida solo se acepta con el esquema). |
@@ -81,6 +83,7 @@ Transiciones permitidas (todo lo demás lo rechaza la base): `generando → borr
 | V15 | Límite de tasa (429) | Espera acotada y reintento; luego `borrador_manual`. |
 | V16 | Llave ausente o IA apagada | No se llama; `borrador_manual` (`ia_apagada`). |
 | V17 | Cero hallazgos válidos | **Es un resultado válido** («no se detectaron daños»); el conductor audita igual. |
+| V18 | Cualquier hallazgo descartado (V3, V6, V9, V10, V12) | Se cuenta **el motivo** en el registro (números, sin contenido); ver RH15-80. |
 
 ### 2.3 Modo manual
 
@@ -117,7 +120,7 @@ Transiciones permitidas (todo lo demás lo rechaza la base): `generando → borr
 | RH15-33 | **Una versión nueva solo nace desde `con_discrepancia`.** **Cuando** el conductor decida ajustar (`POST …/ajustar`), el sistema crea la versión siguiente como **borrador** (`borrador_manual`, motivo `ajuste_discrepancia`, **sin llamar a la IA**), la anterior pasa a `reemplazado` y se conserva con su historial. Los hallazgos que el cliente marcó «no coincide» y los que agregó **vuelven a `propuesto`** para que el conductor decida; el conductor los resuelve y **reenvía** (la versión nueva pasa a `enviado_cliente`). | Falta |
 | RH15-34 | **Máximo 3 rondas** de rechazo del cliente (valor en la configuración). Al tercer rechazo el reporte queda **escalado a administración** (marca visible para administración; **sin construir su pantalla**), y el conductor puede seguir ajustando. La **salida** es la transición del administrador con motivo (RH15-46), explicada paso a paso en el README (RH15-77). | Falta |
 | RH15-35 | **Mientras haya un reporte sin aceptar**, la salida del administrador es la transición con motivo de HU09 (ver RH15-46); no hay otra forma de saltarse al cliente. | Parcial (la transición admin existe) |
-| RH15-76 | **Prueba comparativa:** además de daños detectados, falsos positivos, costo y tiempo, mide **qué tan bien ubica** cada modelo (¿la zona señalada contiene el daño que un humano marcó? métrica simple: acierto sí/no por daño y solapamiento aproximado). Sin esa medición no se promete localización. | Falta |
+| RH15-76 | **Prueba comparativa:** además de daños detectados, falsos positivos, costo y tiempo, mide **qué tan bien ubica** cada modelo (¿la celda señalada contiene el **centro** del daño que un humano marcó? métrica simple: acierto sí/no por daño; ver design.md §14). El informe separa los carros de **ajuste** y de **examen** y da un **desglose por foto** (alias, toma, tipo, celda, confianza y si tiene pareja en la verdad; sin imágenes ni texto de la respuesta). Sin esa medición no se promete localización. | Falta |
 | RH15-77 | **README, instructivo del administrador:** cómo ejecuta hoy el administrador, **sin pantalla**, la transición con motivo cuando el cliente no responde o el reporte escala (qué endpoint, qué cuerpo, qué cuenta y qué comprobar después). Lo explica el diseño (§9). | Falta |
 
 ### 2.7 Recordatorios y falta de respuesta
