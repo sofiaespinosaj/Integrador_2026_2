@@ -6,6 +6,7 @@ import { CELDAS_IA, celdaDelPunto, zonaDeCelda } from '../src/reportes-inicial/d
 import {
   CRITERIO,
   ErrorComparativa,
+  MARGEN_BORDE,
   carpetaDentroDelRepo,
   configuracionDe,
   contieneCentro,
@@ -22,6 +23,7 @@ import {
   recomendar,
   rechazarCarpetaDelRepo,
   resumir,
+  ubicacionDelCentro,
   resumirPorGrupo,
   resumenDiagnostico,
   validarManifiesto,
@@ -144,6 +146,77 @@ describe('zonas: solapamiento y centro', () => {
   });
 });
 
+// Regla de borde (design.md §14): si el centro del daño queda a ≤ 0,02 de una línea de la cuadrícula (0,3333 o 0,6667), cuenta como bien ubicado CUALQUIERA de las dos celdas
+// vecinas a esa línea (en cada eje en que esté cerca de una). La de siempre (la del centro) es «centro»; la otra, «borde».
+describe('ubicacionDelCentro: la regla de borde', () => {
+  const real = (cx: number, cy: number) => zona(cx, cy, 0, 0);
+  const de = (celda: (typeof CELDAS_IA)[number], cx: number, cy: number) => ubicacionDelCentro(zonaDeCelda(celda), real(cx, cy));
+
+  it('el margen es 0,02', () => {
+    expect(MARGEN_BORDE).toBe(0.02);
+  });
+
+  it('lejos de las líneas solo cuenta la celda del centro (y es «centro»)', () => {
+    expect(de('center', 0.5, 0.5)).toBe('centro');
+    for (const otra of CELDAS_IA.filter((c) => c !== 'center')) expect(de(otra, 0.5, 0.5), otra).toBeNull();
+  });
+
+  it('cerca de la línea vertical 0,3333: la celda del centro es «centro» y la vecina al otro lado de la línea es «borde»', () => {
+    // centro (0,34; 0,1): está en «top» (x ≥ 0,3333) y a 0,0067 de la línea
+    expect(de('top', 0.34, 0.1)).toBe('centro');
+    expect(de('top-left', 0.34, 0.1)).toBe('borde');
+    expect(de('top-right', 0.34, 0.1)).toBeNull();
+    // centro (0,33; 0,1): está en «top-left» y la vecina es «top»
+    expect(de('top-left', 0.33, 0.1)).toBe('centro');
+    expect(de('top', 0.33, 0.1)).toBe('borde');
+  });
+
+  it('cerca de la línea horizontal 0,6667 y de la 0,3333 en y', () => {
+    expect(de('center', 0.5, 0.66)).toBe('centro');
+    expect(de('bottom', 0.5, 0.66)).toBe('borde');
+    expect(de('top', 0.5, 0.34)).toBe('borde');
+    expect(de('center', 0.5, 0.34)).toBe('centro');
+  });
+
+  it('el límite es ≤ 0,02: a 0,02 de la línea cuenta; a 0,0201 ya no', () => {
+    expect(de('top-left', 0.3533, 0.1)).toBe('borde');
+    expect(de('top-left', 0.3534, 0.1)).toBeNull();
+    expect(de('top-right', 0.6467, 0.1)).toBe('borde');
+    expect(de('top-right', 0.6466, 0.1)).toBeNull();
+    expect(de('center', 0.3133, 0.5)).toBe('borde');
+    expect(de('center', 0.3132, 0.5)).toBeNull();
+  });
+
+  it('cerca de las dos líneas a la vez (una esquina de la cuadrícula) valen las cuatro celdas que se tocan', () => {
+    const cuatro = ['top-left', 'top', 'left', 'center'] as const;
+    for (const c of cuatro) expect(de(c, 0.34, 0.34), c).not.toBeNull();
+    expect(de('center', 0.34, 0.34)).toBe('centro');
+    for (const c of ['top-left', 'top', 'left'] as const) expect(de(c, 0.34, 0.34), c).toBe('borde');
+    for (const c of CELDAS_IA.filter((x) => !(cuatro as readonly string[]).includes(x))) expect(de(c, 0.34, 0.34), c).toBeNull();
+  });
+
+  it('los bordes de la imagen (0 y 1) no son líneas de la cuadrícula: no abren ninguna celda vecina', () => {
+    expect(de('top-left', 0.01, 0.01)).toBe('centro');
+    expect(de('top', 0.01, 0.01)).toBeNull();
+    expect(de('bottom-right', 0.99, 0.99)).toBe('centro');
+    expect(de('bottom', 0.99, 0.99)).toBeNull();
+  });
+
+  it('el caso de app-02/frontal: centro (0,525; 0,330) está a 0,0033 de la línea y cuentan «top» y «center»', () => {
+    // [0.2, 0.18, 0.65, 0.3] → centro (0,525; 0,33)
+    const caja = zona(0.2, 0.18, 0.65, 0.3);
+    expect(ubicacionDelCentro(zonaDeCelda('top'), caja)).toBe('centro');
+    expect(ubicacionDelCentro(zonaDeCelda('center'), caja)).toBe('borde');
+    expect(ubicacionDelCentro(zonaDeCelda('top-right'), caja)).toBeNull();
+  });
+
+  it('una zona que es una caja (otro modelo) se puntúa igual: ¿contiene el centro o el punto al otro lado de la línea?', () => {
+    expect(ubicacionDelCentro(zona(0.3, 0.2, 0.0333, 0.1), real(0.34, 0.25))).toBe('borde');
+    expect(ubicacionDelCentro(zona(0.3, 0.2, 0.1, 0.1), real(0.34, 0.25))).toBe('centro');
+    expect(ubicacionDelCentro(zona(0.36, 0.2, 0.1, 0.1), real(0.34, 0.25))).toBeNull();
+  });
+});
+
 describe('evaluarCaso', () => {
   const carroConDanos: Manifiesto = {
     dano: true,
@@ -190,6 +263,30 @@ describe('evaluarCaso', () => {
     expect(evaluar([enCelda('center', 'capo.jpg', 'rayon')]).danos[0]!.detectado).toBe(false);
   });
 
+  it('regla de borde: una celda vecina a la línea cuenta como ubicada y se marca «borde»; la del centro, no', () => {
+    // rayón marcado [0.4, 0.4, 0.1, 0.1]: centro (0,45; 0,45), lejos de las líneas
+    const lejos = evaluar([enCelda('top')]);
+    expect(lejos.danos[0]).toMatchObject({ detectado: true, localizado: false, borde: false });
+    // daño con el centro a 0,0067 de la línea 0,3333 en x: [0.3, 0.4, 0.0734, 0.1] → centro (0,3367; 0,45)
+    const cerca: Manifiesto = { dano: true, fotos: [{ archivo: 'a.jpg', angulo: 'frontal', danos: [{ tipo: 'rayon', zona: [0.3, 0.4, 0.0734, 0.1] }] }] };
+    const propia = evaluar([enCelda('center', 'a.jpg')], cerca);
+    expect(propia.danos[0]).toMatchObject({ detectado: true, localizado: true, borde: false });
+    const vecina = evaluar([enCelda('left', 'a.jpg')], cerca);
+    expect(vecina.danos[0]).toMatchObject({ detectado: true, localizado: true, borde: true });
+    expect(vecina.hallazgos![0]).toMatchObject({ pareja: true, borde: true });
+    expect(evaluar([enCelda('right', 'a.jpg')], cerca).danos[0]).toMatchObject({ detectado: true, localizado: false, borde: false });
+  });
+
+  it('con varios candidatos prefiere el del centro, luego el de borde y al final el que no ubica', () => {
+    const cerca: Manifiesto = { dano: true, fotos: [{ archivo: 'a.jpg', angulo: 'frontal', danos: [{ tipo: 'rayon', zona: [0.3, 0.4, 0.0734, 0.1] }] }] };
+    const e = evaluar([enCelda('right', 'a.jpg'), enCelda('left', 'a.jpg'), enCelda('center', 'a.jpg')], cerca);
+    expect(e.danos[0]).toMatchObject({ localizado: true, borde: false });
+    expect(e.hallazgos!.map((x) => x.pareja)).toEqual([false, false, true]);
+    const sinCentro = evaluar([enCelda('right', 'a.jpg'), enCelda('left', 'a.jpg')], cerca);
+    expect(sinCentro.danos[0]).toMatchObject({ localizado: true, borde: true });
+    expect(sinCentro.hallazgos!.map((x) => x.pareja)).toEqual([false, true]);
+  });
+
   it('con varios candidatos del mismo tipo prefiere el que está bien ubicado, y cada hallazgo se usa UNA sola vez', () => {
     const lejos = enCelda('bottom-right');
     const cerca = enCelda('center');
@@ -223,11 +320,11 @@ describe('evaluarCaso', () => {
   it('devuelve cada hallazgo con su celda, su confianza y si tiene PAREJA en la verdad (en un carro sin daños, nunca)', () => {
     const e = evaluar([enCelda('center', 'frontal.jpg', 'rayon', 0.72), enCelda('top-left', 'capo.jpg', 'golpe', 0.3)]);
     expect(e.hallazgos).toEqual([
-      { fotoId: 'frontal.jpg', tipo: 'rayon', celda: 'center', confianza: 0.72, pareja: true },
-      { fotoId: 'capo.jpg', tipo: 'golpe', celda: 'top-left', confianza: 0.3, pareja: false },
+      { fotoId: 'frontal.jpg', tipo: 'rayon', celda: 'center', confianza: 0.72, pareja: true, borde: false },
+      { fotoId: 'capo.jpg', tipo: 'golpe', celda: 'top-left', confianza: 0.3, pareja: false, borde: false },
     ]);
     const limpio: Manifiesto = { dano: false, fotos: [{ archivo: 'a.jpg', angulo: 'frontal', danos: [] }] };
-    expect(evaluar([h('a.jpg', 'rayon', null, 0.6)], limpio).hallazgos).toEqual([{ fotoId: 'a.jpg', tipo: 'rayon', celda: null, confianza: 0.6, pareja: false }]);
+    expect(evaluar([h('a.jpg', 'rayon', null, 0.6)], limpio).hallazgos).toEqual([{ fotoId: 'a.jpg', tipo: 'rayon', celda: null, confianza: 0.6, pareja: false, borde: false }]);
   });
 });
 
@@ -246,8 +343,8 @@ describe('desglosePorFoto y lineasDeDesglose: por foto, sin imágenes ni texto d
 
   it('una fila por foto de la verdad, con alias, toma, hallazgos (tipo, celda, confianza, pareja) y los daños perdidos', () => {
     expect(filas).toEqual([
-      { foto: 'trasera.jpg', alias: 'F2', toma: 'trasera', hallazgos: [{ tipo: 'abolladura', celda: 'center', confianza: 0.82, pareja: true }], perdidos: ['rayon'] },
-      { foto: 'capo.jpg', alias: 'F5', toma: 'capo', hallazgos: [{ tipo: 'rayon', celda: 'top', confianza: 0.31, pareja: false }], perdidos: [] },
+      { foto: 'trasera.jpg', alias: 'F2', toma: 'trasera', hallazgos: [{ tipo: 'abolladura', celda: 'center', confianza: 0.82, pareja: true, borde: false }], perdidos: ['rayon'] },
+      { foto: 'capo.jpg', alias: 'F5', toma: 'capo', hallazgos: [{ tipo: 'rayon', celda: 'top', confianza: 0.31, pareja: false, borde: false }], perdidos: [] },
     ]);
   });
 
@@ -264,6 +361,16 @@ describe('desglosePorFoto y lineasDeDesglose: por foto, sin imágenes ni texto d
     expect(t).toMatch(/perdidos: rayon/);
     expect(t).toMatch(/F5 · capo · rayon top 0\.31 sin pareja/);
     expect(t).not.toMatch(/undefined|null|NaN/);
+  });
+
+  it('un hallazgo que acierta por la regla de borde lo dice: «con pareja (borde)»', () => {
+    const t = lineasDeDesglose({
+      nombre: 'app-02',
+      grupo: 'examen',
+      conDanos: true,
+      filas: [{ foto: 'frontal.jpg', alias: 'F3', toma: 'frontal', hallazgos: [{ tipo: 'abolladura', celda: 'center', confianza: 0.6, pareja: true, borde: true }], perdidos: [] }],
+    }).join('\n');
+    expect(t).toMatch(/F3 · frontal · abolladura center 0\.60 con pareja \(borde\)/);
   });
 
   it('una foto sin hallazgos ni daños dice «sin hallazgos»; un hallazgo sin celda dice «sin zona»', () => {
@@ -310,6 +417,21 @@ describe('resumir', () => {
     expect(r.tokens).toBe(5000);
     expect(r.costoPorServicioUsd).toBeCloseTo((5000 / 1_000_000) * 2 / 2, 10);
     expect(r.msPorServicio).toBe(5000);
+  });
+
+  it('cuenta cuántos de los ubicados bien lo son por la regla de borde', () => {
+    const e = {
+      danos: [
+        { foto: 'a.jpg', tipo: 'rayon', detectado: true, localizado: true, iou: null, borde: true },
+        { foto: 'a.jpg', tipo: 'golpe', detectado: true, localizado: true, iou: null, borde: false },
+        { foto: 'a.jpg', tipo: 'golpe', detectado: true, localizado: false, iou: null, borde: false },
+      ],
+      falsosPositivos: [] as Array<{ banda: string }>,
+      noCoincidentes: 0,
+    };
+    const r = resumir({ modelo: 'm', evaluaciones: [e], lotes: [lote(true)], servicios: 1, precioUsdPorMillon: 1 });
+    expect(r.localizados).toBe(2);
+    expect(r.ubicadosPorBorde).toBe(1);
   });
 
   it('sin daños marcados ni lotes, los porcentajes son «no disponible» (null), nunca NaN', () => {
@@ -554,6 +676,7 @@ describe('grupos «ajuste» y «examen»: el informe los separa', () => {
     const g = resumirPorGrupo({ modelo: 'm', items: [item('ajuste', ev(2, 3))], precioUsdPorMillon: 1 });
     const t = informeModelo({ modelo: 'm', grupos: g, privacidadVerificada: false }).join('\n');
     expect(t).toMatch(/ubicados bien: 2/);
+    expect(t).toMatch(/por borde: 0/);
     expect(t).not.toMatch(/solapamiento/i);
   });
 });

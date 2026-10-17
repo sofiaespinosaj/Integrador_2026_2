@@ -16,7 +16,7 @@
 //   { "dano": true, "fotos": [ { "archivo": "frontal.jpg", "angulo": "frontal", "danos": [ { "tipo": "rayon", "zona": [x, y, ancho, alto] } ] } ] }
 //   `zona` = cuadro del daño que marcó una persona, normalizado 0–1. Un carro sin daños lleva "dano": false y todas las fotos con "danos": [].
 //
-// «Ubicado bien» (design.md §14): la celda del modelo contiene el CENTRO de la caja de la verdad. Cada carro de verdad.json puede llevar `"grupo": "ajuste" | "examen"`
+// «Ubicado bien» (design.md §14): la celda del modelo contiene el CENTRO de la caja de la verdad (o, si el centro está a ≤ 0,02 de una línea de la cuadrícula, la celda vecina: «borde»). Cada carro de verdad.json puede llevar `"grupo": "ajuste" | "examen"`
 // (sin él, «ajuste»): el informe separa los dos grupos y el veredicto sale del examen si lo hay. Con llamadas reales el informe trae además un desglose por foto
 // (alias, toma, tipo, celda, confianza y si tiene pareja en la verdad), nunca imágenes ni texto de la respuesta del modelo.
 //
@@ -127,22 +127,48 @@ export function iou(a, b) {
 // Fracción del daño marcado (`real`) que cae dentro de la zona del modelo.
 // ¿La zona del modelo contiene el CENTRO de la caja de la verdad? Es la regla de «ubicado bien» (design.md §14): igual para una celda que para una caja. Los bordes de las
 // franjas pertenecen a la celda siguiente y el 1 cuenta en la última; el épsilon absorbe el ruido de los decimales (0,3333 + 0,3334 no es exactamente 0,6667).
+const dentroDelEje = (c, inicio, ancho) => {
+  const fin = inicio + ancho;
+  return c >= inicio - 1e-9 && (c < fin - 1e-9 || (fin >= 1 - 1e-9 && c <= 1));
+};
+const contienePunto = (zona, x, y) => dentroDelEje(x, zona.x, zona.ancho) && dentroDelEje(y, zona.y, zona.alto);
+const centroDe = (real) => [real.x + real.ancho / 2, real.y + real.alto / 2];
+
 export function contieneCentro(zona, real) {
-  const dentro = (c, inicio, ancho) => {
-    const fin = inicio + ancho;
-    return c >= inicio - 1e-9 && (c < fin - 1e-9 || (fin >= 1 - 1e-9 && c <= 1));
-  };
-  return dentro(real.x + real.ancho / 2, zona.x, zona.ancho) && dentro(real.y + real.alto / 2, zona.y, zona.alto);
+  const [cx, cy] = centroDe(real);
+  return contienePunto(zona, cx, cy);
+}
+
+// Regla de borde (design.md §14): si el centro del daño queda a ≤ MARGEN_BORDE de una línea de la cuadrícula (0,3333 o 0,6667), también cuenta como bien ubicada la celda
+// vecina al otro lado de esa línea (en cada eje en que el centro esté cerca de una; cerca de una esquina valen las cuatro celdas que se tocan). Los bordes de la imagen
+// (0 y 1) no son líneas de la cuadrícula. Devuelve «centro» (la celda del centro), «borde» (una vecina por esta regla) o null.
+export const MARGEN_BORDE = 0.02;
+const LINEAS = [0.3333, 0.6667];
+const PASO_A_LA_OTRA_CELDA = 1e-4;
+
+function puntosDelEje(c) {
+  const puntos = [c];
+  for (const linea of LINEAS) if (Math.abs(c - linea) <= MARGEN_BORDE + 1e-9) puntos.push(linea - PASO_A_LA_OTRA_CELDA, linea + PASO_A_LA_OTRA_CELDA);
+  return puntos;
+}
+
+export function ubicacionDelCentro(zona, real) {
+  const [cx, cy] = centroDe(real);
+  if (contienePunto(zona, cx, cy)) return 'centro';
+  for (const x of puntosDelEje(cx)) for (const y of puntosDelEje(cy)) if (contienePunto(zona, x, y)) return 'borde';
+  return null;
 }
 
 // -------------------------------------------------------------------------------------------------------------------------------- métricas
 // Evalúa UN carro. `hallazgos` son los válidos del modelo: { fotoId (el nombre del archivo), tipo, zona: {x,y,ancho,alto} | null, celda?, confianza }.
 // Un daño marcado cuenta como DETECTADO si el modelo señaló, en esa foto, un hallazgo del mismo tipo (se prefiere el bien ubicado y, entre iguales, el de mayor
-// solapamiento; cada hallazgo se usa una vez); además está UBICADO BIEN (`localizado`) si la zona del modelo contiene el CENTRO del daño marcado. Todo hallazgo en
+// solapamiento; cada hallazgo se usa una vez); además está UBICADO BIEN (`localizado`) si la zona del modelo contiene el CENTRO del daño marcado o, por la regla de borde,
+// la celda vecina a una línea cercana (`borde`: true cuando acierta solo por esa regla; el del centro se prefiere). Todo hallazgo en
 // un carro SIN daños es un falso positivo; en un carro con daños, los hallazgos sin pareja se cuentan aparte (no son falsos positivos: pueden ser daños reales sin marcar).
 // `hallazgos` de la salida: cada uno con su celda, su confianza y si tiene PAREJA en la verdad (para el desglose por foto).
 export function evaluarCaso({ caso, hallazgos, bandaDe }) {
   const usados = new Set();
+  const porBorde = new Set();
   const danos = [];
   for (const foto of caso.fotos) {
     for (const real of foto.danos) {
@@ -151,17 +177,21 @@ export function evaluarCaso({ caso, hallazgos, bandaDe }) {
       hallazgos.forEach((h, i) => {
         if (usados.has(i) || h.fotoId !== foto.archivo || h.tipo !== real.tipo) return;
         const solape = h.zona ? iou(h.zona, zonaReal) : 0;
-        const ubicado = Boolean(h.zona) && contieneCentro(h.zona, zonaReal);
-        if (mejor === null || (ubicado && !mejor.ubicado) || (ubicado === mejor.ubicado && solape > mejor.solape)) mejor = { i, h, solape, ubicado };
+        const ubicacion = h.zona ? ubicacionDelCentro(h.zona, zonaReal) : null;
+        const rango = ubicacion === 'centro' ? 2 : ubicacion === 'borde' ? 1 : 0;
+        if (mejor === null || rango > mejor.rango || (rango === mejor.rango && solape > mejor.solape)) mejor = { i, h, solape, rango };
       });
-      if (mejor) usados.add(mejor.i);
-      danos.push({ foto: foto.archivo, tipo: real.tipo, detectado: mejor !== null, localizado: mejor?.ubicado ?? false, iou: mejor?.h.zona ? mejor.solape : null });
+      if (mejor) {
+        usados.add(mejor.i);
+        if (mejor.rango === 1) porBorde.add(mejor.i);
+      }
+      danos.push({ foto: foto.archivo, tipo: real.tipo, detectado: mejor !== null, localizado: (mejor?.rango ?? 0) > 0, borde: mejor?.rango === 1, iou: mejor?.h.zona ? mejor.solape : null });
     }
   }
   const sobrantes = hallazgos.filter((_h, i) => !usados.has(i));
   const bandaOf = bandaDe ?? (() => 'desconocida');
   const falsosPositivos = caso.dano ? [] : hallazgos.map((h) => ({ banda: bandaOf(h.confianza) }));
-  const detalle = hallazgos.map((h, i) => ({ fotoId: h.fotoId, tipo: h.tipo, celda: h.celda ?? null, confianza: h.confianza, pareja: usados.has(i) }));
+  const detalle = hallazgos.map((h, i) => ({ fotoId: h.fotoId, tipo: h.tipo, celda: h.celda ?? null, confianza: h.confianza, pareja: usados.has(i), borde: porBorde.has(i) }));
   return { danos, falsosPositivos, noCoincidentes: caso.dano ? sobrantes.length : 0, hallazgos: detalle };
 }
 
@@ -172,7 +202,7 @@ export function desglosePorFoto({ caso, evaluacion, aliasDe }) {
     foto: foto.archivo,
     alias: aliasDe.get(foto.archivo) ?? '-',
     toma: foto.angulo,
-    hallazgos: evaluacion.hallazgos.filter((h) => h.fotoId === foto.archivo).map((h) => ({ tipo: h.tipo, celda: h.celda, confianza: h.confianza, pareja: h.pareja })),
+    hallazgos: evaluacion.hallazgos.filter((h) => h.fotoId === foto.archivo).map((h) => ({ tipo: h.tipo, celda: h.celda, confianza: h.confianza, pareja: h.pareja, borde: h.borde })),
     perdidos: evaluacion.danos.filter((d) => d.foto === foto.archivo && !d.detectado).map((d) => d.tipo),
   }));
 }
@@ -180,7 +210,7 @@ export function desglosePorFoto({ caso, evaluacion, aliasDe }) {
 export function lineasDeDesglose({ nombre, grupo, conDanos, filas }) {
   const lineas = [`    ${nombre} · grupo ${grupo} · ${conDanos ? 'con daños' : 'sin daños'}`];
   for (const f of filas) {
-    const hallazgos = f.hallazgos.length === 0 ? 'sin hallazgos' : f.hallazgos.map((h) => `${h.tipo} ${h.celda ?? 'sin zona'} ${h.confianza.toFixed(2)} ${h.pareja ? 'con pareja' : 'sin pareja'}`).join(' | ');
+    const hallazgos = f.hallazgos.length === 0 ? 'sin hallazgos' : f.hallazgos.map((h) => `${h.tipo} ${h.celda ?? 'sin zona'} ${h.confianza.toFixed(2)} ${h.pareja ? 'con pareja' : 'sin pareja'}${h.borde ? ' (borde)' : ''}`).join(' | ');
     lineas.push(`      ${f.alias} · ${f.toma} · ${hallazgos}${f.perdidos.length > 0 ? ` · perdidos: ${f.perdidos.join(', ')}` : ''}`);
   }
   return lineas;
@@ -241,6 +271,7 @@ export function resumir({ modelo, evaluaciones, lotes, servicios, precioUsdPorMi
     danosDetectados: detectados.length,
     detectadosPct: porcentaje(detectados.length, danos.length),
     localizados: localizados.length,
+    ubicadosPorBorde: localizados.filter((d) => d.borde).length,
     localizadosPctDeDetectados: porcentaje(localizados.length, detectados.length),
     iouPromedio: conZona.length > 0 ? conZona.reduce((s, d) => s + d.iou, 0) / conZona.length : null,
     falsosPositivosSinDanos: { total: falsos.length, baja: cuenta('baja'), media: cuenta('media'), alta: cuenta('alta') },
@@ -298,7 +329,7 @@ export const baseDelVeredicto = (grupos) => grupos.examen ?? grupos.todos;
 function lineasDeResumen(r) {
   const fp = r.falsosPositivosSinDanos;
   return [
-    `    daños detectados: ${r.danosDetectados}/${r.danosTotal} (${redondear(r.detectadosPct, 0)} %) · ubicados bien: ${r.localizados} (${redondear(r.localizadosPctDeDetectados, 0)} % de los detectados)`,
+    `    daños detectados: ${r.danosDetectados}/${r.danosTotal} (${redondear(r.detectadosPct, 0)} %) · ubicados bien: ${r.localizados} (${redondear(r.localizadosPctDeDetectados, 0)} % de los detectados, por borde: ${r.ubicadosPorBorde})`,
     `    falsos positivos en carros sin daños: ${fp.total} (baja ${fp.baja}, media ${fp.media}, alta ${fp.alta}) · hallazgos sin pareja en carros con daños: ${r.noCoincidentes}`,
     `    lotes: ${r.lotes.validos}/${r.lotes.total} válidos (${redondear(r.lotes.validosPct, 0)} %)${Object.keys(r.lotes.causas).length ? ' ' + JSON.stringify(r.lotes.causas) : ''}`,
     `    tokens: ${r.tokens} · costo por servicio ≈ ${dolares(r.costoPorServicioUsd)} · tiempo por servicio ≈ ${redondear(r.msPorServicio === null ? null : r.msPorServicio / 1000, 1)} s`,

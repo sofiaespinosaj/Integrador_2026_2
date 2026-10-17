@@ -38,9 +38,10 @@ export interface HallazgoEvaluado {
   celda: string | null;
   confianza: number;
   pareja: boolean;
+  borde: boolean;
 }
 export interface EvaluacionCaso {
-  danos: Array<{ foto: string; tipo: string; detectado: boolean; localizado: boolean; iou: number | null }>;
+  danos: Array<{ foto: string; tipo: string; detectado: boolean; localizado: boolean; borde?: boolean; iou: number | null }>;
   falsosPositivos: Array<{ banda: string }>;
   noCoincidentes: number;
   hallazgos?: HallazgoEvaluado[];
@@ -57,6 +58,7 @@ export interface Resumen {
   danosDetectados: number;
   detectadosPct: number | null;
   localizados: number;
+  ubicadosPorBorde: number;
   localizadosPctDeDetectados: number | null;
   iouPromedio: number | null;
   falsosPositivosSinDanos: { total: number; baja: number; media: number; alta: number };
@@ -79,6 +81,8 @@ export function zonaDeArreglo(z: [number, number, number, number]): Zona;
 export function validarManifiesto(m: unknown, nombreCaso?: string): Manifiesto;
 export function iou(a: Zona, b: Zona): number;
 export function contieneCentro(zona: Zona, real: Zona): boolean;
+export const MARGEN_BORDE: number;
+export function ubicacionDelCentro(zona: Zona, real: Zona): 'centro' | 'borde' | null;
 export function grupoDe(caso: { grupo?: Grupo } | undefined): Grupo;
 export function evaluarCaso(args: { caso: Manifiesto; hallazgos: Hallazgo[]; bandaDe?: (confianza: number) => string }): EvaluacionCaso;
 export function costoUsd(tokens: number, precioUsdPorMillon: number): number | null;
@@ -99,7 +103,7 @@ export interface FilaDesglose {
   foto: string;
   alias: string;
   toma: string;
-  hallazgos: Array<{ tipo: string; celda: string | null; confianza: number; pareja: boolean }>;
+  hallazgos: Array<{ tipo: string; celda: string | null; confianza: number; pareja: boolean; borde?: boolean }>;
   perdidos: string[];
 }
 export function desglosePorFoto(args: { caso: Manifiesto; evaluacion: EvaluacionCaso; aliasDe: Map<string, string> }): FilaDesglose[];
