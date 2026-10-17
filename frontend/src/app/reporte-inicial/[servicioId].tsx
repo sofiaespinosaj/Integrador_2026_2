@@ -131,21 +131,18 @@ export default function ReporteInicialScreen() {
                   hallazgos={hallazgosDeFoto(numerados, foto.fotoId)}
                   onAgregar={a.agregar && puedeEditar ? () => abrirFormulario(foto.fotoId) : undefined}
                 />
+                <ListaHallazgos
+                  hallazgos={vista.hallazgos}
+                  fotoId={foto.fotoId}
+                  auditable={a.puedeAuditar && puedeEditar}
+                  ocupadoId={acciones.ocupadoHallazgoId}
+                  onConfirmar={(hallazgoId) => void acciones.confirmar(hallazgoId)}
+                  onDescartar={(hallazgoId) => void acciones.descartar(hallazgoId)}
+                />
                 {formularioAbierto && a.agregar && puedeEditar && fotoParaAgregar === foto.fotoId ? formulario : null}
               </View>
             ))
           : null}
-
-        {a.fase !== 'generando' ? (
-          <ListaHallazgos
-            hallazgos={vista.hallazgos}
-            fotos={vista.fotos}
-            auditable={a.puedeAuditar && puedeEditar}
-            ocupadoId={acciones.ocupadoHallazgoId}
-            onConfirmar={(hallazgoId) => void acciones.confirmar(hallazgoId)}
-            onDescartar={(hallazgoId) => void acciones.descartar(hallazgoId)}
-          />
-        ) : null}
 
         {formularioAbierto && a.agregar && puedeEditar && fotoParaAgregar === null ? (
           formulario

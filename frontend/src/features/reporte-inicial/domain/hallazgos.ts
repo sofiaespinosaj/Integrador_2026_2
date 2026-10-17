@@ -6,6 +6,8 @@ import type { FotoVista, HallazgoVista } from './tipos';
 // confianza y en qué estado). PURO, en español, sin NaN/undefined/null.
 
 export const TEXTO_SIN_HALLAZGOS = 'No hay daños registrados en este reporte.';
+// Debajo de UNA foto sin hallazgos (la lista por foto de la pantalla del conductor).
+export const TEXTO_SIN_HALLAZGOS_FOTO = 'Sin hallazgos en esta foto.';
 export const TEXTO_SIN_ZONA = 'Sin zona marcada';
 
 export interface HallazgoNumerado {

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   TEXTO_SIN_HALLAZGOS,
+  TEXTO_SIN_HALLAZGOS_FOTO,
   esBajaConfianza,
   etiquetaDeFoto,
   etiquetaFoto,
@@ -139,6 +140,12 @@ describe('etiquetaAccesibleHallazgo', () => {
     for (const raro of [{ etiquetaTipo: undefined }, { estado: undefined }, { banda: undefined, zona: undefined }, { textoBanda: 'null' }]) {
       expect(etiquetaAccesibleHallazgo(h(raro as never), 1)).not.toMatch(FEO);
     }
+  });
+});
+
+describe('TEXTO_SIN_HALLAZGOS_FOTO', () => {
+  it('debajo de una foto sin hallazgos se dice eso, no que el reporte entero está vacío', () => {
+    expect(TEXTO_SIN_HALLAZGOS_FOTO).toBe('Sin hallazgos en esta foto.');
   });
 });
 

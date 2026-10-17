@@ -160,6 +160,16 @@ describe('ruta /reporte-inicial/[servicioId]', () => {
     for (const p of ['<FotoConZonas', '<ListaHallazgos', '<FormularioHallazgo']) expect(codigo, p).toContain(p);
   });
 
+  it('los hallazgos de cada foto se muestran DEBAJO de esa foto (no en una lista larga al final): el conductor no tiene que subir y bajar', () => {
+    const bloque = /vista\.fotos\.map\(\(foto\) => \([\s\S]*?<FotoConZonas[\s\S]*?<ListaHallazgos[\s\S]*?fotoId=\{foto\.fotoId\}[\s\S]*?\)\)/.exec(codigo);
+    expect(bloque, 'ListaHallazgos con fotoId dentro del recorrido de las fotos').not.toBeNull();
+    expect(codigo.match(/<ListaHallazgos/g)).toHaveLength(1);
+    // cada lista por foto conserva la auditoría (confirmar / descartar) y el número global de la zona
+    expect(bloque![0]).toContain('onConfirmar=');
+    expect(bloque![0]).toContain('onDescartar=');
+    expect(bloque![0]).toContain('hallazgos={vista.hallazgos}');
+  });
+
   it('qué botones hay y por qué sale del dominio: «Enviar al cliente» deshabilitado con el motivo, «Ajustar» solo con discrepancia', () => {
     expect(codigo).toContain('a.enviar.visible');
     expect(codigo).toContain('deshabilitado={!a.enviar.habilitado}');

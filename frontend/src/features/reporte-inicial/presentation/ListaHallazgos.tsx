@@ -1,12 +1,13 @@
 import type { ReactNode } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { colores, radio, tipografia } from '@/core/ui/tema';
-import { TEXTO_SIN_HALLAZGOS, etiquetaDeFoto, hallazgosDeFoto, numerarHallazgos } from '../domain/hallazgos';
+import { TEXTO_SIN_HALLAZGOS, TEXTO_SIN_HALLAZGOS_FOTO, etiquetaDeFoto, hallazgosDeFoto, numerarHallazgos } from '../domain/hallazgos';
 import type { FotoVista, HallazgoVista } from '../domain/tipos';
 import { FilaHallazgo } from './FilaHallazgo';
 
 // HU15 · T34 · RH15-63, RH15-65, RH15-68 — La lista de hallazgos: la ALTERNATIVA en texto de las zonas dibujadas sobre las fotos (el número de cada fila es el
-// de su zona). Con `fotoId` muestra solo los de esa foto, conservando el número global. Sin hallazgos dice «No hay daños registrados en este reporte».
+// de su zona). Con `fotoId` muestra solo los de esa foto, conservando el número global (va DEBAJO de la foto). Sin hallazgos dice «No hay daños registrados en este
+// reporte» o, debajo de una foto, «Sin hallazgos en esta foto».
 interface Props {
   hallazgos: readonly HallazgoVista[];
   // Las fotos del reporte: cada fila dice en cuál está su hallazgo (Frente, Trasera…).
@@ -30,11 +31,11 @@ export function ListaHallazgos({ hallazgos, fotos, fotoId, auditable, ocupadoId 
   return (
     <View style={styles.contenedor}>
       <Text style={styles.encabezado} accessibilityRole="header">
-        {`Hallazgos (${visibles.length})`}
+        {fotoId === undefined ? `Hallazgos (${visibles.length})` : `Hallazgos de esta foto (${visibles.length})`}
       </Text>
       {visibles.length === 0 ? (
         <View style={styles.vacio}>
-          <Text style={styles.vacioTexto}>{TEXTO_SIN_HALLAZGOS}</Text>
+          <Text style={styles.vacioTexto}>{fotoId === undefined ? TEXTO_SIN_HALLAZGOS : TEXTO_SIN_HALLAZGOS_FOTO}</Text>
         </View>
       ) : (
         visibles.map(({ hallazgo, numero }) => (

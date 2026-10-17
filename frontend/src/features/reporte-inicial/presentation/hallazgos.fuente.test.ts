@@ -136,6 +136,12 @@ describe('ListaHallazgos', () => {
     expect(codigo).toContain('fotoEtiqueta=');
   });
 
+  it('debajo de una foto (con fotoId) el encabezado y el vacío hablan de ESA foto, no del reporte entero', () => {
+    expect(codigo).toContain('TEXTO_SIN_HALLAZGOS_FOTO');
+    expect(codigo).toContain('Hallazgos de esta foto');
+    expect(codigo).toMatch(/fotoId === undefined \? TEXTO_SIN_HALLAZGOS : TEXTO_SIN_HALLAZGOS_FOTO/);
+  });
+
   it('tiene encabezado accesible y estado vacío con el texto del dominio', () => {
     expect(codigo).toContain('accessibilityRole="header"');
     expect(codigo).toContain('TEXTO_SIN_HALLAZGOS');
