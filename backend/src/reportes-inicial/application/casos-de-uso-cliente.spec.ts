@@ -8,6 +8,7 @@ import { ListarPendientesClienteUseCase } from './listar-pendientes-cliente.use-
 import { ObtenerReporteUseCase } from './obtener-reporte.use-case.js';
 import { ObtenerUrlFotoReporteUseCase } from './obtener-url-foto-reporte.use-case.js';
 import { ColaAnalisis } from './procesador-reportes.service.js';
+import { NotificadorReporte, type NotificacionNueva } from './notificador-reporte.js';
 import { ResponderReporteUseCase } from './responder-reporte.use-case.js';
 import type { VistaReporte } from './vista-reporte.js';
 
@@ -19,6 +20,15 @@ const cliente: Actor = { rol: 'cliente', userId: 'u-cli' };
 const otroCliente: Actor = { rol: 'cliente', userId: 'u-otro-cli' };
 const admin: Actor = { rol: 'admin', userId: 'u-adm' };
 const HORA = 3_600_000;
+
+class NotificadorFalso extends NotificadorReporte {
+  readonly enviadas: NotificacionNueva[] = [];
+  falla = false;
+  async notificar(n: NotificacionNueva): Promise<void> {
+    if (this.falla) throw new Error('la base de notificaciones está caída');
+    this.enviadas.push(n);
+  }
+}
 
 class ColaFalsa extends ColaAnalisis {
   readonly encolados: string[] = [];
@@ -66,13 +76,15 @@ function montar(opciones: { limites?: LimitesReporte } = {}) {
   const limites = opciones.limites ?? LIMITES_REPORTE;
   const cola = new ColaFalsa();
   const almacen = new AlmacenFalso();
+  const notificador = new NotificadorFalso();
   return {
     repo,
+    notificador,
     reloj,
     cola,
     almacen,
     obtener: new ObtenerReporteUseCase(repo, cola, limites, reloj.ahora),
-    responder: new ResponderReporteUseCase(repo, limites),
+    responder: new ResponderReporteUseCase(repo, limites, notificador),
     pendientes: new ListarPendientesClienteUseCase(repo, limites, reloj.ahora),
     avisos: new ListarAvisosConductorUseCase(repo),
     url: new ObtenerUrlFotoReporteUseCase(repo, almacen),
@@ -233,6 +245,37 @@ describe('ResponderReporteUseCase (RH15-28…32)', () => {
     m.reloj.ms += HORA;
     expect(await m.responder.execute(cliente, 's1', { aceptar: true })).toEqual({ resultado: 'aceptado', repetida: true, conCorrecciones: false });
     expect((await m.repo.obtenerReporte(b.reporteId))?.respondidoAt).toEqual(hora);
+  });
+
+  it('cuando el cliente NO acepta, el CONDUCTOR recibe una notificación (RH15-81); repetir la respuesta no la duplica', async () => {
+    const m = montar();
+    await enviado(m);
+    await m.responder.execute(cliente, 's1', { aceptar: false, comentario: 'no coincide' });
+    await m.responder.execute(cliente, 's1', { aceptar: false, comentario: 'no coincide' });
+    expect(m.notificador.enviadas).toEqual([
+      {
+        userId: 'u-cond',
+        servicioId: 's1',
+        tipo: 'reporte_no_aceptado',
+        titulo: 'El cliente no aceptó el reporte',
+        texto: 'El cliente no estuvo de acuerdo con el reporte. Revisa lo que marcó y ajústalo.',
+        ruta: '/reporte-inicial/s1',
+      },
+    ]);
+  });
+
+  it('si el cliente ACEPTA no se notifica al conductor por aquí (ya tiene el aviso del panel)', async () => {
+    const m = montar();
+    await enviado(m);
+    await m.responder.execute(cliente, 's1', { aceptar: true });
+    expect(m.notificador.enviadas).toEqual([]);
+  });
+
+  it('si guardar la notificación falla, la respuesta NO falla', async () => {
+    const m = montar();
+    await enviado(m);
+    m.notificador.falla = true;
+    expect(await m.responder.execute(cliente, 's1', { aceptar: false, comentario: 'no coincide' })).toMatchObject({ resultado: 'con_discrepancia', repetida: false });
   });
 
   it('acepta CON correcciones en una sola operación: marca «no coincide», comenta y agrega lo que falta', async () => {

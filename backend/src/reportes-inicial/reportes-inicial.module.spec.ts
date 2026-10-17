@@ -13,6 +13,7 @@ import { LectorFotos } from './application/lector-fotos.js';
 import { ListarAvisosConductorUseCase } from './application/listar-avisos-conductor.use-case.js';
 import { ListarPendientesClienteUseCase } from './application/listar-pendientes-cliente.use-case.js';
 import { MarcarVistoUseCase } from './application/marcar-visto.use-case.js';
+import { NotificadorNulo, NotificadorReporte } from './application/notificador-reporte.js';
 import { ObtenerReporteUseCase } from './application/obtener-reporte.use-case.js';
 import { ObtenerUrlFotoReporteUseCase } from './application/obtener-url-foto-reporte.use-case.js';
 import { ColaAnalisis, ProcesadorReportes } from './application/procesador-reportes.service.js';
@@ -39,10 +40,20 @@ async function compilar(env: Record<string, string> = {}) {
     .useValue(new ReportesRepositorioMemoria())
     .overrideProvider(AlmacenFotos)
     .useValue(new AlmacenFotosMemoria())
+    .overrideProvider(NotificadorReporte)
+    .useValue(new NotificadorNulo())
     .compile();
 }
 
 describe('ReportesInicialModule', () => {
+  it('enviar y responder usan EL notificador del módulo (D13: avisos del reporte)', async () => {
+    const m = await compilar();
+    const notificador = m.get(NotificadorReporte);
+    expect(notificador).toBeInstanceOf(NotificadorNulo);
+    expect((m.get(EnviarReporteUseCase) as unknown as { notificador: unknown }).notificador).toBe(notificador);
+    expect((m.get(ResponderReporteUseCase) as unknown as { notificador: unknown }).notificador).toBe(notificador);
+  });
+
   it('resuelve los dos controladores y todos los casos de uso', async () => {
     const m = await compilar();
     for (const clase of [ReportesInicialController, ReportesPendientesController]) expect(m.get(clase)).toBeInstanceOf(clase);

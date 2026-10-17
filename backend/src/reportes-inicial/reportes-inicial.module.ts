@@ -12,6 +12,7 @@ import { LectorFotos } from './application/lector-fotos.js';
 import { ListarAvisosConductorUseCase } from './application/listar-avisos-conductor.use-case.js';
 import { ListarPendientesClienteUseCase } from './application/listar-pendientes-cliente.use-case.js';
 import { MarcarVistoUseCase } from './application/marcar-visto.use-case.js';
+import { NotificadorReporte } from './application/notificador-reporte.js';
 import { ObtenerReporteUseCase } from './application/obtener-reporte.use-case.js';
 import { ObtenerUrlFotoReporteUseCase } from './application/obtener-url-foto-reporte.use-case.js';
 import { ColaAnalisis, ProcesadorReportes } from './application/procesador-reportes.service.js';
@@ -23,6 +24,7 @@ import { ConfiguracionDanosToken, VARIABLES_DANOS, crearConfiguracionDanos } fro
 import { LectorFotosUrlFirmada } from './infrastructure/lector-fotos-url-firmada.js';
 import { LimitadorReportes } from './infrastructure/limitador-reportes.js';
 import { PrecondicionReporteAceptado } from './infrastructure/precondicion-reporte-aceptado.js';
+import { SupabaseNotificadorReporte } from './infrastructure/supabase-notificador-reporte.js';
 import { SupabaseReportesRepositorio, crearClienteAdmin } from './infrastructure/supabase-reportes.repositorio.js';
 import { ReportesInicialController } from './presentation/reportes-inicial.controller.js';
 import { ReportesPendientesController } from './presentation/reportes-pendientes.controller.js';
@@ -37,6 +39,8 @@ import { ReportesPendientesController } from './presentation/reportes-pendientes
   providers: [
     { provide: ReportesRepositorio, useFactory: (config: ConfigService) => new SupabaseReportesRepositorio(crearClienteAdmin(config)), inject: [ConfigService] },
     { provide: AlmacenFotos, useClass: SupabaseAlmacenFotos },
+    // HU15 · D13: notificaciones del reporte (tabla de la migración E, en Realtime).
+    { provide: NotificadorReporte, useFactory: (config: ConfigService) => new SupabaseNotificadorReporte(crearClienteAdmin(config)), inject: [ConfigService] },
     // Detector y límites según el entorno (T26): apagado salvo DANOS_IA_ACTIVA=true con las tres VISION_* completas y válidas. Se calcula una vez.
     {
       provide: ConfiguracionDanosToken,
@@ -69,12 +73,20 @@ import { ReportesPendientesController } from './presentation/reportes-pendientes
     },
     // Con reloj o límites como parámetros: se arman con fábrica.
     { provide: ObtenerReporteUseCase, useFactory: (repo: ReportesRepositorio, cola: ColaAnalisis) => new ObtenerReporteUseCase(repo, cola), inject: [ReportesRepositorio, ColaAnalisis] },
-    { provide: ResponderReporteUseCase, useFactory: (repo: ReportesRepositorio) => new ResponderReporteUseCase(repo), inject: [ReportesRepositorio] },
+    {
+      provide: ResponderReporteUseCase,
+      useFactory: (repo: ReportesRepositorio, notificador: NotificadorReporte) => new ResponderReporteUseCase(repo, undefined, notificador),
+      inject: [ReportesRepositorio, NotificadorReporte],
+    },
+    {
+      provide: EnviarReporteUseCase,
+      useFactory: (repo: ReportesRepositorio, notificador: NotificadorReporte) => new EnviarReporteUseCase(repo, notificador),
+      inject: [ReportesRepositorio, NotificadorReporte],
+    },
     { provide: ListarPendientesClienteUseCase, useFactory: (repo: ReportesRepositorio) => new ListarPendientesClienteUseCase(repo), inject: [ReportesRepositorio] },
     CrearReporteUseCase,
     AuditarHallazgoUseCase,
     AgregarHallazgoManualUseCase,
-    EnviarReporteUseCase,
     AjustarReporteUseCase,
     MarcarVistoUseCase,
     ListarAvisosConductorUseCase,

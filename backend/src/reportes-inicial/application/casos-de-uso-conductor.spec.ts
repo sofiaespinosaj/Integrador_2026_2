@@ -8,6 +8,7 @@ import { CrearReporteUseCase } from './crear-reporte.use-case.js';
 import { EnviarReporteUseCase } from './enviar-reporte.use-case.js';
 import { ErrorReporte } from './errores-reporte.js';
 import { MarcarVistoUseCase } from './marcar-visto.use-case.js';
+import { NotificadorReporte, type NotificacionNueva } from './notificador-reporte.js';
 import { ColaAnalisis } from './procesador-reportes.service.js';
 
 // HU15 · T10 · RH15-01, 02, 20…26, 33, 35, 50, 78. Casos de uso del CONDUCTOR sobre el reporte, con el repositorio en memoria. Regla única de
@@ -18,6 +19,15 @@ const otroConductor: Actor = { rol: 'conductor', userId: 'u-otro' };
 const cliente: Actor = { rol: 'cliente', userId: 'u-cli' };
 const otroCliente: Actor = { rol: 'cliente', userId: 'u-otro-cli' };
 const admin: Actor = { rol: 'admin', userId: 'u-adm' };
+
+class NotificadorFalso extends NotificadorReporte {
+  readonly enviadas: NotificacionNueva[] = [];
+  falla = false;
+  async notificar(n: NotificacionNueva): Promise<void> {
+    if (this.falla) throw new Error('la base de notificaciones está caída');
+    this.enviadas.push(n);
+  }
+}
 
 class ColaFalsa extends ColaAnalisis {
   readonly encolados: string[] = [];
@@ -43,13 +53,15 @@ function montar(opciones: { iaActiva?: boolean; servicioEstado?: string; inspecc
   repo.agregarFoto({ id: 'g1', inspeccionId: 'i2', angulo: 'frontal', ruta: 'i2/a.jpg', estado: 'confirmada' });
   const detector = new DetectorDanosSimulado([], opciones.iaActiva ?? true);
   const cola = new ColaFalsa();
+  const notificador = new NotificadorFalso();
   return {
     repo,
     cola,
+    notificador,
     crear: new CrearReporteUseCase(repo, detector, cola),
     auditar: new AuditarHallazgoUseCase(repo),
     agregar: new AgregarHallazgoManualUseCase(repo),
-    enviar: new EnviarReporteUseCase(repo),
+    enviar: new EnviarReporteUseCase(repo, notificador),
     ajustar: new AjustarReporteUseCase(repo),
     visto: new MarcarVistoUseCase(repo),
   };
@@ -306,6 +318,40 @@ describe('EnviarReporteUseCase (RH15-24, RH15-25, RH15-26)', () => {
     expect(await m.enviar.execute(conductor, 's1')).toEqual({ estado: 'enviado_cliente', repetida: false });
     expect(await m.enviar.execute(conductor, 's1')).toEqual({ estado: 'enviado_cliente', repetida: true });
     expect(await m.repo.obtenerReporte(reporteId)).toMatchObject({ estado: 'enviado_cliente', revisadoPor: 'u-cond' });
+  });
+
+  it('al enviar, el CLIENTE recibe UNA notificación (RH15-81); repetir el envío no la duplica', async () => {
+    const m = montar();
+    const { hallazgoId } = await conBorrador(m);
+    await m.auditar.execute(conductor, 's1', hallazgoId, { estado: 'confirmado' });
+    await m.enviar.execute(conductor, 's1');
+    await m.enviar.execute(conductor, 's1');
+    expect(m.notificador.enviadas).toEqual([
+      {
+        userId: 'u-cli',
+        servicioId: 's1',
+        tipo: 'reporte_enviado',
+        titulo: 'Tienes un reporte por revisar',
+        texto: 'Tu conductor te envió el reporte del estado inicial de tu vehículo. Revísalo y responde.',
+        ruta: '/servicios/s1/reporte',
+      },
+    ]);
+  });
+
+  it('si guardar la notificación falla, el envío NO falla (el reporte queda enviado)', async () => {
+    const m = montar();
+    const { reporteId, hallazgoId } = await conBorrador(m);
+    await m.auditar.execute(conductor, 's1', hallazgoId, { estado: 'confirmado' });
+    m.notificador.falla = true;
+    expect(await m.enviar.execute(conductor, 's1')).toEqual({ estado: 'enviado_cliente', repetida: false });
+    expect((await m.repo.obtenerReporte(reporteId))?.estado).toBe('enviado_cliente');
+  });
+
+  it('un envío que falla (hallazgos sin revisar) no notifica a nadie', async () => {
+    const m = montar();
+    await conBorrador(m);
+    await codigoDe(m.enviar.execute(conductor, 's1'));
+    expect(m.notificador.enviadas).toEqual([]);
   });
 
   it('con hallazgos sin revisar → 409 HALLAZGOS_SIN_REVISAR con la cantidad que falta', async () => {
