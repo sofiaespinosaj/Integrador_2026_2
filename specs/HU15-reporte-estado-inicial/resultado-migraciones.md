@@ -82,3 +82,16 @@ La primera ejecución falló con `function replace(text, unknown) does not exist
 ## Estado
 
 Entrega 1 cerrada: migraciones A, B, C y D aplicadas y verificadas; backend desplegado; candado activo en las dos capas (backend y base). Pendiente: revisar a mano las 4 cuentas `hu09-` ajenas.
+
+## E — ejecutada por Sofía el 2026-10-18 (notificaciones del reporte, D13)
+
+| Comprobación | Resultado |
+|---|---|
+| md5 (sin `\r`) del archivo | `eb9efef3fac62c921ff83da29e1e28c9` (versión final, con el `drop policy` de la versión anterior) |
+| `E-verificar.sql` | `"todo_ok": true` |
+| Políticas | solo `destinatario_lee_notificaciones` (la de marcar leída de una primera versión se quitó a mano y la migración ya la quita) |
+| Privilegios | `anon` ninguno · `authenticated` solo lectura (RLS por `user_id`) · `service_role` SELECT e INSERT, y UPDATE solo de `leida_at` |
+| FK | a `servicios` con ON DELETE CASCADE; sin FK a `auth.users` |
+| Triggers | `hu15_notificacion_upd` y `hu15_notificacion_trunc` |
+| Realtime | la tabla está en `supabase_realtime` |
+
