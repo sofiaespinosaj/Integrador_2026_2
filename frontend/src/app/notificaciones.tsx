@@ -4,20 +4,27 @@ import { useCallback } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { FondoLavado } from '@/core/ui/FondoLavado';
 import { colores, radio, tipografia } from '@/core/ui/tema';
+import { useAuth } from '@/features/auth/application/AuthContext';
 import {
   useChatNotificaciones,
   type NotificacionChatUI,
 } from '@/features/chat/application/ChatNotificacionesContext';
+import { useNotificacionesReporte } from '@/features/reporte-inicial/application/useNotificacionesReporte';
 
 export default function NotificacionesScreen() {
   const router = useRouter();
   const { notificaciones, removerNotificacionesPorServicio, recargarNotificaciones } = useChatNotificaciones();
+  // HU15: el reporte del estado inicial (cliente: te enviaron el reporte; conductor: el cliente no lo aceptó).
+  const { user } = useAuth();
+  const esConductor = user?.role === 'conductor';
+  const { notificaciones: notificacionesReporte, recargar: recargarReporte } = useNotificacionesReporte(esConductor);
   const volver = () => (router.canGoBack() ? router.back() : router.replace('/' as Href));
 
   useFocusEffect(
     useCallback(() => {
       void recargarNotificaciones();
-    }, [recargarNotificaciones]),
+      void recargarReporte();
+    }, [recargarNotificaciones, recargarReporte]),
   );
 
   const alPresionarNotificacion = (item: NotificacionChatUI) => {
@@ -27,13 +34,32 @@ export default function NotificacionesScreen() {
 
   return (
     <FondoLavado titulo="Notificaciones" subtitulo="Tus avisos de LavaCarTi" encabezadoFijo onVolver={volver}>
-      {notificaciones.length === 0 ? (
+      {notificaciones.length === 0 && notificacionesReporte.length === 0 ? (
         <View style={styles.vacio}>
           <MaterialCommunityIcons name="bell-outline" size={48} color={colores.textoSuave} />
           <Text style={styles.texto}>Aún no tienes notificaciones</Text>
         </View>
       ) : (
         <View style={styles.lista}>
+          {notificacionesReporte.map((item) => (
+            <Pressable
+              key={item.id}
+              onPress={() => router.push(item.ruta as Href)}
+              style={styles.tarjeta}
+              accessibilityRole="button"
+              accessibilityLabel={`${item.titulo}. ${item.texto}`}
+            >
+              <View style={styles.iconoContenedor}>
+                <MaterialCommunityIcons name="clipboard-text-outline" size={24} color={colores.blanco} />
+              </View>
+              <View style={styles.cuerpo}>
+                <Text style={styles.nombre}>{item.titulo}</Text>
+                <Text style={styles.contenido}>{item.texto}</Text>
+                <Text style={styles.subtexto}>Toca para abrir el reporte</Text>
+              </View>
+              <MaterialCommunityIcons name="chevron-right" size={22} color={colores.textoSuave} />
+            </Pressable>
+          ))}
           {notificaciones.map((item) => (
             <Pressable
               key={item.id}
