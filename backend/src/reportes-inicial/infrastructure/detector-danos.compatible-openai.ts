@@ -2,12 +2,13 @@ import { Logger } from '@nestjs/common';
 import { DetectorDanos, type EntradaDetector, type IdentidadDetector, type SalidaDetector } from '../application/detector-danos.js';
 import { LIMITES_REPORTE, estimarTokensLote, type LimitesReporte } from '../domain/limites.js';
 import { PROMPT_DANOS } from '../domain/prompt-danos.js';
+import { textoDeFoto } from '../domain/etiqueta-toma.js';
 
 // HU15 · T25 · RH15-12, RH15-16, RH15-18, RH15-54, RH15-55 — Detector de daños sobre una API COMPATIBLE CON OPENAI (POST {baseUrl}/chat/completions con
 // las imágenes como data URL), con `fetch` y sin SDK, igual que RevisorContenidoVision de la HU13. Funciona con cualquier proveedor o distribuidor
 // con esa API; el modelo y la URL salen de la configuración (VISION_*), nunca del código.
 //
-//  · Envía el MÍNIMO: el prompt fijo del servidor (rol «system»), y por cada foto su alias («Photo F1:») y la imagen ya limpia (sin EXIF). Ni
+//  · Envía el MÍNIMO: el prompt fijo del servidor (rol «system»), y por cada foto su alias y el nombre de su toma de la tabla fija («Photo F1 (rear of the car):») y la imagen ya limpia (sin EXIF). Ni
 //    ángulos, ni ids, ni rutas, ni datos del cliente; el texto de las fotos es dato, no instrucción.
 //  · Devuelve el texto CRUDO del modelo: el validador decide qué se conserva y el procesador calcula el hash de trazabilidad (no se guarda la respuesta).
 //  · Un solo plazo (los límites) para toda la operación, esperas incluidas. 429: una espera ACOTADA (el Retry-After si es corto) y UN solo reintento;
@@ -75,7 +76,7 @@ export class DetectorDanosCompatibleOpenAi extends DetectorDanos {
         {
           role: 'user',
           content: entrada.lote.flatMap((foto) => [
-            { type: 'text', text: `Photo ${foto.alias}:` },
+            { type: 'text', text: textoDeFoto(foto.alias, foto.angulo) },
             { type: 'image_url', image_url: { url: `data:image/jpeg;base64,${foto.jpeg.toString('base64')}` } },
           ]),
         },

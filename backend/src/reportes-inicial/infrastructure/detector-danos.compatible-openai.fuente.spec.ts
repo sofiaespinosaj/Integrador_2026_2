@@ -27,7 +27,9 @@ describe('detector-danos.compatible-openai.ts (contrato de fuente)', () => {
     expect(sinComentarios).not.toMatch(/deepseek|kavanti|gpt-|claude/i);
   });
 
-  it('el cuerpo que se envía no incluye ángulos ni ids: solo alias y fotos', () => {
-    expect(sinComentarios).not.toMatch(/\.angulo|fotoId|servicioId|inspeccionId/);
+  it('el cuerpo que se envía no incluye ids: solo alias, el nombre de la toma que sale de la tabla fija y las fotos', () => {
+    expect(sinComentarios).not.toMatch(/fotoId|servicioId|inspeccionId/);
+    expect(sinComentarios).toContain('textoDeFoto(foto.alias, foto.angulo)');
+    expect(sinComentarios).not.toMatch(/\$\{foto\.angulo\}/);
   });
 });
