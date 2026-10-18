@@ -1,4 +1,4 @@
-import { ForbiddenException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException } from '@nestjs/common';
 import type { ConfigService } from '@nestjs/config';
 import type { AuthUser } from '../../auth/domain/auth-user.js';
 import type { DiditApiClient } from '../infrastructure/didit-api.client.js';
@@ -14,12 +14,13 @@ const POSICION = { latitud: 5.07, longitud: -75.52 };
 
 interface Escenario {
   // Lo que devuelve la consulta de «servicio activo» (con .in(estados)).
-  activo?: { id: string } | null;
-  // Lo que devuelve la verificación del servicio_id enviado (sin .in): {id, estado} o null si es ajeno o no existe.
-  verificado?: { id: string; estado: string } | null;
+  activo?: { id: string; estado?: string; latitud_recogida?: number; longitud_recogida?: number; lavadero_id?: string } | null;
+  // Lo que devuelve la verificación del servicio_id enviado (sin .in): {id, estado, ...} o null si es ajeno o no existe.
+  verificado?: { id: string; estado: string; latitud_recogida?: number; longitud_recogida?: number; lavadero_id?: string } | null;
+  lavadero?: { id: string; latitud: number; longitud: number } | null;
 }
 
-function crearServicio({ activo = null, verificado = null }: Escenario) {
+function crearServicio({ activo = null, verificado = null, lavadero = null }: Escenario) {
   const insertados: Record<string, unknown>[] = [];
   const consultasDeVerificacion = vi.fn();
   const from = (tabla: string) => {
@@ -44,6 +45,7 @@ function crearServicio({ activo = null, verificado = null }: Escenario) {
         consultasDeVerificacion();
         return { data: verificado, error: null };
       }
+      if (tabla === 'lavaderos') return { data: lavadero, error: null };
       return { data: q._payload ?? null, error: null };
     };
     return q;
@@ -57,8 +59,8 @@ function crearServicio({ activo = null, verificado = null }: Escenario) {
   return { servicio, insertados, consultasDeVerificacion };
 }
 
-describe('DiditLicenciaService.registrarUbicacion · servicio_id', () => {
-  it('un servicio propio EN CURSO se conserva', async () => {
+describe('DiditLicenciaService.registrarUbicacion · servicio_id y reglas de seguridad (HU12)', () => {
+  it('un servicio propio EN CURSO se conserva y guarda con el servicio correcto', async () => {
     const { servicio, insertados } = crearServicio({ verificado: { id: SERVICIO, estado: 'en_camino_recogida' } });
     const r = await servicio.registrarUbicacion(USUARIO, { ...POSICION, servicio_id: SERVICIO });
     expect(r.success).toBe(true);
@@ -102,5 +104,58 @@ describe('DiditLicenciaService.registrarUbicacion · servicio_id', () => {
     const { servicio, insertados } = crearServicio({});
     await servicio.registrarUbicacion(USUARIO, POSICION);
     expect(insertados[0]).not.toHaveProperty('servicio_id');
+  });
+
+  it('coordenada fuera de cobertura geográfica autorizada devuelve 400 (BadRequestException)', async () => {
+    const { servicio, insertados } = crearServicio({});
+    await expect(
+      servicio.registrarUbicacion(USUARIO, { latitud: 4.60, longitud: -74.08 }),
+    ).rejects.toThrow(BadRequestException);
+    expect(insertados).toHaveLength(0);
+  });
+
+  it('salto cinemático anómalo (> 160 km/h y > 800 m) devuelve 400 (BadRequestException)', async () => {
+    const { servicio } = crearServicio({});
+    // Registrar punto inicial
+    const ahora = Date.now();
+    (servicio as any).ultimaTelemetriaPorConductor.set('cond-1', {
+      timestamp: ahora - 5000,
+      latitud: 5.0600,
+      longitud: -75.5100,
+    });
+
+    // Salto a 15 km de distancia en solo 5 segundos (~10.800 km/h)
+    await expect(
+      servicio.registrarUbicacion(USUARIO, { latitud: 5.1800, longitud: -75.4000 }),
+    ).rejects.toThrow(BadRequestException);
+  });
+
+  it('desvío fuera del corredor de traslado devuelve desvioDetectado: true', async () => {
+    const { servicio } = crearServicio({
+      verificado: {
+        id: SERVICIO,
+        estado: 'en_camino_lavadero',
+        latitud_recogida: 5.0600,
+        longitud_recogida: -75.5100,
+        lavadero_id: 'lav-1',
+      },
+      lavadero: {
+        id: 'lav-1',
+        latitud: 5.0650,
+        longitud: -75.5050,
+      },
+    });
+
+    // Posición dentro de Manizales pero fuera del corredor (+0.022 de holgura: máx lat es 5.0650 + 0.022 = 5.0870)
+    // latitud 5.1200 está claramente fuera del corredor
+    const r = await servicio.registrarUbicacion(USUARIO, {
+      latitud: 5.1200,
+      longitud: -75.5100,
+      servicio_id: SERVICIO,
+    });
+
+    expect(r.success).toBe(true);
+    expect(r.desvioDetectado).toBe(true);
+    expect(r.advertencia).toContain('desvío');
   });
 });

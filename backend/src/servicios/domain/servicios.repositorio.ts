@@ -6,6 +6,7 @@ import type {
   ServicioDetalleGuardado,
   ServicioGuardado,
 } from './servicio.js';
+import type { ServicioTracking } from './servicio-tracking.js';
 
 // El id de la solicitud ya existe (clave primaria repetida): llegó otra igual entre la búsqueda y el INSERT.
 export class IdDuplicadoError extends Error {
@@ -48,4 +49,6 @@ export abstract class ServiciosRepositorio {
   // es de `limiteEdicion` o posterior. null = ninguna fila cumplió (otro estado, plazo vencido o ajeno).
   // No toca precio, estado ni updated_at (lo mantiene el trigger servicios_updated_at).
   abstract actualizar(datos: DatosActualizacion): Promise<ServicioDetalleGuardado | null>;
+  // HU12: Datos espaciales y de seguimiento en tiempo real del servicio
+  abstract buscarTracking(id: string, clienteId: string): Promise<ServicioTracking | null>;
 }

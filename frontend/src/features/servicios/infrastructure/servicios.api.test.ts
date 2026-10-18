@@ -146,6 +146,15 @@ describe('servicios.api', () => {
     });
   });
 
+  it('getTrackingServicio consulta GET /servicios/:id/tracking', async () => {
+    const mockTracking = { servicioId: 'srv-1', estado: 'en_camino_recogida' };
+    (api.get as ReturnType<typeof vi.fn>).mockResolvedValueOnce({ data: mockTracking });
+
+    const res = await serviciosApi.getTrackingServicio('srv-1');
+    expect(api.get).toHaveBeenCalledWith('/servicios/srv-1/tracking');
+    expect(res).toEqual(mockTracking);
+  });
+
   it('la API del módulo solo expone las funciones esperadas', () => {
     expect(Object.keys(serviciosApi).sort()).toEqual([
       'actualizarServicio',
@@ -155,6 +164,7 @@ describe('servicios.api', () => {
       'getCatalogo',
       'getReglas',
       'getServicio',
+      'getTrackingServicio',
       'getVehiculosSeleccionables',
       'listarServicios',
     ]);

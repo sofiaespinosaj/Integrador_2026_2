@@ -15,6 +15,7 @@ import { ListarServiciosUseCase } from './application/listar-servicios.use-case.
 import { ObtenerServicioUseCase } from './application/obtener-servicio.use-case.js';
 import { ObtenerTrazabilidadClienteUseCase } from './application/obtener-trazabilidad-cliente.use-case.js';
 import { ObtenerTrazabilidadAdminUseCase } from './application/obtener-trazabilidad-admin.use-case.js';
+import { ObtenerTrackingServicioUseCase } from './application/obtener-tracking-servicio.use-case.js';
 import { AdminTrazabilidadController } from './presentation/admin-trazabilidad.controller.js';
 import { TrazabilidadRepositorio } from './application/trazabilidad.repositorio.js';
 import { SupabaseTrazabilidadRepositorio } from './infrastructure/supabase-trazabilidad.repositorio.js';
@@ -79,6 +80,8 @@ import { SupabaseEvidenciasLavadoRepositorio } from './infrastructure/supabase-e
     { provide: EvidenciasLavadoRepositorio, useClass: SupabaseEvidenciasLavadoRepositorio },
     // HU09: trazabilidad del cliente.
     ObtenerTrazabilidadClienteUseCase,
+    // HU12: datos espaciales y tracking del servicio.
+    ObtenerTrackingServicioUseCase,
     ObtenerTrazabilidadAdminUseCase,
     { provide: TrazabilidadRepositorio, useClass: SupabaseTrazabilidadRepositorio },
     { provide: Reloj, useClass: RelojSistema },
