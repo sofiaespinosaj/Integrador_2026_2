@@ -16,7 +16,6 @@ import { useAsignaciones } from '../application/useAsignaciones';
 import { AsignacionCard } from './AsignacionCard';
 import { destinoDeInspeccion, MENSAJE_SIN_SERVICIO_PARA_INSPECCIONAR } from '@/features/inspeccion/domain/acceso';
 import { useAvanceInspeccion } from '@/features/inspeccion/application/useAvanceInspeccion';
-import { ModalDetalleServicioConductor } from './ModalDetalleServicioConductor';
 
 // HU13 · T53: tiempo (ms) durante el que se ignora un segundo toque en los botones de inspección.
 const BLOQUEO_DOBLE_TOQUE_MS = 1000;
@@ -41,7 +40,6 @@ export function PanelConductor() {
     cerrarModal,
   } = usePanelConductor();
 
-  const [modalDetalleServicioVisible, setModalDetalleServicioVisible] = React.useState(false);
 
   // HU13 · T53: avance (n/10) de la inspección para la tarjeta; solo se consulta con el servicio en inspeccion_inicial.
   const avanceInspeccion = useAvanceInspeccion(servicioActivo?.id ?? null, servicioActivo?.estado ?? null);
@@ -225,7 +223,7 @@ export function PanelConductor() {
             servicioActivo={servicioActivo}
             onPressServicio={() => {
               if (servicioActivo) {
-                setModalDetalleServicioVisible(true);
+                router.push(`/(app)/servicios/${servicioActivo.id}` as any);
               }
             }}
             onPressInspeccion={abrirInspeccion}
@@ -257,16 +255,6 @@ export function PanelConductor() {
         titulo={modalContenido?.titulo}
         descripcion={modalContenido?.descripcion}
         onCerrar={cerrarModal}
-      />
-
-      {/* Modal con información completa del servicio activo asignado */}
-      <ModalDetalleServicioConductor
-        visible={modalDetalleServicioVisible}
-        servicio={servicioActivo}
-        onCerrar={() => setModalDetalleServicioVisible(false)}
-        onServicioActualizado={() => {
-          void cargarServicioActivo();
-        }}
       />
     </View>
 

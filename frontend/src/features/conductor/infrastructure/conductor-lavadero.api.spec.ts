@@ -3,13 +3,26 @@ import { api } from '@/core/api/client';
 import {
   registrarLlegadaLavadero,
   iniciarLavadoServicio,
+  registrarEvidenciaAdicional,
+  finalizarLavadoServicio,
+  consultarEvidenciasLavado,
   optimizarEvidencia,
+  leerArchivoComoArrayBuffer,
+  subirEvidenciaLavadero,
+  capturarFotoEvidencia,
+  seleccionarFotoEvidencia,
+  capturarVideoEvidencia,
+  seleccionarVideoEvidencia,
 } from './conductor-lavadero.api';
 import * as ImageManipulator from 'expo-image-manipulator';
+import * as ImagePicker from 'expo-image-picker';
+import * as FileSystem from 'expo-file-system/legacy';
+import { obtenerSupabase } from '@/core/lib/supabase';
 
 vi.mock('@/core/api/client', () => ({
   api: {
     post: vi.fn(),
+    get: vi.fn(),
   },
 }));
 
@@ -21,6 +34,11 @@ vi.mock('expo-image-picker', () => ({
   requestCameraPermissionsAsync: vi.fn(),
   launchCameraAsync: vi.fn(),
   launchImageLibraryAsync: vi.fn(),
+  PermissionStatus: {
+    GRANTED: 'granted',
+    DENIED: 'denied',
+    UNDETERMINED: 'undetermined',
+  },
 }));
 
 vi.mock('expo-image-manipulator', () => ({
@@ -30,72 +48,341 @@ vi.mock('expo-image-manipulator', () => ({
   },
 }));
 
+vi.mock('expo-file-system/legacy', () => ({
+  readAsStringAsync: vi.fn(),
+  EncodingType: {
+    Base64: 'base64',
+  },
+}));
 
 describe('conductor-lavadero.api', () => {
   beforeEach(() => {
     vi.clearAllMocks();
   });
 
-  it('registrarLlegadaLavadero envía POST a /servicios/:id/llegada-lavadero', async () => {
-    vi.mocked(api.post).mockResolvedValue({
-      data: {
+  describe('endpoints API REST', () => {
+    it('registrarLlegadaLavadero envía POST a /servicios/:id/llegada-lavadero', async () => {
+      vi.mocked(api.post).mockResolvedValue({
+        data: {
+          resultado: 'cambiado',
+          estado: 'en_lavadero',
+        },
+      });
+
+      const res = await registrarLlegadaLavadero('srv-456');
+
+      expect(api.post).toHaveBeenCalledWith('/servicios/srv-456/llegada-lavadero');
+      expect(res).toEqual({
         resultado: 'cambiado',
         estado: 'en_lavadero',
-      },
+      });
     });
 
-    const res = await registrarLlegadaLavadero('srv-456');
+    it('iniciarLavadoServicio envía POST a /servicios/:id/iniciar-lavado con las evidencias', async () => {
+      vi.mocked(api.post).mockResolvedValue({
+        data: {
+          resultado: 'cambiado',
+          estado: 'lavado_en_proceso',
+          evidenciasRegistradas: 1,
+        },
+      });
 
-    expect(api.post).toHaveBeenCalledWith('/servicios/srv-456/llegada-lavadero');
-    expect(res).toEqual({
-      resultado: 'cambiado',
-      estado: 'en_lavadero',
-    });
-  });
+      const evidencias = [
+        {
+          archivoUrl: 'https://storage.supabase.co/bucket/foto1.jpg',
+          tipo: 'foto' as const,
+          nota: 'Vehículo en bahía 1',
+        },
+      ];
 
-  it('iniciarLavadoServicio envía POST a /servicios/:id/iniciar-lavado con las evidencias', async () => {
-    vi.mocked(api.post).mockResolvedValue({
-      data: {
+      const res = await iniciarLavadoServicio('srv-456', evidencias);
+
+      expect(api.post).toHaveBeenCalledWith('/servicios/srv-456/iniciar-lavado', {
+        evidencias,
+      });
+      expect(res).toEqual({
         resultado: 'cambiado',
         estado: 'lavado_en_proceso',
         evidenciasRegistradas: 1,
-      },
+      });
     });
 
-    const evidencias = [
-      {
-        archivoUrl: 'https://storage.supabase.co/bucket/foto1.jpg',
-        tipo: 'foto' as const,
-        nota: 'Vehículo en bahía 1',
-      },
-    ];
+    it('registrarEvidenciaAdicional envía POST a /servicios/:id/evidencia-adicional', async () => {
+      const mockEvidencia = {
+        id: 'ev-1',
+        servicioId: 'srv-456',
+        tipo: 'video',
+        archivoUrl: 'https://storage.supabase.co/bucket/video1.mp4',
+        nota: 'Lavado de llantas',
+        subidoPor: 'user-1',
+        publicado: true,
+      };
 
-    const res = await iniciarLavadoServicio('srv-456', evidencias);
+      vi.mocked(api.post).mockResolvedValue({
+        data: {
+          resultado: 'registrado',
+          evidencia: mockEvidencia,
+        },
+      });
 
-    expect(api.post).toHaveBeenCalledWith('/servicios/srv-456/iniciar-lavado', {
-      evidencias,
+      const res = await registrarEvidenciaAdicional('srv-456', {
+        archivoUrl: mockEvidencia.archivoUrl,
+        tipo: 'video',
+        nota: 'Lavado de llantas',
+      });
+
+      expect(api.post).toHaveBeenCalledWith('/servicios/srv-456/evidencia-adicional', {
+        archivoUrl: mockEvidencia.archivoUrl,
+        tipo: 'video',
+        nota: 'Lavado de llantas',
+      });
+      expect(res.resultado).toBe('registrado');
+      expect(res.evidencia.id).toBe('ev-1');
     });
-    expect(res).toEqual({
-      resultado: 'cambiado',
-      estado: 'lavado_en_proceso',
-      evidenciasRegistradas: 1,
+
+    it('finalizarLavadoServicio envía POST a /servicios/:id/finalizar-lavado', async () => {
+      vi.mocked(api.post).mockResolvedValue({
+        data: {
+          resultado: 'cambiado',
+          estado: 'lavado_terminado',
+        },
+      });
+
+      const res = await finalizarLavadoServicio('srv-456', {
+        archivoUrl: 'https://storage.supabase.co/bucket/final.jpg',
+        tipo: 'foto',
+        nota: 'Vehículo terminado',
+      });
+
+      expect(api.post).toHaveBeenCalledWith('/servicios/srv-456/finalizar-lavado', {
+        archivoUrl: 'https://storage.supabase.co/bucket/final.jpg',
+        fotoFinalUrl: 'https://storage.supabase.co/bucket/final.jpg',
+        tipo: 'foto',
+        nota: 'Vehículo terminado',
+      });
+      expect(res).toEqual({
+        resultado: 'cambiado',
+        estado: 'lavado_terminado',
+      });
+    });
+
+    it('finalizarLavadoServicio loguea y relanza el error si la API responde con fallo', async () => {
+      const errorMock = {
+        response: { data: { message: 'Error de validación DTO', statusCode: 400 } },
+      };
+      vi.mocked(api.post).mockRejectedValueOnce(errorMock);
+      const spyConsole = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+      await expect(
+        finalizarLavadoServicio('srv-456', {
+          archivoUrl: 'https://storage.supabase.co/bucket/final.jpg',
+          tipo: 'foto',
+        }),
+      ).rejects.toEqual(errorMock);
+
+      expect(spyConsole).toHaveBeenCalledWith(
+        '[finalizarLavadoServicio] Error respuesta backend:',
+        errorMock.response.data,
+      );
+      spyConsole.mockRestore();
+    });
+
+    it('consultarEvidenciasLavado envía GET a /servicios/:id/evidencias', async () => {
+      const lista = [
+        {
+          id: 'ev-1',
+          servicioId: 'srv-456',
+          tipo: 'foto',
+          archivoUrl: 'https://storage.supabase.co/foto.jpg',
+          nota: 'Foto inicial',
+          subidoPor: 'user-1',
+          publicado: true,
+        },
+      ];
+
+      vi.mocked(api.get).mockResolvedValue({ data: lista });
+
+      const res = await consultarEvidenciasLavado('srv-456');
+
+      expect(api.get).toHaveBeenCalledWith('/servicios/srv-456/evidencias');
+      expect(res).toEqual(lista);
     });
   });
 
-  it('optimizarEvidencia redimensiona y comprime la imagen a formato JPEG', async () => {
-    vi.mocked(ImageManipulator.manipulateAsync).mockResolvedValue({
-      uri: 'file:///cache/optimized.jpg',
-      width: 1200,
-      height: 900,
+  describe('procesamiento y subida nativa a Supabase Storage (Sin Response.blob())', () => {
+    it('optimizarEvidencia redimensiona y comprime la imagen a formato JPEG', async () => {
+      vi.mocked(ImageManipulator.manipulateAsync).mockResolvedValue({
+        uri: 'file:///cache/optimized.jpg',
+        width: 1200,
+        height: 900,
+      });
+
+      const res = await optimizarEvidencia('file:///cache/original.jpg');
+
+      expect(ImageManipulator.manipulateAsync).toHaveBeenCalledWith(
+        'file:///cache/original.jpg',
+        [{ resize: { width: 1200 } }],
+        { compress: 0.8, format: 'jpeg' },
+      );
+      expect(res).toBe('file:///cache/optimized.jpg');
     });
 
-    const res = await optimizarEvidencia('file:///cache/original.jpg');
+    it('leerArchivoComoArrayBuffer usa expo-file-system y decodifica a ArrayBuffer', async () => {
+      vi.mocked(FileSystem.readAsStringAsync).mockResolvedValue('SGVsbG8gV29ybGQ=');
 
-    expect(ImageManipulator.manipulateAsync).toHaveBeenCalledWith(
-      'file:///cache/original.jpg',
-      [{ resize: { width: 1200 } }],
-      { compress: 0.8, format: 'jpeg' },
-    );
-    expect(res).toBe('file:///cache/optimized.jpg');
+      const arrayBuffer = await leerArchivoComoArrayBuffer('file:///local/photo.jpg');
+
+      expect(FileSystem.readAsStringAsync).toHaveBeenCalledWith('file:///local/photo.jpg', {
+        encoding: 'base64',
+      });
+      expect(arrayBuffer).toBeInstanceOf(ArrayBuffer);
+      expect(arrayBuffer.byteLength).toBe(11);
+    });
+
+    it('subirEvidenciaLavadero sube foto a Supabase Storage con ArrayBuffer y contentType image/jpeg', async () => {
+      vi.mocked(ImageManipulator.manipulateAsync).mockResolvedValue({
+        uri: 'file:///cache/opt.jpg',
+        width: 1200,
+        height: 900,
+      });
+      vi.mocked(FileSystem.readAsStringAsync).mockResolvedValue('SGVsbG8=');
+
+      const mockUpload = vi.fn().mockResolvedValue({ data: { path: 'path' }, error: null });
+      const mockGetPublicUrl = vi.fn().mockReturnValue({
+        data: { publicUrl: 'https://storage.supabase.co/public/foto.jpg' },
+      });
+
+      const mockSupabase = {
+        storage: {
+          from: vi.fn().mockReturnValue({
+            upload: mockUpload,
+            getPublicUrl: mockGetPublicUrl,
+          }),
+        },
+      };
+      vi.mocked(obtenerSupabase).mockReturnValue(mockSupabase as any);
+
+      const url = await subirEvidenciaLavadero('srv-123', 'file:///cache/raw.jpg', 'foto');
+
+      expect(mockUpload).toHaveBeenCalledWith(
+        expect.stringContaining('servicios/srv-123/'),
+        expect.any(ArrayBuffer),
+        expect.objectContaining({ contentType: 'image/jpeg' }),
+      );
+      expect(url).toBe('https://storage.supabase.co/public/foto.jpg');
+    });
+
+    it('subirEvidenciaLavadero sube video sin manipular imagen y con contentType video/mp4', async () => {
+      vi.mocked(FileSystem.readAsStringAsync).mockResolvedValue('AAAA');
+
+      const mockUpload = vi.fn().mockResolvedValue({ data: { path: 'path' }, error: null });
+      const mockGetPublicUrl = vi.fn().mockReturnValue({
+        data: { publicUrl: 'https://storage.supabase.co/public/video.mp4' },
+      });
+
+      const mockSupabase = {
+        storage: {
+          from: vi.fn().mockReturnValue({
+            upload: mockUpload,
+            getPublicUrl: mockGetPublicUrl,
+          }),
+        },
+      };
+      vi.mocked(obtenerSupabase).mockReturnValue(mockSupabase as any);
+
+      const url = await subirEvidenciaLavadero('srv-123', 'file:///cache/clip.mp4', 'video');
+
+      expect(ImageManipulator.manipulateAsync).not.toHaveBeenCalled();
+      expect(mockUpload).toHaveBeenCalledWith(
+        expect.stringMatching(/servicios\/srv-123\/.*\.mp4/),
+        expect.any(ArrayBuffer),
+        expect.objectContaining({ contentType: 'video/mp4' }),
+      );
+      expect(url).toBe('https://storage.supabase.co/public/video.mp4');
+    });
+  });
+
+  describe('captura y selección de medios (Cámara y Galería)', () => {
+    it('capturarFotoEvidencia solicita permisos y abre cámara para fotos', async () => {
+      vi.mocked(ImagePicker.requestCameraPermissionsAsync).mockResolvedValue({
+        granted: true,
+        status: ImagePicker.PermissionStatus.GRANTED,
+        canAskAgain: true,
+        expires: 'never',
+      });
+      vi.mocked(ImagePicker.launchCameraAsync).mockResolvedValue({
+        canceled: false,
+        assets: [{ uri: 'file:///photo.jpg' } as any],
+      });
+
+      const uri = await capturarFotoEvidencia();
+
+      expect(ImagePicker.requestCameraPermissionsAsync).toHaveBeenCalled();
+      expect(ImagePicker.launchCameraAsync).toHaveBeenCalledWith(
+        expect.objectContaining({ mediaTypes: ['images'] }),
+      );
+      expect(uri).toBe('file:///photo.jpg');
+    });
+
+    it('capturarVideoEvidencia solicita permisos y abre cámara para videos con límite de tiempo', async () => {
+      vi.mocked(ImagePicker.requestCameraPermissionsAsync).mockResolvedValue({
+        granted: true,
+        status: ImagePicker.PermissionStatus.GRANTED,
+        canAskAgain: true,
+        expires: 'never',
+      });
+      vi.mocked(ImagePicker.launchCameraAsync).mockResolvedValue({
+        canceled: false,
+        assets: [{ uri: 'file:///video.mp4' } as any],
+      });
+
+      const uri = await capturarVideoEvidencia();
+
+      expect(ImagePicker.launchCameraAsync).toHaveBeenCalledWith(
+        expect.objectContaining({ mediaTypes: ['videos'], videoMaxDuration: 30 }),
+      );
+      expect(uri).toBe('file:///video.mp4');
+    });
+
+    it('capturarVideoEvidencia lanza error si el permiso de cámara fue denegado', async () => {
+      vi.mocked(ImagePicker.requestCameraPermissionsAsync).mockResolvedValue({
+        granted: false,
+        status: ImagePicker.PermissionStatus.DENIED,
+        canAskAgain: true,
+        expires: 'never',
+      });
+
+      await expect(capturarVideoEvidencia()).rejects.toThrow(
+        'Se requiere permiso para usar la cámara y grabar el video de evidencia.',
+      );
+    });
+
+    it('seleccionarVideoEvidencia abre galería con filtro de video', async () => {
+      vi.mocked(ImagePicker.launchImageLibraryAsync).mockResolvedValue({
+        canceled: false,
+        assets: [{ uri: 'file:///selected-video.mp4' } as any],
+      });
+
+      const uri = await seleccionarVideoEvidencia();
+
+      expect(ImagePicker.launchImageLibraryAsync).toHaveBeenCalledWith(
+        expect.objectContaining({ mediaTypes: ['videos'] }),
+      );
+      expect(uri).toBe('file:///selected-video.mp4');
+    });
+
+    it('seleccionarFotoEvidencia abre galería con filtro de imágenes', async () => {
+      vi.mocked(ImagePicker.launchImageLibraryAsync).mockResolvedValue({
+        canceled: false,
+        assets: [{ uri: 'file:///gallery-photo.jpg' } as any],
+      });
+
+      const uri = await seleccionarFotoEvidencia();
+
+      expect(ImagePicker.launchImageLibraryAsync).toHaveBeenCalledWith(
+        expect.objectContaining({ mediaTypes: ['images'] }),
+      );
+      expect(uri).toBe('file:///gallery-photo.jpg');
+    });
   });
 });

@@ -2,6 +2,8 @@ import { api } from '@/core/api/client';
 import { obtenerSupabase } from '@/core/lib/supabase';
 import * as ImageManipulator from 'expo-image-manipulator';
 import * as ImagePicker from 'expo-image-picker';
+import * as FileSystem from 'expo-file-system/legacy';
+import { decode } from 'base64-arraybuffer';
 
 export interface RespuestaLlegadaLavadero {
   resultado: 'cambiado' | 'idempotente';
@@ -20,6 +22,27 @@ export interface EvidenciaItemEnvio {
   nota?: string;
 }
 
+export interface EvidenciaLavadoItem {
+  id: string;
+  servicioId: string;
+  tipo: string;
+  archivoUrl: string;
+  nota: string | null;
+  subidoPor: string | null;
+  publicado: boolean;
+  creadoAt?: string;
+}
+
+export interface RespuestaEvidenciaAdicional {
+  resultado: 'registrado';
+  evidencia: EvidenciaLavadoItem;
+}
+
+export interface RespuestaFinalizarLavado {
+  resultado: 'cambiado' | 'idempotente';
+  estado: string;
+}
+
 // HU16: Llamada al endpoint para registrar llegada al lavadero
 export async function registrarLlegadaLavadero(servicioId: string): Promise<RespuestaLlegadaLavadero> {
   const { data } = await api.post<RespuestaLlegadaLavadero>(`/servicios/${servicioId}/llegada-lavadero`);
@@ -34,6 +57,47 @@ export async function iniciarLavadoServicio(
   const { data } = await api.post<RespuestaIniciarLavado>(`/servicios/${servicioId}/iniciar-lavado`, {
     evidencias,
   });
+  return data;
+}
+
+// HU16: Registrar evidencia adicional (foto o video continuo durante lavado_en_proceso)
+export async function registrarEvidenciaAdicional(
+  servicioId: string,
+  evidencia: EvidenciaItemEnvio,
+): Promise<RespuestaEvidenciaAdicional> {
+  const { data } = await api.post<RespuestaEvidenciaAdicional>(
+    `/servicios/${servicioId}/evidencia-adicional`,
+    evidencia,
+  );
+  return data;
+}
+
+// HU16: Finalizar lavado con foto obligatoria de vehículo terminado (lavado_en_proceso -> lavado_terminado)
+export async function finalizarLavadoServicio(
+  servicioId: string,
+  fotoFinal: EvidenciaItemEnvio,
+): Promise<RespuestaFinalizarLavado> {
+  try {
+    const payload = {
+      archivoUrl: fotoFinal.archivoUrl,
+      fotoFinalUrl: fotoFinal.archivoUrl,
+      tipo: 'foto' as const,
+      nota: fotoFinal.nota,
+    };
+    const { data } = await api.post<RespuestaFinalizarLavado>(
+      `/servicios/${servicioId}/finalizar-lavado`,
+      payload,
+    );
+    return data;
+  } catch (error: any) {
+    console.error('[finalizarLavadoServicio] Error respuesta backend:', error?.response?.data || error);
+    throw error;
+  }
+}
+
+// HU16: Consultar historial de evidencias registradas para el servicio
+export async function consultarEvidenciasLavado(servicioId: string): Promise<EvidenciaLavadoItem[]> {
+  const { data } = await api.get<EvidenciaLavadoItem[]>(`/servicios/${servicioId}/evidencias`);
   return data;
 }
 
@@ -82,29 +146,77 @@ export async function seleccionarFotoEvidencia(): Promise<string | null> {
   return resultado.assets[0].uri;
 }
 
-// HU16: Sube la evidencia optimizada al bucket de Supabase Storage
-export async function subirEvidenciaLavadero(servicioId: string, localUri: string): Promise<string> {
-  const uriOptimizada = await optimizarEvidencia(localUri);
-  const extension = 'jpg';
+// HU16: Grabación de video de evidencia (máximo 30 segundos) mediante cámara nativa
+export async function capturarVideoEvidencia(): Promise<string | null> {
+  const permisos = await ImagePicker.requestCameraPermissionsAsync();
+  if (!permisos.granted) {
+    throw new Error('Se requiere permiso para usar la cámara y grabar el video de evidencia.');
+  }
+
+  const resultado = await ImagePicker.launchCameraAsync({
+    mediaTypes: ['videos'],
+    videoMaxDuration: 30,
+    quality: 0.8,
+    allowsEditing: false,
+  });
+
+  if (resultado.canceled || !resultado.assets || resultado.assets.length === 0) {
+    return null;
+  }
+
+  return resultado.assets[0].uri;
+}
+
+// HU16: Selección de video alternativo desde la galería del dispositivo
+export async function seleccionarVideoEvidencia(): Promise<string | null> {
+  const resultado = await ImagePicker.launchImageLibraryAsync({
+    mediaTypes: ['videos'],
+    quality: 0.8,
+    allowsEditing: false,
+  });
+
+  if (resultado.canceled || !resultado.assets || resultado.assets.length === 0) {
+    return null;
+  }
+
+  return resultado.assets[0].uri;
+}
+
+// HU16: Conversión nativa segura a ArrayBuffer para evitar warning de Blob en React Native
+export async function leerArchivoComoArrayBuffer(uri: string): Promise<ArrayBuffer> {
+  const base64 = await FileSystem.readAsStringAsync(uri, {
+    encoding: FileSystem.EncodingType.Base64,
+  });
+  return decode(base64);
+}
+
+// HU16: Sube la evidencia optimizada al bucket de Supabase Storage usando ArrayBuffer (sin Response.blob())
+export async function subirEvidenciaLavadero(
+  servicioId: string,
+  localUri: string,
+  tipo: 'foto' | 'video' = 'foto',
+): Promise<string> {
+  const esVideo = tipo === 'video';
+  const uriOptimizada = esVideo ? localUri : await optimizarEvidencia(localUri);
+  const extension = esVideo ? 'mp4' : 'jpg';
+  const contentType = esVideo ? 'video/mp4' : 'image/jpeg';
   const nombreArchivo = `${Date.now()}_${Math.random().toString(36).slice(2, 8)}.${extension}`;
   const rutaEnBucket = `servicios/${servicioId}/${nombreArchivo}`;
 
   const supabase = obtenerSupabase();
-
-  const respuestaArchivo = await fetch(uriOptimizada);
-  const blob = await respuestaArchivo.blob();
+  const arrayBuffer = await leerArchivoComoArrayBuffer(uriOptimizada);
 
   // Se intenta el bucket 'evidencias-lavado', con fallback a 'evidencias-verificaciones' si no está disponible
   let bucketId = 'evidencias-lavado';
-  let subida = await supabase.storage.from(bucketId).upload(rutaEnBucket, blob, {
-    contentType: 'image/jpeg',
+  let subida = await supabase.storage.from(bucketId).upload(rutaEnBucket, arrayBuffer, {
+    contentType,
     upsert: true,
   });
 
   if (subida.error) {
     bucketId = 'evidencias-verificaciones';
-    subida = await supabase.storage.from(bucketId).upload(rutaEnBucket, blob, {
-      contentType: 'image/jpeg',
+    subida = await supabase.storage.from(bucketId).upload(rutaEnBucket, arrayBuffer, {
+      contentType,
       upsert: true,
     });
   }

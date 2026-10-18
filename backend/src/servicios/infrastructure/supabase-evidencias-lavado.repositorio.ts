@@ -5,6 +5,7 @@ import {
   EvidenciasLavadoRepositorio,
   type DatosNuevaEvidenciaLavado,
   type EvidenciaLavadoGuardada,
+  type VerificacionConductorServicio,
 } from '../domain/evidencias-lavado.repositorio.js';
 
 interface FilaEvidenciaLavado {
@@ -57,6 +58,14 @@ export class SupabaseEvidenciasLavadoRepositorio extends EvidenciasLavadoReposit
     return ((data as FilaEvidenciaLavado[] | null) ?? []).map((f) => this.mapear(f));
   }
 
+  async guardarUna(dato: DatosNuevaEvidenciaLavado): Promise<EvidenciaLavadoGuardada> {
+    const [guardada] = await this.guardarVarias([dato]);
+    if (!guardada) {
+      throw new InternalServerErrorException('No se pudo registrar la evidencia de lavado');
+    }
+    return guardada;
+  }
+
   async listarPorServicio(servicioId: string): Promise<EvidenciaLavadoGuardada[]> {
     const { data, error } = await this.admin
       .from('evidencias_lavado')
@@ -70,6 +79,68 @@ export class SupabaseEvidenciasLavadoRepositorio extends EvidenciasLavadoReposit
     }
 
     return ((data as FilaEvidenciaLavado[] | null) ?? []).map((f) => this.mapear(f));
+  }
+
+  async contarPorTipo(servicioId: string): Promise<{ fotos: number; videos: number }> {
+    const { data, error } = await this.admin
+      .from('evidencias_lavado')
+      .select('tipo')
+      .eq('servicio_id', servicioId);
+
+    if (error) {
+      this.logger.error(`Error al contar evidencias del servicio ${servicioId}: ${error.message}`);
+      throw new InternalServerErrorException('No se pudieron consultar las evidencias');
+    }
+
+    const filas = (data as { tipo: string }[] | null) ?? [];
+    return {
+      fotos: filas.filter((f) => f.tipo === 'foto').length,
+      videos: filas.filter((f) => f.tipo === 'video').length,
+    };
+  }
+
+  async verificarConductorAsignado(
+    servicioId: string,
+    conductorUserId: string,
+  ): Promise<VerificacionConductorServicio> {
+    // 1. Obtener id del conductor en la tabla conductores a partir del user_id del JWT
+    const { data: conductor, error: errorCond } = await this.admin
+      .from('conductores')
+      .select('id')
+      .eq('user_id', conductorUserId)
+      .maybeSingle();
+
+    if (errorCond) {
+      this.logger.error(`Error consultando conductor ${conductorUserId}: ${errorCond.message}`);
+      throw new InternalServerErrorException('Error al validar credenciales del conductor');
+    }
+
+    if (!conductor) {
+      return { asignado: false, conductorId: null, estado: null };
+    }
+
+    // 2. Consultar el servicio para validar asignación y estado
+    const { data: servicio, error: errorSvc } = await this.admin
+      .from('servicios')
+      .select('id, estado, conductor_id')
+      .eq('id', servicioId)
+      .maybeSingle();
+
+    if (errorSvc) {
+      this.logger.error(`Error consultando servicio ${servicioId}: ${errorSvc.message}`);
+      throw new InternalServerErrorException('Error al validar el servicio');
+    }
+
+    if (!servicio) {
+      return { asignado: false, conductorId: conductor.id, estado: null };
+    }
+
+    const asignado = servicio.conductor_id === conductor.id;
+    return {
+      asignado,
+      conductorId: conductor.id,
+      estado: servicio.estado,
+    };
   }
 
   private mapear(f: FilaEvidenciaLavado): EvidenciaLavadoGuardada {
