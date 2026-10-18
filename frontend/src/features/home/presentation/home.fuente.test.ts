@@ -145,11 +145,11 @@ describe('espacios opcionales: solo con datos reales', () => {
     expect(home).not.toMatch(/extras=|conductor=|eta=|rastreo=/);
   });
 
-  it('el indicador de la campana solo se pinta si indicadorNotificaciones devuelve algo, y Inicio no pasa pendientes', () => {
+  it('el indicador de la campana solo se pinta si indicadorNotificaciones devuelve algo, e Inicio solo le pasa fuentes reales (chat y reportes de la HU15)', () => {
     const encabezado = codigoDe('presentation/EncabezadoHome.tsx');
     expect(encabezado).toContain('indicadorNotificaciones(pendientes)');
     expect(encabezado).toMatch(/\{indicador \? \(/);
-    expect(codigoDe('presentation/HomeCliente.tsx')).not.toMatch(/pendientes=/);
+    expect(codigoDe('presentation/HomeCliente.tsx').match(/pendientes={[^}]*}/g)).toEqual(['pendientes={conteoNoLeidas + noLeidasReporte}']);
   });
 
   it('el banner solo muestra la bienvenida sin servicios activos', () => {

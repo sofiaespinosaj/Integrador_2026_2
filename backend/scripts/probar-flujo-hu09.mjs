@@ -2,14 +2,21 @@
 // (POST /servicios/:id/transicion y la función cambiar_estado_servicio), del historial y del candado de la migración 3.
 //
 // Uso (desde backend/, con un backend de PRUEBA arriba, de preferencia en el puerto 3100 y sin tocar el 3000):
-//   HU09_API_URL=http://localhost:3100 npm run test:hu09 -- --confirmo                      → sección por defecto (--antes-del-candado)
+//   HU09_API_URL=http://localhost:3100 npm run test:hu09 -- --confirmo                      → sección por defecto: el ciclo completo; detecta SOLO si el candado de la HU15 está activo (ver abajo)
 //   HU09_API_URL=http://localhost:3100 npm run test:hu09 -- --candado --confirmo            → después de ejecutar M3
 //   HU09_API_URL=http://localhost:3100 npm run test:hu09 -- --manual                        → prueba en el celular (terminal interactiva)
 //   HU09_API_URL=http://localhost:3100 npm run test:hu09 -- --realtime --confirmo           → Realtime de `servicios` con tokens reales (tras desplegar T36)
 //   npm run test:hu09 -- --prueba-en-seco   → NO crea ni borra nada: valida las variables de entorno y que las tablas y columnas
 //                                              que usa el sembrado respondan (select de 0 filas). Córrelo antes de la primera corrida real.
 //
-// Requisitos: migraciones M1 y M2 ejecutadas y verificadas, y el backend con la HU09 desplegado. `--candado` exige además M3.
+// Requisitos: migraciones M1 y M2 ejecutadas y verificadas, y el backend con la HU09 desplegado. `--candado` exige además M3. (`--antes-del-candado` se acepta pero es lo mismo que no poner modo: su nombre es histórico y se refiere a la M3 de la HU09, no al candado de la HU15.)
+//
+// HU15 (candado hacia «en_camino_lavadero»): el conductor no pasa a ese estado sin un reporte de estado inicial ACEPTADO por el cliente. En la
+// sección por defecto, el script detecta por COMPORTAMIENTO (sin variables ni banderas, con peticiones que no cambian nada) si el backend trae la
+// precondición y si la migración C está aplicada; si alguna de las dos capas está activa, el E1 comprueba el 409 (y el ES424 de la base) sin reporte
+// y luego deja el reporte aceptado por el camino real (inspección cerrada con fotos SINTÉTICAS, reporte manual, envío y aceptación del cliente).
+// Sin ninguna de las dos capas (un entorno anterior a la HU15) el E1 sigue como antes. Necesita la IA apagada (DANOS_IA_ACTIVA sin definir).
+// Lo sembrado (inspecciones, reportes y objetos del bucket inspecciones-fotos) se borra al limpiar y la limpieza debe terminar en 0.
 //
 // SEGURIDAD (ver hu09-seguridad.mjs y su prueba):
 //  - Solo conoce las cuentas que ÉL crea (correo hu09-<corrida>-<n>@example.com, app_metadata.hu09_prueba = <corrida>, contraseña
@@ -41,8 +48,10 @@ import {
   lineaIntencion,
   lineaLimpia,
 } from './hu09-seguridad.mjs';
+import { borrarObjetosDeInspecciones, contarObjetos, dejarReporteAceptado } from './hu15-reporte-aceptado.mjs';
 process.loadEnvFile('.env');
 const { createClient } = await import('@supabase/supabase-js');
+const jpeg = (await import('jpeg-js')).default;
 
 const MODOS = ['--antes-del-candado', '--candado', '--manual', '--realtime', '--prueba-en-seco'];
 const argumentos = process.argv.slice(2);
@@ -125,7 +134,7 @@ const DIRECCION = `Calle HU09 ${CORRIDA} # 1-23 (prueba)`;
 const MOTIVO = 'Corrección de prueba de test:hu09';
 
 // Lo que crea el script, para limpiarlo y contarlo.
-const rastro = { users: [], clientes: [], conductores: [], vehiculos: [], servicios: [] };
+const rastro = { users: [], clientes: [], conductores: [], vehiculos: [], servicios: [], inspecciones: [] };
 let contadorCuentas = 0;
 let tipoLavadoId = null;
 
@@ -148,9 +157,12 @@ async function limpiarConjunto(c) {
     const { data } = await admin.from('servicios').select('id').in('conductor_id', c.conductores);
     for (const s of data ?? []) servicios.add(s.id);
   }
+  // Storage ANTES de las filas: la cascada borra las filas pero NO los objetos del bucket (HU15: el candado hacia el lavadero obliga a sembrar
+  // inspecciones con fotos y reportes en el ciclo del E1).
+  await borrarObjetosDeInspecciones({ admin, servicios, inspecciones: c.inspecciones ?? [], nota });
   // Primero los administradores: son lo único de estas cuentas con poder real.
   await borrar('administradores', 'user_id', c.users ?? []);
-  await borrar('servicios', 'id', [...servicios]); // el historial cae en cascada
+  await borrar('servicios', 'id', [...servicios]); // el historial, las inspecciones, sus fotos y los reportes caen en cascada
   await borrar('vehiculos', 'id', c.vehiculos ?? []);
   await borrar('vehiculos', 'cliente_id', c.clientes ?? []);
   await borrar('conductores', 'id', c.conductores ?? []);
@@ -222,6 +234,7 @@ async function limpiarTodo() {
     conductores: rastro.conductores,
     vehiculos: rastro.vehiculos,
     servicios: rastro.servicios,
+    inspecciones: rastro.inspecciones,
   };
   await limpiarConjunto(conjunto);
   const sinBorrar = [];
@@ -242,6 +255,9 @@ async function limpiarTodo() {
     vehiculos: await cuenta('vehiculos', 'cliente_id', conjunto.clientes),
     clientes: await cuenta('clientes', 'id', conjunto.clientes),
     conductores: await cuenta('conductores', 'id', conjunto.conductores),
+    reportes: await cuenta('reportes_estado_inicial', 'servicio_id', conjunto.servicios),
+    inspecciones: await cuenta('inspecciones', 'servicio_id', conjunto.servicios),
+    objetosEnStorage: await contarObjetos({ admin, inspecciones: conjunto.inspecciones }),
     estadoCuenta: await cuenta('estado_cuenta', 'user_id', conjunto.users),
     aceptaciones: await cuenta('aceptaciones_politica', 'user_id', conjunto.users),
     administradores: await cuenta('administradores', 'user_id', conjunto.users),
@@ -439,6 +455,69 @@ async function equipoBase() {
   return { C, D, vehiculoId };
 }
 
+// ---------------------------------------------------------------------------------- HU15: candado hacia «en_camino_lavadero»
+// Desde la HU15 el conductor no pasa a «en_camino_lavadero» sin un reporte de estado inicial ACEPTADO por el cliente. Son DOS capas
+// independientes y el script las detecta por su COMPORTAMIENTO (nunca por una variable), con peticiones que no cambian nada porque usan un
+// servicio inexistente:
+//  · capa 1, el backend (PrecondicionReporteAceptado, corre ANTES de la base): un conductor que pide la transición recibe 409 con el mensaje del
+//    candado; sin la HU15 desplegada, la base responde 404 (servicio inexistente);
+//  · capa 2, la base (migración C, bloque ES424 de cambiar_estado_servicio): con la llave de servicio, un conductor real y un servicio inexistente
+//    la función responde ES424; sin la migración, ES404.
+// Si la respuesta no es ninguna de las dos esperadas, aborta: no adivina.
+const CANDADO = { backend: 'desconocido', base: 'desconocida', exigeReporte: false };
+const MENSAJE_CANDADO = /acepte el reporte/i;
+const PASO_AL_LAVADERO = { estadoEsperado: 'inspeccion_inicial', estadoDestino: 'en_camino_lavadero' };
+const alLavaderoPorBase = (servicioId, actor) =>
+  admin.rpc('cambiar_estado_servicio', {
+    p_servicio_id: servicioId,
+    p_estado_esperado: PASO_AL_LAVADERO.estadoEsperado,
+    p_estado_destino: PASO_AL_LAVADERO.estadoDestino,
+    p_actor: actor,
+    p_rol: 'conductor',
+    p_motivo: null,
+    p_conductor_id: null,
+  });
+
+async function detectarCandadoHu15({ D }) {
+  titulo('HU15 · Detección del candado hacia «en_camino_lavadero» (sin cambiar nada)');
+  const web = await transicion(D.token, randomUUID(), PASO_AL_LAVADERO);
+  CANDADO.backend = web.status === 409 && MENSAJE_CANDADO.test(JSON.stringify(web.body)) ? 'activo' : web.status === 404 ? 'inactivo' : 'desconocido';
+  const { error } = await alLavaderoPorBase(randomUUID(), D.id);
+  CANDADO.base = error?.code === 'ES424' ? 'aplicada' : error?.code === 'ES404' ? 'sin_aplicar' : 'desconocida';
+  nota(`Capa 1 (backend): ${CANDADO.backend} (HTTP ${web.status}) · Capa 2 (migración C en la base): ${CANDADO.base} (${error?.code ?? 'sin error'})`);
+  if (CANDADO.backend === 'desconocido' || CANDADO.base === 'desconocida') {
+    throw new Abortar(`No se pudo determinar si el candado de la HU15 está activo (backend: HTTP ${web.status}; base: ${error?.code ?? 'sin error'}): no se adivina, se aborta.`);
+  }
+  CANDADO.exigeReporte = CANDADO.backend === 'activo' || CANDADO.base === 'aplicada';
+}
+
+// Con el candado activo: comprueba que SIN reporte aceptado el conductor no avanza (por las dos capas) y deja el reporte aceptado por el
+// camino real (inspección cerrada con fotos sintéticas, reporte manual, envío y aceptación del cliente). El servicio sigue en «inspeccion_inicial».
+async function candadoDelReporte({ C, D, S }) {
+  if (CANDADO.backend === 'activo') {
+    const { r, intacto } = await sinCambios(S, () => transicion(D.token, S, PASO_AL_LAVADERO));
+    prueba(
+      'E1 · HU15 · capa 1: sin reporte aceptado el conductor NO pasa a «en_camino_lavadero»: 409 con el mensaje del candado y sin cambios',
+      r.status === 409 && MENSAJE_CANDADO.test(JSON.stringify(r.body)) && intacto,
+      `HTTP ${r.status} ${JSON.stringify(r.body)}`,
+    );
+  } else {
+    saltada('E1 · HU15 · capa 1 (backend)', 'el backend no tiene la precondición de la HU15 desplegada');
+  }
+  if (CANDADO.base === 'aplicada') {
+    const { r, intacto } = await sinCambios(S, () => alLavaderoPorBase(S, D.id));
+    prueba(
+      'E1 · HU15 · capa 2: la base (migración C) responde ES424 con la pista «reporte_no_aceptado» y no cambia nada',
+      r.error?.code === 'ES424' && r.error?.hint === 'reporte_no_aceptado' && intacto,
+      `${r.error?.code ?? 'sin error'} ${r.error?.hint ?? ''}`,
+    );
+  } else {
+    saltada('E1 · HU15 · capa 2 (migración C)', 'la migración C no está aplicada');
+  }
+  await dejarReporteAceptado({ admin, http_, jpeg, rastro, nota, cliente: C, conductor: D, servicioId: S });
+  prueba('E1 · HU15 · el reporte queda ACEPTADO por el camino real (el conductor puede seguir el ciclo)', true);
+}
+
 // =============================================================================================== ESCENARIOS
 // E1 · Ciclo completo de los 10 hitos por HTTP, hora del servidor, una fila por cambio real, idempotencia y actor huérfano.
 async function escenarioCiclo({ C, D, vehiculoId }) {
@@ -458,6 +537,7 @@ async function escenarioCiclo({ C, D, vehiculoId }) {
 
     let anterior = 'conductor_asignado';
     for (const destino of PASOS_CONDUCTOR) {
+      if (destino === 'en_camino_lavadero' && CANDADO.exigeReporte) await candadoDelReporte({ C, D, S });
       const antes = (await historialDe(S)).length;
       r = await transicion(D.token, S, { estadoEsperado: anterior, estadoDestino: destino });
       const despues = await historialDe(S);
@@ -912,6 +992,9 @@ async function confirmar() {
   console.log(`   Base:      ${host} (COMPARTIDA con todo el equipo)`);
   console.log(`   Crea cuentas temporales (hu09-${CORRIDA}-N@example.com, contraseñas aleatorias) y servicios de prueba, y los borra al final.`);
   console.log('   Crea un ADMINISTRADOR desechable (poder real) solo mientras dura cada sección y lo borra apenas termina.');
+  if (!MANUAL && MODO !== '--candado' && MODO !== '--realtime') {
+    console.log('   Con el candado de la HU15 activo, siembra una inspección con 10 fotos SINTÉTICAS (bucket privado inspecciones-fotos) y un reporte aceptado, y los borra al final.');
+  }
   console.log('   NUNCA toca una cuenta que no haya creado el propio script (registro en ' + RUTA_REGISTRO + ').');
   if (CONFIRMADO) {
     console.log('   Confirmación dada con --confirmo (la persona responsable la dio por escrito antes de lanzar el script).');
@@ -1032,6 +1115,7 @@ try {
     await escenarioRealtime(await equipoBase());
   } else {
     const equipo = await equipoBase();
+    await detectarCandadoHu15(equipo);
     await escenarioCiclo(equipo);
     await escenarioProhibidos(equipo);
     await escenarioAsignacion(equipo);

@@ -1,8 +1,14 @@
 import { useRouter, type Href } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
+import { useCallback } from 'react';
 import { RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colores } from '@/core/ui/tema';
+import { useChatNotificaciones } from '@/features/chat/application/ChatNotificacionesContext';
+import { usePendientesReporte } from '@/features/reporte-inicial/application/usePendientesReporte';
+import { useNotificacionesReporte } from '@/features/reporte-inicial/application/NotificacionesReporteContext';
+import { useRecordatorioReporte } from '@/features/reporte-inicial/application/useRecordatorioReporte';
+import { BannerReportePendiente } from '@/features/reporte-inicial/presentation/BannerReportePendiente';
 import { useHomeCliente } from '../application/useHomeCliente';
 import { BannerSuperior } from './BannerSuperior';
 import { CarruselServicios } from './CarruselServicios';
@@ -20,6 +26,13 @@ export function HomeCliente() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const home = useHomeCliente();
+  // HU15: reporte del estado del vehículo esperando la respuesta del cliente (banner) y recordatorio cada 10 minutos con la app abierta.
+  const { pendientes } = usePendientesReporte(true);
+  // La campana cuenta los mensajes del chat y las notificaciones del reporte no leídas (HU15).
+  const { conteoNoLeidas } = useChatNotificaciones();
+  const { noLeidas: noLeidasReporte } = useNotificacionesReporte();
+  const abrirReporte = useCallback((servicioId: string) => router.push(`/servicios/${encodeURIComponent(servicioId)}/reporte` as Href), [router]);
+  useRecordatorioReporte(pendientes.length > 0, abrirReporte);
 
   return (
     <View style={styles.raiz}>
@@ -30,6 +43,7 @@ export function HomeCliente() {
       >
         <View style={styles.columna}>
           <EncabezadoHome
+            pendientes={conteoNoLeidas + noLeidasReporte}
             saludo={home.saludo}
             iniciales={home.iniciales}
             onCampana={() => router.push('/notificaciones' as Href)}
@@ -37,6 +51,8 @@ export function HomeCliente() {
           />
 
           <View style={[styles.cuerpo, { paddingBottom: insets.bottom + 24 }]}>
+            <BannerReportePendiente pendiente={pendientes[0] ?? null} onAbrir={() => pendientes[0] && abrirReporte(pendientes[0].servicioId)} />
+
             <BannerSuperior
               estado={home.servicios.estado}
               onReintentar={() => void home.servicios.reintentar()}

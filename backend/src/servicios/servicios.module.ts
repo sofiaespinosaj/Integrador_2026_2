@@ -51,9 +51,12 @@ import { RegistrarEvidenciaAdicionalUseCase } from './application/registrar-evid
 import { FinalizarLavadoUseCase } from './application/finalizar-lavado.use-case.js';
 import { EvidenciasLavadoRepositorio } from './domain/evidencias-lavado.repositorio.js';
 import { SupabaseEvidenciasLavadoRepositorio } from './infrastructure/supabase-evidencias-lavado.repositorio.js';
+// HU15: precondición del candado hacia `en_camino_lavadero` (reporte de estado inicial aceptado por el cliente).
+import { PrecondicionReporteAceptado } from '../reportes-inicial/infrastructure/precondicion-reporte-aceptado.js';
+import { ReportesInicialModule } from '../reportes-inicial/reportes-inicial.module.js';
 
 @Module({
-  imports: [ConfigModule, VerificacionesModule],
+  imports: [ConfigModule, VerificacionesModule, ReportesInicialModule],
   controllers: [ServiciosController, CancelacionServicioController, TransicionServicioController, AdminTrazabilidadController, AsignacionController],
   providers: [
     {
@@ -72,7 +75,8 @@ import { SupabaseEvidenciasLavadoRepositorio } from './infrastructure/supabase-e
     CotizarCancelacionUseCase,
     { provide: CancelacionRepositorio, useClass: SupabaseCancelacionRepositorio },
     { provide: NotificadorCancelacion, useClass: NotificadorCancelacionRegistro },
-    // HU09: el motor de transición. Las precondiciones de HU15 y HU22 se enchufan en esta lista (hoy vacía).
+    // HU09: el motor de transición. Las precondiciones de otras HU se enchufan en esta lista: HU15 (reporte aceptado → en_camino_lavadero); la de HU22
+    // (pago y entrega → servicio_finalizado) llegará aquí.
     CambiarEstadoServicioUseCase,
     { provide: MotorEstadosGateway, useClass: SupabaseMotorEstadosGateway },
     { provide: PRECONDICIONES_TRANSICION, useValue: [] },
@@ -82,6 +86,11 @@ import { SupabaseEvidenciasLavadoRepositorio } from './infrastructure/supabase-e
     RegistrarEvidenciaAdicionalUseCase,
     FinalizarLavadoUseCase,
     { provide: EvidenciasLavadoRepositorio, useClass: SupabaseEvidenciasLavadoRepositorio },
+    {
+      provide: PRECONDICIONES_TRANSICION,
+      useFactory: (reporteAceptado: PrecondicionReporteAceptado) => [reporteAceptado],
+      inject: [PrecondicionReporteAceptado],
+    },
     // HU09: trazabilidad del cliente.
     ObtenerTrazabilidadClienteUseCase,
     // HU12: datos espaciales y tracking del servicio.
