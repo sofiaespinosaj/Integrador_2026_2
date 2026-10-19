@@ -115,4 +115,60 @@ describe('IniciarLavadoUseCase', () => {
 
     expect(evidenciasRepo.guardarVarias).not.toHaveBeenCalled();
   });
+
+  it('ejecuta compensación atómica revirtiendo estado a en_lavadero si guardarVarias falla', async () => {
+    cambiarEstado.execute.mockResolvedValue({
+      resultado: 'cambiado',
+      estado: 'lavado_en_proceso',
+    });
+    evidenciasRepo.guardarVarias.mockRejectedValue(new Error('Fallo de conexión en BD'));
+
+    await expect(
+      useCase.execute({
+        servicioId: SERVICIO_ID,
+        conductorUserId: CONDUCTOR_USER_ID,
+        evidencias: EVIDENCIAS,
+      }),
+    ).rejects.toThrow('Fallo de conexión en BD');
+
+    expect(cambiarEstado.execute).toHaveBeenNthCalledWith(1, {
+      servicioId: SERVICIO_ID,
+      estadoEsperado: 'en_lavadero',
+      estadoDestino: 'lavado_en_proceso',
+      rol: 'conductor',
+      actorId: CONDUCTOR_USER_ID,
+    });
+
+    expect(cambiarEstado.execute).toHaveBeenNthCalledWith(2, {
+      servicioId: SERVICIO_ID,
+      estadoEsperado: 'lavado_en_proceso',
+      estadoDestino: 'en_lavadero',
+      rol: 'admin',
+      actorId: 'compensacion-sistema',
+    });
+  });
+
+  it('rechaza si se envían más de 8 evidencias', async () => {
+    const muchas = Array.from({ length: 9 }, (_, i) => ({
+      archivoPath: `servicios/${SERVICIO_ID}/foto${i}.jpg`,
+      tipo: 'foto' as const,
+    }));
+    await expect(
+      useCase.execute({
+        servicioId: SERVICIO_ID,
+        conductorUserId: CONDUCTOR_USER_ID,
+        evidencias: muchas,
+      }),
+    ).rejects.toThrow(BadRequestException);
+  });
+
+  it('rechaza si la evidencia contiene path traversal o pertenece a otro servicio', async () => {
+    await expect(
+      useCase.execute({
+        servicioId: SERVICIO_ID,
+        conductorUserId: CONDUCTOR_USER_ID,
+        evidencias: [{ archivoPath: 'servicios/otro-servicio/foto.jpg' }],
+      }),
+    ).rejects.toThrow(BadRequestException);
+  });
 });

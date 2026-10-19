@@ -60,7 +60,16 @@ describe('FinalizarLavadoDto', () => {
 
   it('rechaza si la ruta de fotografía final tiene extensión no permitida (ej: .pdf)', async () => {
     expect(await mensajeDe({ archivoPath: 'servicios/srv-123/documento.pdf' })).toBe(
-      'Formato de fotografía no permitido. Solo se admiten imágenes (JPG, PNG, WEBP)',
+      'La ruta de la fotografía final debe iniciar por servicios/{id}/, tener extensión de imagen permitida (JPG, PNG, WEBP) y no contener secuencias de navegación (.. ni //)',
+    );
+  });
+
+  it('rechaza si la ruta de fotografía final contiene secuencias de path traversal (.. o //)', async () => {
+    expect(await mensajeDe({ archivoPath: 'servicios/srv-123/../../etc/passwd.jpg' })).toBe(
+      'La ruta de la fotografía final debe iniciar por servicios/{id}/, tener extensión de imagen permitida (JPG, PNG, WEBP) y no contener secuencias de navegación (.. ni //)',
+    );
+    expect(await mensajeDe({ archivoPath: 'servicios/srv-123//invalido.jpg' })).toBe(
+      'La ruta de la fotografía final debe iniciar por servicios/{id}/, tener extensión de imagen permitida (JPG, PNG, WEBP) y no contener secuencias de navegación (.. ni //)',
     );
   });
 

@@ -47,6 +47,21 @@ export interface RespuestaFinalizarLavado {
   estado: string;
 }
 
+export const BUCKET_EVIDENCIAS_LAVADO = 'evidencias_lavado' as const;
+
+export function obtenerMensajeErrorApi(error: unknown, fallback: string): string {
+  if (typeof error === 'object' && error !== null && 'response' in error) {
+    const resp = (error as { response?: { data?: { message?: string | string[] } } }).response;
+    if (resp?.data?.message) {
+      return Array.isArray(resp.data.message) ? resp.data.message.join(', ') : resp.data.message;
+    }
+  }
+  if (error instanceof Error && error.message) {
+    return error.message;
+  }
+  return fallback;
+}
+
 // HU16: Llamada al endpoint para registrar llegada al lavadero
 export async function registrarLlegadaLavadero(servicioId: string): Promise<RespuestaLlegadaLavadero> {
   const { data } = await api.post<RespuestaLlegadaLavadero>(`/servicios/${servicioId}/llegada-lavadero`);
@@ -62,7 +77,6 @@ export async function iniciarLavadoServicio(
     const ruta = e.archivoPath ?? e.archivoUrl;
     return {
       archivoPath: ruta,
-      archivoUrl: ruta,
       tipo: e.tipo,
       nota: e.nota,
     };
@@ -81,7 +95,6 @@ export async function registrarEvidenciaAdicional(
   const ruta = evidencia.archivoPath ?? evidencia.archivoUrl;
   const payload = {
     archivoPath: ruta,
-    archivoUrl: ruta,
     tipo: evidencia.tipo,
     nota: evidencia.nota,
   };
@@ -101,8 +114,6 @@ export async function finalizarLavadoServicio(
     const ruta = fotoFinal.archivoPath ?? fotoFinal.archivoUrl;
     const payload = {
       archivoPath: ruta,
-      archivoUrl: ruta,
-      fotoFinalUrl: ruta,
       tipo: 'foto' as const,
       nota: fotoFinal.nota,
     };
@@ -111,9 +122,9 @@ export async function finalizarLavadoServicio(
       payload,
     );
     return data;
-  } catch (error: any) {
-    console.error('[finalizarLavadoServicio] Error respuesta backend:', error?.response?.data || error);
-    throw error;
+  } catch (error: unknown) {
+    const mensaje = obtenerMensajeErrorApi(error, 'Error al finalizar el lavado.');
+    throw new Error(mensaje);
   }
 }
 
@@ -220,24 +231,30 @@ export async function subirEvidenciaLavadero(
 ): Promise<string> {
   const esVideo = tipo === 'video';
   const uriOptimizada = esVideo ? localUri : await optimizarEvidencia(localUri);
-  const extension = esVideo ? 'mp4' : 'jpg';
-  const contentType = esVideo ? 'video/mp4' : 'image/jpeg';
+
+  // Detección dinámica de extensiones para soportar .mov (iOS) y .mp4 (Android/Web)
+  const extensionDetectada = localUri.split('?')[0].split('.').pop()?.toLowerCase();
+  const esMov = extensionDetectada === 'mov';
+  const extension = esVideo ? (esMov ? 'mov' : 'mp4') : 'jpg';
+  const contentType = esVideo
+    ? (esMov ? 'video/quicktime' : 'video/mp4')
+    : 'image/jpeg';
+
   const nombreArchivo = `${Date.now()}_${Math.random().toString(36).slice(2, 8)}.${extension}`;
   const rutaEnBucket = `servicios/${servicioId}/${nombreArchivo}`;
 
   const supabase = obtenerSupabase();
   const arrayBuffer = await leerArchivoComoArrayBuffer(uriOptimizada);
 
-  // Se intenta el bucket 'evidencias_lavado', con fallback a 'evidencias-verificaciones' si no está disponible
-  let bucketId = 'evidencias_lavado';
-  let subida = await supabase.storage.from(bucketId).upload(rutaEnBucket, arrayBuffer, {
+  const subida = await supabase.storage.from(BUCKET_EVIDENCIAS_LAVADO).upload(rutaEnBucket, arrayBuffer, {
     contentType,
-    upsert: true,
+    upsert: false,
   });
 
   if (subida.error) {
-    console.error('[Supabase Storage Error Detallado]:', subida.error);
-    throw new Error('No se pudo subir la evidencia al servidor de almacenamiento. Intente nuevamente.');
+    throw new Error(
+      `No se pudo subir la evidencia al servidor de almacenamiento: ${subida.error.message || 'Error desconocido'}`,
+    );
   }
 
   // Se retorna únicamente la ruta relativa en bucket (Path Saving para URLs firmadas on the fly)

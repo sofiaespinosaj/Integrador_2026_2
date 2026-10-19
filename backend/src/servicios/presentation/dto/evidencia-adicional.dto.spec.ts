@@ -69,4 +69,23 @@ describe('EvidenciaAdicionalDto', () => {
       }),
     ).toBe('El tipo de evidencia debe ser "foto" o "video"');
   });
+
+  it('rechaza evidencias con secuencias de path traversal (.. o //)', async () => {
+    expect(
+      await mensajeDe({
+        archivoPath: 'servicios/srv-1/../../malicioso.mp4',
+        tipo: 'video',
+      }),
+    ).toBe(
+      'La ruta de la evidencia debe iniciar por servicios/{id}/, tener extensión permitida (JPG, PNG, WEBP, MP4, MOV) y no contener secuencias de navegación (.. ni //)',
+    );
+    expect(
+      await mensajeDe({
+        archivoPath: 'servicios/srv-1//video.mp4',
+        tipo: 'video',
+      }),
+    ).toBe(
+      'La ruta de la evidencia debe iniciar por servicios/{id}/, tener extensión permitida (JPG, PNG, WEBP, MP4, MOV) y no contener secuencias de navegación (.. ni //)',
+    );
+  });
 });

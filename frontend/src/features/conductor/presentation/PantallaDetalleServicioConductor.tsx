@@ -30,6 +30,7 @@ import {
   registrarEvidenciaAdicional,
   finalizarLavadoServicio,
   consultarEvidenciasLavado,
+  obtenerMensajeErrorApi,
   type EvidenciaLavadoItem,
 } from '../infrastructure/conductor-lavadero.api';
 
@@ -216,8 +217,8 @@ export function PantallaDetalleServicioConductor({
     let destLng = Number(servicio.longitud_recogida);
 
     const lav = Array.isArray(servicio.lavaderos) ? servicio.lavaderos[0] : servicio.lavaderos;
-    const lavLat = (lav as any)?.latitud ? Number((lav as any).latitud) : 5.056;
-    const lavLng = (lav as any)?.longitud ? Number((lav as any).longitud) : -75.489;
+    const lavLat = lav?.latitud ? Number(lav.latitud) : 5.056;
+    const lavLng = lav?.longitud ? Number(lav.longitud) : -75.489;
 
     if (servicio.estado === 'en_camino_recogida' || servicio.estado === 'conductor_asignado') {
       destLat = Number(servicio.latitud_recogida);
@@ -511,10 +512,8 @@ export function PantallaDetalleServicioConductor({
         onTransicionExitosa?.();
       }
     } catch (err: unknown) {
-      console.error('[PantallaDetalleServicioConductor] Error al registrar evidencia:', (err as any)?.response?.data || err);
-      const backendMsg = (err as any)?.response?.data?.message;
-      const msg = backendMsg || (err instanceof Error ? err.message : 'No se pudo procesar la evidencia');
-      Alert.alert('Error al registrar evidencia', typeof msg === 'string' ? msg : JSON.stringify(msg));
+      const msg = obtenerMensajeErrorApi(err, 'No se pudo procesar la evidencia');
+      Alert.alert('Error al registrar evidencia', msg);
     } finally {
       setSubiendoEvidencia(false);
     }
@@ -1011,7 +1010,7 @@ export function PantallaDetalleServicioConductor({
             <ActivityIndicator color={colores.blanco} size="small" />
           ) : (
             <View style={styles.filaBotonAccion}>
-              <MaterialCommunityIcons name={accionSiguiente.icono as any} size={20} color={colores.blanco} />
+              <MaterialCommunityIcons name={accionSiguiente.icono} size={20} color={colores.blanco} />
               <Text style={styles.textoBotonAccionTransicion}>{accionSiguiente.textoBoton}</Text>
             </View>
           )}

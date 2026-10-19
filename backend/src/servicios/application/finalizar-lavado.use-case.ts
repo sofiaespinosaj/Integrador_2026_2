@@ -60,14 +60,28 @@ export class FinalizarLavadoUseCase {
       );
     }
 
-    // 2. Validación de archivo de foto final
-    const urlLimpia = solicitud.archivoUrl.split('?')[0].toLowerCase();
+    // 2. Validación de archivo de foto final y Anti-Path Traversal
+    const ruta = solicitud.archivoUrl;
+    if (!ruta) {
+      throw new BadRequestException('La fotografía final de entrega es obligatoria');
+    }
+
+    if (ruta.startsWith('servicios/')) {
+      if (!ruta.startsWith(`servicios/${solicitud.servicioId}/`)) {
+        throw new BadRequestException('La ruta de la fotografía final no pertenece al servicio indicado');
+      }
+      if (ruta.includes('..') || ruta.includes('//')) {
+        throw new BadRequestException('La ruta de la fotografía contiene secuencias de navegación no permitidas');
+      }
+    }
+
+    const urlLimpia = ruta.split('?')[0].toLowerCase();
     if (!urlLimpia.match(/\.(jpg|jpeg|png|webp)$/i)) {
       throw new BadRequestException('La evidencia final debe ser una fotografía válida (JPG, PNG, WEBP)');
     }
 
-    // 3. Persistir evidencia final del vehículo terminado
-    await this.evidenciasRepo.guardarUna({
+    // 3. Persistir evidencia final del vehículo terminado con compensación atómica
+    const guardada = await this.evidenciasRepo.guardarUna({
       servicioId: solicitud.servicioId,
       tipo: 'foto',
       archivoUrl: solicitud.archivoUrl,
@@ -77,13 +91,24 @@ export class FinalizarLavadoUseCase {
     });
 
     // 4. Transicionar estado: lavado_en_proceso -> lavado_terminado
-    const transicion = await this.cambiarEstado.execute({
-      servicioId: solicitud.servicioId,
-      estadoEsperado: 'lavado_en_proceso',
-      estadoDestino: 'lavado_terminado',
-      rol: 'conductor',
-      actorId: solicitud.conductorUserId,
-    });
+    let transicion;
+    try {
+      transicion = await this.cambiarEstado.execute({
+        servicioId: solicitud.servicioId,
+        estadoEsperado: 'lavado_en_proceso',
+        estadoDestino: 'lavado_terminado',
+        rol: 'conductor',
+        actorId: solicitud.conductorUserId,
+      });
+    } catch (error) {
+      // Compensación: eliminar la foto final persistida para evitar huérfanos si la transición fue rechazada
+      try {
+        await this.evidenciasRepo.eliminarPorId(guardada.id);
+      } catch (errCompensar) {
+        this.logger.error(`Error eliminando foto huérfana de servicio ${solicitud.servicioId}: ${errCompensar}`);
+      }
+      throw error;
+    }
 
     this.logger.log(
       `Conductor ${solicitud.conductorUserId} finalizó lavado del servicio ${solicitud.servicioId} (resultado: ${transicion.resultado})`,

@@ -51,8 +51,22 @@ export class RegistrarEvidenciaAdicionalUseCase {
       );
     }
 
-    // 3. Reglas de archivo y límites por tipo
-    const urlLimpia = solicitud.archivoUrl.split('?')[0].toLowerCase();
+    // 3. Reglas de archivo, Anti-Path Traversal y límites por tipo
+    const ruta = solicitud.archivoUrl;
+    if (!ruta) {
+      throw new BadRequestException('La evidencia es obligatoria');
+    }
+
+    if (ruta.startsWith('servicios/')) {
+      if (!ruta.startsWith(`servicios/${solicitud.servicioId}/`)) {
+        throw new BadRequestException('La ruta de la evidencia no pertenece al servicio indicado');
+      }
+      if (ruta.includes('..') || ruta.includes('//')) {
+        throw new BadRequestException('La ruta de la evidencia contiene secuencias de navegación no permitidas');
+      }
+    }
+
+    const urlLimpia = ruta.split('?')[0].toLowerCase();
 
     if (solicitud.tipo === 'foto') {
       if (!urlLimpia.match(/\.(jpg|jpeg|png|webp)$/i)) {

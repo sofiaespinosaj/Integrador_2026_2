@@ -130,4 +130,44 @@ describe('FinalizarLavadoUseCase', () => {
       estado: 'lavado_terminado',
     });
   });
+
+  it('ejecuta compensación eliminando la evidencia guardada si la transición de estado falla', async () => {
+    evidenciasRepo.verificarConductorAsignado!.mockResolvedValue({
+      asignado: true,
+      conductorId: 'conductor-id',
+      estado: 'lavado_en_proceso',
+    });
+    evidenciasRepo.guardarUna!.mockResolvedValue({
+      id: 'evidencia-id-123',
+      servicioId: SOLICITUD.servicioId,
+      tipo: 'foto',
+      archivoUrl: SOLICITUD.archivoUrl,
+      nota: SOLICITUD.nota,
+      subidoPor: SOLICITUD.conductorUserId,
+      publicado: true,
+    });
+    evidenciasRepo.eliminarPorId = vi.fn().mockResolvedValue(undefined);
+
+    cambiarEstado.execute!.mockRejectedValue(new ConflictException('Estado modificado concurrentemente'));
+
+    await expect(useCase.execute(SOLICITUD)).rejects.toThrow(ConflictException);
+
+    expect(evidenciasRepo.guardarUna).toHaveBeenCalled();
+    expect(evidenciasRepo.eliminarPorId).toHaveBeenCalledWith('evidencia-id-123');
+  });
+
+  it('rechaza si el archivoPath contiene secuencias de path traversal o pertenece a otro servicio', async () => {
+    evidenciasRepo.verificarConductorAsignado!.mockResolvedValue({
+      asignado: true,
+      conductorId: 'conductor-id',
+      estado: 'lavado_en_proceso',
+    });
+
+    await expect(
+      useCase.execute({
+        ...SOLICITUD,
+        archivoUrl: 'servicios/srv-otro/final.jpg',
+      }),
+    ).rejects.toThrow(BadRequestException);
+  });
 });

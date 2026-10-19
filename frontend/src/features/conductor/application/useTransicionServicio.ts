@@ -1,13 +1,16 @@
-import { useState, useCallback } from 'react';
+import { useState, useCallback, type ComponentProps } from 'react';
 import { Alert } from 'react-native';
+import type { MaterialCommunityIcons } from '@expo/vector-icons';
 import type { ServicioActivoConductorDetalle } from '@/features/didit/infrastructure/didit-licencia-api';
 import { registrarUbicacionConductor } from '@/features/didit/infrastructure/didit-licencia-api';
 import { transicionarServicioConductor } from '../infrastructure/transicion-conductor.api';
 import { estaCercaDelLavadero } from '../domain/geofencing';
 
+export type IconoAccionConductor = ComponentProps<typeof MaterialCommunityIcons>['name'];
+
 export interface AccionEstadoConductor {
   textoBoton: string;
-  icono: string;
+  icono: IconoAccionConductor;
   estadoDestino: string;
   descripcion: string;
   colorFondo: string;
@@ -83,8 +86,8 @@ export function useTransicionServicio(
       if (res.ok) {
         // Determinar coordenada geográfica correspondiente al nuevo hito del servicio
         const lav = Array.isArray(servicio.lavaderos) ? servicio.lavaderos[0] : servicio.lavaderos;
-        const lavLat = (lav as any)?.latitud ? Number((lav as any).latitud) : 5.0560;
-        const lavLng = (lav as any)?.longitud ? Number((lav as any).longitud) : -75.4890;
+        const lavLat = lav?.latitud ? Number(lav.latitud) : 5.0560;
+        const lavLng = lav?.longitud ? Number(lav.longitud) : -75.4890;
 
         let coordHito: { latitud: number; longitud: number } | null = null;
         if (
@@ -125,8 +128,9 @@ export function useTransicionServicio(
       } else {
         Alert.alert('Transición no completada', res.mensajeError || 'No se pudo actualizar el estado.');
       }
-    } catch (err: any) {
-      Alert.alert('Error', err?.message || 'Error de red.');
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Error de red.';
+      Alert.alert('Error', msg);
     } finally {
       setCargando(false);
     }
@@ -140,8 +144,8 @@ export function useTransicionServicio(
     // Validación de Geofencing para la llegada al lavadero (<50 metros)
     if (accion.estadoDestino === 'en_lavadero') {
       const lav = Array.isArray(servicio.lavaderos) ? servicio.lavaderos[0] : servicio.lavaderos;
-      const lavLat = (lav as any)?.latitud;
-      const lavLng = (lav as any)?.longitud;
+      const lavLat = lav?.latitud;
+      const lavLng = lav?.longitud;
 
       if (lavLat && lavLng && ubicacionActual) {
         const { estaCerca, distanciaMetros } = estaCercaDelLavadero(

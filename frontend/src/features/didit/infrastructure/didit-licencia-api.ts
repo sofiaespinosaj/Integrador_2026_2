@@ -106,7 +106,10 @@ export interface ServicioActivoConductorDetalle {
   vehiculos?: { placa?: string; marca?: string; linea?: string } | { placa?: string; marca?: string; linea?: string }[] | null;
   tipos_lavado?: { nombre?: string } | { nombre?: string }[] | null;
   clientes?: { nombre?: string; apellido?: string } | { nombre?: string; apellido?: string }[] | null;
-  lavaderos?: { nombre?: string; direccion?: string } | { nombre?: string; direccion?: string }[] | null;
+  lavaderos?:
+    | { nombre?: string; direccion?: string; latitud?: number | string; longitud?: number | string }
+    | { nombre?: string; direccion?: string; latitud?: number | string; longitud?: number | string }[]
+    | null;
 }
 
 export interface ServicioActivoConductorResponse {

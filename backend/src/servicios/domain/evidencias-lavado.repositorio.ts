@@ -34,4 +34,6 @@ export abstract class EvidenciasLavadoRepositorio {
     servicioId: string,
     conductorUserId: string,
   ): Promise<VerificacionConductorServicio>;
+  abstract eliminarPorId(id: string): Promise<void>;
+  abstract eliminarPorServicio(servicioId: string): Promise<void>;
 }

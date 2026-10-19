@@ -152,4 +152,20 @@ describe('RegistrarEvidenciaAdicionalUseCase', () => {
     });
     expect(evidenciasRepo.contarPorTipo).not.toHaveBeenCalled();
   });
+
+  it('rechaza si archivoPath contiene path traversal o pertenece a otro servicio', async () => {
+    evidenciasRepo.verificarConductorAsignado!.mockResolvedValue({
+      asignado: true,
+      conductorId: 'conductor-id',
+      estado: 'lavado_en_proceso',
+    });
+    evidenciasRepo.contarPorTipo!.mockResolvedValue({ fotos: 1, videos: 0 });
+
+    await expect(
+      useCase.execute({
+        ...SOLICITUD_FOTO,
+        archivoUrl: 'servicios/otro-id/foto.jpg',
+      }),
+    ).rejects.toThrow(BadRequestException);
+  });
 });

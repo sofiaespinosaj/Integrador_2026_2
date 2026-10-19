@@ -155,6 +155,22 @@ export class SupabaseEvidenciasLavadoRepositorio extends EvidenciasLavadoReposit
     };
   }
 
+  async eliminarPorId(id: string): Promise<void> {
+    const { error } = await this.admin.from('evidencias_lavado').delete().eq('id', id);
+    if (error) {
+      this.logger.error(`Error al eliminar evidencia de lavado ${id}: ${error.message}`);
+      throw new InternalServerErrorException('No se pudo eliminar la evidencia de lavado');
+    }
+  }
+
+  async eliminarPorServicio(servicioId: string): Promise<void> {
+    const { error } = await this.admin.from('evidencias_lavado').delete().eq('servicio_id', servicioId);
+    if (error) {
+      this.logger.error(`Error al eliminar evidencias del servicio ${servicioId}: ${error.message}`);
+      throw new InternalServerErrorException('No se pudieron eliminar las evidencias del servicio');
+    }
+  }
+
   private mapear(f: FilaEvidenciaLavado, urlFirmada?: string): EvidenciaLavadoGuardada {
     return {
       id: f.id,
@@ -172,13 +188,13 @@ export class SupabaseEvidenciasLavadoRepositorio extends EvidenciasLavadoReposit
   private async generarUrlFirmada(archivoPath: string): Promise<string> {
     if (!archivoPath) return archivoPath;
 
-    let ruta = archivoPath;
-    const matchStorage = archivoPath.match(
-      /\/storage\/v1\/object\/(?:public|sign)\/(?:evidencias_lavado|evidencias-lavado|evidencias-verificaciones)\/(.+)$/,
-    );
-    if (matchStorage && matchStorage[1]) {
-      ruta = decodeURIComponent(matchStorage[1].split('?')[0]);
-    } else if (archivoPath.startsWith('http://') || archivoPath.startsWith('https://')) {
+    // Rechazar secuencias de path traversal o URLs externas
+    if (
+      archivoPath.includes('..') ||
+      archivoPath.includes('//') ||
+      archivoPath.startsWith('http://') ||
+      archivoPath.startsWith('https://')
+    ) {
       return archivoPath;
     }
 
@@ -189,18 +205,10 @@ export class SupabaseEvidenciasLavadoRepositorio extends EvidenciasLavadoReposit
     try {
       const { data, error } = await this.admin.storage
         .from('evidencias_lavado')
-        .createSignedUrl(ruta, 3600);
+        .createSignedUrl(archivoPath, 3600);
 
       if (!error && data?.signedUrl) {
         return data.signedUrl;
-      }
-
-      const { data: fallbackData, error: fallbackError } = await this.admin.storage
-        .from('evidencias-verificaciones')
-        .createSignedUrl(ruta, 3600);
-
-      if (!fallbackError && fallbackData?.signedUrl) {
-        return fallbackData.signedUrl;
       }
 
       return archivoPath;
