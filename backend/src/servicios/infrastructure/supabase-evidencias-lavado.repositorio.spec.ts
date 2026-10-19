@@ -7,12 +7,24 @@ vi.mock('@supabase/supabase-js', () => ({ createClient: vi.fn() }));
 
 describe('SupabaseEvidenciasLavadoRepositorio', () => {
   let mockFrom: ReturnType<typeof vi.fn>;
+  let mockStorageFrom: ReturnType<typeof vi.fn>;
+  let mockCreateSignedUrl: ReturnType<typeof vi.fn>;
   let repo: SupabaseEvidenciasLavadoRepositorio;
 
   beforeEach(() => {
     vi.clearAllMocks();
     mockFrom = vi.fn();
-    vi.mocked(createClient).mockReturnValue({ from: mockFrom } as never);
+    mockCreateSignedUrl = vi.fn().mockResolvedValue({
+      data: { signedUrl: 'https://test.supabase.co/storage/v1/object/sign/evidencias_lavado/signed-foto.jpg?token=abc' },
+      error: null,
+    });
+    mockStorageFrom = vi.fn().mockReturnValue({
+      createSignedUrl: mockCreateSignedUrl,
+    });
+    vi.mocked(createClient).mockReturnValue({
+      from: mockFrom,
+      storage: { from: mockStorageFrom },
+    } as never);
     const config = {
       getOrThrow: vi.fn((key: string) => (key === 'SUPABASE_URL' ? 'https://test.supabase.co' : 'key-123')),
     } as unknown as ConfigService;
@@ -72,6 +84,7 @@ describe('SupabaseEvidenciasLavadoRepositorio', () => {
         servicioId: 'srv-1',
         tipo: 'foto',
         archivoUrl: 'https://storage.supabase.co/foto1.jpg',
+        archivoPath: 'https://storage.supabase.co/foto1.jpg',
         nota: 'Foto frontal',
         subidoPor: 'user-1',
         publicado: true,
@@ -106,19 +119,20 @@ describe('SupabaseEvidenciasLavadoRepositorio', () => {
 
       expect(res.id).toBe('evi-99');
       expect(res.tipo).toBe('video');
+      expect(res.archivoPath).toBe('https://storage.supabase.co/video.mp4');
     });
   });
 
   describe('listarPorServicio', () => {
-    it('consulta y ordena las evidencias de un servicio', async () => {
+    it('consulta y mapea evidencias generando URLs firmadas temporales (1 hora)', async () => {
       const mockOrder = vi.fn().mockResolvedValue({
         data: [
           {
             id: 'evi-1',
             servicio_id: 'srv-1',
             tipo: 'foto',
-            archivo_url: 'https://storage.supabase.co/foto1.jpg',
-            nota: 'Foto 1',
+            archivo_url: 'servicios/srv-1/12345.jpg',
+            nota: 'Foto en bahía',
             subido_por: 'user-1',
             publicado: true,
             created_at: '2026-10-17T18:00:00Z',
@@ -135,7 +149,11 @@ describe('SupabaseEvidenciasLavadoRepositorio', () => {
       expect(mockFrom).toHaveBeenCalledWith('evidencias_lavado');
       expect(mockEq).toHaveBeenCalledWith('servicio_id', 'srv-1');
       expect(mockOrder).toHaveBeenCalledWith('created_at', { ascending: true });
+      expect(mockStorageFrom).toHaveBeenCalledWith('evidencias_lavado');
+      expect(mockCreateSignedUrl).toHaveBeenCalledWith('servicios/srv-1/12345.jpg', 3600);
       expect(res).toHaveLength(1);
+      expect(res[0].archivoUrl).toContain('signed-foto.jpg?token=abc');
+      expect(res[0].archivoPath).toBe('servicios/srv-1/12345.jpg');
     });
   });
 

@@ -98,7 +98,14 @@ describe('conductor-lavadero.api', () => {
       const res = await iniciarLavadoServicio('srv-456', evidencias);
 
       expect(api.post).toHaveBeenCalledWith('/servicios/srv-456/iniciar-lavado', {
-        evidencias,
+        evidencias: [
+          {
+            archivoPath: 'https://storage.supabase.co/bucket/foto1.jpg',
+            archivoUrl: 'https://storage.supabase.co/bucket/foto1.jpg',
+            tipo: 'foto',
+            nota: 'Vehículo en bahía 1',
+          },
+        ],
       });
       expect(res).toEqual({
         resultado: 'cambiado',
@@ -132,6 +139,7 @@ describe('conductor-lavadero.api', () => {
       });
 
       expect(api.post).toHaveBeenCalledWith('/servicios/srv-456/evidencia-adicional', {
+        archivoPath: mockEvidencia.archivoUrl,
         archivoUrl: mockEvidencia.archivoUrl,
         tipo: 'video',
         nota: 'Lavado de llantas',
@@ -155,6 +163,7 @@ describe('conductor-lavadero.api', () => {
       });
 
       expect(api.post).toHaveBeenCalledWith('/servicios/srv-456/finalizar-lavado', {
+        archivoPath: 'https://storage.supabase.co/bucket/final.jpg',
         archivoUrl: 'https://storage.supabase.co/bucket/final.jpg',
         fotoFinalUrl: 'https://storage.supabase.co/bucket/final.jpg',
         tipo: 'foto',
@@ -239,7 +248,7 @@ describe('conductor-lavadero.api', () => {
       expect(arrayBuffer.byteLength).toBe(11);
     });
 
-    it('subirEvidenciaLavadero sube foto a Supabase Storage con ArrayBuffer y contentType image/jpeg', async () => {
+    it('subirEvidenciaLavadero sube foto a Supabase Storage con ArrayBuffer y retorna la ruta en bucket (path)', async () => {
       vi.mocked(ImageManipulator.manipulateAsync).mockResolvedValue({
         uri: 'file:///cache/opt.jpg',
         width: 1200,
@@ -248,49 +257,41 @@ describe('conductor-lavadero.api', () => {
       vi.mocked(FileSystem.readAsStringAsync).mockResolvedValue('SGVsbG8=');
 
       const mockUpload = vi.fn().mockResolvedValue({ data: { path: 'path' }, error: null });
-      const mockGetPublicUrl = vi.fn().mockReturnValue({
-        data: { publicUrl: 'https://storage.supabase.co/public/foto.jpg' },
-      });
 
       const mockSupabase = {
         storage: {
           from: vi.fn().mockReturnValue({
             upload: mockUpload,
-            getPublicUrl: mockGetPublicUrl,
           }),
         },
       };
       vi.mocked(obtenerSupabase).mockReturnValue(mockSupabase as any);
 
-      const url = await subirEvidenciaLavadero('srv-123', 'file:///cache/raw.jpg', 'foto');
+      const path = await subirEvidenciaLavadero('srv-123', 'file:///cache/raw.jpg', 'foto');
 
       expect(mockUpload).toHaveBeenCalledWith(
         expect.stringContaining('servicios/srv-123/'),
         expect.any(ArrayBuffer),
         expect.objectContaining({ contentType: 'image/jpeg' }),
       );
-      expect(url).toBe('https://storage.supabase.co/public/foto.jpg');
+      expect(path).toMatch(/^servicios\/srv-123\/\d+_[a-z0-9]+\.jpg$/);
     });
 
-    it('subirEvidenciaLavadero sube video sin manipular imagen y con contentType video/mp4', async () => {
+    it('subirEvidenciaLavadero sube video sin manipular imagen y retorna la ruta en bucket (path)', async () => {
       vi.mocked(FileSystem.readAsStringAsync).mockResolvedValue('AAAA');
 
       const mockUpload = vi.fn().mockResolvedValue({ data: { path: 'path' }, error: null });
-      const mockGetPublicUrl = vi.fn().mockReturnValue({
-        data: { publicUrl: 'https://storage.supabase.co/public/video.mp4' },
-      });
 
       const mockSupabase = {
         storage: {
           from: vi.fn().mockReturnValue({
             upload: mockUpload,
-            getPublicUrl: mockGetPublicUrl,
           }),
         },
       };
       vi.mocked(obtenerSupabase).mockReturnValue(mockSupabase as any);
 
-      const url = await subirEvidenciaLavadero('srv-123', 'file:///cache/clip.mp4', 'video');
+      const path = await subirEvidenciaLavadero('srv-123', 'file:///cache/clip.mp4', 'video');
 
       expect(ImageManipulator.manipulateAsync).not.toHaveBeenCalled();
       expect(mockUpload).toHaveBeenCalledWith(
@@ -298,7 +299,24 @@ describe('conductor-lavadero.api', () => {
         expect.any(ArrayBuffer),
         expect.objectContaining({ contentType: 'video/mp4' }),
       );
-      expect(url).toBe('https://storage.supabase.co/public/video.mp4');
+      expect(path).toMatch(/^servicios\/srv-123\/\d+_[a-z0-9]+\.mp4$/);
+    });
+
+    it('subirEvidenciaLavadero lanza excepción si fallan las subidas a Storage', async () => {
+      vi.mocked(FileSystem.readAsStringAsync).mockResolvedValue('AAAA');
+      const mockUpload = vi.fn().mockResolvedValue({ data: null, error: new Error('RLS Error') });
+      const mockSupabase = {
+        storage: {
+          from: vi.fn().mockReturnValue({
+            upload: mockUpload,
+          }),
+        },
+      };
+      vi.mocked(obtenerSupabase).mockReturnValue(mockSupabase as any);
+
+      await expect(
+        subirEvidenciaLavadero('srv-123', 'file:///cache/clip.mp4', 'video'),
+      ).rejects.toThrow('No se pudo subir la evidencia al servidor de almacenamiento. Intente nuevamente.');
     });
   });
 

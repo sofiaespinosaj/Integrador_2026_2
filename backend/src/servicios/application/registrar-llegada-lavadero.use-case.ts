@@ -7,13 +7,18 @@ export interface SolicitudLlegadaLavadero {
   conductorUserId: string;
 }
 
+export interface ResultadoLlegadaLavadero extends ResultadoCambioDeEstado {
+  timestamp: string;
+  fechaHoraIngreso: string;
+}
+
 @Injectable()
 export class RegistrarLlegadaLavaderoUseCase {
   private readonly logger = new Logger(RegistrarLlegadaLavaderoUseCase.name);
 
   constructor(private readonly cambiarEstado: CambiarEstadoServicioUseCase) {}
 
-  async execute(solicitud: SolicitudLlegadaLavadero): Promise<ResultadoCambioDeEstado> {
+  async execute(solicitud: SolicitudLlegadaLavadero): Promise<ResultadoLlegadaLavadero> {
     const res = await this.cambiarEstado.execute({
       servicioId: solicitud.servicioId,
       estadoEsperado: 'en_camino_lavadero',
@@ -22,10 +27,16 @@ export class RegistrarLlegadaLavaderoUseCase {
       actorId: solicitud.conductorUserId,
     });
 
+    const timestamp = new Date().toISOString();
+
     this.logger.log(
-      `Conductor ${solicitud.conductorUserId} registró llegada al lavadero para el servicio ${solicitud.servicioId} (resultado: ${res.resultado})`,
+      `Conductor ${solicitud.conductorUserId} registró llegada al lavadero para el servicio ${solicitud.servicioId} (resultado: ${res.resultado}, timestamp: ${timestamp})`,
     );
 
-    return res;
+    return {
+      ...res,
+      timestamp,
+      fechaHoraIngreso: timestamp,
+    };
   }
 }

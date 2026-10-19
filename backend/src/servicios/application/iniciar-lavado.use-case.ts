@@ -45,7 +45,7 @@ export class IniciarLavadoUseCase {
       solicitud.evidencias.map((e) => ({
         servicioId: solicitud.servicioId,
         tipo: e.tipo ?? 'foto',
-        archivoUrl: e.archivoUrl,
+        archivoUrl: (e.archivoPath || e.archivoUrl)!,
         nota: e.nota ?? null,
         subidoPor: solicitud.conductorUserId,
         publicado: true,

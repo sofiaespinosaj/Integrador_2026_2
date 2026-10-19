@@ -58,6 +58,22 @@ describe('PantallaDetalleServicioConductor y migración de UI (HU16)', () => {
     expect(codigoPantalla).toContain("accionSiguiente && servicio.estado !== 'en_camino_lavadero'");
   });
 
+  it('muestra el badge con la hora de ingreso confirmado en la tarjeta del lavadero aliado', () => {
+    expect(codigoPantalla).toContain('✓ Ingreso confirmado:');
+    expect(codigoPantalla).toContain('mostrarIngresoLavadero');
+    expect(codigoPantalla).toContain('horaIngresoTexto');
+  });
+
+  it('pasa la prop tipo a ModalPreviewEvidencia para condicionar la vista entre foto y video', () => {
+    expect(codigoPantalla).toContain('tipo={tipoEvidenciaPendiente}');
+  });
+
+  it('integra el ModalVisorEvidencias con miniaturas touchables y botón permanente Ver evidencias cargadas', () => {
+    expect(codigoPantalla).toContain('<ModalVisorEvidencias');
+    expect(codigoPantalla).toContain('handleAbrirVisorEvidencias');
+    expect(codigoPantalla).toContain('Ver evidencias cargadas');
+  });
+
   it('No contiene anidamientos ilegales de TouchableOpacity dentro de otros TouchableOpacity', () => {
     // Busca patrones ilegales de anidamiento de TouchableOpacity
     const touchablesAnidados = /<TouchableOpacity[\s\S]*?<TouchableOpacity/g.test(

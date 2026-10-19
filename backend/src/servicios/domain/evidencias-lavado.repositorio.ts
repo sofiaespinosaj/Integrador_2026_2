@@ -12,6 +12,7 @@ export interface EvidenciaLavadoGuardada {
   servicioId: string;
   tipo: string;
   archivoUrl: string;
+  archivoPath?: string;
   nota: string | null;
   subidoPor: string | null;
   publicado: boolean;

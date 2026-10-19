@@ -18,6 +18,7 @@ import { useTransicionServicio } from '../application/useTransicionServicio';
 import { useGeolocalizacionConductor } from '../application/useGeolocalizacionConductor';
 import { consultarRutaMapbox } from '@/features/servicios/infrastructure/mapbox-directions';
 import { ModalPreviewEvidencia } from './ModalPreviewEvidencia';
+import { ModalVisorEvidencias } from './ModalVisorEvidencias';
 import {
   capturarFotoEvidencia,
   seleccionarFotoEvidencia,
@@ -128,6 +129,18 @@ export function PantallaDetalleServicioConductor({
     'iniciar_lavado' | 'evidencia_adicional' | 'finalizar_lavado' | null
   >(null);
   const [tipoEvidenciaPendiente, setTipoEvidenciaPendiente] = React.useState<'foto' | 'video'>('foto');
+
+  // HU16: Timestamp de ingreso al lavadero aliado
+  const [horaIngresoLavadero, setHoraIngresoLavadero] = React.useState<string | null>(null);
+
+  // Visor interactivo de evidencias a pantalla completa
+  const [modalVisorVisible, setModalVisorVisible] = React.useState(false);
+  const [indiceVisorEvidencias, setIndiceVisorEvidencias] = React.useState(0);
+
+  const handleAbrirVisorEvidencias = (indice: number = 0) => {
+    setIndiceVisorEvidencias(indice);
+    setModalVisorVisible(true);
+  };
 
   // Activar GPS automáticamente al entrar a la pantalla si el servicio está en ruta
   React.useEffect(() => {
@@ -290,7 +303,10 @@ export function PantallaDetalleServicioConductor({
   const handleRegistrarLlegadaLavadero = async () => {
     setEjecutandoAccion(true);
     try {
-      await registrarLlegadaLavadero(servicio.id);
+      const res = await registrarLlegadaLavadero(servicio.id);
+      if (res.fechaHoraIngreso || res.timestamp) {
+        setHoraIngresoLavadero(res.fechaHoraIngreso || res.timestamp || new Date().toISOString());
+      }
       Alert.alert(
         '¡Llegada confirmada!',
         'Has registrado tu llegada al lavadero aliado. Ahora procede a tomar la fotografía de evidencia para iniciar el lavado.',
@@ -441,16 +457,18 @@ export function PantallaDetalleServicioConductor({
     if (!fotoCapturadaUri || !accionEvidenciaPendiente) return;
     setSubiendoEvidencia(true);
     try {
-      const urlPublica = await subirEvidenciaLavadero(servicio.id, fotoCapturadaUri, tipoEvidenciaPendiente);
+      const rutaArchivo = await subirEvidenciaLavadero(servicio.id, fotoCapturadaUri, tipoEvidenciaPendiente);
 
       if (accionEvidenciaPendiente === 'iniciar_lavado') {
         await iniciarLavadoServicio(servicio.id, [
           {
-            archivoUrl: urlPublica,
+            archivoPath: rutaArchivo,
+            archivoUrl: rutaArchivo,
             tipo: 'foto',
             nota: 'Vehículo recibido en lavadero aliado',
           },
         ]);
+        consultarEvidenciasLavado(servicio.id).then(setEvidencias).catch(() => {});
         Alert.alert('¡Lavado iniciado!', 'El servicio ha cambiado a estado de lavado en proceso.');
         setModalPreviewVisible(false);
         setFotoCapturadaUri(null);
@@ -462,7 +480,8 @@ export function PantallaDetalleServicioConductor({
             ? `Video de lavado #${totalVideos + 1}`
             : `Fotografía de lavado #${totalFotos + 1}`;
         const res = await registrarEvidenciaAdicional(servicio.id, {
-          archivoUrl: urlPublica,
+          archivoPath: rutaArchivo,
+          archivoUrl: rutaArchivo,
           tipo: tipoEvidenciaPendiente,
           nota,
         });
@@ -476,10 +495,12 @@ export function PantallaDetalleServicioConductor({
         setAccionEvidenciaPendiente(null);
       } else if (accionEvidenciaPendiente === 'finalizar_lavado') {
         await finalizarLavadoServicio(servicio.id, {
-          archivoUrl: urlPublica,
+          archivoPath: rutaArchivo,
+          archivoUrl: rutaArchivo,
           tipo: 'foto',
           nota: 'Vehículo terminado - Listo para entrega',
         });
+        consultarEvidenciasLavado(servicio.id).then(setEvidencias).catch(() => {});
         Alert.alert(
           '¡Lavado completado!',
           'El lavado ha sido finalizado exitosamente. Ya puedes iniciar el viaje de regreso para entregar el vehículo al cliente.',
@@ -522,6 +543,26 @@ export function PantallaDetalleServicioConductor({
         hour12: true,
       })
     : '';
+
+  // Formato para timestamp de llegada al lavadero aliado (HU16)
+  const formatearHoraIngreso = (fechaIso?: string | null) => {
+    if (!fechaIso) return '';
+    try {
+      const d = new Date(fechaIso);
+      return isNaN(d.getTime())
+        ? ''
+        : d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: true });
+    } catch {
+      return '';
+    }
+  };
+
+  const estadosIngresoLavadero = ['en_lavadero', 'lavado_en_proceso', 'lavado_terminado'];
+  const mostrarIngresoLavadero = estadosIngresoLavadero.includes(servicio.estado);
+  const horaIngresoTexto =
+    formatearHoraIngreso(horaIngresoLavadero) ||
+    formatearHoraIngreso(servicio.created_at) ||
+    'Confirmado';
 
   return (
     <FondoLavado
@@ -662,6 +703,14 @@ export function PantallaDetalleServicioConductor({
             <Text style={styles.etiquetaPuntoLavadero}>2. Lavadero aliado de destino</Text>
             <Text style={styles.nombreLavaderoRuta}>{lavadero.nombre}</Text>
             <Text style={styles.direccionPunto}>{lavadero.direccion}</Text>
+            {mostrarIngresoLavadero ? (
+              <View style={styles.badgeIngresoConfirmado}>
+                <MaterialCommunityIcons name="check-circle" size={13} color="#059669" />
+                <Text style={styles.textoBadgeIngreso}>
+                  ✓ Ingreso confirmado: {horaIngresoTexto}
+                </Text>
+              </View>
+            ) : null}
           </View>
         </View>
 
@@ -840,8 +889,15 @@ export function PantallaDetalleServicioConductor({
             <View style={styles.contenedorMiniGaleria}>
               <Text style={styles.subtituloGaleria}>Evidencias registradas ({evidencias.length}):</Text>
               <View style={styles.filaMiniGaleria}>
-                {evidencias.map((item) => (
-                  <View key={item.id} style={styles.tarjetaMiniaturaEvidencia}>
+                {evidencias.map((item, index) => (
+                  <TouchableOpacity
+                    key={item.id}
+                    style={styles.tarjetaMiniaturaEvidencia}
+                    onPress={() => handleAbrirVisorEvidencias(index)}
+                    activeOpacity={0.8}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Ver evidencia ${index + 1}`}
+                  >
                     {item.tipo === 'video' ? (
                       <View style={styles.miniaturaVideo}>
                         <MaterialCommunityIcons name="play-circle" size={26} color="#7C3AED" />
@@ -858,7 +914,7 @@ export function PantallaDetalleServicioConductor({
                     <Text style={styles.notaMiniatura} numberOfLines={1}>
                       {item.nota || (item.tipo === 'video' ? 'Video' : 'Foto')}
                     </Text>
-                  </View>
+                  </TouchableOpacity>
                 ))}
               </View>
             </View>
@@ -893,8 +949,15 @@ export function PantallaDetalleServicioConductor({
               <Text style={styles.tituloSeccion}>Evidencias del Lavado Realizado ({evidencias.length})</Text>
             </View>
             <View style={styles.filaMiniGaleria}>
-              {evidencias.map((item) => (
-                <View key={item.id} style={styles.tarjetaMiniaturaEvidencia}>
+              {evidencias.map((item, index) => (
+                <TouchableOpacity
+                  key={item.id}
+                  style={styles.tarjetaMiniaturaEvidencia}
+                  onPress={() => handleAbrirVisorEvidencias(index)}
+                  activeOpacity={0.8}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Ver evidencia ${index + 1}`}
+                >
                   {item.tipo === 'video' ? (
                     <View style={styles.miniaturaVideo}>
                       <MaterialCommunityIcons name="play-circle" size={26} color="#7C3AED" />
@@ -911,9 +974,23 @@ export function PantallaDetalleServicioConductor({
                   <Text style={styles.notaMiniatura} numberOfLines={1}>
                     {item.nota || (item.tipo === 'video' ? 'Video' : 'Foto')}
                   </Text>
-                </View>
+                </TouchableOpacity>
               ))}
             </View>
+
+            {/* Botón secundario permanente para consultar el historial en el visor */}
+            {evidencias.length > 0 ? (
+              <TouchableOpacity
+                style={styles.botonVerEvidenciasSecundario}
+                onPress={() => handleAbrirVisorEvidencias(0)}
+                activeOpacity={0.85}
+                accessibilityRole="button"
+                accessibilityLabel="Ver evidencias cargadas"
+              >
+                <MaterialCommunityIcons name="image-multiple-outline" size={18} color="#0284C7" />
+                <Text style={styles.textoBotonVerEvidencias}>Ver evidencias cargadas</Text>
+              </TouchableOpacity>
+            ) : null}
           </View>
         )}
 
@@ -952,6 +1029,7 @@ export function PantallaDetalleServicioConductor({
         fotoUri={fotoCapturadaUri}
         subiendo={subiendoEvidencia}
         placaVehiculo={vehiculo.placa}
+        tipo={tipoEvidenciaPendiente}
         onRepetir={async () => {
           if (tipoEvidenciaPendiente === 'video') {
             await handleGrabarVideoAdicional();
@@ -966,6 +1044,14 @@ export function PantallaDetalleServicioConductor({
           setFotoCapturadaUri(null);
           setAccionEvidenciaPendiente(null);
         }}
+      />
+
+      {/* Visor interactivo a pantalla completa de evidencias cargadas */}
+      <ModalVisorEvidencias
+        visible={modalVisorVisible}
+        evidencias={evidencias}
+        indiceInicial={indiceVisorEvidencias}
+        onCerrar={() => setModalVisorVisible(false)}
       />
     </FondoLavado>
   );
@@ -1404,6 +1490,24 @@ const styles = StyleSheet.create({
     color: colores.texto,
     marginTop: 2,
   },
+  badgeIngresoConfirmado: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: '#ECFDF5',
+    borderWidth: 1,
+    borderColor: '#A7F3D0',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 8,
+    alignSelf: 'flex-start',
+    marginTop: 6,
+  },
+  textoBadgeIngreso: {
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: '#065F46',
+  },
   etiquetaPuntoEntrega: {
     fontSize: 11.5,
     fontWeight: '700',
@@ -1500,5 +1604,22 @@ const styles = StyleSheet.create({
   },
   textoSimuladorGpsActivo: {
     color: '#DC2626',
+  },
+  botonVerEvidenciasSecundario: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    backgroundColor: '#E0F2FE',
+    borderWidth: 1,
+    borderColor: '#BAE6FD',
+    borderRadius: 10,
+    height: 44,
+    marginTop: 14,
+  },
+  textoBotonVerEvidencias: {
+    color: '#0284C7',
+    fontSize: 13.5,
+    fontWeight: '700',
   },
 });

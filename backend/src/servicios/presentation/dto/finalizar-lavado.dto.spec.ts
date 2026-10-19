@@ -49,13 +49,18 @@ describe('FinalizarLavadoDto', () => {
     expect(dto.tipo).toBe('foto');
   });
 
-  it('rechaza si falta la fotografía final (ni archivoUrl ni fotoFinalUrl)', async () => {
-    expect(await mensajeDe({})).toBe('La fotografía final de entrega es obligatoria');
+  it('acepta un archivoPath relativo válido con nota', async () => {
+    const dto = await validar({
+      archivoPath: 'servicios/srv-123/123456_abc.jpg',
+      nota: 'Vehículo listo y seco',
+    });
+    expect(dto.archivoPath).toBe('servicios/srv-123/123456_abc.jpg');
+    expect(dto.nota).toBe('Vehículo listo y seco');
   });
 
-  it('rechaza si la URL de foto final no es válida', async () => {
-    expect(await mensajeDe({ archivoUrl: 'no-es-url.jpg' })).toBe(
-      'La URL de la fotografía final debe ser válida',
+  it('rechaza si la ruta de fotografía final tiene extensión no permitida (ej: .pdf)', async () => {
+    expect(await mensajeDe({ archivoPath: 'servicios/srv-123/documento.pdf' })).toBe(
+      'Formato de fotografía no permitido. Solo se admiten imágenes (JPG, PNG, WEBP)',
     );
   });
 

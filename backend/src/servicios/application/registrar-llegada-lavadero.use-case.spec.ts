@@ -30,10 +30,12 @@ describe('RegistrarLlegadaLavaderoUseCase', () => {
       conductorUserId: CONDUCTOR_USER_ID,
     });
 
-    expect(resultado).toEqual({
+    expect(resultado).toMatchObject({
       resultado: 'cambiado',
       estado: 'en_lavadero',
     });
+    expect(resultado.timestamp).toBeDefined();
+    expect(resultado.fechaHoraIngreso).toBeDefined();
     expect(cambiarEstado.execute).toHaveBeenCalledWith({
       servicioId: SERVICIO_ID,
       estadoEsperado: 'en_camino_lavadero',

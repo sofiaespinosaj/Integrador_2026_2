@@ -38,14 +38,18 @@ describe('EvidenciaAdicionalDto', () => {
     expect(dto.tipo).toBe('video');
   });
 
-  it('rechaza si falta la URL', async () => {
-    expect(await mensajeDe({ tipo: 'foto' })).toBe('La URL de la evidencia es obligatoria');
+  it('acepta una foto con archivoPath relativo y nota', async () => {
+    const dto = await validar({
+      archivoPath: 'servicios/srv-1/foto1.jpg',
+      tipo: 'foto',
+      nota: 'Foto con path relativo',
+    });
+    expect(dto.archivoPath).toBe('servicios/srv-1/foto1.jpg');
+    expect(dto.tipo).toBe('foto');
   });
 
-  it('rechaza si la URL no es válida', async () => {
-    expect(await mensajeDe({ archivoUrl: 'invalido.jpg', tipo: 'foto' })).toBe(
-      'La URL de la evidencia debe ser válida',
-    );
+  it('rechaza si falta la evidencia', async () => {
+    expect(await mensajeDe({ tipo: 'foto' })).toBe('La evidencia es obligatoria');
   });
 
   it('rechaza si la extensión no es permitida (ej: .exe o .pdf)', async () => {

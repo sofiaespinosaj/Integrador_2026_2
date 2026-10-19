@@ -1,15 +1,24 @@
 import { Transform } from 'class-transformer';
-import { IsIn, IsNotEmpty, IsOptional, IsString, IsUrl, Matches, MaxLength } from 'class-validator';
+import { IsIn, IsNotEmpty, IsOptional, IsString, Matches, MaxLength, ValidateIf } from 'class-validator';
 
 const recortar = ({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() : value);
 
 export class EvidenciaAdicionalDto {
-  @IsUrl({ require_protocol: true }, { message: 'La URL de la evidencia debe ser válida' })
+  @ValidateIf((o) => !o.archivoUrl)
+  @IsString({ message: 'La ruta de la evidencia debe ser texto' })
   @Matches(/\.(jpg|jpeg|png|webp|mp4|mov)(\?.*)?$/i, {
     message: 'Formato de archivo no permitido. Solo se admiten imágenes (JPG, PNG, WEBP) o videos (MP4, MOV)',
   })
-  @IsNotEmpty({ message: 'La URL de la evidencia es obligatoria' })
-  archivoUrl!: string;
+  @IsNotEmpty({ message: 'La evidencia es obligatoria' })
+  archivoPath?: string;
+
+  @ValidateIf((o) => !o.archivoPath)
+  @IsString({ message: 'La ruta o URL de la evidencia debe ser texto' })
+  @Matches(/\.(jpg|jpeg|png|webp|mp4|mov)(\?.*)?$/i, {
+    message: 'Formato de archivo no permitido. Solo se admiten imágenes (JPG, PNG, WEBP) o videos (MP4, MOV)',
+  })
+  @IsNotEmpty({ message: 'La evidencia es obligatoria' })
+  archivoUrl?: string;
 
   @IsIn(['foto', 'video'], { message: 'El tipo de evidencia debe ser "foto" o "video"' })
   @IsNotEmpty({ message: 'El tipo de evidencia es obligatorio' })

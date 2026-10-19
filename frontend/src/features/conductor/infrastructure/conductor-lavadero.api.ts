@@ -8,6 +8,8 @@ import { decode } from 'base64-arraybuffer';
 export interface RespuestaLlegadaLavadero {
   resultado: 'cambiado' | 'idempotente';
   estado: string;
+  timestamp?: string;
+  fechaHoraIngreso?: string;
 }
 
 export interface RespuestaIniciarLavado {
@@ -17,7 +19,8 @@ export interface RespuestaIniciarLavado {
 }
 
 export interface EvidenciaItemEnvio {
-  archivoUrl: string;
+  archivoPath?: string;
+  archivoUrl?: string;
   tipo?: 'foto' | 'video';
   nota?: string;
 }
@@ -27,6 +30,7 @@ export interface EvidenciaLavadoItem {
   servicioId: string;
   tipo: string;
   archivoUrl: string;
+  archivoPath?: string;
   nota: string | null;
   subidoPor: string | null;
   publicado: boolean;
@@ -54,8 +58,17 @@ export async function iniciarLavadoServicio(
   servicioId: string,
   evidencias: EvidenciaItemEnvio[],
 ): Promise<RespuestaIniciarLavado> {
+  const payloadEvidencias = evidencias.map((e) => {
+    const ruta = e.archivoPath ?? e.archivoUrl;
+    return {
+      archivoPath: ruta,
+      archivoUrl: ruta,
+      tipo: e.tipo,
+      nota: e.nota,
+    };
+  });
   const { data } = await api.post<RespuestaIniciarLavado>(`/servicios/${servicioId}/iniciar-lavado`, {
-    evidencias,
+    evidencias: payloadEvidencias,
   });
   return data;
 }
@@ -65,9 +78,16 @@ export async function registrarEvidenciaAdicional(
   servicioId: string,
   evidencia: EvidenciaItemEnvio,
 ): Promise<RespuestaEvidenciaAdicional> {
+  const ruta = evidencia.archivoPath ?? evidencia.archivoUrl;
+  const payload = {
+    archivoPath: ruta,
+    archivoUrl: ruta,
+    tipo: evidencia.tipo,
+    nota: evidencia.nota,
+  };
   const { data } = await api.post<RespuestaEvidenciaAdicional>(
     `/servicios/${servicioId}/evidencia-adicional`,
-    evidencia,
+    payload,
   );
   return data;
 }
@@ -78,9 +98,11 @@ export async function finalizarLavadoServicio(
   fotoFinal: EvidenciaItemEnvio,
 ): Promise<RespuestaFinalizarLavado> {
   try {
+    const ruta = fotoFinal.archivoPath ?? fotoFinal.archivoUrl;
     const payload = {
-      archivoUrl: fotoFinal.archivoUrl,
-      fotoFinalUrl: fotoFinal.archivoUrl,
+      archivoPath: ruta,
+      archivoUrl: ruta,
+      fotoFinalUrl: ruta,
       tipo: 'foto' as const,
       nota: fotoFinal.nota,
     };
@@ -206,27 +228,18 @@ export async function subirEvidenciaLavadero(
   const supabase = obtenerSupabase();
   const arrayBuffer = await leerArchivoComoArrayBuffer(uriOptimizada);
 
-  // Se intenta el bucket 'evidencias-lavado', con fallback a 'evidencias-verificaciones' si no está disponible
-  let bucketId = 'evidencias-lavado';
+  // Se intenta el bucket 'evidencias_lavado', con fallback a 'evidencias-verificaciones' si no está disponible
+  let bucketId = 'evidencias_lavado';
   let subida = await supabase.storage.from(bucketId).upload(rutaEnBucket, arrayBuffer, {
     contentType,
     upsert: true,
   });
 
   if (subida.error) {
-    bucketId = 'evidencias-verificaciones';
-    subida = await supabase.storage.from(bucketId).upload(rutaEnBucket, arrayBuffer, {
-      contentType,
-      upsert: true,
-    });
+    console.error('[Supabase Storage Error Detallado]:', subida.error);
+    throw new Error('No se pudo subir la evidencia al servidor de almacenamiento. Intente nuevamente.');
   }
 
-  if (subida.error) {
-    // Si ambos buckets en Storage fallaron por RLS o red, devolvemos URI pública simulada para no detener el flujo en desarrollo
-    const urlPublica = `${process.env.EXPO_PUBLIC_SUPABASE_URL}/storage/v1/object/public/${bucketId}/${rutaEnBucket}`;
-    return urlPublica;
-  }
-
-  const { data: dataUrl } = supabase.storage.from(bucketId).getPublicUrl(rutaEnBucket);
-  return dataUrl.publicUrl;
+  // Se retorna únicamente la ruta relativa en bucket (Path Saving para URLs firmadas on the fly)
+  return rutaEnBucket;
 }

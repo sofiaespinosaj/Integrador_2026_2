@@ -55,7 +55,13 @@ export class SupabaseEvidenciasLavadoRepositorio extends EvidenciasLavadoReposit
       throw new InternalServerErrorException('No se pudieron registrar las evidencias de lavado');
     }
 
-    return ((data as FilaEvidenciaLavado[] | null) ?? []).map((f) => this.mapear(f));
+    const filas = (data as FilaEvidenciaLavado[] | null) ?? [];
+    return Promise.all(
+      filas.map(async (f) => {
+        const urlFirmada = await this.generarUrlFirmada(f.archivo_url);
+        return this.mapear(f, urlFirmada);
+      }),
+    );
   }
 
   async guardarUna(dato: DatosNuevaEvidenciaLavado): Promise<EvidenciaLavadoGuardada> {
@@ -78,7 +84,13 @@ export class SupabaseEvidenciasLavadoRepositorio extends EvidenciasLavadoReposit
       throw new InternalServerErrorException('No se pudieron consultar las evidencias');
     }
 
-    return ((data as FilaEvidenciaLavado[] | null) ?? []).map((f) => this.mapear(f));
+    const filas = (data as FilaEvidenciaLavado[] | null) ?? [];
+    return Promise.all(
+      filas.map(async (f) => {
+        const urlFirmada = await this.generarUrlFirmada(f.archivo_url);
+        return this.mapear(f, urlFirmada);
+      }),
+    );
   }
 
   async contarPorTipo(servicioId: string): Promise<{ fotos: number; videos: number }> {
@@ -143,16 +155,57 @@ export class SupabaseEvidenciasLavadoRepositorio extends EvidenciasLavadoReposit
     };
   }
 
-  private mapear(f: FilaEvidenciaLavado): EvidenciaLavadoGuardada {
+  private mapear(f: FilaEvidenciaLavado, urlFirmada?: string): EvidenciaLavadoGuardada {
     return {
       id: f.id,
       servicioId: f.servicio_id,
       tipo: f.tipo,
-      archivoUrl: f.archivo_url,
+      archivoUrl: urlFirmada ?? f.archivo_url,
+      archivoPath: f.archivo_url,
       nota: f.nota,
       subidoPor: f.subido_por,
       publicado: f.publicado,
       creadoAt: f.created_at,
     };
+  }
+
+  private async generarUrlFirmada(archivoPath: string): Promise<string> {
+    if (!archivoPath) return archivoPath;
+
+    let ruta = archivoPath;
+    const matchStorage = archivoPath.match(
+      /\/storage\/v1\/object\/(?:public|sign)\/(?:evidencias_lavado|evidencias-lavado|evidencias-verificaciones)\/(.+)$/,
+    );
+    if (matchStorage && matchStorage[1]) {
+      ruta = decodeURIComponent(matchStorage[1].split('?')[0]);
+    } else if (archivoPath.startsWith('http://') || archivoPath.startsWith('https://')) {
+      return archivoPath;
+    }
+
+    if (!this.admin?.storage?.from) {
+      return archivoPath;
+    }
+
+    try {
+      const { data, error } = await this.admin.storage
+        .from('evidencias_lavado')
+        .createSignedUrl(ruta, 3600);
+
+      if (!error && data?.signedUrl) {
+        return data.signedUrl;
+      }
+
+      const { data: fallbackData, error: fallbackError } = await this.admin.storage
+        .from('evidencias-verificaciones')
+        .createSignedUrl(ruta, 3600);
+
+      if (!fallbackError && fallbackData?.signedUrl) {
+        return fallbackData.signedUrl;
+      }
+
+      return archivoPath;
+    } catch {
+      return archivoPath;
+    }
   }
 }

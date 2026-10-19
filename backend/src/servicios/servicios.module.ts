@@ -79,7 +79,6 @@ import { ReportesInicialModule } from '../reportes-inicial/reportes-inicial.modu
     // (pago y entrega → servicio_finalizado) llegará aquí.
     CambiarEstadoServicioUseCase,
     { provide: MotorEstadosGateway, useClass: SupabaseMotorEstadosGateway },
-    { provide: PRECONDICIONES_TRANSICION, useValue: [] },
     // HU16: llegada al lavadero, inicio de lavado, evidencias continuas y finalización
     RegistrarLlegadaLavaderoUseCase,
     IniciarLavadoUseCase,

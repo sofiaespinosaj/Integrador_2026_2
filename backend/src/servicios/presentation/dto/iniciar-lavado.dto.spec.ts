@@ -41,17 +41,25 @@ describe('IniciarLavadoDto', () => {
     expect(dto.evidencias[0].archivoUrl).toBe('https://storage.supabase.co/bucket/evidencia-2.jpg');
   });
 
+  it('acepta evidencias con archivoPath relativo', async () => {
+    const dto = await validar({
+      evidencias: [{ archivoPath: 'servicios/srv-1/evidencia.jpg' }],
+    });
+    expect(dto.evidencias).toHaveLength(1);
+    expect(dto.evidencias[0].archivoPath).toBe('servicios/srv-1/evidencia.jpg');
+  });
+
   it('rechaza si no se envían evidencias o la lista está vacía', async () => {
     expect(await mensajeDe({})).toBe('Las evidencias deben ser una lista');
     expect(await mensajeDe({ evidencias: [] })).toBe('Debes adjuntar al menos una fotografía de evidencia');
   });
 
-  it('rechaza si una evidencia no tiene URL válida', async () => {
+  it('rechaza si una evidencia no tiene formato permitido', async () => {
     expect(
       await mensajeDe({
-        evidencias: [{ archivoUrl: 'no-es-url' }],
+        evidencias: [{ archivoUrl: 'invalido.txt' }],
       }),
-    ).toBe('La URL de la evidencia debe ser válida');
+    ).toBe('Formato de archivo no permitido. Solo se admiten imágenes (JPG, PNG, WEBP) o videos (MP4, MOV)');
   });
 
   it('rechaza si el tipo de evidencia no es foto ni video', async () => {
