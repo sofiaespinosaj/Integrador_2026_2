@@ -19,8 +19,7 @@ export interface RespuestaIniciarLavado {
 }
 
 export interface EvidenciaItemEnvio {
-  archivoPath?: string;
-  archivoUrl?: string;
+  archivoPath: string;
   tipo?: 'foto' | 'video';
   nota?: string;
 }
@@ -29,8 +28,8 @@ export interface EvidenciaLavadoItem {
   id: string;
   servicioId: string;
   tipo: string;
-  archivoUrl: string;
-  archivoPath?: string;
+  archivoPath: string;
+  urlFirmada?: string;
   nota: string | null;
   subidoPor: string | null;
   publicado: boolean;
@@ -73,14 +72,11 @@ export async function iniciarLavadoServicio(
   servicioId: string,
   evidencias: EvidenciaItemEnvio[],
 ): Promise<RespuestaIniciarLavado> {
-  const payloadEvidencias = evidencias.map((e) => {
-    const ruta = e.archivoPath ?? e.archivoUrl;
-    return {
-      archivoPath: ruta,
-      tipo: e.tipo,
-      nota: e.nota,
-    };
-  });
+  const payloadEvidencias = evidencias.map((e) => ({
+    archivoPath: e.archivoPath,
+    tipo: e.tipo,
+    nota: e.nota,
+  }));
   const { data } = await api.post<RespuestaIniciarLavado>(`/servicios/${servicioId}/iniciar-lavado`, {
     evidencias: payloadEvidencias,
   });
@@ -92,9 +88,8 @@ export async function registrarEvidenciaAdicional(
   servicioId: string,
   evidencia: EvidenciaItemEnvio,
 ): Promise<RespuestaEvidenciaAdicional> {
-  const ruta = evidencia.archivoPath ?? evidencia.archivoUrl;
   const payload = {
-    archivoPath: ruta,
+    archivoPath: evidencia.archivoPath,
     tipo: evidencia.tipo,
     nota: evidencia.nota,
   };
@@ -111,9 +106,8 @@ export async function finalizarLavadoServicio(
   fotoFinal: EvidenciaItemEnvio,
 ): Promise<RespuestaFinalizarLavado> {
   try {
-    const ruta = fotoFinal.archivoPath ?? fotoFinal.archivoUrl;
     const payload = {
-      archivoPath: ruta,
+      archivoPath: fotoFinal.archivoPath,
       tipo: 'foto' as const,
       nota: fotoFinal.nota,
     };
@@ -230,15 +224,27 @@ export async function subirEvidenciaLavadero(
   tipo: 'foto' | 'video' = 'foto',
 ): Promise<string> {
   const esVideo = tipo === 'video';
-  const uriOptimizada = esVideo ? localUri : await optimizarEvidencia(localUri);
 
-  // Detección dinámica de extensiones para soportar .mov (iOS) y .mp4 (Android/Web)
-  const extensionDetectada = localUri.split('?')[0].split('.').pop()?.toLowerCase();
+  // Detección dinámica y validación estricta de extensiones antes de leer el archivo
+  const rutaLimpia = localUri.split('?')[0];
+  const nombreFichero = rutaLimpia.split('/').pop() ?? '';
+  const extensionDetectada = nombreFichero.includes('.')
+    ? nombreFichero.split('.').pop()?.toLowerCase()
+    : undefined;
+
+  if (esVideo) {
+    if (!extensionDetectada || !['mp4', 'mov'].includes(extensionDetectada)) {
+      throw new Error('Solo se permiten videos en formato MP4 o MOV');
+    }
+  }
+
   const esMov = extensionDetectada === 'mov';
   const extension = esVideo ? (esMov ? 'mov' : 'mp4') : 'jpg';
   const contentType = esVideo
     ? (esMov ? 'video/quicktime' : 'video/mp4')
     : 'image/jpeg';
+
+  const uriOptimizada = esVideo ? localUri : await optimizarEvidencia(localUri);
 
   const nombreArchivo = `${Date.now()}_${Math.random().toString(36).slice(2, 8)}.${extension}`;
   const rutaEnBucket = `servicios/${servicioId}/${nombreArchivo}`;

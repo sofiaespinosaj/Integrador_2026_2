@@ -18,38 +18,7 @@ const mensajeDe = async (cuerpo: unknown) => {
 };
 
 describe('FinalizarLavadoDto', () => {
-  it('acepta una URL de fotografía válida con nota y archivoUrl', async () => {
-    const dto = await validar({
-      archivoUrl: 'https://storage.supabase.co/bucket/final-1.jpg',
-      nota: 'Vehículo listo y seco',
-    });
-    expect(dto.archivoUrl).toBe('https://storage.supabase.co/bucket/final-1.jpg');
-    expect(dto.nota).toBe('Vehículo listo y seco');
-  });
-
-  it('acepta fotoFinalUrl con tipo "foto" y nota', async () => {
-    const dto = await validar({
-      fotoFinalUrl: 'https://storage.supabase.co/bucket/final-2.png',
-      tipo: 'foto',
-      nota: 'Listo para entrega',
-    });
-    expect(dto.fotoFinalUrl).toBe('https://storage.supabase.co/bucket/final-2.png');
-    expect(dto.tipo).toBe('foto');
-    expect(dto.nota).toBe('Listo para entrega');
-  });
-
-  it('acepta payload con archivoUrl, fotoFinalUrl y tipo foto simultáneamente', async () => {
-    const dto = await validar({
-      archivoUrl: 'https://storage.supabase.co/bucket/final-3.webp',
-      fotoFinalUrl: 'https://storage.supabase.co/bucket/final-3.webp',
-      tipo: 'foto',
-    });
-    expect(dto.archivoUrl).toBe('https://storage.supabase.co/bucket/final-3.webp');
-    expect(dto.fotoFinalUrl).toBe('https://storage.supabase.co/bucket/final-3.webp');
-    expect(dto.tipo).toBe('foto');
-  });
-
-  it('acepta un archivoPath relativo válido con nota', async () => {
+  it('acepta un archivoPath válido de fotografía final con nota', async () => {
     const dto = await validar({
       archivoPath: 'servicios/srv-123/123456_abc.jpg',
       nota: 'Vehículo listo y seco',
@@ -58,35 +27,88 @@ describe('FinalizarLavadoDto', () => {
     expect(dto.nota).toBe('Vehículo listo y seco');
   });
 
+  it('acepta archivoPath con tipo "foto" explícito', async () => {
+    const dto = await validar({
+      archivoPath: 'servicios/srv-123/final.webp',
+      tipo: 'foto',
+    });
+    expect(dto.archivoPath).toBe('servicios/srv-123/final.webp');
+    expect(dto.tipo).toBe('foto');
+  });
+
+  it('rechaza si falta la fotografía final', async () => {
+    expect(await mensajeDe({})).toBe('La fotografía final de entrega es obligatoria');
+  });
+
   it('rechaza si la ruta de fotografía final tiene extensión no permitida (ej: .pdf)', async () => {
     expect(await mensajeDe({ archivoPath: 'servicios/srv-123/documento.pdf' })).toBe(
       'La ruta de la fotografía final debe iniciar por servicios/{id}/, tener extensión de imagen permitida (JPG, PNG, WEBP) y no contener secuencias de navegación (.. ni //)',
     );
   });
 
-  it('rechaza si la ruta de fotografía final contiene secuencias de path traversal (.. o //)', async () => {
-    expect(await mensajeDe({ archivoPath: 'servicios/srv-123/../../etc/passwd.jpg' })).toBe(
-      'La ruta de la fotografía final debe iniciar por servicios/{id}/, tener extensión de imagen permitida (JPG, PNG, WEBP) y no contener secuencias de navegación (.. ni //)',
-    );
-    expect(await mensajeDe({ archivoPath: 'servicios/srv-123//invalido.jpg' })).toBe(
-      'La ruta de la fotografía final debe iniciar por servicios/{id}/, tener extensión de imagen permitida (JPG, PNG, WEBP) y no contener secuencias de navegación (.. ni //)',
-    );
-  });
-
-  it('rechaza si la fotografía final tiene extensión no permitida (ej: .mp4)', async () => {
-    expect(
-      await mensajeDe({
-        archivoUrl: 'https://storage.supabase.co/bucket/video.mp4',
-      }),
-    ).toBe('Formato de fotografía no permitido. Solo se admiten imágenes (JPG, PNG, WEBP)');
-  });
-
   it('rechaza un tipo diferente a foto (ej: video)', async () => {
     expect(
       await mensajeDe({
-        archivoUrl: 'https://storage.supabase.co/bucket/final.jpg',
+        archivoPath: 'servicios/srv-123/final.jpg',
         tipo: 'video',
       }),
     ).toBe('El tipo de evidencia solo puede ser foto');
+  });
+
+  // --- Pruebas específicas de los vectores de ataque IDOR / Path Traversal ---
+  it('rechaza URL externa: https://evil.com/x.jpg', async () => {
+    expect(
+      await mensajeDe({
+        archivoPath: 'https://evil.com/x.jpg',
+      }),
+    ).toBe(
+      'La ruta de la fotografía final debe iniciar por servicios/{id}/, tener extensión de imagen permitida (JPG, PNG, WEBP) y no contener secuencias de navegación (.. ni //)',
+    );
+  });
+
+  it('rechaza ruta fuera del espacio de servicios: verificaciones/abc/foto.jpg', async () => {
+    expect(
+      await mensajeDe({
+        archivoPath: 'verificaciones/abc/foto.jpg',
+      }),
+    ).toBe(
+      'La ruta de la fotografía final debe iniciar por servicios/{id}/, tener extensión de imagen permitida (JPG, PNG, WEBP) y no contener secuencias de navegación (.. ni //)',
+    );
+  });
+
+  it('rechaza path traversal: servicios/OTRO/../x.jpg', async () => {
+    expect(
+      await mensajeDe({
+        archivoPath: 'servicios/OTRO/../x.jpg',
+      }),
+    ).toBe(
+      'La ruta de la fotografía final debe iniciar por servicios/{id}/, tener extensión de imagen permitida (JPG, PNG, WEBP) y no contener secuencias de navegación (.. ni //)',
+    );
+  });
+
+  it('rechaza barras duplicadas: servicios/srv-123//final.jpg', async () => {
+    expect(
+      await mensajeDe({
+        archivoPath: 'servicios/srv-123//final.jpg',
+      }),
+    ).toBe(
+      'La ruta de la fotografía final debe iniciar por servicios/{id}/, tener extensión de imagen permitida (JPG, PNG, WEBP) y no contener secuencias de navegación (.. ni //)',
+    );
+  });
+
+  it('rechaza campos obsoletos archivoUrl y fotoFinalUrl (forbidNonWhitelisted)', async () => {
+    expect(
+      await mensajeDe({
+        archivoPath: 'servicios/srv-123/final.jpg',
+        archivoUrl: 'servicios/srv-123/final.jpg',
+      }),
+    ).toBe('El campo "archivoUrl" no está permitido');
+
+    expect(
+      await mensajeDe({
+        archivoPath: 'servicios/srv-123/final.jpg',
+        fotoFinalUrl: 'servicios/srv-123/final.jpg',
+      }),
+    ).toBe('El campo "fotoFinalUrl" no está permitido');
   });
 });

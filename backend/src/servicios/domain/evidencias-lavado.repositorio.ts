@@ -1,7 +1,7 @@
 export interface DatosNuevaEvidenciaLavado {
   servicioId: string;
   tipo: 'foto' | 'video';
-  archivoUrl: string;
+  archivoPath: string;
   nota?: string | null;
   subidoPor?: string | null;
   publicado?: boolean;
@@ -11,8 +11,8 @@ export interface EvidenciaLavadoGuardada {
   id: string;
   servicioId: string;
   tipo: string;
-  archivoUrl: string;
-  archivoPath?: string;
+  archivoPath: string;
+  urlFirmada?: string;
   nota: string | null;
   subidoPor: string | null;
   publicado: boolean;
@@ -25,6 +25,12 @@ export interface VerificacionConductorServicio {
   estado: string | null;
 }
 
+export interface VerificacionObjetoStorage {
+  existe: boolean;
+  tamano?: number;
+  mime?: string;
+}
+
 export abstract class EvidenciasLavadoRepositorio {
   abstract guardarVarias(datos: DatosNuevaEvidenciaLavado[]): Promise<EvidenciaLavadoGuardada[]>;
   abstract guardarUna(dato: DatosNuevaEvidenciaLavado): Promise<EvidenciaLavadoGuardada>;
@@ -35,5 +41,7 @@ export abstract class EvidenciasLavadoRepositorio {
     conductorUserId: string,
   ): Promise<VerificacionConductorServicio>;
   abstract eliminarPorId(id: string): Promise<void>;
-  abstract eliminarPorServicio(servicioId: string): Promise<void>;
+  abstract verificarObjetoEnStorage(archivoPath: string): Promise<VerificacionObjetoStorage>;
+  abstract eliminarObjetoStorage(archivoPath: string): Promise<void>;
+  abstract existeRutaRegistrada(archivoPath: string): Promise<boolean>;
 }

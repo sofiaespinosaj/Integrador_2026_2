@@ -1,12 +1,31 @@
--- ============================================================
+-- ============================================================================
 -- HU16 · MIGRACIÓN: Bucket privado y políticas RLS para evidencias de lavado
--- 
--- 1. Crea o actualiza el bucket estrictamente PRIVADO 'evidencias_lavado'
---    con límite de 50 MB (para clips de video de hasta 30s) y tipos MIME autorizados.
--- 2. Revoca la política 'conductor_gestiona_evidencias' con permiso ALL sobre evidencias_lavado.
--- 3. Implementa inmutabilidad pericial (solo INSERT y SELECT, denegando UPDATE y DELETE).
--- 4. Restringe subidas de Storage exclusivamente al conductor asignado al servicio bajo la ruta servicios/{servicio_id}/*.
--- ============================================================
+-- Archivo: supabase/migrations/20261019000000_hu16_evidencias_lavado_storage.sql
+--
+-- 1. QUÉ CAMBIA:
+--    - Configura el bucket 'evidencias_lavado' en storage.buckets como PRIVADO (public = false),
+--      con límite de 52,428,800 bytes (50 MB) y tipos MIME restringidos (JPEG, PNG, WEBP, MP4, MOV).
+--    - Revoca la política previa 'conductor_gestiona_evidencias'.
+--    - Establece inmutabilidad pericial en public.evidencias_lavado con REVOKE explícito de UPDATE y DELETE.
+--    - Corrige la política de SELECT usando (select public.es_admin()) para administradores y
+--      s.cliente_id = (select public.mi_cliente_id()) para clientes dueños de servicios.
+--    - Añade política RLS en storage.objects para que solo el conductor asignado pueda subir archivos
+--      a su respectiva carpeta servicios/{servicio_id}/* cuando el servicio esté en fase de lavado.
+--
+-- 2. OBJETOS DE OTRA HU Y ADVERTENCIA DE IMPACTO COMPARTIDO:
+--    - ADVERTENCIA: storage.buckets es una tabla global de Supabase. El 'on conflict (id) do update'
+--      modifica la configuración del bucket 'evidencias_lavado'. Si este bucket ya existía o era
+--      compartido con otros flujos, se ajusta a PRIVADO y se actualizan límites y extensiones.
+--    - REGLA DE EQUIPO: ¡AVISAR AL GRUPO ANTES DE EJECUTAR EN LA BASE DE DATOS COMPARTIDA!
+--      Nadie debe aplicar esta migración en staging/producción sin previa coordinación.
+--
+-- 3. PROTOCOLO DE PREFLIGHT Y ROLLBACK:
+--    - Ver detalle obligatorio en: docs/migraciones/HU16-preflight-y-reversa.md
+--    - Reversión básica:
+--      drop policy if exists conductor_sube_evidencias_lavado on storage.objects;
+--      drop policy if exists evidencias_lavado_insert_conductor on public.evidencias_lavado;
+--      drop policy if exists evidencias_lavado_select_autorizados on public.evidencias_lavado;
+-- ============================================================================
 
 begin;
 
@@ -24,13 +43,15 @@ on conflict (id) do update
       file_size_limit = 52428800,
       allowed_mime_types = array['image/jpeg', 'image/png', 'image/webp', 'video/mp4', 'video/quicktime'];
 
--- 2. Revocación de política ALL en evidencias_lavado
+-- 2. Revocación de políticas obsoletas o permisivas en evidencias_lavado
 drop policy if exists "conductor_gestiona_evidencias" on public.evidencias_lavado;
 drop policy if exists "evidencias_lavado_select_asignados" on public.evidencias_lavado;
+drop policy if exists "evidencias_lavado_select_autorizados" on public.evidencias_lavado;
 drop policy if exists "evidencias_lavado_insert_conductor" on public.evidencias_lavado;
 
--- 3. Habilitación de RLS e inmutabilidad en evidencias_lavado
+-- 3. Habilitación de RLS e inmutabilidad absoluta en evidencias_lavado
 alter table public.evidencias_lavado enable row level security;
+revoke update, delete on table public.evidencias_lavado from authenticated;
 
 -- Política de lectura: Conductor asignado, cliente del servicio o administradores
 create policy "evidencias_lavado_select_autorizados"
@@ -38,12 +59,7 @@ create policy "evidencias_lavado_select_autorizados"
   for select
   to authenticated
   using (
-    -- Service role o admin
-    auth.jwt() ->> 'role' = 'service_role'
-    or exists (
-      select 1 from public.usuarios u
-      where u.id = auth.uid() and u.rol = 'admin'
-    )
+    (select public.es_admin())
     -- Conductor asignado al servicio
     or exists (
       select 1 from public.servicios s
@@ -51,22 +67,24 @@ create policy "evidencias_lavado_select_autorizados"
       where s.id = evidencias_lavado.servicio_id
         and c.user_id = auth.uid()
     )
-    -- Cliente dueño del servicio (solo evidencias publicadas)
+    -- Cliente dueño del servicio (evaluado contra mi_cliente_id(), solo evidencias publicadas)
     or exists (
       select 1 from public.servicios s
       where s.id = evidencias_lavado.servicio_id
-        and s.cliente_id = auth.uid()
+        and s.cliente_id = (select public.mi_cliente_id())
         and evidencias_lavado.publicado = true
     )
   );
 
--- Política de inserción: Solo conductor asignado cuando el servicio está en fase de lavado
+-- Política de inserción blindada: Conductor asignado y validación de prefijo contra servicio_id
 create policy "evidencias_lavado_insert_conductor"
   on public.evidencias_lavado
   for insert
   to authenticated
   with check (
-    exists (
+    starts_with(archivo_url, 'servicios/' || servicio_id::text || '/')
+    and archivo_url !~ '(\.\.|//|^https?:)'
+    and exists (
       select 1 from public.servicios s
       join public.conductores c on c.id = s.conductor_id
       where s.id = evidencias_lavado.servicio_id
@@ -74,9 +92,6 @@ create policy "evidencias_lavado_insert_conductor"
         and s.estado in ('en_lavadero', 'lavado_en_proceso')
     )
   );
-
--- Nota de seguridad: NO se definen políticas para UPDATE ni DELETE para authenticated.
--- Esto asegura la inmutabilidad de la cadena de custodia pericial de las fotos de lavado.
 
 -- 4. Políticas de Storage para subida de objetos en evidencias_lavado
 drop policy if exists "conductor_sube_evidencias_lavado" on storage.objects;

@@ -73,7 +73,7 @@ describe('TransicionServicioController', () => {
     const dto = {
       evidencias: [
         {
-          archivoUrl: 'https://storage.supabase.co/bucket/ev-1.jpg',
+          archivoPath: 'servicios/srv-123/ev-1.jpg',
           tipo: 'foto' as const,
           nota: 'Vehículo recibido en lavadero',
         },
@@ -103,7 +103,7 @@ describe('TransicionServicioController', () => {
   it('delega en registrarEvidenciaAdicional al invocar evidenciaAdicional', async () => {
     const dto = {
       tipo: 'video' as const,
-      archivoUrl: 'https://storage.supabase.co/bucket/video.mp4',
+      archivoPath: 'servicios/srv-123/video.mp4',
       nota: 'Secado de rines',
     };
 
@@ -122,14 +122,14 @@ describe('TransicionServicioController', () => {
       servicioId: SERVICIO_ID,
       conductorUserId: CONDUCTOR_USER.id,
       tipo: dto.tipo,
-      archivoUrl: dto.archivoUrl,
+      archivoPath: dto.archivoPath,
       nota: dto.nota,
     });
   });
 
   it('delega en finalizarLavado al invocar finalizarLavado', async () => {
     const dto = {
-      archivoUrl: 'https://storage.supabase.co/bucket/final.jpg',
+      archivoPath: 'servicios/srv-123/final.jpg',
       nota: 'Vehículo listo',
     };
 
@@ -147,7 +147,7 @@ describe('TransicionServicioController', () => {
     expect(finalizarLavado.execute).toHaveBeenCalledWith({
       servicioId: SERVICIO_ID,
       conductorUserId: CONDUCTOR_USER.id,
-      archivoUrl: dto.archivoUrl,
+      archivoPath: dto.archivoPath,
       nota: dto.nota,
     });
   });
@@ -159,7 +159,7 @@ describe('TransicionServicioController', () => {
       estado: 'lavado_en_proceso',
     });
     evidenciasRepo.listarPorServicio.mockResolvedValue([
-      { id: 'evi-1', tipo: 'foto', archivoUrl: 'https://storage.supabase.co/f.jpg' },
+      { id: 'evi-1', servicioId: SERVICIO_ID, tipo: 'foto', archivoPath: 'servicios/srv-123/f.jpg', urlFirmada: 'https://storage.supabase.co/f.jpg', nota: null, subidoPor: 'c-1', publicado: true },
     ]);
 
     const res = await controller.listarEvidencias(CONDUCTOR_USER, SERVICIO_ID);

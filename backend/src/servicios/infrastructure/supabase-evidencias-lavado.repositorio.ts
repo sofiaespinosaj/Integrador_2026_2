@@ -6,6 +6,7 @@ import {
   type DatosNuevaEvidenciaLavado,
   type EvidenciaLavadoGuardada,
   type VerificacionConductorServicio,
+  type VerificacionObjetoStorage,
 } from '../domain/evidencias-lavado.repositorio.js';
 
 interface FilaEvidenciaLavado {
@@ -39,7 +40,7 @@ export class SupabaseEvidenciasLavadoRepositorio extends EvidenciasLavadoReposit
     const filasParaInsertar = datos.map((d) => ({
       servicio_id: d.servicioId,
       tipo: d.tipo,
-      archivo_url: d.archivoUrl,
+      archivo_url: d.archivoPath,
       nota: d.nota ?? null,
       subido_por: d.subidoPor ?? null,
       publicado: d.publicado ?? true,
@@ -58,7 +59,7 @@ export class SupabaseEvidenciasLavadoRepositorio extends EvidenciasLavadoReposit
     const filas = (data as FilaEvidenciaLavado[] | null) ?? [];
     return Promise.all(
       filas.map(async (f) => {
-        const urlFirmada = await this.generarUrlFirmada(f.archivo_url);
+        const urlFirmada = await this.generarUrlFirmada(f.archivo_url, f.servicio_id);
         return this.mapear(f, urlFirmada);
       }),
     );
@@ -87,7 +88,7 @@ export class SupabaseEvidenciasLavadoRepositorio extends EvidenciasLavadoReposit
     const filas = (data as FilaEvidenciaLavado[] | null) ?? [];
     return Promise.all(
       filas.map(async (f) => {
-        const urlFirmada = await this.generarUrlFirmada(f.archivo_url);
+        const urlFirmada = await this.generarUrlFirmada(f.archivo_url, servicioId);
         return this.mapear(f, urlFirmada);
       }),
     );
@@ -163,12 +164,84 @@ export class SupabaseEvidenciasLavadoRepositorio extends EvidenciasLavadoReposit
     }
   }
 
-  async eliminarPorServicio(servicioId: string): Promise<void> {
-    const { error } = await this.admin.from('evidencias_lavado').delete().eq('servicio_id', servicioId);
-    if (error) {
-      this.logger.error(`Error al eliminar evidencias del servicio ${servicioId}: ${error.message}`);
-      throw new InternalServerErrorException('No se pudieron eliminar las evidencias del servicio');
+  async verificarObjetoEnStorage(archivoPath: string): Promise<VerificacionObjetoStorage> {
+    if (
+      !archivoPath ||
+      typeof archivoPath !== 'string' ||
+      archivoPath.includes('..') ||
+      archivoPath.includes('//') ||
+      archivoPath.startsWith('http://') ||
+      archivoPath.startsWith('https://')
+    ) {
+      return { existe: false };
     }
+
+    const partes = archivoPath.split('/');
+    if (partes.length !== 3 || partes[0] !== 'servicios' || !partes[1] || !partes[2]) {
+      return { existe: false };
+    }
+
+    const carpeta = `${partes[0]}/${partes[1]}`;
+    const nombreArchivo = partes[2];
+
+    const { data, error } = await this.admin.storage
+      .from('evidencias_lavado')
+      .list(carpeta, { search: nombreArchivo, limit: 100 });
+
+    if (error) {
+      this.logger.error(`Error verificando archivo en storage: ${error.message}`);
+      throw new InternalServerErrorException('Error al verificar objeto en storage');
+    }
+
+    const archivoEncontrado = (data ?? []).find((f: { name: string }) => f.name === nombreArchivo);
+    if (!archivoEncontrado) {
+      return { existe: false };
+    }
+
+    return {
+      existe: true,
+      tamano: (archivoEncontrado as { metadata?: { size?: number } }).metadata?.size,
+      mime: (archivoEncontrado as { metadata?: { mimetype?: string } }).metadata?.mimetype,
+    };
+  }
+
+  async eliminarObjetoStorage(archivoPath: string): Promise<void> {
+    if (
+      !archivoPath ||
+      typeof archivoPath !== 'string' ||
+      archivoPath.includes('..') ||
+      archivoPath.includes('//') ||
+      archivoPath.startsWith('http://') ||
+      archivoPath.startsWith('https://')
+    ) {
+      throw new InternalServerErrorException('Ruta de archivo no permitida para eliminación');
+    }
+
+    const partes = archivoPath.split('/');
+    if (partes.length !== 3 || partes[0] !== 'servicios' || !partes[1] || !partes[2]) {
+      throw new InternalServerErrorException('Formato de ruta inválido para eliminación');
+    }
+
+    const { error } = await this.admin.storage.from('evidencias_lavado').remove([archivoPath]);
+    if (error) {
+      this.logger.error(`Error eliminando archivo ${archivoPath} de storage: ${error.message}`);
+      throw new InternalServerErrorException('No se pudo eliminar el archivo de almacenamiento');
+    }
+  }
+
+  async existeRutaRegistrada(archivoPath: string): Promise<boolean> {
+    const { data, error } = await this.admin
+      .from('evidencias_lavado')
+      .select('id')
+      .eq('archivo_url', archivoPath)
+      .limit(1);
+
+    if (error) {
+      this.logger.error(`Error consultando existencia de ruta ${archivoPath}: ${error.message}`);
+      throw new InternalServerErrorException('Error al consultar ruta de evidencia');
+    }
+
+    return Boolean(data && data.length > 0);
   }
 
   private mapear(f: FilaEvidenciaLavado, urlFirmada?: string): EvidenciaLavadoGuardada {
@@ -176,8 +249,8 @@ export class SupabaseEvidenciasLavadoRepositorio extends EvidenciasLavadoReposit
       id: f.id,
       servicioId: f.servicio_id,
       tipo: f.tipo,
-      archivoUrl: urlFirmada ?? f.archivo_url,
       archivoPath: f.archivo_url,
+      urlFirmada,
       nota: f.nota,
       subidoPor: f.subido_por,
       publicado: f.publicado,
@@ -185,16 +258,22 @@ export class SupabaseEvidenciasLavadoRepositorio extends EvidenciasLavadoReposit
     };
   }
 
-  private async generarUrlFirmada(archivoPath: string): Promise<string> {
+  private async generarUrlFirmada(archivoPath: string, servicioId?: string): Promise<string> {
     if (!archivoPath) return archivoPath;
 
-    // Rechazar secuencias de path traversal o URLs externas
+    // Rechazar secuencias de path traversal, URLs externas y rutas que no inicien por servicios/
     if (
+      !archivoPath.startsWith('servicios/') ||
       archivoPath.includes('..') ||
       archivoPath.includes('//') ||
       archivoPath.startsWith('http://') ||
       archivoPath.startsWith('https://')
     ) {
+      return archivoPath;
+    }
+
+    // Si se proporciona servicioId, verificar que la ruta corresponda exactamente a ese servicio
+    if (servicioId && !archivoPath.startsWith(`servicios/${servicioId}/`)) {
       return archivoPath;
     }
 

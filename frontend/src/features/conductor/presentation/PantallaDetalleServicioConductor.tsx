@@ -120,6 +120,7 @@ export function PantallaDetalleServicioConductor({
   // Estados locales para HU16: evidencias continuas y finalización
   const [evidencias, setEvidencias] = React.useState<EvidenciaLavadoItem[]>([]);
   const [cargandoEvidencias, setCargandoEvidencias] = React.useState(false);
+  const [errorEvidencias, setErrorEvidencias] = React.useState<string | null>(null);
   const [ejecutandoAccion, setEjecutandoAccion] = React.useState(false);
 
   // Estados para modal de preview y subida
@@ -154,6 +155,19 @@ export function PantallaDetalleServicioConductor({
   }, [servicio.estado, activarGps, detenerGps]);
 
   // Carga de historial de evidencias del servicio
+  const cargarEvidencias = React.useCallback(async () => {
+    setCargandoEvidencias(true);
+    setErrorEvidencias(null);
+    try {
+      const items = await consultarEvidenciasLavado(servicio.id);
+      setEvidencias(items);
+    } catch (err) {
+      setErrorEvidencias(obtenerMensajeErrorApi(err, 'No se pudieron cargar las evidencias.'));
+    } finally {
+      setCargandoEvidencias(false);
+    }
+  }, [servicio.id]);
+
   React.useEffect(() => {
     let activo = true;
     if (
@@ -167,10 +181,15 @@ export function PantallaDetalleServicioConductor({
         .then((items) => {
           if (activo) {
             setEvidencias(items);
-            setCargandoEvidencias(false);
+            setErrorEvidencias(null);
           }
         })
-        .catch(() => {
+        .catch((err) => {
+          if (activo) {
+            setErrorEvidencias(obtenerMensajeErrorApi(err, 'No se pudieron cargar las evidencias.'));
+          }
+        })
+        .finally(() => {
           if (activo) {
             setCargandoEvidencias(false);
           }
@@ -464,12 +483,11 @@ export function PantallaDetalleServicioConductor({
         await iniciarLavadoServicio(servicio.id, [
           {
             archivoPath: rutaArchivo,
-            archivoUrl: rutaArchivo,
             tipo: 'foto',
             nota: 'Vehículo recibido en lavadero aliado',
           },
         ]);
-        consultarEvidenciasLavado(servicio.id).then(setEvidencias).catch(() => {});
+        void cargarEvidencias();
         Alert.alert('¡Lavado iniciado!', 'El servicio ha cambiado a estado de lavado en proceso.');
         setModalPreviewVisible(false);
         setFotoCapturadaUri(null);
@@ -482,7 +500,6 @@ export function PantallaDetalleServicioConductor({
             : `Fotografía de lavado #${totalFotos + 1}`;
         const res = await registrarEvidenciaAdicional(servicio.id, {
           archivoPath: rutaArchivo,
-          archivoUrl: rutaArchivo,
           tipo: tipoEvidenciaPendiente,
           nota,
         });
@@ -497,11 +514,10 @@ export function PantallaDetalleServicioConductor({
       } else if (accionEvidenciaPendiente === 'finalizar_lavado') {
         await finalizarLavadoServicio(servicio.id, {
           archivoPath: rutaArchivo,
-          archivoUrl: rutaArchivo,
           tipo: 'foto',
           nota: 'Vehículo terminado - Listo para entrega',
         });
-        consultarEvidenciasLavado(servicio.id).then(setEvidencias).catch(() => {});
+        void cargarEvidencias();
         Alert.alert(
           '¡Lavado completado!',
           'El lavado ha sido finalizado exitosamente. Ya puedes iniciar el viaje de regreso para entregar el vehículo al cliente.',
@@ -556,10 +572,18 @@ export function PantallaDetalleServicioConductor({
     }
   };
 
-  const estadosIngresoLavadero = ['en_lavadero', 'lavado_en_proceso', 'lavado_terminado'];
+  const estadosIngresoLavadero = [
+    'en_lavadero',
+    'lavado_en_proceso',
+    'lavado_terminado',
+    'en_camino_regreso',
+    'vehiculo_entregado',
+    'servicio_finalizado',
+  ];
   const mostrarIngresoLavadero = estadosIngresoLavadero.includes(servicio.estado);
   const horaIngresoTexto =
     formatearHoraIngreso(horaIngresoLavadero) ||
+    formatearHoraIngreso(evidencias[0]?.creadoAt) ||
     formatearHoraIngreso(servicio.created_at) ||
     'Confirmado';
 
@@ -881,6 +905,21 @@ export function PantallaDetalleServicioConductor({
             </TouchableOpacity>
           </View>
 
+          {errorEvidencias ? (
+            <View style={styles.contenedorErrorEvidencias}>
+              <Text style={styles.textoErrorEvidencias}>{errorEvidencias}</Text>
+              <TouchableOpacity
+                style={styles.botonReintentarEvidencias}
+                onPress={cargarEvidencias}
+                accessibilityRole="button"
+                accessibilityLabel="Reintentar cargar evidencias"
+              >
+                <MaterialCommunityIcons name="refresh" size={16} color={colores.blanco} />
+                <Text style={styles.textoBotonReintentarEvidencias}>Reintentar</Text>
+              </TouchableOpacity>
+            </View>
+          ) : null}
+
           {/* Mini-galería de evidencias ya registradas */}
           {cargandoEvidencias ? (
             <ActivityIndicator size="small" color="#0284C7" style={styles.espaciadorCentro} />
@@ -904,7 +943,7 @@ export function PantallaDetalleServicioConductor({
                       </View>
                     ) : (
                       <Image
-                        source={{ uri: item.archivoUrl }}
+                        source={{ uri: item.urlFirmada }}
                         style={styles.imagenMiniatura}
                         contentFit="cover"
                         transition={150}
@@ -964,7 +1003,7 @@ export function PantallaDetalleServicioConductor({
                     </View>
                   ) : (
                     <Image
-                      source={{ uri: item.archivoUrl }}
+                      source={{ uri: item.urlFirmada }}
                       style={styles.imagenMiniatura}
                       contentFit="cover"
                       transition={150}
@@ -1619,6 +1658,36 @@ const styles = StyleSheet.create({
   textoBotonVerEvidencias: {
     color: '#0284C7',
     fontSize: 13.5,
+    fontWeight: '700',
+  },
+  contenedorErrorEvidencias: {
+    backgroundColor: '#FEF2F2',
+    borderWidth: 1,
+    borderColor: '#FECACA',
+    borderRadius: 8,
+    padding: 12,
+    marginVertical: 10,
+    alignItems: 'center',
+    gap: 8,
+  },
+  textoErrorEvidencias: {
+    color: '#DC2626',
+    fontSize: 13,
+    textAlign: 'center',
+  },
+  botonReintentarEvidencias: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    backgroundColor: '#DC2626',
+    borderRadius: 6,
+    paddingVertical: 6,
+    paddingHorizontal: 12,
+  },
+  textoBotonReintentarEvidencias: {
+    color: colores.blanco,
+    fontSize: 12.5,
     fontWeight: '700',
   },
 });

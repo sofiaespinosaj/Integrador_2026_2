@@ -99,7 +99,7 @@ export function EncabezadoConductor({
             accessibilityLabel={`Estado de licencia: ${infoLicencia.etiqueta}`}
           >
             <MaterialCommunityIcons
-              name={infoLicencia.icono as any}
+              name={infoLicencia.icono}
               size={13}
               color={infoLicencia.colorTexto}
             />

@@ -56,6 +56,7 @@ export function ModalVisorEvidencias({
   };
 
   const renderContenido = () => {
+    const uriRecurso = evidenciaActual.urlFirmada || '';
     if (esVideo) {
       const videoHtml = `<!DOCTYPE html>
 <html>
@@ -68,7 +69,7 @@ export function ModalVisorEvidencias({
   </style>
 </head>
 <body>
-  <video src="${evidenciaActual.archivoUrl}" controls playsinline autoplay></video>
+  <video src="${uriRecurso}" controls playsinline autoplay></video>
 </body>
 </html>`;
 
@@ -88,7 +89,7 @@ export function ModalVisorEvidencias({
     return (
       <View style={styles.contenedorImagen}>
         <Image
-          source={{ uri: evidenciaActual.archivoUrl }}
+          source={{ uri: uriRecurso }}
           style={styles.imagenCompleta}
           contentFit="contain"
           transition={200}

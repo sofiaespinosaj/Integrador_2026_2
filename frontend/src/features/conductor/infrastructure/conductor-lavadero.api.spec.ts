@@ -90,7 +90,7 @@ describe('conductor-lavadero.api', () => {
 
       const evidencias = [
         {
-          archivoUrl: 'https://storage.supabase.co/bucket/foto1.jpg',
+          archivoPath: 'servicios/srv-456/foto1.jpg',
           tipo: 'foto' as const,
           nota: 'Vehículo en bahía 1',
         },
@@ -101,7 +101,7 @@ describe('conductor-lavadero.api', () => {
       expect(api.post).toHaveBeenCalledWith('/servicios/srv-456/iniciar-lavado', {
         evidencias: [
           {
-            archivoPath: 'https://storage.supabase.co/bucket/foto1.jpg',
+            archivoPath: 'servicios/srv-456/foto1.jpg',
             tipo: 'foto',
             nota: 'Vehículo en bahía 1',
           },
@@ -119,7 +119,8 @@ describe('conductor-lavadero.api', () => {
         id: 'ev-1',
         servicioId: 'srv-456',
         tipo: 'video',
-        archivoUrl: 'https://storage.supabase.co/bucket/video1.mp4',
+        archivoPath: 'servicios/srv-456/video1.mp4',
+        urlFirmada: 'https://storage.supabase.co/bucket/video1.mp4',
         nota: 'Lavado de llantas',
         subidoPor: 'user-1',
         publicado: true,
@@ -133,13 +134,13 @@ describe('conductor-lavadero.api', () => {
       });
 
       const res = await registrarEvidenciaAdicional('srv-456', {
-        archivoUrl: mockEvidencia.archivoUrl,
+        archivoPath: 'servicios/srv-456/video1.mp4',
         tipo: 'video',
         nota: 'Lavado de llantas',
       });
 
       expect(api.post).toHaveBeenCalledWith('/servicios/srv-456/evidencia-adicional', {
-        archivoPath: mockEvidencia.archivoUrl,
+        archivoPath: 'servicios/srv-456/video1.mp4',
         tipo: 'video',
         nota: 'Lavado de llantas',
       });
@@ -156,13 +157,13 @@ describe('conductor-lavadero.api', () => {
       });
 
       const res = await finalizarLavadoServicio('srv-456', {
-        archivoUrl: 'https://storage.supabase.co/bucket/final.jpg',
+        archivoPath: 'servicios/srv-456/final.jpg',
         tipo: 'foto',
         nota: 'Vehículo terminado',
       });
 
       expect(api.post).toHaveBeenCalledWith('/servicios/srv-456/finalizar-lavado', {
-        archivoPath: 'https://storage.supabase.co/bucket/final.jpg',
+        archivoPath: 'servicios/srv-456/final.jpg',
         tipo: 'foto',
         nota: 'Vehículo terminado',
       });
@@ -180,7 +181,7 @@ describe('conductor-lavadero.api', () => {
 
       await expect(
         finalizarLavadoServicio('srv-456', {
-          archivoUrl: 'https://storage.supabase.co/bucket/final.jpg',
+          archivoPath: 'servicios/srv-456/final.jpg',
           tipo: 'foto',
         }),
       ).rejects.toThrow('Error de validación DTO');
@@ -211,7 +212,8 @@ describe('conductor-lavadero.api', () => {
           id: 'ev-1',
           servicioId: 'srv-456',
           tipo: 'foto',
-          archivoUrl: 'https://storage.supabase.co/foto.jpg',
+          archivoPath: 'servicios/srv-456/foto.jpg',
+          urlFirmada: 'https://storage.supabase.co/foto.jpg',
           nota: 'Foto inicial',
           subidoPor: 'user-1',
           publicado: true,

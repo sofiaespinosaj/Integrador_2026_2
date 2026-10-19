@@ -82,10 +82,7 @@ export class TransicionServicioController {
     return this.iniciarLavadoUseCase.execute({
       servicioId: id,
       conductorUserId: user.id,
-      evidencias: dto.evidencias.map((e) => ({
-        ...e,
-        archivoUrl: e.archivoPath ?? e.archivoUrl ?? '',
-      })),
+      evidencias: dto.evidencias,
     });
   }
 
@@ -98,12 +95,11 @@ export class TransicionServicioController {
     @Param('id', idValido) id: string,
     @Body() dto: EvidenciaAdicionalDto,
   ) {
-    const rutaOUrl = dto.archivoPath ?? dto.archivoUrl ?? '';
     return this.registrarEvidenciaAdicionalUseCase.execute({
       servicioId: id,
       conductorUserId: user.id,
       tipo: dto.tipo,
-      archivoUrl: rutaOUrl,
+      archivoPath: dto.archivoPath,
       nota: dto.nota,
     });
   }
@@ -117,11 +113,10 @@ export class TransicionServicioController {
     @Param('id', idValido) id: string,
     @Body() dto: FinalizarLavadoDto,
   ) {
-    const urlFoto = dto.archivoPath ?? dto.archivoUrl ?? dto.fotoFinalUrl ?? '';
     return this.finalizarLavadoUseCase.execute({
       servicioId: id,
       conductorUserId: user.id,
-      archivoUrl: urlFoto,
+      archivoPath: dto.archivoPath,
       nota: dto.nota,
     });
   }

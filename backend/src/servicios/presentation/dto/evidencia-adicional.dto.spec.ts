@@ -18,74 +18,91 @@ const mensajeDe = async (cuerpo: unknown) => {
 };
 
 describe('EvidenciaAdicionalDto', () => {
-  it('acepta una foto válida con URL y nota', async () => {
+  it('acepta una foto válida con archivoPath y nota', async () => {
     const dto = await validar({
-      archivoUrl: 'https://storage.supabase.co/bucket/foto1.jpg',
+      archivoPath: 'servicios/srv-123/foto1.jpg',
       tipo: 'foto',
       nota: 'Espuma aplicada en carrocería',
     });
-    expect(dto.archivoUrl).toBe('https://storage.supabase.co/bucket/foto1.jpg');
+    expect(dto.archivoPath).toBe('servicios/srv-123/foto1.jpg');
     expect(dto.tipo).toBe('foto');
     expect(dto.nota).toBe('Espuma aplicada en carrocería');
   });
 
-  it('acepta un video válido', async () => {
+  it('acepta un video válido con archivoPath', async () => {
     const dto = await validar({
-      archivoUrl: 'https://storage.supabase.co/bucket/clip.mp4',
+      archivoPath: 'servicios/srv-123/clip.mp4',
       tipo: 'video',
     });
-    expect(dto.archivoUrl).toBe('https://storage.supabase.co/bucket/clip.mp4');
+    expect(dto.archivoPath).toBe('servicios/srv-123/clip.mp4');
     expect(dto.tipo).toBe('video');
-  });
-
-  it('acepta una foto con archivoPath relativo y nota', async () => {
-    const dto = await validar({
-      archivoPath: 'servicios/srv-1/foto1.jpg',
-      tipo: 'foto',
-      nota: 'Foto con path relativo',
-    });
-    expect(dto.archivoPath).toBe('servicios/srv-1/foto1.jpg');
-    expect(dto.tipo).toBe('foto');
   });
 
   it('rechaza si falta la evidencia', async () => {
     expect(await mensajeDe({ tipo: 'foto' })).toBe('La evidencia es obligatoria');
   });
 
-  it('rechaza si la extensión no es permitida (ej: .exe o .pdf)', async () => {
-    expect(
-      await mensajeDe({
-        archivoUrl: 'https://storage.supabase.co/bucket/malware.exe',
-        tipo: 'foto',
-      }),
-    ).toBe('Formato de archivo no permitido. Solo se admiten imágenes (JPG, PNG, WEBP) o videos (MP4, MOV)');
-  });
-
   it('rechaza si falta el tipo o es diferente a foto/video', async () => {
     expect(
       await mensajeDe({
-        archivoUrl: 'https://storage.supabase.co/bucket/foto.jpg',
+        archivoPath: 'servicios/srv-123/foto.jpg',
         tipo: 'documento',
       }),
     ).toBe('El tipo de evidencia debe ser "foto" o "video"');
   });
 
-  it('rechaza evidencias con secuencias de path traversal (.. o //)', async () => {
+  // --- Pruebas específicas de los vectores de ataque IDOR / Path Traversal ---
+  it('rechaza URL externa: https://evil.com/x.jpg', async () => {
     expect(
       await mensajeDe({
-        archivoPath: 'servicios/srv-1/../../malicioso.mp4',
+        archivoPath: 'https://evil.com/x.jpg',
+        tipo: 'foto',
+      }),
+    ).toBe(
+      'La ruta de la evidencia debe iniciar por servicios/{id}/, tener extensión permitida (JPG, PNG, WEBP, MP4, MOV) y no contener secuencias de navegación (.. ni //)',
+    );
+  });
+
+  it('rechaza ruta fuera del espacio de servicios: verificaciones/abc/foto.jpg', async () => {
+    expect(
+      await mensajeDe({
+        archivoPath: 'verificaciones/abc/foto.jpg',
+        tipo: 'foto',
+      }),
+    ).toBe(
+      'La ruta de la evidencia debe iniciar por servicios/{id}/, tener extensión permitida (JPG, PNG, WEBP, MP4, MOV) y no contener secuencias de navegación (.. ni //)',
+    );
+  });
+
+  it('rechaza path traversal: servicios/OTRO/../x.jpg', async () => {
+    expect(
+      await mensajeDe({
+        archivoPath: 'servicios/OTRO/../x.jpg',
+        tipo: 'foto',
+      }),
+    ).toBe(
+      'La ruta de la evidencia debe iniciar por servicios/{id}/, tener extensión permitida (JPG, PNG, WEBP, MP4, MOV) y no contener secuencias de navegación (.. ni //)',
+    );
+  });
+
+  it('rechaza barras duplicadas: servicios/srv-123//video.mp4', async () => {
+    expect(
+      await mensajeDe({
+        archivoPath: 'servicios/srv-123//video.mp4',
         tipo: 'video',
       }),
     ).toBe(
       'La ruta de la evidencia debe iniciar por servicios/{id}/, tener extensión permitida (JPG, PNG, WEBP, MP4, MOV) y no contener secuencias de navegación (.. ni //)',
     );
+  });
+
+  it('rechaza campo obsoleto archivoUrl (forbidNonWhitelisted)', async () => {
     expect(
       await mensajeDe({
-        archivoPath: 'servicios/srv-1//video.mp4',
-        tipo: 'video',
+        archivoPath: 'servicios/srv-123/foto.jpg',
+        archivoUrl: 'servicios/srv-123/foto.jpg',
+        tipo: 'foto',
       }),
-    ).toBe(
-      'La ruta de la evidencia debe iniciar por servicios/{id}/, tener extensión permitida (JPG, PNG, WEBP, MP4, MOV) y no contener secuencias de navegación (.. ni //)',
-    );
+    ).toBe('El campo "archivoUrl" no está permitido');
   });
 });

@@ -1,5 +1,4 @@
 import {
-  BadRequestException,
   ConflictException,
   ForbiddenException,
   Injectable,
@@ -7,13 +6,17 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { CambiarEstadoServicioUseCase } from './cambiar-estado-servicio.use-case.js';
-import { EvidenciasLavadoRepositorio } from '../domain/evidencias-lavado.repositorio.js';
+import { EvidenciasLavadoRepositorio, type EvidenciaLavadoGuardada } from '../domain/evidencias-lavado.repositorio.js';
 import type { EstadoServicio } from '../domain/matriz-transiciones.js';
+import {
+  validarFisicoYUnicidadStorage,
+  validarRutaSintacticaEvidencia,
+} from './validar-evidencia.helper.js';
 
 export interface SolicitudFinalizarLavado {
   servicioId: string;
   conductorUserId: string;
-  archivoUrl: string;
+  archivoPath: string;
   nota?: string | null;
 }
 
@@ -32,13 +35,16 @@ export class FinalizarLavadoUseCase {
   ) {}
 
   async execute(solicitud: SolicitudFinalizarLavado): Promise<ResultadoFinalizarLavado> {
-    // 1. Verificación IDOR y existencia de servicio
+    // 1. Validación sintáctica previa (Anti-Path Traversal, esquema y pertenencia)
+    validarRutaSintacticaEvidencia(solicitud.servicioId, solicitud.archivoPath, 'foto', 'la fotografía final');
+
+    // 2. Verificación IDOR y existencia de servicio
     const verificacion = await this.evidenciasRepo.verificarConductorAsignado(
       solicitud.servicioId,
       solicitud.conductorUserId,
     );
 
-    if (verificacion.estado === null) {
+    if (verificacion.conductorId === null && verificacion.estado === null) {
       throw new NotFoundException('Servicio no encontrado');
     }
 
@@ -46,7 +52,7 @@ export class FinalizarLavadoUseCase {
       throw new ForbiddenException('No tienes autorización para gestionar este servicio');
     }
 
-    // Idempotencia: si ya está en lavado_terminado
+    // 3. Idempotencia: si ya está en lavado_terminado
     if (verificacion.estado === 'lavado_terminado') {
       return {
         resultado: 'idempotente',
@@ -60,37 +66,32 @@ export class FinalizarLavadoUseCase {
       );
     }
 
-    // 2. Validación de archivo de foto final y Anti-Path Traversal
-    const ruta = solicitud.archivoUrl;
-    if (!ruta) {
-      throw new BadRequestException('La fotografía final de entrega es obligatoria');
-    }
+    // 4. Verificación física y unicidad en Storage (Ghost Object)
+    await validarFisicoYUnicidadStorage(this.evidenciasRepo, solicitud.archivoPath, 'foto');
 
-    if (ruta.startsWith('servicios/')) {
-      if (!ruta.startsWith(`servicios/${solicitud.servicioId}/`)) {
-        throw new BadRequestException('La ruta de la fotografía final no pertenece al servicio indicado');
+    // 5. Persistir evidencia final con compensación en Storage si falla DB
+    let guardada: EvidenciaLavadoGuardada;
+    try {
+      guardada = await this.evidenciasRepo.guardarUna({
+        servicioId: solicitud.servicioId,
+        tipo: 'foto',
+        archivoPath: solicitud.archivoPath,
+        nota: solicitud.nota || 'Vehículo terminado - Listo para entrega',
+        subidoPor: solicitud.conductorUserId,
+        publicado: true,
+      });
+    } catch (error) {
+      if (this.evidenciasRepo.eliminarObjetoStorage) {
+        try {
+          await this.evidenciasRepo.eliminarObjetoStorage(solicitud.archivoPath);
+        } catch (errClean) {
+          this.logger.error(`Error eliminando archivo físico ${solicitud.archivoPath}: ${errClean}`);
+        }
       }
-      if (ruta.includes('..') || ruta.includes('//')) {
-        throw new BadRequestException('La ruta de la fotografía contiene secuencias de navegación no permitidas');
-      }
+      throw error;
     }
 
-    const urlLimpia = ruta.split('?')[0].toLowerCase();
-    if (!urlLimpia.match(/\.(jpg|jpeg|png|webp)$/i)) {
-      throw new BadRequestException('La evidencia final debe ser una fotografía válida (JPG, PNG, WEBP)');
-    }
-
-    // 3. Persistir evidencia final del vehículo terminado con compensación atómica
-    const guardada = await this.evidenciasRepo.guardarUna({
-      servicioId: solicitud.servicioId,
-      tipo: 'foto',
-      archivoUrl: solicitud.archivoUrl,
-      nota: solicitud.nota || 'Vehículo terminado - Listo para entrega',
-      subidoPor: solicitud.conductorUserId,
-      publicado: true,
-    });
-
-    // 4. Transicionar estado: lavado_en_proceso -> lavado_terminado
+    // 6. Transicionar estado: lavado_en_proceso -> lavado_terminado con compensación dual (DB + Storage)
     let transicion;
     try {
       transicion = await this.cambiarEstado.execute({
@@ -101,11 +102,13 @@ export class FinalizarLavadoUseCase {
         actorId: solicitud.conductorUserId,
       });
     } catch (error) {
-      // Compensación: eliminar la foto final persistida para evitar huérfanos si la transición fue rechazada
-      try {
-        await this.evidenciasRepo.eliminarPorId(guardada.id);
-      } catch (errCompensar) {
-        this.logger.error(`Error eliminando foto huérfana de servicio ${solicitud.servicioId}: ${errCompensar}`);
+      await this.evidenciasRepo.eliminarPorId(guardada.id);
+      if (this.evidenciasRepo.eliminarObjetoStorage) {
+        try {
+          await this.evidenciasRepo.eliminarObjetoStorage(solicitud.archivoPath);
+        } catch (errStorage) {
+          this.logger.error(`Error eliminando foto final en storage ${solicitud.archivoPath}: ${errStorage}`);
+        }
       }
       throw error;
     }

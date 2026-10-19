@@ -239,7 +239,7 @@ export function PanelConductor() {
             servicioActivo={servicioActivo}
             onPressServicio={() => {
               if (servicioActivo) {
-                router.push(`/(app)/servicios/${servicioActivo.id}` as any);
+                router.push(`/(app)/servicios/${servicioActivo.id}` as Href);
               }
             }}
             onPressInspeccion={abrirInspeccion}

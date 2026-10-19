@@ -61,7 +61,7 @@ describe('SupabaseEvidenciasLavadoRepositorio', () => {
         {
           servicioId: 'srv-1',
           tipo: 'foto',
-          archivoUrl: 'https://storage.supabase.co/foto1.jpg',
+          archivoPath: 'https://storage.supabase.co/foto1.jpg',
           nota: 'Foto frontal',
           subidoPor: 'user-1',
         },
@@ -83,8 +83,8 @@ describe('SupabaseEvidenciasLavadoRepositorio', () => {
         id: 'evi-1',
         servicioId: 'srv-1',
         tipo: 'foto',
-        archivoUrl: 'https://storage.supabase.co/foto1.jpg',
         archivoPath: 'https://storage.supabase.co/foto1.jpg',
+        urlFirmada: 'https://storage.supabase.co/foto1.jpg',
         nota: 'Foto frontal',
         subidoPor: 'user-1',
         publicado: true,
@@ -113,7 +113,7 @@ describe('SupabaseEvidenciasLavadoRepositorio', () => {
       const res = await repo.guardarUna({
         servicioId: 'srv-1',
         tipo: 'video',
-        archivoUrl: 'https://storage.supabase.co/video.mp4',
+        archivoPath: 'https://storage.supabase.co/video.mp4',
         subidoPor: 'user-1',
       });
 
@@ -152,7 +152,7 @@ describe('SupabaseEvidenciasLavadoRepositorio', () => {
       expect(mockStorageFrom).toHaveBeenCalledWith('evidencias_lavado');
       expect(mockCreateSignedUrl).toHaveBeenCalledWith('servicios/srv-1/12345.jpg', 3600);
       expect(res).toHaveLength(1);
-      expect(res[0].archivoUrl).toContain('signed-foto.jpg?token=abc');
+      expect(res[0].urlFirmada).toContain('signed-foto.jpg?token=abc');
       expect(res[0].archivoPath).toBe('servicios/srv-1/12345.jpg');
     });
   });

@@ -1,8 +1,20 @@
-import { BadRequestException, Injectable, Logger } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  Injectable,
+  Logger,
+  NotFoundException,
+} from '@nestjs/common';
 import { CambiarEstadoServicioUseCase } from './cambiar-estado-servicio.use-case.js';
 import { EvidenciasLavadoRepositorio } from '../domain/evidencias-lavado.repositorio.js';
 import type { EvidenciaItemDto } from '../presentation/dto/iniciar-lavado.dto.js';
 import type { EstadoServicio } from '../domain/matriz-transiciones.js';
+import {
+  MAX_FOTOS_LAVADO,
+  validarFisicoYUnicidadStorage,
+  validarRutaSintacticaEvidencia,
+} from './validar-evidencia.helper.js';
 
 export interface SolicitudIniciarLavado {
   servicioId: string;
@@ -16,7 +28,7 @@ export interface ResultadoIniciarLavado {
   evidenciasRegistradas: number;
 }
 
-export const MAX_FOTOS_LAVADO = 8;
+export { MAX_FOTOS_LAVADO };
 
 @Injectable()
 export class IniciarLavadoUseCase {
@@ -36,62 +48,85 @@ export class IniciarLavadoUseCase {
       throw new BadRequestException(`No se pueden registrar más de ${MAX_FOTOS_LAVADO} evidencias iniciales`);
     }
 
-    // Validación de seguridad Anti-Path Traversal y pertenencia al servicio
+    // 1. Validación de seguridad Anti-Path Traversal, esquema y pertenencia al servicio
     for (const ev of solicitud.evidencias) {
-      const ruta = ev.archivoPath || ev.archivoUrl;
-      if (!ruta) {
-        throw new BadRequestException('La evidencia es obligatoria');
+      validarRutaSintacticaEvidencia(solicitud.servicioId, ev.archivoPath, ev.tipo ?? 'foto');
+    }
+
+    // 2. Verificación temprana de conductor asignado y estado operativo (Anti-IDOR y anti-regresión)
+    if (this.evidenciasRepo.verificarConductorAsignado) {
+      const verificacion = await this.evidenciasRepo.verificarConductorAsignado(
+        solicitud.servicioId,
+        solicitud.conductorUserId,
+      );
+
+      if (verificacion.conductorId === null && verificacion.estado === null) {
+        throw new NotFoundException('Servicio o conductor no encontrado');
       }
-      if (ev.archivoPath) {
-        if (!ev.archivoPath.startsWith(`servicios/${solicitud.servicioId}/`)) {
-          throw new BadRequestException('La ruta de la evidencia no pertenece al servicio indicado');
-        }
-        if (ev.archivoPath.includes('..') || ev.archivoPath.includes('//')) {
-          throw new BadRequestException('La ruta de la evidencia contiene secuencias de navegación no permitidas');
-        }
+
+      if (!verificacion.asignado) {
+        throw new ForbiddenException('No tienes autorización para gestionar este servicio');
+      }
+
+      if (verificacion.estado === 'lavado_en_proceso') {
+        return {
+          resultado: 'idempotente',
+          estado: 'lavado_en_proceso',
+          evidenciasRegistradas: 0,
+        };
+      }
+
+      if (verificacion.estado !== 'en_lavadero') {
+        throw new ConflictException(
+          `El servicio no está en estado en_lavadero. Estado actual: ${verificacion.estado}`,
+        );
       }
     }
 
-    // 1. Transicionar estado: en_lavadero -> lavado_en_proceso
-    // Si el servicio no está en 'en_lavadero' o el conductor no es el asignado, lanzará la excepción correspondiente.
-    const transicion = await this.cambiarEstado.execute({
-      servicioId: solicitud.servicioId,
-      estadoEsperado: 'en_lavadero',
-      estadoDestino: 'lavado_en_proceso',
-      rol: 'conductor',
-      actorId: solicitud.conductorUserId,
-    });
+    // 3. Verificación de unicidad y objeto físico en Storage (Ghost Object)
+    for (const ev of solicitud.evidencias) {
+      await validarFisicoYUnicidadStorage(this.evidenciasRepo, ev.archivoPath, ev.tipo ?? 'foto');
+    }
 
-    // 2. Persistir las evidencias de lavado con compensación atómica
+    // 4. Persistir las evidencias de lavado con compensación en storage si falla DB
     let evidenciasGuardadas;
     try {
       evidenciasGuardadas = await this.evidenciasRepo.guardarVarias(
-        solicitud.evidencias.map((e) => {
-          const ruta = e.archivoPath || e.archivoUrl || '';
-          return {
-            servicioId: solicitud.servicioId,
-            tipo: e.tipo ?? 'foto',
-            archivoUrl: ruta,
-            nota: e.nota ?? null,
-            subidoPor: solicitud.conductorUserId,
-            publicado: true,
-          };
-        }),
+        solicitud.evidencias.map((e) => ({
+          servicioId: solicitud.servicioId,
+          tipo: e.tipo ?? 'foto',
+          archivoPath: e.archivoPath,
+          nota: e.nota ?? null,
+          subidoPor: solicitud.conductorUserId,
+          publicado: true,
+        })),
       );
     } catch (error) {
-      // Compensación: revertir la transición para evitar servicios en lavado_en_proceso sin evidencias
-      if (transicion.resultado === 'cambiado') {
-        try {
-          await this.cambiarEstado.execute({
-            servicioId: solicitud.servicioId,
-            estadoEsperado: 'lavado_en_proceso',
-            estadoDestino: 'en_lavadero',
-            rol: 'admin',
-            actorId: 'compensacion-sistema',
-          });
-        } catch (errCompensar) {
-          this.logger.error(`Error revirtiendo estado de servicio ${solicitud.servicioId}: ${errCompensar}`);
-        }
+      if (this.evidenciasRepo.eliminarObjetoStorage) {
+        await Promise.allSettled(
+          solicitud.evidencias.map((e) => this.evidenciasRepo.eliminarObjetoStorage(e.archivoPath)),
+        );
+      }
+      throw error;
+    }
+
+    // 5. Transicionar estado: en_lavadero -> lavado_en_proceso
+    // Si la transición falla, compensación atómica dual: DB + Storage
+    let transicion;
+    try {
+      transicion = await this.cambiarEstado.execute({
+        servicioId: solicitud.servicioId,
+        estadoEsperado: 'en_lavadero',
+        estadoDestino: 'lavado_en_proceso',
+        rol: 'conductor',
+        actorId: solicitud.conductorUserId,
+      });
+    } catch (error) {
+      await Promise.allSettled(evidenciasGuardadas.map((ev) => this.evidenciasRepo.eliminarPorId(ev.id)));
+      if (this.evidenciasRepo.eliminarObjetoStorage) {
+        await Promise.allSettled(
+          solicitud.evidencias.map((e) => this.evidenciasRepo.eliminarObjetoStorage(e.archivoPath)),
+        );
       }
       throw error;
     }

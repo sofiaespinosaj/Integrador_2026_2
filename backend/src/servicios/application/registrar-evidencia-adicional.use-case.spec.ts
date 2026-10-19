@@ -7,11 +7,14 @@ describe('RegistrarEvidenciaAdicionalUseCase', () => {
   let useCase: RegistrarEvidenciaAdicionalUseCase;
   let evidenciasRepo: Partial<Record<keyof EvidenciasLavadoRepositorio, ReturnType<typeof vi.fn>>>;
 
+  const SERVICIO_ID = '11111111-1111-4111-8111-111111111111';
+  const CONDUCTOR_USER_ID = '22222222-2222-4222-8222-222222222222';
+
   const SOLICITUD_FOTO = {
-    servicioId: '11111111-1111-4111-8111-111111111111',
-    conductorUserId: '22222222-2222-4222-8222-222222222222',
+    servicioId: SERVICIO_ID,
+    conductorUserId: CONDUCTOR_USER_ID,
     tipo: 'foto' as const,
-    archivoUrl: 'https://storage.supabase.co/bucket/foto1.jpg',
+    archivoPath: `servicios/${SERVICIO_ID}/foto1.jpg`,
     nota: 'Aplicando cera protectora',
   };
 
@@ -42,7 +45,9 @@ describe('RegistrarEvidenciaAdicionalUseCase', () => {
     });
 
     await expect(useCase.execute(SOLICITUD_FOTO)).rejects.toThrow(ForbiddenException);
-    await expect(useCase.execute(SOLICITUD_FOTO)).rejects.toThrow('No tienes autorización para gestionar este servicio');
+    await expect(useCase.execute(SOLICITUD_FOTO)).rejects.toThrow(
+      'No tienes autorización para gestionar este servicio',
+    );
   });
 
   it('lanza 409 si el servicio no está en estado lavado_en_proceso', async () => {
@@ -53,7 +58,9 @@ describe('RegistrarEvidenciaAdicionalUseCase', () => {
     });
 
     await expect(useCase.execute(SOLICITUD_FOTO)).rejects.toThrow(ConflictException);
-    await expect(useCase.execute(SOLICITUD_FOTO)).rejects.toThrow('Solo se pueden registrar evidencias continuas cuando el servicio está en proceso de lavado');
+    await expect(useCase.execute(SOLICITUD_FOTO)).rejects.toThrow(
+      'Solo se pueden registrar evidencias continuas cuando el servicio está en proceso de lavado',
+    );
   });
 
   it('lanza 400 si se intenta registrar una 9na foto (límite máximo 8 fotos)', async () => {
@@ -65,10 +72,12 @@ describe('RegistrarEvidenciaAdicionalUseCase', () => {
     evidenciasRepo.contarPorTipo!.mockResolvedValue({ fotos: 8, videos: 0 });
 
     await expect(useCase.execute(SOLICITUD_FOTO)).rejects.toThrow(BadRequestException);
-    await expect(useCase.execute(SOLICITUD_FOTO)).rejects.toThrow('Límite alcanzado: se permite un máximo de 8 fotos por servicio');
+    await expect(useCase.execute(SOLICITUD_FOTO)).rejects.toThrow(
+      'Límite alcanzado: se permite un máximo de 8 fotos por servicio',
+    );
   });
 
-  it('lanza 400 si la URL de la foto tiene una extensión inválida para imágenes', async () => {
+  it('lanza 400 si la foto tiene una extensión inválida para imágenes', async () => {
     evidenciasRepo.verificarConductorAsignado!.mockResolvedValue({
       asignado: true,
       conductorId: 'conductor-id',
@@ -78,7 +87,7 @@ describe('RegistrarEvidenciaAdicionalUseCase', () => {
     await expect(
       useCase.execute({
         ...SOLICITUD_FOTO,
-        archivoUrl: 'https://storage.supabase.co/bucket/archivo.pdf',
+        archivoPath: `servicios/${SERVICIO_ID}/archivo.pdf`,
       }),
     ).rejects.toThrow(BadRequestException);
   });
@@ -95,7 +104,7 @@ describe('RegistrarEvidenciaAdicionalUseCase', () => {
       id: 'evi-1',
       servicioId: SOLICITUD_FOTO.servicioId,
       tipo: 'foto',
-      archivoUrl: SOLICITUD_FOTO.archivoUrl,
+      archivoPath: SOLICITUD_FOTO.archivoPath,
       nota: SOLICITUD_FOTO.nota,
       subidoPor: SOLICITUD_FOTO.conductorUserId,
       publicado: true,
@@ -111,7 +120,7 @@ describe('RegistrarEvidenciaAdicionalUseCase', () => {
     expect(evidenciasRepo.guardarUna).toHaveBeenCalledWith({
       servicioId: SOLICITUD_FOTO.servicioId,
       tipo: 'foto',
-      archivoUrl: SOLICITUD_FOTO.archivoUrl,
+      archivoPath: SOLICITUD_FOTO.archivoPath,
       nota: SOLICITUD_FOTO.nota,
       subidoPor: SOLICITUD_FOTO.conductorUserId,
       publicado: true,
@@ -129,7 +138,7 @@ describe('RegistrarEvidenciaAdicionalUseCase', () => {
       servicioId: SOLICITUD_FOTO.servicioId,
       conductorUserId: SOLICITUD_FOTO.conductorUserId,
       tipo: 'video' as const,
-      archivoUrl: 'https://storage.supabase.co/bucket/video-lavado.mp4',
+      archivoPath: `servicios/${SERVICIO_ID}/video-lavado.mp4`,
       nota: 'Enjuague con hidrolavadora',
     };
 
@@ -137,7 +146,7 @@ describe('RegistrarEvidenciaAdicionalUseCase', () => {
       id: 'evi-2',
       servicioId: solicitudVideo.servicioId,
       tipo: 'video',
-      archivoUrl: solicitudVideo.archivoUrl,
+      archivoPath: solicitudVideo.archivoPath,
       nota: solicitudVideo.nota,
       subidoPor: solicitudVideo.conductorUserId,
       publicado: true,
@@ -153,19 +162,72 @@ describe('RegistrarEvidenciaAdicionalUseCase', () => {
     expect(evidenciasRepo.contarPorTipo).not.toHaveBeenCalled();
   });
 
-  it('rechaza si archivoPath contiene path traversal o pertenece a otro servicio', async () => {
+  // --- Pruebas de los 4 vectores de ataque IDOR / Path Traversal ---
+  it('rechaza IDOR con ruta de otro servicio: servicios/OTRO-ID/x.jpg', async () => {
     evidenciasRepo.verificarConductorAsignado!.mockResolvedValue({
       asignado: true,
       conductorId: 'conductor-id',
       estado: 'lavado_en_proceso',
     });
-    evidenciasRepo.contarPorTipo!.mockResolvedValue({ fotos: 1, videos: 0 });
 
     await expect(
       useCase.execute({
         ...SOLICITUD_FOTO,
-        archivoUrl: 'servicios/otro-id/foto.jpg',
+        archivoPath: 'servicios/OTRO-ID/x.jpg',
       }),
-    ).rejects.toThrow(BadRequestException);
+    ).rejects.toThrow('La ruta de la evidencia no pertenece al servicio indicado');
+
+    expect(evidenciasRepo.guardarUna).not.toHaveBeenCalled();
+  });
+
+  it('rechaza URL externa: https://evil.com/x.jpg', async () => {
+    evidenciasRepo.verificarConductorAsignado!.mockResolvedValue({
+      asignado: true,
+      conductorId: 'conductor-id',
+      estado: 'lavado_en_proceso',
+    });
+
+    await expect(
+      useCase.execute({
+        ...SOLICITUD_FOTO,
+        archivoPath: 'https://evil.com/x.jpg',
+      }),
+    ).rejects.toThrow('No se permiten URLs externas como evidencia');
+
+    expect(evidenciasRepo.guardarUna).not.toHaveBeenCalled();
+  });
+
+  it('rechaza ruta fuera del espacio de servicios: verificaciones/abc/foto.jpg', async () => {
+    evidenciasRepo.verificarConductorAsignado!.mockResolvedValue({
+      asignado: true,
+      conductorId: 'conductor-id',
+      estado: 'lavado_en_proceso',
+    });
+
+    await expect(
+      useCase.execute({
+        ...SOLICITUD_FOTO,
+        archivoPath: 'verificaciones/abc/foto.jpg',
+      }),
+    ).rejects.toThrow('La ruta de la evidencia no pertenece al servicio indicado');
+
+    expect(evidenciasRepo.guardarUna).not.toHaveBeenCalled();
+  });
+
+  it('rechaza path traversal: servicios/OTRO/../x.jpg', async () => {
+    evidenciasRepo.verificarConductorAsignado!.mockResolvedValue({
+      asignado: true,
+      conductorId: 'conductor-id',
+      estado: 'lavado_en_proceso',
+    });
+
+    await expect(
+      useCase.execute({
+        ...SOLICITUD_FOTO,
+        archivoPath: 'servicios/OTRO/../x.jpg',
+      }),
+    ).rejects.toThrow('La ruta de la evidencia contiene secuencias de navegación no permitidas');
+
+    expect(evidenciasRepo.guardarUna).not.toHaveBeenCalled();
   });
 });
