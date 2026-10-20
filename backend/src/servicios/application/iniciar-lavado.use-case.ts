@@ -102,7 +102,7 @@ export class IniciarLavadoUseCase {
         })),
       );
     } catch (error) {
-      if (this.evidenciasRepo.eliminarObjetoStorage) {
+      if (!(error instanceof ConflictException) && this.evidenciasRepo.eliminarObjetoStorage) {
         await Promise.allSettled(
           solicitud.evidencias.map((e) => this.evidenciasRepo.eliminarObjetoStorage(e.archivoPath)),
         );

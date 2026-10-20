@@ -81,7 +81,7 @@ export class FinalizarLavadoUseCase {
         publicado: true,
       });
     } catch (error) {
-      if (this.evidenciasRepo.eliminarObjetoStorage) {
+      if (!(error instanceof ConflictException) && this.evidenciasRepo.eliminarObjetoStorage) {
         try {
           await this.evidenciasRepo.eliminarObjetoStorage(solicitud.archivoPath);
         } catch (errClean) {
@@ -102,7 +102,11 @@ export class FinalizarLavadoUseCase {
         actorId: solicitud.conductorUserId,
       });
     } catch (error) {
-      await this.evidenciasRepo.eliminarPorId(guardada.id);
+      try {
+        await this.evidenciasRepo.eliminarPorId(guardada.id);
+      } catch (errDb) {
+        this.logger.error(`Error eliminando evidencia en base de datos ${guardada.id}: ${errDb}`);
+      }
       if (this.evidenciasRepo.eliminarObjetoStorage) {
         try {
           await this.evidenciasRepo.eliminarObjetoStorage(solicitud.archivoPath);

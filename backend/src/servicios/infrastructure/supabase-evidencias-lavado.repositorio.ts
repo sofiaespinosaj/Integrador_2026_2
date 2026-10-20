@@ -1,4 +1,4 @@
-import { Injectable, InternalServerErrorException, Logger } from '@nestjs/common';
+import { ConflictException, Injectable, InternalServerErrorException, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import {
@@ -53,6 +53,9 @@ export class SupabaseEvidenciasLavadoRepositorio extends EvidenciasLavadoReposit
 
     if (error) {
       this.logger.error(`Error al insertar evidencias de lavado: ${error.message} (${error.code})`);
+      if (error.code === '23505') {
+        throw new ConflictException('La evidencia ya fue registrada previamente');
+      }
       throw new InternalServerErrorException('No se pudieron registrar las evidencias de lavado');
     }
 

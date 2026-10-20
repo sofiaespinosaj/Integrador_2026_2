@@ -1,3 +1,4 @@
+import { ConflictException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { createClient } from '@supabase/supabase-js';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -120,6 +121,23 @@ describe('SupabaseEvidenciasLavadoRepositorio', () => {
       expect(res.id).toBe('evi-99');
       expect(res.tipo).toBe('video');
       expect(res.archivoPath).toBe('https://storage.supabase.co/video.mp4');
+    });
+
+    it('lanza ConflictException si la base de datos responde con código 23505 (violación de unicidad en archivo_url)', async () => {
+      const mockSelect = vi.fn().mockResolvedValue({
+        data: null,
+        error: { code: '23505', message: 'duplicate key value violates unique constraint "evidencias_lavado_archivo_url_uq"' },
+      });
+      mockFrom.mockReturnValue({ insert: vi.fn().mockReturnValue({ select: mockSelect }) });
+
+      await expect(
+        repo.guardarUna({
+          servicioId: 'srv-1',
+          tipo: 'foto',
+          archivoPath: 'servicios/srv-1/dup.jpg',
+          subidoPor: 'user-1',
+        }),
+      ).rejects.toThrow(ConflictException);
     });
   });
 

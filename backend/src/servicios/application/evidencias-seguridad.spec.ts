@@ -254,5 +254,26 @@ describe('HU16 · seguridad de evidencias de lavado', () => {
       await expect(iniciar.execute(solicitudIniciar())).rejects.toBe(error);
       expect(repo.eliminarPorId).toHaveBeenCalledWith('ev-0');
     });
+
+    it('finalizar-lavado: si eliminarPorId falla en la compensación, intenta limpiar Storage y relanza el error original de la transición', async () => {
+      armar('lavado_en_proceso');
+      const errorTransicion = new ConflictException('concurrencia en transición');
+      cambiarEstado.execute.mockRejectedValue(errorTransicion);
+      repo.eliminarPorId.mockRejectedValue(new Error('db caída al eliminar fila'));
+      await expect(finalizar.execute(solicitudFinalizar())).rejects.toBe(errorTransicion);
+      expect(repo.eliminarPorId).toHaveBeenCalledWith('ev-0');
+      expect(repo.eliminarObjetoStorage).toHaveBeenCalledWith(RUTA_OK);
+    });
+
+    it('finalizar-lavado: si dos solicitudes simultáneas pasan el pre-chequeo, la segunda falla al guardar en BD antes de la compensación y no borra Storage', async () => {
+      armar('lavado_en_proceso');
+      repo.existeRutaRegistrada.mockResolvedValue(false);
+      const errorUnicidad = new ConflictException('La evidencia ya fue registrada previamente');
+      repo.guardarUna.mockRejectedValue(errorUnicidad);
+      await expect(finalizar.execute(solicitudFinalizar())).rejects.toBe(errorUnicidad);
+      expect(cambiarEstado.execute).not.toHaveBeenCalled();
+      expect(repo.eliminarPorId).not.toHaveBeenCalled();
+      expect(repo.eliminarObjetoStorage).not.toHaveBeenCalled();
+    });
   });
 });

@@ -7,6 +7,7 @@
 --      con límite de 52,428,800 bytes (50 MB) y tipos MIME restringidos (JPEG, PNG, WEBP, MP4, MOV).
 --    - Revoca la política previa 'conductor_gestiona_evidencias'.
 --    - Establece inmutabilidad pericial en public.evidencias_lavado con REVOKE explícito de UPDATE y DELETE.
+--    - Crea índice único en public.evidencias_lavado (archivo_url) para prevenir carreras de inserción y proteger Storage.
 --    - Corrige la política de SELECT usando (select public.es_admin()) para administradores y
 --      s.cliente_id = (select public.mi_cliente_id()) para clientes dueños de servicios.
 --    - Añade política RLS en storage.objects para que solo el conductor asignado pueda subir archivos
@@ -25,6 +26,7 @@
 --      drop policy if exists conductor_sube_evidencias_lavado on storage.objects;
 --      drop policy if exists evidencias_lavado_insert_conductor on public.evidencias_lavado;
 --      drop policy if exists evidencias_lavado_select_autorizados on public.evidencias_lavado;
+--      drop index if exists public.evidencias_lavado_archivo_url_uq;
 -- ============================================================================
 
 begin;
@@ -52,6 +54,10 @@ drop policy if exists "evidencias_lavado_insert_conductor" on public.evidencias_
 -- 3. Habilitación de RLS e inmutabilidad absoluta en evidencias_lavado
 alter table public.evidencias_lavado enable row level security;
 revoke update, delete on table public.evidencias_lavado from authenticated;
+
+-- Índice único sobre archivo_url para evitar duplicados concurrentes y salvaguardar Storage
+create unique index if not exists evidencias_lavado_archivo_url_uq
+  on public.evidencias_lavado (archivo_url);
 
 -- Política de lectura: Conductor asignado, cliente del servicio o administradores
 create policy "evidencias_lavado_select_autorizados"

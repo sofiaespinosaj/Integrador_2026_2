@@ -39,9 +39,20 @@ describe('migración 20261019000000_hu16_evidencias_lavado_storage.sql', () => {
     expect(SQL).not.toMatch(/auth\.jwt\(\)\s*->>\s*'role'\s*=\s*'service_role'/i);
   });
 
-  it('documenta la reversa con DROP de las políticas nuevas y exige el documento de pre-vuelo', () => {
+  it('crea un índice único sobre evidencias_lavado(archivo_url) para prevenir carreras y colisiones en storage', () => {
+    expect(SQL).toMatch(
+      /create\s+unique\s+index\s+(if\s+not\s+exists\s+)?(public\.)?evidencias_lavado_archivo_url_uq\s+on\s+public\.evidencias_lavado\s*\(\s*archivo_url\s*\)/i,
+    );
+  });
+
+  it('documenta la reversa con DROP del índice único y DROP de las políticas nuevas', () => {
     expect(SQL).toMatch(/drop policy if exists "?conductor_sube_evidencias_lavado"? on storage\.objects/i);
+    expect(SQL).toMatch(/drop index if exists (public\.)?evidencias_lavado_archivo_url_uq/i);
     expect(SQL).toContain('docs/migraciones/HU16-preflight-y-reversa.md');
+
+    const texto = readFileSync(DOC, 'utf8');
+    expect(texto).toMatch(/drop index if exists (public\.)?evidencias_lavado_archivo_url_uq/i);
+    expect(texto).toContain('evidencias_lavado_archivo_url_uq');
   });
 
   it('existe el documento que obliga a capturar las políticas previas reales antes de migrar', () => {

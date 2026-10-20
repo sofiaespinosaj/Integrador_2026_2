@@ -21,6 +21,11 @@ where schemaname = 'storage' and tablename = 'objects' and qual like '%evidencia
 select id, name, public, file_size_limit, allowed_mime_types
 from storage.buckets
 where id = 'evidencias_lavado';
+
+-- 4. Capturar índices actuales en public.evidencias_lavado
+select indexname, indexdef
+from pg_indexes
+where schemaname = 'public' and tablename = 'evidencias_lavado';
 ```
 
 ## 2. Procedimiento de Reversión (Rollback)
@@ -35,10 +40,13 @@ drop policy if exists "conductor_sube_evidencias_lavado" on storage.objects;
 drop policy if exists "evidencias_lavado_insert_conductor" on public.evidencias_lavado;
 drop policy if exists "evidencias_lavado_select_autorizados" on public.evidencias_lavado;
 
--- 2. Restaurar permisos modificados (conceder update y delete revocados)
+-- 2. Eliminar índice único creado por la migración
+drop index if exists public.evidencias_lavado_archivo_url_uq;
+
+-- 3. Restaurar permisos modificados (conceder update y delete revocados)
 grant update, delete on table public.evidencias_lavado to authenticated;
 
--- 3. Recrear política previa 'conductor_gestiona_evidencias'
+-- 4. Recrear política previa 'conductor_gestiona_evidencias'
 create policy "conductor_gestiona_evidencias"
   on public.evidencias_lavado
   for all
@@ -94,5 +102,13 @@ select policyname, cmd, qual, with_check
 from pg_policies
 where schemaname = 'storage' and tablename = 'objects' and policyname = 'conductor_sube_evidencias_lavado';
 -- Esperado: 'conductor_sube_evidencias_lavado' para cmd INSERT con filtro de bucket_id 'evidencias_lavado'.
+
+-- 5. Verificar existencia del índice único sobre archivo_url
+select indexname, indexdef
+from pg_indexes
+where schemaname = 'public'
+  and tablename = 'evidencias_lavado'
+  and indexname = 'evidencias_lavado_archivo_url_uq';
+-- Esperado: 1 fila con CREATE UNIQUE INDEX ... ON public.evidencias_lavado USING btree (archivo_url).
 ```
 

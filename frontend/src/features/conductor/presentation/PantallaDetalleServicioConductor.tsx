@@ -487,7 +487,7 @@ export function PantallaDetalleServicioConductor({
             nota: 'Vehículo recibido en lavadero aliado',
           },
         ]);
-        void cargarEvidencias();
+        await cargarEvidencias();
         Alert.alert('¡Lavado iniciado!', 'El servicio ha cambiado a estado de lavado en proceso.');
         setModalPreviewVisible(false);
         setFotoCapturadaUri(null);
@@ -504,6 +504,7 @@ export function PantallaDetalleServicioConductor({
           nota,
         });
         setEvidencias((prev) => [...prev, res.evidencia]);
+        void cargarEvidencias();
         Alert.alert(
           'Evidencia registrada',
           `Se ha guardado la ${tipoEvidenciaPendiente === 'video' ? 'grabación de video' : 'fotografía'} exitosamente.`,
@@ -517,7 +518,7 @@ export function PantallaDetalleServicioConductor({
           tipo: 'foto',
           nota: 'Vehículo terminado - Listo para entrega',
         });
-        void cargarEvidencias();
+        await cargarEvidencias();
         Alert.alert(
           '¡Lavado completado!',
           'El lavado ha sido finalizado exitosamente. Ya puedes iniciar el viaje de regreso para entregar el vehículo al cliente.',

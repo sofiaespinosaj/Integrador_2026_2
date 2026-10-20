@@ -27,6 +27,7 @@ describe('FinalizarLavadoUseCase', () => {
       verificarConductorAsignado: vi.fn(),
       guardarUna: vi.fn(),
       eliminarPorId: vi.fn(),
+      eliminarObjetoStorage: vi.fn(),
     };
     useCase = new FinalizarLavadoUseCase(
       cambiarEstado as unknown as CambiarEstadoServicioUseCase,
@@ -171,6 +172,58 @@ describe('FinalizarLavadoUseCase', () => {
 
     expect(evidenciasRepo.guardarUna).toHaveBeenCalled();
     expect(evidenciasRepo.eliminarPorId).toHaveBeenCalledWith('evidencia-id-123');
+  });
+
+  it('si dos solicitudes simultáneas pasan el pre-chequeo, la segunda falla al guardar en BD antes de llegar a la compensación y no borra Storage', async () => {
+    evidenciasRepo.verificarConductorAsignado!.mockResolvedValue({
+      asignado: true,
+      conductorId: 'conductor-id',
+      estado: 'lavado_en_proceso',
+    });
+    // Ambas pasaron la verificación previa en Storage antes de que la primera insertara
+    evidenciasRepo.existeRutaRegistrada = vi.fn().mockResolvedValue(false);
+    evidenciasRepo.verificarObjetoEnStorage = vi.fn().mockResolvedValue({ existe: true, tamano: 2048, mime: 'image/jpeg' });
+
+    // La segunda solicitud choca con el índice único sobre archivo_url en la BD
+    const errorUnicidad = new ConflictException('La evidencia ya fue registrada previamente');
+    evidenciasRepo.guardarUna!.mockRejectedValue(errorUnicidad);
+
+    await expect(useCase.execute(SOLICITUD)).rejects.toBe(errorUnicidad);
+
+    // Debe fallar antes de invocar la transición
+    expect(cambiarEstado.execute).not.toHaveBeenCalled();
+    // No llega a la compensación de la transición y NO borra el objeto de Storage que la primera ya registró
+    expect(evidenciasRepo.eliminarPorId).not.toHaveBeenCalled();
+    expect(evidenciasRepo.eliminarObjetoStorage).not.toHaveBeenCalled();
+  });
+
+  it('si la transición falla y eliminarPorId también falla en la compensación, limpia Storage y relanza el error original de la transición', async () => {
+    evidenciasRepo.verificarConductorAsignado!.mockResolvedValue({
+      asignado: true,
+      conductorId: 'conductor-id',
+      estado: 'lavado_en_proceso',
+    });
+    evidenciasRepo.guardarUna!.mockResolvedValue({
+      id: 'evidencia-id-123',
+      servicioId: SOLICITUD.servicioId,
+      tipo: 'foto',
+      archivoPath: SOLICITUD.archivoPath,
+      nota: SOLICITUD.nota,
+      subidoPor: SOLICITUD.conductorUserId,
+      publicado: true,
+    });
+
+    const errorTransicion = new ConflictException('Estado modificado concurrentemente');
+    cambiarEstado.execute!.mockRejectedValue(errorTransicion);
+
+    // Simular que el borrado en base de datos también falla durante la compensación
+    evidenciasRepo.eliminarPorId!.mockRejectedValue(new Error('Fallo de conexión al eliminar en DB'));
+
+    // Debe relanzar el error original de la transición en lugar de ocultarlo con el error de eliminarPorId
+    await expect(useCase.execute(SOLICITUD)).rejects.toBe(errorTransicion);
+
+    expect(evidenciasRepo.eliminarPorId).toHaveBeenCalledWith('evidencia-id-123');
+    expect(evidenciasRepo.eliminarObjetoStorage).toHaveBeenCalledWith(SOLICITUD.archivoPath);
   });
 
   // --- Pruebas de los 4 vectores de ataque IDOR / Path Traversal ---

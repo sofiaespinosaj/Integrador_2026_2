@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   Modal,
   StyleSheet,
@@ -7,12 +7,17 @@ import {
   TouchableOpacity,
   Dimensions,
   Platform,
+  ActivityIndicator,
 } from 'react-native';
 import { Image } from 'expo-image';
 import { WebView } from 'react-native-webview';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { colores } from '@/core/ui/tema';
-import type { EvidenciaLavadoItem } from '../infrastructure/conductor-lavadero.api';
+import { obtenerSupabase } from '@/core/lib/supabase';
+import {
+  BUCKET_EVIDENCIAS_LAVADO,
+  type EvidenciaLavadoItem,
+} from '../infrastructure/conductor-lavadero.api';
 
 export interface ModalVisorEvidenciasProps {
   visible: boolean;
@@ -31,17 +36,59 @@ export function ModalVisorEvidencias({
 }: ModalVisorEvidenciasProps) {
   const [prevPropKey, setPrevPropKey] = useState({ visible, indiceInicial });
   const [indiceActual, setIndiceActual] = useState(indiceInicial);
+  const [cargandoMedio, setCargandoMedio] = useState(true);
+  const [errorMedio, setErrorMedio] = useState<string | null>(null);
 
   if (prevPropKey.visible !== visible || prevPropKey.indiceInicial !== indiceInicial) {
     setPrevPropKey({ visible, indiceInicial });
     setIndiceActual(Math.max(0, Math.min(indiceInicial, Math.max(0, evidencias.length - 1))));
   }
 
-  if (!visible || evidencias.length === 0) return null;
-
   const total = evidencias.length;
   const evidenciaActual = evidencias[indiceActual] || evidencias[0];
   const esVideo = evidenciaActual.tipo === 'video';
+
+  const [urlResuelta, setUrlResuelta] = useState<string>(() => evidenciaActual?.urlFirmada || '');
+
+  // Sincronizar o regenerar URL firmada cuando cambia la evidencia actual
+  useEffect(() => {
+    setCargandoMedio(true);
+    setErrorMedio(null);
+    let activo = true;
+
+    if (evidenciaActual?.urlFirmada && evidenciaActual.urlFirmada.startsWith('http')) {
+      setUrlResuelta(evidenciaActual.urlFirmada);
+    } else if (evidenciaActual?.archivoPath) {
+      try {
+        const supabase = obtenerSupabase();
+        supabase.storage
+          .from(BUCKET_EVIDENCIAS_LAVADO)
+          .createSignedUrl(evidenciaActual.archivoPath, 3600)
+          .then(({ data, error }) => {
+            if (activo) {
+              if (!error && data?.signedUrl) {
+                setUrlResuelta(data.signedUrl);
+              } else {
+                setUrlResuelta(evidenciaActual.archivoPath);
+              }
+            }
+          })
+          .catch(() => {
+            if (activo) setUrlResuelta(evidenciaActual.archivoPath);
+          });
+      } catch {
+        if (activo) setUrlResuelta(evidenciaActual.archivoPath);
+      }
+    } else {
+      setUrlResuelta('');
+    }
+
+    return () => {
+      activo = false;
+    };
+  }, [evidenciaActual?.id, evidenciaActual?.urlFirmada, evidenciaActual?.archivoPath]);
+
+  if (!visible || evidencias.length === 0 || !evidenciaActual) return null;
 
   const irAnterior = () => {
     if (indiceActual > 0) {
@@ -56,31 +103,52 @@ export function ModalVisorEvidencias({
   };
 
   const renderContenido = () => {
-    const uriRecurso = evidenciaActual.urlFirmada || '';
+    const uriRecurso = urlResuelta || evidenciaActual.urlFirmada || '';
+
     if (esVideo) {
       const videoHtml = `<!DOCTYPE html>
 <html>
 <head>
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <style>
     * { margin: 0; padding: 0; box-sizing: border-box; }
-    body, html { width: 100%; height: 100%; background: #000; display: flex; align-items: center; justify-content: center; }
+    body, html { width: 100%; height: 100%; background: #000; display: flex; align-items: center; justify-content: center; overflow: hidden; }
     video { width: 100%; height: 100%; max-height: 100vh; object-fit: contain; }
   </style>
 </head>
 <body>
-  <video src="${uriRecurso}" controls playsinline autoplay></video>
+  <video
+    id="reproductorVideo"
+    src="${uriRecurso}"
+    controls
+    playsinline
+    webkit-playsinline
+    autoplay
+    muted
+    preload="auto"
+  >
+    <source src="${uriRecurso}" type="video/mp4">
+    <source src="${uriRecurso}" type="video/quicktime">
+  </video>
 </body>
 </html>`;
+
+      const supabaseBaseUrl = process.env.EXPO_PUBLIC_SUPABASE_URL || 'https://supabase.co';
 
       return (
         <View style={styles.contenedorVideo}>
           <WebView
-            source={{ html: videoHtml }}
+            originWhitelist={['*']}
+            source={{ html: videoHtml, baseUrl: supabaseBaseUrl }}
             style={styles.webViewVideo}
             allowsFullscreenVideo
+            allowsInlineMediaPlayback
             mediaPlaybackRequiresUserAction={false}
+            javaScriptEnabled
+            domStorageEnabled
+            mixedContentMode="always"
             scrollEnabled={false}
+            onLoadEnd={() => setCargandoMedio(false)}
           />
         </View>
       );
@@ -88,12 +156,43 @@ export function ModalVisorEvidencias({
 
     return (
       <View style={styles.contenedorImagen}>
-        <Image
-          source={{ uri: uriRecurso }}
-          style={styles.imagenCompleta}
-          contentFit="contain"
-          transition={200}
-        />
+        {cargandoMedio && (
+          <View style={styles.overlayCargando}>
+            <ActivityIndicator size="large" color="#0284C7" />
+            <Text style={styles.textoCargando}>Cargando imagen...</Text>
+          </View>
+        )}
+        {errorMedio ? (
+          <View style={styles.overlayError}>
+            <MaterialCommunityIcons name="alert-circle-outline" size={36} color="#F87171" />
+            <Text style={styles.textoErrorMedio}>{errorMedio}</Text>
+            <TouchableOpacity
+              style={styles.botonReintentar}
+              onPress={() => {
+                setErrorMedio(null);
+                setCargandoMedio(true);
+                setUrlResuelta((prev) =>
+                  prev.includes('?') ? `${prev}&_r=${Date.now()}` : `${prev}?_r=${Date.now()}`,
+                );
+              }}
+            >
+              <Text style={styles.textoBotonReintentar}>Reintentar</Text>
+            </TouchableOpacity>
+          </View>
+        ) : (
+          <Image
+            source={{ uri: uriRecurso }}
+            style={styles.imagenCompleta}
+            contentFit="contain"
+            transition={200}
+            onLoadStart={() => setCargandoMedio(true)}
+            onLoad={() => setCargandoMedio(false)}
+            onError={() => {
+              setCargandoMedio(false);
+              setErrorMedio('No se pudo visualizar la fotografía.');
+            }}
+          />
+        )}
       </View>
     );
   };
@@ -298,5 +397,42 @@ const styles = StyleSheet.create({
     fontSize: 11.5,
     fontWeight: '500',
     marginTop: 4,
+  },
+  overlayCargando: {
+    ...StyleSheet.absoluteFill,
+    backgroundColor: 'rgba(5, 10, 20, 0.7)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    zIndex: 5,
+    gap: 12,
+  },
+  textoCargando: {
+    color: '#E2E8F0',
+    fontSize: 13,
+    fontWeight: '600',
+  },
+  overlayError: {
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 24,
+    gap: 12,
+  },
+  textoErrorMedio: {
+    color: '#FCA5A5',
+    fontSize: 13,
+    textAlign: 'center',
+    fontWeight: '500',
+  },
+  botonReintentar: {
+    backgroundColor: '#0284C7',
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    borderRadius: 8,
+    marginTop: 6,
+  },
+  textoBotonReintentar: {
+    color: colores.blanco,
+    fontSize: 13,
+    fontWeight: '700',
   },
 });

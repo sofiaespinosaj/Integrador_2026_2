@@ -84,7 +84,7 @@ export class RegistrarEvidenciaAdicionalUseCase {
         publicado: true,
       });
     } catch (error) {
-      if (this.evidenciasRepo.eliminarObjetoStorage) {
+      if (!(error instanceof ConflictException) && this.evidenciasRepo.eliminarObjetoStorage) {
         try {
           await this.evidenciasRepo.eliminarObjetoStorage(solicitud.archivoPath);
         } catch (errClean) {
