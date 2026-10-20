@@ -17,6 +17,7 @@ describe('TransicionServicioController', () => {
   let registrarEvidenciaAdicional: { execute: ReturnType<typeof vi.fn> };
   let finalizarLavado: { execute: ReturnType<typeof vi.fn> };
   let evidenciasRepo: { verificarConductorAsignado: ReturnType<typeof vi.fn>; listarPorServicio: ReturnType<typeof vi.fn> };
+  let listarEvidenciasCliente: { execute: ReturnType<typeof vi.fn> };
 
   const SERVICIO_ID = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
   const CONDUCTOR_USER: AuthUser = {
@@ -29,6 +30,11 @@ describe('TransicionServicioController', () => {
     email: 'admin@lavacart.com',
     role: 'admin',
   };
+  const CLIENTE_USER: AuthUser = {
+    id: 'dddddddd-dddd-4ddd-8ddd-dddddddddddd',
+    email: 'cliente@lavacart.com',
+    role: 'cliente',
+  };
 
   beforeEach(() => {
     cambiarEstado = { execute: vi.fn() };
@@ -40,6 +46,7 @@ describe('TransicionServicioController', () => {
       verificarConductorAsignado: vi.fn(),
       listarPorServicio: vi.fn(),
     };
+    listarEvidenciasCliente = { execute: vi.fn() };
 
     controller = new TransicionServicioController(
       cambiarEstado as unknown as CambiarEstadoServicioUseCase,
@@ -48,6 +55,7 @@ describe('TransicionServicioController', () => {
       registrarEvidenciaAdicional as unknown as RegistrarEvidenciaAdicionalUseCase,
       finalizarLavado as unknown as FinalizarLavadoUseCase,
       evidenciasRepo as unknown as EvidenciasLavadoRepositorio,
+      listarEvidenciasCliente as unknown as any,
     );
   });
 
@@ -188,5 +196,17 @@ describe('TransicionServicioController', () => {
     expect(res).toEqual([]);
     expect(evidenciasRepo.verificarConductorAsignado).not.toHaveBeenCalled();
     expect(evidenciasRepo.listarPorServicio).toHaveBeenCalledWith(SERVICIO_ID);
+  });
+
+  it('listarEvidencias delega en ListarEvidenciasClienteUseCase para usuarios con rol cliente', async () => {
+    const mockClienteEvidencias = [
+      { id: 'evi-c1', servicioId: SERVICIO_ID, tipo: 'foto', urlFirmada: 'https://test/foto.jpg', nota: 'Avance', creadoAt: '2026-10-20T10:00:00Z' },
+    ];
+    listarEvidenciasCliente.execute.mockResolvedValue(mockClienteEvidencias);
+
+    const res = await controller.listarEvidencias(CLIENTE_USER, SERVICIO_ID);
+
+    expect(res).toEqual(mockClienteEvidencias);
+    expect(listarEvidenciasCliente.execute).toHaveBeenCalledWith(CLIENTE_USER.id, SERVICIO_ID);
   });
 });

@@ -9,19 +9,27 @@ import {
   type NotificacionChatUI,
 } from '@/features/chat/application/ChatNotificacionesContext';
 import { useNotificacionesReporte } from '@/features/reporte-inicial/application/NotificacionesReporteContext';
+import { useNotificacionesLavado } from '@/features/servicios/application/NotificacionesLavadoContext';
 
 export default function NotificacionesScreen() {
   const router = useRouter();
   const { notificaciones, removerNotificacionesPorServicio, recargarNotificaciones } = useChatNotificaciones();
   // HU15: el reporte del estado inicial (cliente: te enviaron el reporte; conductor: el cliente no lo aceptó). Llegan en tiempo real y no se borran.
   const { notificaciones: notificacionesReporte, recargar: recargarReporte, marcarLeida } = useNotificacionesReporte();
+  // HU17: avisos del avance y terminación del lavado para el cliente
+  const {
+    notificaciones: notificacionesLavado,
+    recargar: recargarLavado,
+    marcarLeida: marcarLeidaLavado,
+  } = useNotificacionesLavado();
   const volver = () => (router.canGoBack() ? router.back() : router.replace('/' as Href));
 
   useFocusEffect(
     useCallback(() => {
       void recargarNotificaciones();
       void recargarReporte();
-    }, [recargarNotificaciones, recargarReporte]),
+      void recargarLavado();
+    }, [recargarNotificaciones, recargarReporte, recargarLavado]),
   );
 
   const alPresionarNotificacion = (item: NotificacionChatUI) => {
@@ -31,13 +39,47 @@ export default function NotificacionesScreen() {
 
   return (
     <FondoLavado titulo="Notificaciones" subtitulo="Tus avisos de LavaCarTi" encabezadoFijo onVolver={volver}>
-      {notificaciones.length === 0 && notificacionesReporte.length === 0 ? (
+      {notificaciones.length === 0 && notificacionesReporte.length === 0 && notificacionesLavado.length === 0 ? (
         <View style={styles.vacio}>
           <MaterialCommunityIcons name="bell-outline" size={48} color={colores.textoSuave} />
           <Text style={styles.texto}>Aún no tienes notificaciones</Text>
         </View>
       ) : (
         <View style={styles.lista}>
+          {notificacionesLavado.map((item) => (
+            <Pressable
+              key={item.id}
+              onPress={() => {
+                marcarLeidaLavado(item.id);
+                router.push(item.ruta as Href);
+              }}
+              style={[styles.tarjeta, item.leida && styles.tarjetaLeida]}
+              accessibilityRole="button"
+              accessibilityLabel={`${item.titulo}. ${item.texto}${item.leida ? ' Leída.' : ''}`}
+            >
+              <View
+                style={[
+                  styles.iconoContenedor,
+                  item.tipo === 'lavado_terminado' ? styles.iconoVerde : styles.iconoAzul,
+                  item.leida && styles.iconoLeido,
+                ]}
+              >
+                <MaterialCommunityIcons
+                  name={item.tipo === 'lavado_terminado' ? 'check-decagram' : 'water'}
+                  size={24}
+                  color={colores.blanco}
+                />
+              </View>
+              <View style={styles.cuerpo}>
+                <Text style={styles.nombre}>{item.titulo}</Text>
+                <Text style={styles.contenido}>{item.texto}</Text>
+                <Text style={styles.subtexto}>
+                  {item.leida ? 'Leída · toca para abrir el detalle' : 'Nueva · toca para abrir el detalle'}
+                </Text>
+              </View>
+              <MaterialCommunityIcons name="chevron-right" size={22} color={colores.textoSuave} />
+            </Pressable>
+          ))}
           {notificacionesReporte.map((item) => (
             <Pressable
               key={item.id}
@@ -118,6 +160,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  iconoAzul: { backgroundColor: colores.azul },
+  iconoVerde: { backgroundColor: colores.azulProfundo },
   tarjetaLeida: { backgroundColor: colores.fondo, borderStyle: 'dashed' },
   iconoLeido: { backgroundColor: colores.textoSuave },
   cuerpo: { flex: 1, gap: 4 },
