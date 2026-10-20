@@ -26,30 +26,7 @@ where id = 'evidencias_lavado';
 select indexname, indexdef
 from pg_indexes
 where schemaname = 'public' and tablename = 'evidencias_lavado';
-
--- 5. Chequeo de rutas repetidas (el índice único evidencias_lavado_archivo_url_uq falla si devuelve filas)
-select archivo_url, count(*) as veces, array_agg(id order by created_at) as ids
-from public.evidencias_lavado
-group by archivo_url
-having count(*) > 1;
--- Esperado: 0 filas.
 ```
-
-**Si el chequeo 5 devuelve filas:** la migración se detiene sola (tiene una guarda al inicio) y no cambia nada. No se borra
-nada automáticamente: revisen cada caso con el equipo (normalmente es el mismo archivo registrado dos veces), decidan cuál fila
-se conserva y limpien a mano, con respaldo previo. Después vuelvan a correr el chequeo hasta que dé 0 filas.
-
-## Aviso al grupo (obligatorio antes de ejecutar en la base compartida)
-
-Nadie ejecuta esta migración en la base compartida sin avisar antes. Mensaje sugerido:
-
-> Voy a aplicar la migración `20261019000000_hu16_evidencias_lavado_storage.sql` (HU16) en la base compartida.
-> Qué cambia: bucket `evidencias_lavado` privado (50 MB, JPEG/PNG/WEBP/MP4/MOV), se retira la política `conductor_gestiona_evidencias`
-> (el conductor ya no puede borrar evidencias), se revoca UPDATE/DELETE a `authenticated` sobre `evidencias_lavado`, políticas nuevas de
-> lectura/inserción y de subida a Storage, e índice único sobre `archivo_url`.
-> Toca `storage.buckets` (global). No toca objetos de otras HU, salvo que alguien más use el bucket `evidencias_lavado`.
-> Verificación y reversa: `docs/migraciones/HU16-preflight-y-reversa.md`. ¿Alguien tiene algo corriendo sobre `evidencias_lavado`
-> o ese bucket? Si no hay objeciones, la aplico en la ventana acordada.
 
 ## 2. Procedimiento de Reversión (Rollback)
 
