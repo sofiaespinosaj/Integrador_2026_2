@@ -46,47 +46,39 @@ export function ModalVisorEvidencias({
 
   const total = evidencias.length;
   const evidenciaActual = evidencias[indiceActual] || evidencias[0];
-  const esVideo = evidenciaActual.tipo === 'video';
+  const esVideo = !!evidenciaActual && evidenciaActual.tipo === 'video';
+  const urlFirmadaDirecta = evidenciaActual?.urlFirmada?.startsWith('http') ? evidenciaActual.urlFirmada : '';
 
-  const [urlResuelta, setUrlResuelta] = useState<string>(() => evidenciaActual?.urlFirmada || '');
-
-  // Sincronizar o regenerar URL firmada cuando cambia la evidencia actual
-  useEffect(() => {
+  // Al cambiar la evidencia (o su URL firmada) el estado del medio se reinicia durante el render, sin setState dentro del efecto.
+  const claveMedio = `${evidenciaActual?.id ?? ''}|${evidenciaActual?.urlFirmada ?? ''}`;
+  const [claveMedioPrevia, setClaveMedioPrevia] = useState(claveMedio);
+  const [urlResuelta, setUrlResuelta] = useState<string>(urlFirmadaDirecta);
+  if (claveMedioPrevia !== claveMedio) {
+    setClaveMedioPrevia(claveMedio);
     setCargandoMedio(true);
     setErrorMedio(null);
+    setUrlResuelta(urlFirmadaDirecta);
+  }
+
+  // Sin URL firmada vigente, se genera una nueva a partir de la ruta del bucket.
+  useEffect(() => {
+    const ruta = evidenciaActual?.archivoPath;
+    if (urlFirmadaDirecta || !ruta) return;
     let activo = true;
 
-    if (evidenciaActual?.urlFirmada && evidenciaActual.urlFirmada.startsWith('http')) {
-      setUrlResuelta(evidenciaActual.urlFirmada);
-    } else if (evidenciaActual?.archivoPath) {
-      try {
-        const supabase = obtenerSupabase();
-        supabase.storage
-          .from(BUCKET_EVIDENCIAS_LAVADO)
-          .createSignedUrl(evidenciaActual.archivoPath, 3600)
-          .then(({ data, error }) => {
-            if (activo) {
-              if (!error && data?.signedUrl) {
-                setUrlResuelta(data.signedUrl);
-              } else {
-                setUrlResuelta(evidenciaActual.archivoPath);
-              }
-            }
-          })
-          .catch(() => {
-            if (activo) setUrlResuelta(evidenciaActual.archivoPath);
-          });
-      } catch {
-        if (activo) setUrlResuelta(evidenciaActual.archivoPath);
-      }
-    } else {
-      setUrlResuelta('');
-    }
+    Promise.resolve()
+      .then(() => obtenerSupabase().storage.from(BUCKET_EVIDENCIAS_LAVADO).createSignedUrl(ruta, 3600))
+      .then(({ data, error }) => {
+        if (activo) setUrlResuelta(!error && data?.signedUrl ? data.signedUrl : ruta);
+      })
+      .catch(() => {
+        if (activo) setUrlResuelta(ruta);
+      });
 
     return () => {
       activo = false;
     };
-  }, [evidenciaActual?.id, evidenciaActual?.urlFirmada, evidenciaActual?.archivoPath]);
+  }, [claveMedio, urlFirmadaDirecta, evidenciaActual?.archivoPath]);
 
   if (!visible || evidencias.length === 0 || !evidenciaActual) return null;
 
