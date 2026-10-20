@@ -3,13 +3,19 @@ import type { ConductorLicenciaDetalleResponse } from '@/features/didit/infrastr
 
 export type EstadoLicencia = 'sin_registrar' | 'en_revision' | 'aprobado' | 'rechazado';
 
+export type IconoLicencia =
+  | 'check-decagram'
+  | 'alert-circle'
+  | 'clock-outline'
+  | 'card-account-details-outline';
+
 export interface InfoEstadoLicencia {
   estado: EstadoLicencia;
   etiqueta: string;
   colorTexto: string;
   colorFondo: string;
   colorBorde: string;
-  icono: string;
+  icono: IconoLicencia;
   descripcion: string;
 }
 

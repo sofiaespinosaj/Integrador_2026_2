@@ -45,6 +45,7 @@ export function PanelConductor() {
     cerrarModal,
   } = usePanelConductor();
 
+
   // HU13 · T53: avance (n/10) de la inspección para la tarjeta; solo se consulta con el servicio en inspeccion_inicial.
   const avanceInspeccion = useAvanceInspeccion(servicioActivo?.id ?? null, servicioActivo?.estado ?? null);
 
@@ -238,7 +239,7 @@ export function PanelConductor() {
             servicioActivo={servicioActivo}
             onPressServicio={() => {
               if (servicioActivo) {
-                router.push(`/servicios/${servicioActivo.id}`);
+                router.push(`/(app)/servicios/${servicioActivo.id}` as Href);
               }
             }}
             onPressInspeccion={abrirInspeccion}
@@ -279,6 +280,7 @@ export function PanelConductor() {
         onCerrar={cerrarModal}
       />
     </View>
+
   );
 }
 

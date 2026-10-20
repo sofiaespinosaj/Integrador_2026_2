@@ -7,6 +7,7 @@ import {
   ActivityIndicator,
   Alert,
 } from 'react-native';
+import { Image } from 'expo-image';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { colores } from '@/core/ui/tema';
 import { FondoLavado } from '@/core/ui/FondoLavado';
@@ -16,6 +17,22 @@ import { BotonAccesoChat } from '@/features/chat/presentation/BotonAccesoChat';
 import { useTransicionServicio } from '../application/useTransicionServicio';
 import { useGeolocalizacionConductor } from '../application/useGeolocalizacionConductor';
 import { consultarRutaMapbox } from '@/features/servicios/infrastructure/mapbox-directions';
+import { ModalPreviewEvidencia } from './ModalPreviewEvidencia';
+import { ModalVisorEvidencias } from './ModalVisorEvidencias';
+import {
+  capturarFotoEvidencia,
+  seleccionarFotoEvidencia,
+  capturarVideoEvidencia,
+  seleccionarVideoEvidencia,
+  subirEvidenciaLavadero,
+  registrarLlegadaLavadero,
+  iniciarLavadoServicio,
+  registrarEvidenciaAdicional,
+  finalizarLavadoServicio,
+  consultarEvidenciasLavado,
+  obtenerMensajeErrorApi,
+  type EvidenciaLavadoItem,
+} from '../infrastructure/conductor-lavadero.api';
 
 interface PantallaDetalleServicioConductorProps {
   servicio: ServicioActivoConductorDetalle;
@@ -25,6 +42,8 @@ interface PantallaDetalleServicioConductorProps {
 }
 
 const COMISION_CONDUCTOR = 0.15; // 15%
+const MAX_FOTOS = 8;
+const META_VIDEOS = 2;
 
 function obtenerVehiculo(servicio: ServicioActivoConductorDetalle) {
   const v = Array.isArray(servicio.vehiculos) ? servicio.vehiculos[0] : servicio.vehiculos;
@@ -66,12 +85,14 @@ function formatearEstado(estado: string): { texto: string; icono: keyof typeof M
     case 'en_camino_lavadero':
       return { texto: 'Hacia el lavadero', icono: 'car-arrow-right', color: '#0284C7', fondo: '#E0F2FE' };
     case 'en_lavadero':
+      return { texto: 'En el lavadero', icono: 'store-marker-outline', color: '#D97706', fondo: '#FEF3C7' };
     case 'lavado_en_proceso':
-      return { texto: 'En proceso de lavado', icono: 'water', color: '#2563EB', fondo: '#DBEAFE' };
+      return { texto: 'Lavado en proceso', icono: 'water', color: '#2563EB', fondo: '#DBEAFE' };
     case 'lavado_terminado':
       return { texto: 'Lavado completado', icono: 'check-decagram', color: '#059669', fondo: '#D1FAE5' };
     case 'en_camino_regreso':
       return { texto: 'En camino de regreso al cliente', icono: 'car-back', color: '#059669', fondo: '#D1FAE5' };
+    case 'vehiculo_entregado':
     case 'servicio_finalizado':
       return { texto: 'Servicio finalizado', icono: 'check-circle-outline', color: '#059669', fondo: '#D1FAE5' };
     case 'cancelado':
@@ -96,6 +117,33 @@ export function PantallaDetalleServicioConductor({
 }: PantallaDetalleServicioConductorProps) {
   const { gpsActivo, ubicacion, activarGps, detenerGps } = useGeolocalizacionConductor();
 
+  // Estados locales para HU16: evidencias continuas y finalización
+  const [evidencias, setEvidencias] = React.useState<EvidenciaLavadoItem[]>([]);
+  const [cargandoEvidencias, setCargandoEvidencias] = React.useState(false);
+  const [errorEvidencias, setErrorEvidencias] = React.useState<string | null>(null);
+  const [ejecutandoAccion, setEjecutandoAccion] = React.useState(false);
+
+  // Estados para modal de preview y subida
+  const [modalPreviewVisible, setModalPreviewVisible] = React.useState(false);
+  const [fotoCapturadaUri, setFotoCapturadaUri] = React.useState<string | null>(null);
+  const [subiendoEvidencia, setSubiendoEvidencia] = React.useState(false);
+  const [accionEvidenciaPendiente, setAccionEvidenciaPendiente] = React.useState<
+    'iniciar_lavado' | 'evidencia_adicional' | 'finalizar_lavado' | null
+  >(null);
+  const [tipoEvidenciaPendiente, setTipoEvidenciaPendiente] = React.useState<'foto' | 'video'>('foto');
+
+  // HU16: Timestamp de ingreso al lavadero aliado
+  const [horaIngresoLavadero, setHoraIngresoLavadero] = React.useState<string | null>(null);
+
+  // Visor interactivo de evidencias a pantalla completa
+  const [modalVisorVisible, setModalVisorVisible] = React.useState(false);
+  const [indiceVisorEvidencias, setIndiceVisorEvidencias] = React.useState(0);
+
+  const handleAbrirVisorEvidencias = (indice: number = 0) => {
+    setIndiceVisorEvidencias(indice);
+    setModalVisorVisible(true);
+  };
+
   // Activar GPS automáticamente al entrar a la pantalla si el servicio está en ruta
   React.useEffect(() => {
     if (ESTADOS_EN_MOVIMIENTO.includes(servicio.estado)) {
@@ -106,6 +154,52 @@ export function PantallaDetalleServicioConductor({
     };
   }, [servicio.estado, activarGps, detenerGps]);
 
+  // Carga de historial de evidencias del servicio
+  const cargarEvidencias = React.useCallback(async () => {
+    setCargandoEvidencias(true);
+    setErrorEvidencias(null);
+    try {
+      const items = await consultarEvidenciasLavado(servicio.id);
+      setEvidencias(items);
+    } catch (err) {
+      setErrorEvidencias(obtenerMensajeErrorApi(err, 'No se pudieron cargar las evidencias.'));
+    } finally {
+      setCargandoEvidencias(false);
+    }
+  }, [servicio.id]);
+
+  React.useEffect(() => {
+    let activo = true;
+    if (
+      servicio.estado === 'lavado_en_proceso' ||
+      servicio.estado === 'lavado_terminado' ||
+      servicio.estado === 'en_camino_regreso' ||
+      servicio.estado === 'vehiculo_entregado' ||
+      servicio.estado === 'servicio_finalizado'
+    ) {
+      consultarEvidenciasLavado(servicio.id)
+        .then((items) => {
+          if (activo) {
+            setEvidencias(items);
+            setErrorEvidencias(null);
+          }
+        })
+        .catch((err) => {
+          if (activo) {
+            setErrorEvidencias(obtenerMensajeErrorApi(err, 'No se pudieron cargar las evidencias.'));
+          }
+        })
+        .finally(() => {
+          if (activo) {
+            setCargandoEvidencias(false);
+          }
+        });
+    }
+    return () => {
+      activo = false;
+    };
+  }, [servicio.id, servicio.estado]);
+
   // Simulación de avance GPS para pruebas sin desplazamiento físico (Expo Go)
   const [simulandoGps, setSimulandoGps] = React.useState(false);
   const [progresoGps, setProgresoGps] = React.useState(0);
@@ -114,7 +208,6 @@ export function PantallaDetalleServicioConductor({
   // Transmisión continua de telemetría GPS del conductor al backend cada 4 segundos
   const ultimaTransmisionRef = React.useRef<number>(0);
   React.useEffect(() => {
-    // Si la simulación está activa, la simulación misma se encarga de transmitir los puntos de la ruta
     if (!ubicacion || !ESTADOS_EN_MOVIMIENTO.includes(servicio.estado) || simulandoGps) return;
 
     const ahora = Date.now();
@@ -134,7 +227,7 @@ export function PantallaDetalleServicioConductor({
       simGpsTimerRef.current = null;
     }
     setSimulandoGps(false);
-  }, [setSimulandoGps]);
+  }, []);
 
   const iniciarSimulacionGps = React.useCallback(async () => {
     let origLat = ubicacion?.latitud ?? (ubicacionActual?.latitud || 5.0689);
@@ -143,21 +236,18 @@ export function PantallaDetalleServicioConductor({
     let destLng = Number(servicio.longitud_recogida);
 
     const lav = Array.isArray(servicio.lavaderos) ? servicio.lavaderos[0] : servicio.lavaderos;
-    const lavLat = (lav as any)?.latitud ? Number((lav as any).latitud) : 5.056;
-    const lavLng = (lav as any)?.longitud ? Number((lav as any).longitud) : -75.489;
+    const lavLat = lav?.latitud ? Number(lav.latitud) : 5.056;
+    const lavLng = lav?.longitud ? Number(lav.longitud) : -75.489;
 
     if (servicio.estado === 'en_camino_recogida' || servicio.estado === 'conductor_asignado') {
-      // Origen: Posición actual del conductor -> Destino: Punto de recogida
       destLat = Number(servicio.latitud_recogida);
       destLng = Number(servicio.longitud_recogida);
     } else if (servicio.estado === 'en_camino_lavadero') {
-      // Origen: Punto de recogida (donde se recibió el vehículo) -> Destino: Lavadero Aliado
       origLat = Number(servicio.latitud_recogida);
       origLng = Number(servicio.longitud_recogida);
       destLat = lavLat;
       destLng = lavLng;
     } else if (servicio.estado === 'en_camino_regreso') {
-      // Origen: Lavadero Aliado (de donde sale el vehículo limpio) -> Destino: Domicilio del cliente
       origLat = lavLat;
       origLng = lavLng;
       destLat = Number(servicio.latitud_recogida);
@@ -182,7 +272,6 @@ export function PantallaDetalleServicioConductor({
     setSimulandoGps(true);
     setProgresoGps(0);
 
-    // Emitir inmediatamente el punto inicial para posicionar el vehículo sin demoras
     const coord0 = coords[0];
     void registrarUbicacionConductor({
       latitud: coord0[1],
@@ -212,7 +301,7 @@ export function PantallaDetalleServicioConductor({
         Alert.alert('¡Destino alcanzado!', 'La simulación GPS ha llegado al destino.');
       }
     }, 2500);
-  }, [servicio, ubicacion, ubicacionActual, setSimulandoGps, setProgresoGps]);
+  }, [servicio, ubicacion, ubicacionActual]);
 
   React.useEffect(() => {
     return () => {
@@ -229,6 +318,223 @@ export function PantallaDetalleServicioConductor({
     ubicacionEfectiva,
     onTransicionExitosa,
   );
+
+  // HU16: Registrar llegada al lavadero
+  const handleRegistrarLlegadaLavadero = async () => {
+    setEjecutandoAccion(true);
+    try {
+      const res = await registrarLlegadaLavadero(servicio.id);
+      if (res.fechaHoraIngreso || res.timestamp) {
+        setHoraIngresoLavadero(res.fechaHoraIngreso || res.timestamp || new Date().toISOString());
+      }
+      Alert.alert(
+        '¡Llegada confirmada!',
+        'Has registrado tu llegada al lavadero aliado. Ahora procede a tomar la fotografía de evidencia para iniciar el lavado.',
+      );
+      onTransicionExitosa?.();
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'No se pudo registrar la llegada al lavadero.';
+      Alert.alert('Error', msg);
+    } finally {
+      setEjecutandoAccion(false);
+    }
+  };
+
+  // HU16: Apertura de cámara/galería para iniciar lavado (estado: en_lavadero)
+  const handleAbrirCamaraIniciarLavado = async () => {
+    try {
+      const uri = await capturarFotoEvidencia();
+      if (uri) {
+        setFotoCapturadaUri(uri);
+        setTipoEvidenciaPendiente('foto');
+        setAccionEvidenciaPendiente('iniciar_lavado');
+        setModalPreviewVisible(true);
+      }
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Error al acceder a la cámara';
+      Alert.alert('Cámara no disponible', msg);
+    }
+  };
+
+  const handleAbrirGaleriaIniciarLavado = async () => {
+    try {
+      const uri = await seleccionarFotoEvidencia();
+      if (uri) {
+        setFotoCapturadaUri(uri);
+        setTipoEvidenciaPendiente('foto');
+        setAccionEvidenciaPendiente('iniciar_lavado');
+        setModalPreviewVisible(true);
+      }
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Error al seleccionar imagen';
+      Alert.alert('Galería no disponible', msg);
+    }
+  };
+
+  // HU16: Subir fotos y videos continuos durante lavado_en_proceso
+  const totalFotos = evidencias.filter((e) => e.tipo === 'foto').length;
+  const totalVideos = evidencias.filter((e) => e.tipo === 'video').length;
+
+  const handleTomarFotoAdicional = async () => {
+    if (totalFotos >= MAX_FOTOS) {
+      Alert.alert('Límite de fotos alcanzado', `Ya has subido el límite máximo de ${MAX_FOTOS} fotografías.`);
+      return;
+    }
+    try {
+      const uri = await capturarFotoEvidencia();
+      if (uri) {
+        setFotoCapturadaUri(uri);
+        setTipoEvidenciaPendiente('foto');
+        setAccionEvidenciaPendiente('evidencia_adicional');
+        setModalPreviewVisible(true);
+      }
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Error al capturar fotografía';
+      Alert.alert('Cámara no disponible', msg);
+    }
+  };
+
+  const handleSeleccionarFotoAdicional = async () => {
+    if (totalFotos >= MAX_FOTOS) {
+      Alert.alert('Límite de fotos alcanzado', `Ya has subido el límite máximo de ${MAX_FOTOS} fotografías.`);
+      return;
+    }
+    try {
+      const uri = await seleccionarFotoEvidencia();
+      if (uri) {
+        setFotoCapturadaUri(uri);
+        setTipoEvidenciaPendiente('foto');
+        setAccionEvidenciaPendiente('evidencia_adicional');
+        setModalPreviewVisible(true);
+      }
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Error al seleccionar fotografía';
+      Alert.alert('Galería no disponible', msg);
+    }
+  };
+
+  const handleGrabarVideoAdicional = async () => {
+    try {
+      const uri = await capturarVideoEvidencia();
+      if (uri) {
+        setFotoCapturadaUri(uri);
+        setTipoEvidenciaPendiente('video');
+        setAccionEvidenciaPendiente('evidencia_adicional');
+        setModalPreviewVisible(true);
+      }
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Error al grabar video';
+      Alert.alert('Cámara no disponible', msg);
+    }
+  };
+
+  const handleSeleccionarVideoAdicional = async () => {
+    try {
+      const uri = await seleccionarVideoEvidencia();
+      if (uri) {
+        setFotoCapturadaUri(uri);
+        setTipoEvidenciaPendiente('video');
+        setAccionEvidenciaPendiente('evidencia_adicional');
+        setModalPreviewVisible(true);
+      }
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Error al seleccionar video';
+      Alert.alert('Galería no disponible', msg);
+    }
+  };
+
+  // HU16: Finalizar lavado con fotografía obligatoria de vehículo terminado
+  const handlePulsarFinalizarLavado = () => {
+    Alert.alert(
+      'Finalizar Proceso de Lavado',
+      'Para finalizar el lavado y habilitar la ruta de regreso al cliente, debes tomar la fotografía final del vehículo terminado y limpio.',
+      [
+        { text: 'Cancelar', style: 'cancel' },
+        {
+          text: 'Abrir Cámara y Finalizar',
+          style: 'default',
+          onPress: async () => {
+            try {
+              const uri = await capturarFotoEvidencia();
+              if (uri) {
+                setFotoCapturadaUri(uri);
+                setTipoEvidenciaPendiente('foto');
+                setAccionEvidenciaPendiente('finalizar_lavado');
+                setModalPreviewVisible(true);
+              }
+            } catch (err: unknown) {
+              const msg = err instanceof Error ? err.message : 'Error al abrir la cámara';
+              Alert.alert('Cámara no disponible', msg);
+            }
+          },
+        },
+      ],
+    );
+  };
+
+  // Confirmación y subida del medio capturado en ModalPreviewEvidencia
+  const handleConfirmarSubidaMedio = async () => {
+    if (!fotoCapturadaUri || !accionEvidenciaPendiente) return;
+    setSubiendoEvidencia(true);
+    try {
+      const rutaArchivo = await subirEvidenciaLavadero(servicio.id, fotoCapturadaUri, tipoEvidenciaPendiente);
+
+      if (accionEvidenciaPendiente === 'iniciar_lavado') {
+        await iniciarLavadoServicio(servicio.id, [
+          {
+            archivoPath: rutaArchivo,
+            tipo: 'foto',
+            nota: 'Vehículo recibido en lavadero aliado',
+          },
+        ]);
+        await cargarEvidencias();
+        Alert.alert('¡Lavado iniciado!', 'El servicio ha cambiado a estado de lavado en proceso.');
+        setModalPreviewVisible(false);
+        setFotoCapturadaUri(null);
+        setAccionEvidenciaPendiente(null);
+        onTransicionExitosa?.();
+      } else if (accionEvidenciaPendiente === 'evidencia_adicional') {
+        const nota =
+          tipoEvidenciaPendiente === 'video'
+            ? `Video de lavado #${totalVideos + 1}`
+            : `Fotografía de lavado #${totalFotos + 1}`;
+        const res = await registrarEvidenciaAdicional(servicio.id, {
+          archivoPath: rutaArchivo,
+          tipo: tipoEvidenciaPendiente,
+          nota,
+        });
+        setEvidencias((prev) => [...prev, res.evidencia]);
+        void cargarEvidencias();
+        Alert.alert(
+          'Evidencia registrada',
+          `Se ha guardado la ${tipoEvidenciaPendiente === 'video' ? 'grabación de video' : 'fotografía'} exitosamente.`,
+        );
+        setModalPreviewVisible(false);
+        setFotoCapturadaUri(null);
+        setAccionEvidenciaPendiente(null);
+      } else if (accionEvidenciaPendiente === 'finalizar_lavado') {
+        await finalizarLavadoServicio(servicio.id, {
+          archivoPath: rutaArchivo,
+          tipo: 'foto',
+          nota: 'Vehículo terminado - Listo para entrega',
+        });
+        await cargarEvidencias();
+        Alert.alert(
+          '¡Lavado completado!',
+          'El lavado ha sido finalizado exitosamente. Ya puedes iniciar el viaje de regreso para entregar el vehículo al cliente.',
+        );
+        setModalPreviewVisible(false);
+        setFotoCapturadaUri(null);
+        setAccionEvidenciaPendiente(null);
+        onTransicionExitosa?.();
+      }
+    } catch (err: unknown) {
+      const msg = obtenerMensajeErrorApi(err, 'No se pudo procesar la evidencia');
+      Alert.alert('Error al registrar evidencia', msg);
+    } finally {
+      setSubiendoEvidencia(false);
+    }
+  };
 
   const vehiculo = obtenerVehiculo(servicio);
   const clienteNombre = obtenerClienteNombre(servicio);
@@ -253,6 +559,34 @@ export function PantallaDetalleServicioConductor({
         hour12: true,
       })
     : '';
+
+  // Formato para timestamp de llegada al lavadero aliado (HU16)
+  const formatearHoraIngreso = (fechaIso?: string | null) => {
+    if (!fechaIso) return '';
+    try {
+      const d = new Date(fechaIso);
+      return isNaN(d.getTime())
+        ? ''
+        : d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: true });
+    } catch {
+      return '';
+    }
+  };
+
+  const estadosIngresoLavadero = [
+    'en_lavadero',
+    'lavado_en_proceso',
+    'lavado_terminado',
+    'en_camino_regreso',
+    'vehiculo_entregado',
+    'servicio_finalizado',
+  ];
+  const mostrarIngresoLavadero = estadosIngresoLavadero.includes(servicio.estado);
+  const horaIngresoTexto =
+    formatearHoraIngreso(horaIngresoLavadero) ||
+    formatearHoraIngreso(evidencias[0]?.creadoAt) ||
+    formatearHoraIngreso(servicio.created_at) ||
+    'Confirmado';
 
   return (
     <FondoLavado
@@ -301,219 +635,468 @@ export function PantallaDetalleServicioConductor({
         </View>
       )}
 
-        {/* Tarjeta de Ganancia y Valores */}
-        <View style={styles.tarjetaSeccion}>
-          <View style={styles.filaGananciaPrincipal}>
-            <View>
-              <Text style={styles.etiquetaGanancia}>Tu ganancia estimada</Text>
-              <Text style={styles.montoGanancia}>{formatearDinero(gananciaMonto)}</Text>
-            </View>
-            <View style={styles.badgeComision}>
-              <Text style={styles.textoBadgeComision}>15% tarifa</Text>
-            </View>
+      {/* Tarjeta de Ganancia y Valores */}
+      <View style={styles.tarjetaSeccion}>
+        <View style={styles.filaGananciaPrincipal}>
+          <View>
+            <Text style={styles.etiquetaGanancia}>Tu ganancia estimada</Text>
+            <Text style={styles.montoGanancia}>{formatearDinero(gananciaMonto)}</Text>
           </View>
-
-          <View style={styles.divisor} />
-
-          <View style={styles.filaDetalleValor}>
-            <Text style={styles.etiquetaDetalleValor}>Tarifa total del servicio:</Text>
-            <Text style={styles.valorDetalleValor}>{formatearDinero(precioTotal)}</Text>
+          <View style={styles.badgeComision}>
+            <Text style={styles.textoBadgeComision}>15% tarifa</Text>
           </View>
         </View>
 
-        {/* Vehículo y Tipo de Lavado */}
-        <View style={styles.tarjetaSeccion}>
-          <Text style={styles.tituloSeccion}>Vehículo y Servicio</Text>
+        <View style={styles.divisor} />
 
-          <View style={styles.filaVehiculo}>
-            <View style={styles.placaBadge}>
-              <Text style={styles.placaPais}>COLOMBIA</Text>
-              <Text style={styles.placaTexto}>{vehiculo.placa}</Text>
+        <View style={styles.filaDetalleValor}>
+          <Text style={styles.etiquetaDetalleValor}>Tarifa total del servicio:</Text>
+          <Text style={styles.valorDetalleValor}>{formatearDinero(precioTotal)}</Text>
+        </View>
+      </View>
+
+      {/* Vehículo y Tipo de Lavado */}
+      <View style={styles.tarjetaSeccion}>
+        <Text style={styles.tituloSeccion}>Vehículo y Servicio</Text>
+
+        <View style={styles.filaVehiculo}>
+          <View style={styles.placaBadge}>
+            <Text style={styles.placaPais}>COLOMBIA</Text>
+            <Text style={styles.placaTexto}>{vehiculo.placa}</Text>
+          </View>
+
+          <View style={styles.infoVehiculo}>
+            <Text style={styles.modeloTexto}>{vehiculo.marca} {vehiculo.linea}</Text>
+            <View style={styles.badgeTipoLavado}>
+              <MaterialCommunityIcons name="water" size={13} color="#0284C7" />
+              <Text style={styles.textoTipoLavado}>{tipoLavado}</Text>
             </View>
+          </View>
+        </View>
+      </View>
 
-            <View style={styles.infoVehiculo}>
-              <Text style={styles.modeloTexto}>{vehiculo.marca} {vehiculo.linea}</Text>
-              <View style={styles.badgeTipoLavado}>
-                <MaterialCommunityIcons name="water" size={13} color="#0284C7" />
-                <Text style={styles.textoTipoLavado}>{tipoLavado}</Text>
+      {/* Cliente y Chat */}
+      <View style={styles.tarjetaSeccion}>
+        <Text style={styles.tituloSeccion}>Cliente</Text>
+        <View style={styles.filaCliente}>
+          <View style={styles.avatarCliente}>
+            <MaterialCommunityIcons name="account" size={20} color={colores.azul} />
+          </View>
+          <View>
+            <Text style={styles.nombreCliente}>{clienteNombre}</Text>
+            <Text style={styles.rolCliente}>Cliente verificado LavaCarTi</Text>
+          </View>
+        </View>
+
+        <BotonAccesoChat
+          servicioId={servicio.id}
+          estadoServicio={servicio.estado}
+          rolDestino="cliente"
+        />
+      </View>
+
+      {/* Itinerario Completo de Ruta */}
+      <View style={styles.tarjetaSeccion}>
+        <Text style={styles.tituloSeccion}>Itinerario del Viaje</Text>
+
+        {/* Punto 1: Recogida */}
+        <View style={styles.itemPuntoRuta}>
+          <View style={styles.circuloPuntoRecogida}>
+            <MaterialCommunityIcons name="map-marker" size={16} color="#0284C7" />
+          </View>
+          <View style={styles.datosPuntoRuta}>
+            <View style={styles.filaSubtituloPunto}>
+              <Text style={styles.etiquetaPuntoRecogida}>1. Punto de recogida</Text>
+              {fechaRecogida ? (
+                <Text style={styles.horaPunto}>{fechaRecogida}</Text>
+              ) : null}
+            </View>
+            <Text style={styles.direccionPunto}>{servicio.direccion_recogida}</Text>
+          </View>
+        </View>
+
+        {/* Conector */}
+        <View style={styles.lineaVerticalConector} />
+
+        {/* Punto 2: Lavadero Aliado */}
+        <View style={styles.itemPuntoRuta}>
+          <View style={styles.circuloPuntoLavadero}>
+            <MaterialCommunityIcons name="storefront-outline" size={16} color="#0D9488" />
+          </View>
+          <View style={styles.datosPuntoRuta}>
+            <Text style={styles.etiquetaPuntoLavadero}>2. Lavadero aliado de destino</Text>
+            <Text style={styles.nombreLavaderoRuta}>{lavadero.nombre}</Text>
+            <Text style={styles.direccionPunto}>{lavadero.direccion}</Text>
+            {mostrarIngresoLavadero ? (
+              <View style={styles.badgeIngresoConfirmado}>
+                <MaterialCommunityIcons name="check-circle" size={13} color="#059669" />
+                <Text style={styles.textoBadgeIngreso}>
+                  ✓ Ingreso confirmado: {horaIngresoTexto}
+                </Text>
               </View>
-            </View>
+            ) : null}
           </View>
         </View>
 
-        {/* Cliente y Chat */}
+        {/* Conector */}
+        <View style={styles.lineaVerticalConector} />
+
+        {/* Punto 3: Entrega */}
+        <View style={styles.itemPuntoRuta}>
+          <View style={styles.circuloPuntoEntrega}>
+            <MaterialCommunityIcons name="flag-checkered" size={16} color="#059669" />
+          </View>
+          <View style={styles.datosPuntoRuta}>
+            <Text style={styles.etiquetaPuntoEntrega}>3. Punto de entrega final</Text>
+            <Text style={styles.direccionPunto}>
+              {servicio.direccion_entrega || servicio.direccion_recogida}
+            </Text>
+          </View>
+        </View>
+      </View>
+
+      {/* Indicaciones de Acceso (si las hay) */}
+      {servicio.indicaciones_acceso ? (
         <View style={styles.tarjetaSeccion}>
-          <Text style={styles.tituloSeccion}>Cliente</Text>
-          <View style={styles.filaCliente}>
-            <View style={styles.avatarCliente}>
-              <MaterialCommunityIcons name="account" size={20} color={colores.azul} />
-            </View>
-            <View>
-              <Text style={styles.nombreCliente}>{clienteNombre}</Text>
-              <Text style={styles.rolCliente}>Cliente verificado LavaCarTi</Text>
-            </View>
+          <View style={styles.filaIndicacionesTitulo}>
+            <MaterialCommunityIcons name="information-outline" size={18} color="#D97706" />
+            <Text style={styles.tituloSeccion}>Indicaciones de acceso</Text>
           </View>
-
-          <BotonAccesoChat
-            servicioId={servicio.id}
-            estadoServicio={servicio.estado}
-            rolDestino="cliente"
-          />
+          <Text style={styles.textoIndicaciones}>{servicio.indicaciones_acceso}</Text>
         </View>
+      ) : null}
 
-        {/* Itinerario Completo de Ruta */}
-        <View style={styles.tarjetaSeccion}>
-          <Text style={styles.tituloSeccion}>Itinerario del Viaje</Text>
+      {/* ========================================================================= */}
+      {/* SECCIÓN OPERATIVA HU16: LLEGADA AL LAVADERO, INICIO Y EVIDENCIA CONTINUA */}
+      {/* ========================================================================= */}
 
-          {/* Punto 1: Recogida */}
-          <View style={styles.itemPuntoRuta}>
-            <View style={styles.circuloPuntoRecogida}>
-              <MaterialCommunityIcons name="map-marker" size={16} color="#0284C7" />
-            </View>
-            <View style={styles.datosPuntoRuta}>
-              <View style={styles.filaSubtituloPunto}>
-                <Text style={styles.etiquetaPuntoRecogida}>1. Punto de recogida</Text>
-                {fechaRecogida ? (
-                  <Text style={styles.horaPunto}>{fechaRecogida}</Text>
-                ) : null}
-              </View>
-              <Text style={styles.direccionPunto}>{servicio.direccion_recogida}</Text>
-            </View>
+      {/* 1. Estado en_camino_lavadero: Botón para registrar llegada */}
+      {servicio.estado === 'en_camino_lavadero' && (
+        <View style={styles.tarjetaOperativa}>
+          <View style={styles.encabezadoOperativo}>
+            <MaterialCommunityIcons name="store-marker-outline" size={20} color="#059669" />
+            <Text style={styles.tituloOperativo}>Llegada al Lavadero Aliado</Text>
           </View>
-
-          {/* Conector */}
-          <View style={styles.lineaVerticalConector} />
-
-          {/* Punto 2: Lavadero Aliado */}
-          <View style={styles.itemPuntoRuta}>
-            <View style={styles.circuloPuntoLavadero}>
-              <MaterialCommunityIcons name="storefront-outline" size={16} color="#0D9488" />
-            </View>
-            <View style={styles.datosPuntoRuta}>
-              <Text style={styles.etiquetaPuntoLavadero}>2. Lavadero aliado de destino</Text>
-              <Text style={styles.nombreLavaderoRuta}>{lavadero.nombre}</Text>
-              <Text style={styles.direccionPunto}>{lavadero.direccion}</Text>
-            </View>
-          </View>
-
-          {/* Conector */}
-          <View style={styles.lineaVerticalConector} />
-
-          {/* Punto 3: Entrega */}
-          <View style={styles.itemPuntoRuta}>
-            <View style={styles.circuloPuntoEntrega}>
-              <MaterialCommunityIcons name="flag-checkered" size={16} color="#059669" />
-            </View>
-            <View style={styles.datosPuntoRuta}>
-              <Text style={styles.etiquetaPuntoEntrega}>3. Punto de entrega final</Text>
-              <Text style={styles.direccionPunto}>
-                {servicio.direccion_entrega || servicio.direccion_recogida}
-              </Text>
-            </View>
-          </View>
-        </View>
-
-        {/* Indicaciones de Acceso (si las hay) */}
-        {servicio.indicaciones_acceso ? (
-          <View style={styles.tarjetaSeccion}>
-            <View style={styles.filaIndicacionesTitulo}>
-              <MaterialCommunityIcons name="information-outline" size={18} color="#D97706" />
-              <Text style={styles.tituloSeccion}>Indicaciones de acceso</Text>
-            </View>
-            <Text style={styles.textoIndicaciones}>{servicio.indicaciones_acceso}</Text>
-          </View>
-        ) : null}
-
-        <View style={styles.espacioFinal} />
-
-        {/* Botón de acción operativa / transición de estado (HU12) */}
-        {accionSiguiente ? (
+          <Text style={styles.descripcionOperativa}>
+            Confirma tu llegada a {lavadero.nombre} para habilitar la toma de fotografías e iniciar el lavado.
+          </Text>
           <TouchableOpacity
-            style={[styles.botonAccionTransicion, { backgroundColor: accionSiguiente.colorFondo }]}
-            onPress={avanzarEstado}
-            disabled={cargando}
+            style={styles.botonAccionPrimarioVerde}
+            onPress={handleRegistrarLlegadaLavadero}
+            disabled={ejecutandoAccion}
             activeOpacity={0.85}
-            accessibilityRole="button"
-            accessibilityLabel={accionSiguiente.textoBoton}
           >
-            {cargando ? (
+            {ejecutandoAccion ? (
               <ActivityIndicator color={colores.blanco} size="small" />
             ) : (
               <View style={styles.filaBotonAccion}>
-                <MaterialCommunityIcons name={accionSiguiente.icono as any} size={20} color={colores.blanco} />
-                <Text style={styles.textoBotonAccionTransicion}>{accionSiguiente.textoBoton}</Text>
+                <MaterialCommunityIcons name="check-circle-outline" size={18} color={colores.blanco} />
+                <Text style={styles.textoBotonPrimario}>Registrar llegada al lavadero</Text>
               </View>
             )}
           </TouchableOpacity>
-        ) : null}
+        </View>
+      )}
 
-        {/* Botón inferior volver */}
-        <TouchableOpacity style={styles.botonVolverLista} onPress={onVolver} activeOpacity={0.85}>
-          <Text style={styles.textoBotonVolverLista}>Volver a mis servicios</Text>
+      {/* 2. Estado en_lavadero: Tomar foto e iniciar lavado */}
+      {servicio.estado === 'en_lavadero' && (
+        <View style={styles.tarjetaOperativa}>
+          <View style={styles.encabezadoOperativo}>
+            <MaterialCommunityIcons name="camera-plus-outline" size={20} color="#D97706" />
+            <Text style={styles.tituloOperativo}>Evidencia Inicial del Lavado</Text>
+          </View>
+          <Text style={styles.descripcionOperativa}>
+            Toma al menos una fotografía del vehículo en la bahía de lavado para iniciar el servicio.
+          </Text>
+          <View style={styles.filaBotonesMedios}>
+            <TouchableOpacity
+              style={styles.botonMedio}
+              onPress={handleAbrirCamaraIniciarLavado}
+              activeOpacity={0.85}
+            >
+              <MaterialCommunityIcons name="camera" size={18} color="#0284C7" />
+              <Text style={styles.textoBotonMedio}>Tomar Foto</Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={styles.botonMedio}
+              onPress={handleAbrirGaleriaIniciarLavado}
+              activeOpacity={0.85}
+            >
+              <MaterialCommunityIcons name="image-outline" size={18} color="#0284C7" />
+              <Text style={styles.textoBotonMedio}>Elegir Galería</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      )}
+
+      {/* 3. Estado lavado_en_proceso: Evidencias continuas (Max 8 fotos, Meta 2 videos) y Finalizar */}
+      {servicio.estado === 'lavado_en_proceso' && (
+        <View style={styles.tarjetaOperativa}>
+          <View style={styles.filaTituloConContadores}>
+            <View style={styles.encabezadoOperativo}>
+              <MaterialCommunityIcons name="water-pump" size={20} color="#2563EB" />
+              <Text style={styles.tituloOperativo}>Evidencias del Lavado</Text>
+            </View>
+
+            {/* Contadores en tiempo real */}
+            <View style={styles.filaContadores}>
+              <View style={[styles.badgeContador, totalFotos >= MAX_FOTOS && styles.badgeContadorLleno]}>
+                <MaterialCommunityIcons name="camera" size={12} color={totalFotos >= MAX_FOTOS ? '#DC2626' : '#0284C7'} />
+                <Text style={[styles.textoContador, totalFotos >= MAX_FOTOS && styles.textoContadorLleno]}>
+                  Fotos: {totalFotos}/{MAX_FOTOS}
+                </Text>
+              </View>
+
+              <View style={[styles.badgeContador, totalVideos >= META_VIDEOS && styles.badgeContadorMetaCumplida]}>
+                <MaterialCommunityIcons name="video" size={12} color={totalVideos >= META_VIDEOS ? '#059669' : '#D97706'} />
+                <Text style={[styles.textoContador, totalVideos >= META_VIDEOS && styles.textoContadorMetaCumplida]}>
+                  Videos: {totalVideos}/{META_VIDEOS}
+                </Text>
+              </View>
+            </View>
+          </View>
+
+          <Text style={styles.descripcionOperativa}>
+            Registra el progreso del lavado (jabón, enjuague, secado, aspirado). Límite de 8 fotos y meta de 2 videos.
+          </Text>
+
+          {/* Botonera de captura continua */}
+          <View style={styles.cuadriculaBotonesCaptura}>
+            <TouchableOpacity
+              style={[styles.botonCapturaCuadricula, totalFotos >= MAX_FOTOS && styles.botonDeshabilitado]}
+              onPress={handleTomarFotoAdicional}
+              disabled={totalFotos >= MAX_FOTOS}
+              activeOpacity={0.8}
+            >
+              <MaterialCommunityIcons name="camera" size={20} color={totalFotos >= MAX_FOTOS ? '#94A3B8' : '#0284C7'} />
+              <Text style={[styles.textoBotonCaptura, totalFotos >= MAX_FOTOS && styles.textoDeshabilitado]}>
+                Tomar Foto
+              </Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={[styles.botonCapturaCuadricula, totalFotos >= MAX_FOTOS && styles.botonDeshabilitado]}
+              onPress={handleSeleccionarFotoAdicional}
+              disabled={totalFotos >= MAX_FOTOS}
+              activeOpacity={0.8}
+            >
+              <MaterialCommunityIcons name="image" size={20} color={totalFotos >= MAX_FOTOS ? '#94A3B8' : '#0284C7'} />
+              <Text style={[styles.textoBotonCaptura, totalFotos >= MAX_FOTOS && styles.textoDeshabilitado]}>
+                Subir Foto
+              </Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={styles.botonCapturaCuadricula}
+              onPress={handleGrabarVideoAdicional}
+              activeOpacity={0.8}
+            >
+              <MaterialCommunityIcons name="video" size={20} color="#7C3AED" />
+              <Text style={styles.textoBotonCaptura}>Grabar Video</Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={styles.botonCapturaCuadricula}
+              onPress={handleSeleccionarVideoAdicional}
+              activeOpacity={0.8}
+            >
+              <MaterialCommunityIcons name="video-plus" size={20} color="#7C3AED" />
+              <Text style={styles.textoBotonCaptura}>Subir Video</Text>
+            </TouchableOpacity>
+          </View>
+
+          {errorEvidencias ? (
+            <View style={styles.contenedorErrorEvidencias}>
+              <Text style={styles.textoErrorEvidencias}>{errorEvidencias}</Text>
+              <TouchableOpacity
+                style={styles.botonReintentarEvidencias}
+                onPress={cargarEvidencias}
+                accessibilityRole="button"
+                accessibilityLabel="Reintentar cargar evidencias"
+              >
+                <MaterialCommunityIcons name="refresh" size={16} color={colores.blanco} />
+                <Text style={styles.textoBotonReintentarEvidencias}>Reintentar</Text>
+              </TouchableOpacity>
+            </View>
+          ) : null}
+
+          {/* Mini-galería de evidencias ya registradas */}
+          {cargandoEvidencias ? (
+            <ActivityIndicator size="small" color="#0284C7" style={styles.espaciadorCentro} />
+          ) : evidencias.length > 0 ? (
+            <View style={styles.contenedorMiniGaleria}>
+              <Text style={styles.subtituloGaleria}>Evidencias registradas ({evidencias.length}):</Text>
+              <View style={styles.filaMiniGaleria}>
+                {evidencias.map((item, index) => (
+                  <TouchableOpacity
+                    key={item.id}
+                    style={styles.tarjetaMiniaturaEvidencia}
+                    onPress={() => handleAbrirVisorEvidencias(index)}
+                    activeOpacity={0.8}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Ver evidencia ${index + 1}`}
+                  >
+                    {item.tipo === 'video' ? (
+                      <View style={styles.miniaturaVideo}>
+                        <MaterialCommunityIcons name="play-circle" size={26} color="#7C3AED" />
+                        <Text style={styles.textoMiniaturaVideo}>Video</Text>
+                      </View>
+                    ) : (
+                      <Image
+                        source={{ uri: item.urlFirmada }}
+                        style={styles.imagenMiniatura}
+                        contentFit="cover"
+                        transition={150}
+                      />
+                    )}
+                    <Text style={styles.notaMiniatura} numberOfLines={1}>
+                      {item.nota || (item.tipo === 'video' ? 'Video' : 'Foto')}
+                    </Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+            </View>
+          ) : null}
+
+          {/* Botón principal e independiente: Finalizar Lavado */}
+          <View style={styles.separadorAccionFinalizar} />
+          <TouchableOpacity
+            style={styles.botonFinalizarLavado}
+            onPress={handlePulsarFinalizarLavado}
+            activeOpacity={0.85}
+            accessibilityRole="button"
+            accessibilityLabel="Finalizar Lavado"
+          >
+            <View style={styles.filaBotonAccion}>
+              <MaterialCommunityIcons name="check-decagram" size={20} color={colores.blanco} />
+              <Text style={styles.textoBotonFinalizarLavado}>Finalizar Lavado (Foto Entrega)</Text>
+            </View>
+          </TouchableOpacity>
+        </View>
+      )}
+
+      {/* 4. Estado lavado_terminado en adelante: Historial completo de evidencias registradas */}
+      {(servicio.estado === 'lavado_terminado' ||
+        servicio.estado === 'en_camino_regreso' ||
+        servicio.estado === 'vehiculo_entregado' ||
+        servicio.estado === 'servicio_finalizado') &&
+        evidencias.length > 0 && (
+          <View style={styles.tarjetaSeccion}>
+            <View style={styles.encabezadoOperativo}>
+              <MaterialCommunityIcons name="check-all" size={20} color="#059669" />
+              <Text style={styles.tituloSeccion}>Evidencias del Lavado Realizado ({evidencias.length})</Text>
+            </View>
+            <View style={styles.filaMiniGaleria}>
+              {evidencias.map((item, index) => (
+                <TouchableOpacity
+                  key={item.id}
+                  style={styles.tarjetaMiniaturaEvidencia}
+                  onPress={() => handleAbrirVisorEvidencias(index)}
+                  activeOpacity={0.8}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Ver evidencia ${index + 1}`}
+                >
+                  {item.tipo === 'video' ? (
+                    <View style={styles.miniaturaVideo}>
+                      <MaterialCommunityIcons name="play-circle" size={26} color="#7C3AED" />
+                      <Text style={styles.textoMiniaturaVideo}>Video</Text>
+                    </View>
+                  ) : (
+                    <Image
+                      source={{ uri: item.urlFirmada }}
+                      style={styles.imagenMiniatura}
+                      contentFit="cover"
+                      transition={150}
+                    />
+                  )}
+                  <Text style={styles.notaMiniatura} numberOfLines={1}>
+                    {item.nota || (item.tipo === 'video' ? 'Video' : 'Foto')}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+
+            {/* Botón secundario permanente para consultar el historial en el visor */}
+            {evidencias.length > 0 ? (
+              <TouchableOpacity
+                style={styles.botonVerEvidenciasSecundario}
+                onPress={() => handleAbrirVisorEvidencias(0)}
+                activeOpacity={0.85}
+                accessibilityRole="button"
+                accessibilityLabel="Ver evidencias cargadas"
+              >
+                <MaterialCommunityIcons name="image-multiple-outline" size={18} color="#0284C7" />
+                <Text style={styles.textoBotonVerEvidencias}>Ver evidencias cargadas</Text>
+              </TouchableOpacity>
+            ) : null}
+          </View>
+        )}
+
+      <View style={styles.espacioFinal} />
+
+      {/* Botón de acción operativa de useTransicionServicio (para otros estados como ruta de regreso).
+          Se omite en en_camino_lavadero ya que cuenta con la tarjeta dedicada "Llegada al Lavadero Aliado". */}
+      {accionSiguiente && servicio.estado !== 'en_camino_lavadero' ? (
+        <TouchableOpacity
+          style={[styles.botonAccionTransicion, { backgroundColor: accionSiguiente.colorFondo }]}
+          onPress={avanzarEstado}
+          disabled={cargando}
+          activeOpacity={0.85}
+          accessibilityRole="button"
+          accessibilityLabel={accionSiguiente.textoBoton}
+        >
+          {cargando ? (
+            <ActivityIndicator color={colores.blanco} size="small" />
+          ) : (
+            <View style={styles.filaBotonAccion}>
+              <MaterialCommunityIcons name={accionSiguiente.icono} size={20} color={colores.blanco} />
+              <Text style={styles.textoBotonAccionTransicion}>{accionSiguiente.textoBoton}</Text>
+            </View>
+          )}
         </TouchableOpacity>
+      ) : null}
+
+      {/* Botón inferior volver */}
+      <TouchableOpacity style={styles.botonVolverLista} onPress={onVolver} activeOpacity={0.85}>
+        <Text style={styles.textoBotonVolverLista}>Volver a mis servicios</Text>
+      </TouchableOpacity>
+
+      {/* Modal Preview para verificar y confirmar la subida de evidencia */}
+      <ModalPreviewEvidencia
+        visible={modalPreviewVisible}
+        fotoUri={fotoCapturadaUri}
+        subiendo={subiendoEvidencia}
+        placaVehiculo={vehiculo.placa}
+        tipo={tipoEvidenciaPendiente}
+        onRepetir={async () => {
+          if (tipoEvidenciaPendiente === 'video') {
+            await handleGrabarVideoAdicional();
+          } else {
+            const uri = await capturarFotoEvidencia();
+            if (uri) setFotoCapturadaUri(uri);
+          }
+        }}
+        onConfirmar={handleConfirmarSubidaMedio}
+        onCerrar={() => {
+          setModalPreviewVisible(false);
+          setFotoCapturadaUri(null);
+          setAccionEvidenciaPendiente(null);
+        }}
+      />
+
+      {/* Visor interactivo a pantalla completa de evidencias cargadas */}
+      <ModalVisorEvidencias
+        visible={modalVisorVisible}
+        evidencias={evidencias}
+        indiceInicial={indiceVisorEvidencias}
+        onCerrar={() => setModalVisorVisible(false)}
+      />
     </FondoLavado>
   );
 }
 
 const styles = StyleSheet.create({
-  contenedor: {
-    flex: 1,
-    backgroundColor: '#F8FAFC',
-  },
-  encabezado: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 16,
-    paddingTop: 16,
-    paddingBottom: 14,
-    backgroundColor: colores.blanco,
-    borderBottomWidth: 1,
-    borderBottomColor: '#E2E8F0',
-  },
-  botonVolver: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
-    backgroundColor: '#F1F5F9',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  espacioBotonVolver: {
-    width: 38,
-  },
-  filaTitulo: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-  },
-  iconoEncabezado: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
-    backgroundColor: '#E0F2FE',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  tituloModal: {
-    fontSize: 16,
-    fontWeight: '800',
-    color: colores.texto,
-  },
-  subtituloModal: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: '#0284C7',
-    marginTop: 1,
-  },
-  scroll: {
-    flex: 1,
-  },
-  scrollContent: {
-    paddingHorizontal: 16,
-    paddingTop: 16,
-    paddingBottom: 24,
-  },
   bannerEstado: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -547,6 +1130,212 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.05,
     shadowRadius: 3,
     elevation: 2,
+  },
+  tarjetaOperativa: {
+    backgroundColor: colores.blanco,
+    borderRadius: 16,
+    padding: 16,
+    marginBottom: 14,
+    borderWidth: 1.5,
+    borderColor: '#BAE6FD',
+    shadowColor: '#0284C7',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.08,
+    shadowRadius: 4,
+    elevation: 3,
+  },
+  encabezadoOperativo: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  tituloOperativo: {
+    fontSize: 14,
+    fontWeight: '800',
+    color: colores.texto,
+  },
+  descripcionOperativa: {
+    fontSize: 12.5,
+    color: colores.textoSuave,
+    lineHeight: 18,
+    marginTop: 6,
+    marginBottom: 14,
+  },
+  filaTituloConContadores: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  filaContadores: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  badgeContador: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: '#F1F5F9',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: '#CBD5E1',
+  },
+  badgeContadorLleno: {
+    backgroundColor: '#FEE2E2',
+    borderColor: '#FECACA',
+  },
+  badgeContadorMetaCumplida: {
+    backgroundColor: '#ECFDF5',
+    borderColor: '#A7F3D0',
+  },
+  textoContador: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#0F172A',
+  },
+  textoContadorLleno: {
+    color: '#DC2626',
+  },
+  textoContadorMetaCumplida: {
+    color: '#059669',
+  },
+  cuadriculaBotonesCaptura: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  botonCapturaCuadricula: {
+    flexBasis: '48%',
+    flexGrow: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    backgroundColor: '#F8FAFC',
+    borderWidth: 1,
+    borderColor: '#CBD5E1',
+    borderRadius: 10,
+    paddingVertical: 10,
+  },
+  textoBotonCaptura: {
+    fontSize: 12.5,
+    fontWeight: '700',
+    color: colores.texto,
+  },
+  botonDeshabilitado: {
+    opacity: 0.45,
+    backgroundColor: '#F1F5F9',
+  },
+  textoDeshabilitado: {
+    color: '#94A3B8',
+  },
+  contenedorMiniGaleria: {
+    marginTop: 14,
+    paddingTop: 12,
+    borderTopWidth: 1,
+    borderTopColor: '#F1F5F9',
+  },
+  subtituloGaleria: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: colores.textoSuave,
+    marginBottom: 8,
+  },
+  filaMiniGaleria: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  tarjetaMiniaturaEvidencia: {
+    width: 74,
+    backgroundColor: '#F8FAFC',
+    borderRadius: 8,
+    overflow: 'hidden',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+  },
+  imagenMiniatura: {
+    width: '100%',
+    height: 56,
+  },
+  miniaturaVideo: {
+    width: '100%',
+    height: 56,
+    backgroundColor: '#EDE9FE',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  textoMiniaturaVideo: {
+    fontSize: 9,
+    fontWeight: '700',
+    color: '#7C3AED',
+    marginTop: 2,
+  },
+  notaMiniatura: {
+    fontSize: 9,
+    color: colores.textoSuave,
+    paddingHorizontal: 4,
+    paddingVertical: 3,
+    textAlign: 'center',
+  },
+  separadorAccionFinalizar: {
+    height: 1,
+    backgroundColor: '#E2E8F0',
+    marginVertical: 14,
+  },
+  botonFinalizarLavado: {
+    backgroundColor: '#059669',
+    borderRadius: 12,
+    paddingVertical: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+    elevation: 3,
+    shadowColor: '#059669',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.25,
+    shadowRadius: 4,
+  },
+  textoBotonFinalizarLavado: {
+    fontSize: 15,
+    fontWeight: '800',
+    color: colores.blanco,
+    letterSpacing: -0.2,
+  },
+  filaBotonesMedios: {
+    flexDirection: 'row',
+    gap: 10,
+  },
+  botonMedio: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    backgroundColor: '#E0F2FE',
+    borderWidth: 1,
+    borderColor: '#BAE6FD',
+    borderRadius: 10,
+    paddingVertical: 11,
+  },
+  textoBotonMedio: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#0284C7',
+  },
+  botonAccionPrimarioVerde: {
+    backgroundColor: '#059669',
+    borderRadius: 12,
+    paddingVertical: 13,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  textoBotonPrimario: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: colores.blanco,
   },
   filaGananciaPrincipal: {
     flexDirection: 'row',
@@ -740,6 +1529,24 @@ const styles = StyleSheet.create({
     color: colores.texto,
     marginTop: 2,
   },
+  badgeIngresoConfirmado: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: '#ECFDF5',
+    borderWidth: 1,
+    borderColor: '#A7F3D0',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 8,
+    alignSelf: 'flex-start',
+    marginTop: 6,
+  },
+  textoBadgeIngreso: {
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: '#065F46',
+  },
   etiquetaPuntoEntrega: {
     fontSize: 11.5,
     fontWeight: '700',
@@ -773,12 +1580,8 @@ const styles = StyleSheet.create({
   espacioFinal: {
     height: 12,
   },
-  piePagina: {
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    backgroundColor: colores.blanco,
-    borderTopWidth: 1,
-    borderTopColor: '#E2E8F0',
+  espaciadorCentro: {
+    marginVertical: 12,
   },
   botonVolverLista: {
     backgroundColor: '#F1F5F9',
@@ -815,9 +1618,7 @@ const styles = StyleSheet.create({
     color: colores.blanco,
   },
   contenedorSimuladorGps: {
-    marginHorizontal: 16,
-    marginTop: 8,
-    marginBottom: 4,
+    marginBottom: 14,
   },
   botonSimuladorGps: {
     flexDirection: 'row',
@@ -842,5 +1643,52 @@ const styles = StyleSheet.create({
   },
   textoSimuladorGpsActivo: {
     color: '#DC2626',
+  },
+  botonVerEvidenciasSecundario: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    backgroundColor: '#E0F2FE',
+    borderWidth: 1,
+    borderColor: '#BAE6FD',
+    borderRadius: 10,
+    height: 44,
+    marginTop: 14,
+  },
+  textoBotonVerEvidencias: {
+    color: '#0284C7',
+    fontSize: 13.5,
+    fontWeight: '700',
+  },
+  contenedorErrorEvidencias: {
+    backgroundColor: '#FEF2F2',
+    borderWidth: 1,
+    borderColor: '#FECACA',
+    borderRadius: 8,
+    padding: 12,
+    marginVertical: 10,
+    alignItems: 'center',
+    gap: 8,
+  },
+  textoErrorEvidencias: {
+    color: '#DC2626',
+    fontSize: 13,
+    textAlign: 'center',
+  },
+  botonReintentarEvidencias: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    backgroundColor: '#DC2626',
+    borderRadius: 6,
+    paddingVertical: 6,
+    paddingHorizontal: 12,
+  },
+  textoBotonReintentarEvidencias: {
+    color: colores.blanco,
+    fontSize: 12.5,
+    fontWeight: '700',
   },
 });

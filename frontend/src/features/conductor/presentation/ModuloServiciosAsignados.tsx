@@ -70,12 +70,14 @@ function formatearEstado(estado: string): { texto: string; icono: keyof typeof M
     case 'en_camino_lavadero':
       return { texto: 'Hacia el lavadero', icono: 'car-arrow-right', color: '#0284C7', fondo: '#E0F2FE' };
     case 'en_lavadero':
+      return { texto: 'En el lavadero', icono: 'store-marker-outline', color: '#D97706', fondo: '#FEF3C7' };
     case 'lavado_en_proceso':
-      return { texto: 'En lavado', icono: 'water', color: '#2563EB', fondo: '#DBEAFE' };
+      return { texto: 'Lavado en proceso', icono: 'water', color: '#2563EB', fondo: '#DBEAFE' };
     case 'lavado_terminado':
       return { texto: 'Lavado completado', icono: 'check-decagram', color: '#059669', fondo: '#D1FAE5' };
+
     case 'en_camino_regreso':
-      return { texto: 'En camino de regreso', icono: 'car-back', color: '#059669', fondo: '#D1FAE5' };
+      return { texto: 'En camino de regreso al cliente', icono: 'car-back', color: '#059669', fondo: '#D1FAE5' };
     default:
       return { texto: estado.replace(/_/g, ' '), icono: 'car-connected', color: '#0284C7', fondo: '#E0F2FE' };
   }
@@ -276,9 +278,27 @@ export function ModuloServiciosAsignados({
                   accessibilityLabel={acciones.principal.etiqueta}
                 >
                   <Text style={styles.textoBotonAccion} numberOfLines={2}>
-                    {acciones.principal.texto}
+                    {servicioActivo.estado === 'en_camino_lavadero'
+                      ? 'Registrar llegada al lavadero'
+                      : servicioActivo.estado === 'en_lavadero'
+                        ? 'Tomar evidencia e iniciar lavado'
+                        : servicioActivo.estado === 'lavado_en_proceso'
+                          ? 'Ver estado del lavado'
+                          : acciones.principal.texto}
                   </Text>
-                  <MaterialCommunityIcons name="arrow-right" size={18} color={colores.blanco} />
+                  <MaterialCommunityIcons
+                    name={
+                      servicioActivo.estado === 'en_camino_lavadero'
+                        ? 'store-marker-outline'
+                        : servicioActivo.estado === 'en_lavadero'
+                          ? 'camera-plus-outline'
+                          : servicioActivo.estado === 'lavado_en_proceso'
+                            ? 'water'
+                            : 'arrow-right'
+                    }
+                    size={18}
+                    color={colores.blanco}
+                  />
                 </TouchableOpacity>
                 {acciones.ayuda ? <Text style={styles.ayudaAccion}>{acciones.ayuda}</Text> : null}
               </>

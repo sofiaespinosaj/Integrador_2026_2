@@ -44,6 +44,13 @@ import { AsignacionCron } from './infrastructure/asignacion.cron.js';
 import { AsignacionController } from './presentation/asignacion.controller.js';
 // HU10: correo al cliente con conductor asignado (reutiliza TwilioNotificationService).
 import { VerificacionesModule } from '../verificaciones/verificaciones.module.js';
+// HU16: llegada a lavadero, inicio de lavado, evidencias continuas y finalización
+import { RegistrarLlegadaLavaderoUseCase } from './application/registrar-llegada-lavadero.use-case.js';
+import { IniciarLavadoUseCase } from './application/iniciar-lavado.use-case.js';
+import { RegistrarEvidenciaAdicionalUseCase } from './application/registrar-evidencia-adicional.use-case.js';
+import { FinalizarLavadoUseCase } from './application/finalizar-lavado.use-case.js';
+import { EvidenciasLavadoRepositorio } from './domain/evidencias-lavado.repositorio.js';
+import { SupabaseEvidenciasLavadoRepositorio } from './infrastructure/supabase-evidencias-lavado.repositorio.js';
 // HU15: precondición del candado hacia `en_camino_lavadero` (reporte de estado inicial aceptado por el cliente).
 import { PrecondicionReporteAceptado } from '../reportes-inicial/infrastructure/precondicion-reporte-aceptado.js';
 import { ReportesInicialModule } from '../reportes-inicial/reportes-inicial.module.js';
@@ -72,6 +79,12 @@ import { ReportesInicialModule } from '../reportes-inicial/reportes-inicial.modu
     // (pago y entrega → servicio_finalizado) llegará aquí.
     CambiarEstadoServicioUseCase,
     { provide: MotorEstadosGateway, useClass: SupabaseMotorEstadosGateway },
+    // HU16: llegada al lavadero, inicio de lavado, evidencias continuas y finalización
+    RegistrarLlegadaLavaderoUseCase,
+    IniciarLavadoUseCase,
+    RegistrarEvidenciaAdicionalUseCase,
+    FinalizarLavadoUseCase,
+    { provide: EvidenciasLavadoRepositorio, useClass: SupabaseEvidenciasLavadoRepositorio },
     {
       provide: PRECONDICIONES_TRANSICION,
       useFactory: (reporteAceptado: PrecondicionReporteAceptado) => [reporteAceptado],
