@@ -10,8 +10,14 @@
 --    - Crea índice único en public.evidencias_lavado (archivo_url) para prevenir carreras de inserción y proteger Storage.
 --    - Corrige la política de SELECT usando (select public.es_admin()) para administradores y
 --      s.cliente_id = (select public.mi_cliente_id()) para clientes dueños de servicios.
+--    - ELIMINA la política abierta 'Permitir operaciones en evidencias_lavado' de storage.objects (rol public, ALL,
+--      solo por bucket_id): con ella cualquiera con la clave anon podía listar, leer, subir, sobrescribir y borrar las
+--      evidencias, y anulaba las políticas nuevas (las permisivas se suman con OR). Solo afecta al bucket evidencias_lavado.
 --    - Añade política RLS en storage.objects para que solo el conductor asignado pueda subir archivos
---      a su respectiva carpeta servicios/{servicio_id}/* cuando el servicio esté en fase de lavado.
+--      a su respectiva carpeta servicios/{servicio_id}/* cuando el servicio esté en fase de lavado, y otra para que
+--      solo ese conductor las lea desde la app (el backend entrega URLs firmadas con la llave de servicio).
+--    - NOTA: el REVOKE de UPDATE/DELETE afecta a todo el rol authenticated (incluido admin_todo). El backend usa la llave de
+--      servicio y anonimizar_cuenta es SECURITY DEFINER, así que no se ven afectados.
 --
 -- 2. OBJETOS DE OTRA HU Y ADVERTENCIA DE IMPACTO COMPARTIDO:
 --    - ADVERTENCIA: storage.buckets es una tabla global de Supabase. El 'on conflict (id) do update'
@@ -20,16 +26,37 @@
 --    - REGLA DE EQUIPO: ¡AVISAR AL GRUPO ANTES DE EJECUTAR EN LA BASE DE DATOS COMPARTIDA!
 --      Nadie debe aplicar esta migración en staging/producción sin previa coordinación.
 --
--- 3. PROTOCOLO DE PREFLIGHT Y ROLLBACK:
+-- 3. PROTOCOLO DE PREFLIGHT Y ROLLBACK (incluye el chequeo de rutas repetidas, que esta migración también verifica):
 --    - Ver detalle obligatorio en: docs/migraciones/HU16-preflight-y-reversa.md
 --    - Reversión básica:
 --      drop policy if exists conductor_sube_evidencias_lavado on storage.objects;
 --      drop policy if exists evidencias_lavado_insert_conductor on public.evidencias_lavado;
 --      drop policy if exists evidencias_lavado_select_autorizados on public.evidencias_lavado;
+--      drop policy if exists conductor_lee_evidencias_lavado on storage.objects;
 --      drop index if exists public.evidencias_lavado_archivo_url_uq;
+--      (y recrear las dos políticas retiradas: conductor_gestiona_evidencias y la de Storage abierta; ver el documento).
 -- ============================================================================
 
 begin;
+
+-- 0. Guarda previa: el índice único de más abajo no puede crearse si ya hay rutas repetidas.
+--    No borra ni modifica nada: si hay duplicados, se detiene y no se aplica ningún cambio.
+do $$
+declare
+  v_repetidas integer;
+begin
+  select count(*) into v_repetidas
+  from (
+    select archivo_url
+    from public.evidencias_lavado
+    group by archivo_url
+    having count(*) > 1
+  ) d;
+
+  if v_repetidas > 0 then
+    raise exception 'HU16: hay % archivo_url repetidas en evidencias_lavado; resuélvalas antes de migrar (ver docs/migraciones/HU16-preflight-y-reversa.md, preflight 5). No se aplicó nada.', v_repetidas;
+  end if;
+end $$;
 
 -- 1. Configuración de Bucket Privado en Supabase Storage
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
@@ -99,8 +126,12 @@ create policy "evidencias_lavado_insert_conductor"
     )
   );
 
--- 4. Políticas de Storage para subida de objetos en evidencias_lavado
+-- 4. Políticas de Storage para el bucket evidencias_lavado
+-- Política abierta preexistente (rol public, ALL, solo por bucket_id): se retira. Su condición se limita a este bucket,
+-- así que no afecta a inspecciones-fotos (HU13/HU15) ni a evidencias-verificaciones.
+drop policy if exists "Permitir operaciones en evidencias_lavado" on storage.objects;
 drop policy if exists "conductor_sube_evidencias_lavado" on storage.objects;
+drop policy if exists "conductor_lee_evidencias_lavado" on storage.objects;
 
 create policy "conductor_sube_evidencias_lavado"
   on storage.objects
@@ -117,6 +148,22 @@ create policy "conductor_sube_evidencias_lavado"
       where s.id::text = (storage.foldername(name))[2]
         and c.user_id = auth.uid()
         and s.estado in ('en_lavadero', 'lavado_en_proceso')
+    )
+  );
+
+-- Lectura desde la app: solo el conductor asignado y solo de la carpeta de su servicio (respaldo del visor del frontend).
+create policy "conductor_lee_evidencias_lavado"
+  on storage.objects
+  for select
+  to authenticated
+  using (
+    bucket_id = 'evidencias_lavado'
+    and (storage.foldername(name))[1] = 'servicios'
+    and exists (
+      select 1 from public.servicios s
+      join public.conductores c on c.id = s.conductor_id
+      where s.id::text = (storage.foldername(name))[2]
+        and c.user_id = auth.uid()
     )
   );
 
