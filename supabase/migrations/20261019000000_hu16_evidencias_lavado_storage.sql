@@ -20,7 +20,7 @@
 --    - REGLA DE EQUIPO: ¡AVISAR AL GRUPO ANTES DE EJECUTAR EN LA BASE DE DATOS COMPARTIDA!
 --      Nadie debe aplicar esta migración en staging/producción sin previa coordinación.
 --
--- 3. PROTOCOLO DE PREFLIGHT Y ROLLBACK:
+-- 3. PROTOCOLO DE PREFLIGHT Y ROLLBACK (incluye el chequeo de rutas repetidas, que esta migración también verifica):
 --    - Ver detalle obligatorio en: docs/migraciones/HU16-preflight-y-reversa.md
 --    - Reversión básica:
 --      drop policy if exists conductor_sube_evidencias_lavado on storage.objects;
@@ -30,6 +30,25 @@
 -- ============================================================================
 
 begin;
+
+-- 0. Guarda previa: el índice único de más abajo no puede crearse si ya hay rutas repetidas.
+--    No borra ni modifica nada: si hay duplicados, se detiene y no se aplica ningún cambio.
+do $$
+declare
+  v_repetidas integer;
+begin
+  select count(*) into v_repetidas
+  from (
+    select archivo_url
+    from public.evidencias_lavado
+    group by archivo_url
+    having count(*) > 1
+  ) d;
+
+  if v_repetidas > 0 then
+    raise exception 'HU16: hay % archivo_url repetidas en evidencias_lavado; resuélvalas antes de migrar (ver docs/migraciones/HU16-preflight-y-reversa.md, preflight 5). No se aplicó nada.', v_repetidas;
+  end if;
+end $$;
 
 -- 1. Configuración de Bucket Privado en Supabase Storage
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)

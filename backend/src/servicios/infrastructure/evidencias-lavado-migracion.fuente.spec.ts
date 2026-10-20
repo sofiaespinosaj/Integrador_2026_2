@@ -55,6 +55,22 @@ describe('migración 20261019000000_hu16_evidencias_lavado_storage.sql', () => {
     expect(texto).toContain('evidencias_lavado_archivo_url_uq');
   });
 
+  it('se detiene sin modificar datos si ya hay archivo_url repetidas, ANTES de tocar el bucket y de crear el índice', () => {
+    const guarda = SQL.search(/having\s+count\(\*\)\s*>\s*1/i);
+    expect(guarda).toBeGreaterThan(-1);
+    expect(SQL).toMatch(/raise\s+exception\s+'HU16: hay %/i);
+    expect(guarda).toBeLessThan(SQL.search(/insert\s+into\s+storage\.buckets/i));
+    expect(guarda).toBeLessThan(SQL.search(/create\s+unique\s+index/i));
+    const zonaGuarda = SQL.slice(SQL.search(/do\s+\$\$/i), SQL.search(/insert\s+into\s+storage\.buckets/i));
+    expect(zonaGuarda).not.toMatch(/\b(delete|update|truncate|drop)\b/i);
+  });
+
+  it('el preflight documenta el chequeo de rutas repetidas, qué hacer si hay y el aviso al grupo', () => {
+    const texto = readFileSync(DOC, 'utf8');
+    expect(texto).toMatch(/having\s+count\(\*\)\s*>\s*1/i);
+    expect(texto).toMatch(/Aviso al grupo/i);
+  });
+
   it('existe el documento que obliga a capturar las políticas previas reales antes de migrar', () => {
     expect(existsSync(DOC)).toBe(true);
     const texto = readFileSync(DOC, 'utf8');
