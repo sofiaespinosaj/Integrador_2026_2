@@ -20,10 +20,17 @@ import {
   type DatosNotificacionLavado,
 } from '../presentation/BannerNotificacionLavado';
 
-export interface NotificacionLavadoItem extends DatosNotificacionLavado {
-  leida: boolean;
-  creadoAt: string;
-}
+import {
+  evaluarInicializacionServicios,
+  evaluarTransicionServicio,
+  type NotificacionLavadoItem,
+} from '../domain/notificacionesLavado';
+
+export {
+  evaluarInicializacionServicios,
+  evaluarTransicionServicio,
+  type NotificacionLavadoItem,
+};
 
 interface NotificacionesLavadoContextValue {
   notificaciones: NotificacionLavadoItem[];
@@ -35,9 +42,9 @@ interface NotificacionesLavadoContextValue {
   notificar: (datos: Omit<DatosNotificacionLavado, 'id'>) => void;
 }
 
-const STORAGE_KEY = 'lavacarti.notif_lavado';
+export const STORAGE_KEY = 'lavacarti.notif_lavado';
 
-async function guardarLocales(userId: string, lista: NotificacionLavadoItem[]) {
+export async function guardarLocales(userId: string, lista: NotificacionLavadoItem[]) {
   try {
     const raw = JSON.stringify(lista);
     const clave = `${STORAGE_KEY}.${userId}`;
@@ -51,7 +58,7 @@ async function guardarLocales(userId: string, lista: NotificacionLavadoItem[]) {
   } catch {}
 }
 
-async function cargarLocales(userId: string): Promise<NotificacionLavadoItem[]> {
+export async function cargarLocales(userId: string): Promise<NotificacionLavadoItem[]> {
   try {
     const clave = `${STORAGE_KEY}.${userId}`;
     let raw: string | null = null;
@@ -144,6 +151,10 @@ export function NotificacionesLavadoProvider({ children }: { children: ReactNode
         for (const s of activos) {
           estadosPreviosRef.current.set(s.id, s.estado);
         }
+        const avisosIniciales = evaluarInicializacionServicios(activos, locales);
+        for (const aviso of avisosIniciales) {
+          emitirNotificacion(aviso);
+        }
         inicializadoRef.current = true;
         return;
       }
@@ -152,24 +163,9 @@ export function NotificacionesLavadoProvider({ children }: { children: ReactNode
         const previo = estadosPreviosRef.current.get(s.id);
         const actual = s.estado;
 
-        if (previo && previo !== actual) {
-          if (actual === 'lavado_en_proceso' && previo !== 'lavado_en_proceso') {
-            emitirNotificacion({
-              servicioId: s.id,
-              tipo: 'lavado_iniciado',
-              titulo: '¡Lavado en proceso!',
-              texto: 'El conductor ha iniciado el lavado de tu vehículo y ha compartido fotos del avance.',
-              ruta: `/servicios/${encodeURIComponent(s.id)}`,
-            });
-          } else if (actual === 'lavado_terminado' && previo !== 'lavado_terminado') {
-            emitirNotificacion({
-              servicioId: s.id,
-              tipo: 'lavado_terminado',
-              titulo: '¡Lavado completado!',
-              texto: 'El lavado de tu vehículo ha finalizado. Revisa las fotografías finales del resultado.',
-              ruta: `/servicios/${encodeURIComponent(s.id)}`,
-            });
-          }
+        const aviso = evaluarTransicionServicio(previo, actual, s.id);
+        if (aviso) {
+          emitirNotificacion(aviso);
         }
 
         estadosPreviosRef.current.set(s.id, actual);

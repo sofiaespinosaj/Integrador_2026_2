@@ -145,7 +145,16 @@ export function SeccionAvanceLavado({
                 accessibilityLabel={`Evidencia ${index + 1}: ${evidencia.nota || (esVideo ? 'Video' : 'Foto')}. Toca para ampliar.`}
               >
                 <View style={styles.contenedorMiniatura}>
-                  {evidencia.urlFirmada ? (
+                  {esVideo ? (
+                    <View style={styles.miniaturaVideo}>
+                      <MaterialCommunityIcons
+                        name="play-circle"
+                        size={36}
+                        color={colores.blanco}
+                      />
+                      <Text style={styles.miniaturaVideoTexto}>Clip de video</Text>
+                    </View>
+                  ) : evidencia.urlFirmada ? (
                     <Image
                       source={{ uri: evidencia.urlFirmada }}
                       style={styles.miniatura}
@@ -155,7 +164,7 @@ export function SeccionAvanceLavado({
                   ) : (
                     <View style={styles.miniaturaPlaceholder}>
                       <MaterialCommunityIcons
-                        name={esVideo ? 'video' : 'image'}
+                        name="image"
                         size={28}
                         color={colores.textoSuave}
                       />
@@ -310,6 +319,20 @@ const styles = StyleSheet.create({
     height: '100%',
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  miniaturaVideo: {
+    width: '100%',
+    height: '100%',
+    backgroundColor: '#0F172A',
+    justifyContent: 'center',
+    alignItems: 'center',
+    gap: 4,
+  },
+  miniaturaVideoTexto: {
+    ...tipografia.ayuda,
+    color: '#94A3B8',
+    fontSize: 11,
+    fontWeight: '600',
   },
   badgeTipoMedio: {
     position: 'absolute',

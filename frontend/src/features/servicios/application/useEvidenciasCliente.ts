@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { mensajeDeError } from '@/core/api/client';
 import {
   consultarEvidenciasCliente,
@@ -18,6 +18,59 @@ export function tieneEvidenciasVisibles(estado?: string | null): boolean {
   return ESTADOS_CON_EVIDENCIAS.includes(estado);
 }
 
+export interface EstadoEvidencias {
+  cargando: boolean;
+  evidencias: EvidenciaLavadoCliente[];
+  error: string | null;
+}
+
+export const estadoInicialEvidencias: EstadoEvidencias = {
+  cargando: false,
+  evidencias: [],
+  error: null,
+};
+
+// Manejador secuenciado independiente de React para recargas y protección contra condiciones de carrera.
+export function crearCargadorEvidencias(
+  obtener: (servicioId: string) => Promise<EvidenciaLavadoCliente[]>,
+  alCambiar: (estado: EstadoEvidencias) => void,
+) {
+  let secuencia = 0;
+  let servicioActual: string | null = null;
+  let estado = estadoInicialEvidencias;
+
+  const emitir = (cambio: Partial<EstadoEvidencias>) => {
+    estado = { ...estado, ...cambio };
+    alCambiar(estado);
+  };
+
+  return {
+    reiniciar(nuevoServicioId?: string | null): void {
+      secuencia++;
+      servicioActual = nuevoServicioId ?? null;
+      estado = estadoInicialEvidencias;
+      alCambiar(estado);
+    },
+
+    async recargar(servicioId: string): Promise<void> {
+      servicioActual = servicioId;
+      const idSolicitud = ++secuencia;
+      emitir({ cargando: true, error: null });
+
+      try {
+        const datos = await obtener(servicioId);
+        if (idSolicitud === secuencia && servicioActual === servicioId) {
+          emitir({ cargando: false, evidencias: datos, error: null });
+        }
+      } catch (err) {
+        if (idSolicitud === secuencia && servicioActual === servicioId) {
+          emitir({ cargando: false, error: mensajeDeError(err) });
+        }
+      }
+    },
+  };
+}
+
 export interface UseEvidenciasClienteResultado {
   evidencias: EvidenciaLavadoCliente[];
   cargando: boolean;
@@ -33,64 +86,40 @@ export function useEvidenciasCliente(
   servicioId: string | null | undefined,
   estadoServicio?: string | null,
 ): UseEvidenciasClienteResultado {
-  const [evidencias, setEvidencias] = useState<EvidenciaLavadoCliente[]>([]);
-  const [cargando, setCargando] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const montado = useRef(true);
+  const [estado, setEstado] = useState<EstadoEvidencias>(estadoInicialEvidencias);
 
   const deberiaConsultar = Boolean(servicioId && tieneEvidenciasVisibles(estadoServicio));
 
+  const cargador = useMemo(
+    () => crearCargadorEvidencias(consultarEvidenciasCliente, setEstado),
+    [],
+  );
+
   const recargar = useCallback(async () => {
     if (!servicioId || !deberiaConsultar) return;
-    setCargando(true);
-    setError(null);
-    try {
-      const datos = await consultarEvidenciasCliente(servicioId);
-      if (montado.current) {
-        setEvidencias(datos);
-      }
-    } catch (err) {
-      if (montado.current) {
-        setError(mensajeDeError(err));
-      }
-    } finally {
-      if (montado.current) {
-        setCargando(false);
-      }
-    }
-  }, [servicioId, deberiaConsultar]);
+    await cargador.recargar(servicioId);
+  }, [servicioId, deberiaConsultar, cargador]);
 
   useEffect(() => {
-    montado.current = true;
-    if (deberiaConsultar) {
+    if (deberiaConsultar && servicioId) {
       const timer = setTimeout(() => {
-        void recargar();
+        void cargador.recargar(servicioId);
       }, 0);
       return () => {
         clearTimeout(timer);
-        montado.current = false;
       };
     }
 
-    queueMicrotask(() => {
-      if (montado.current) {
-        setEvidencias((prev) => (prev.length === 0 ? prev : []));
-        setError((prev) => (prev === null ? prev : null));
-        setCargando((prev) => (!prev ? prev : false));
-      }
-    });
-    return () => {
-      montado.current = false;
-    };
-  }, [deberiaConsultar, recargar]);
+    cargador.reiniciar(servicioId);
+  }, [servicioId, deberiaConsultar, cargador]);
 
-  const totalFotos = evidencias.filter((e) => e.tipo === 'foto').length;
-  const totalVideos = evidencias.filter((e) => e.tipo === 'video').length;
+  const totalFotos = estado.evidencias.filter((e) => e.tipo === 'foto').length;
+  const totalVideos = estado.evidencias.filter((e) => e.tipo === 'video').length;
 
   return {
-    evidencias,
-    cargando,
-    error,
+    evidencias: estado.evidencias,
+    cargando: estado.cargando,
+    error: estado.error,
     totalFotos,
     totalVideos,
     recargar,

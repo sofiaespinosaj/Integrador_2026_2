@@ -26,7 +26,6 @@ export function HomeCliente() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const home = useHomeCliente();
-
   // HU15: reporte del estado del vehículo esperando la respuesta del cliente (banner) y recordatorio cada 10 minutos con la app abierta.
   const { pendientes } = usePendientesReporte(true);
   // La campana cuenta los mensajes del chat y las notificaciones del reporte no leídas (HU15).

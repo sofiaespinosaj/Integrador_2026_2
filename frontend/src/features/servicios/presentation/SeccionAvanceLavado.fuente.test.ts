@@ -48,4 +48,9 @@ describe('SeccionAvanceLavado (HU17)', () => {
     expect(codigo).toContain('badgeMedioVideo');
     expect(codigo).toContain("esVideo ? 'Video' : 'Foto'");
   });
+
+  it('renderiza un contenedor dedicado con icono y etiqueta para clips de video', () => {
+    expect(codigo).toContain('miniaturaVideo');
+    expect(codigo).toContain('Clip de video');
+  });
 });
