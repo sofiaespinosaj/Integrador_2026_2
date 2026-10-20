@@ -1,10 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import * as FileSystem from 'expo-file-system/legacy';
-import { obtenerSupabase } from '@/core/lib/supabase';
+import { obtenerSupabaseConToken } from '@/core/lib/supabase';
+import { tokenStorage } from '@/features/auth/infrastructure/tokenStorage';
 import { subirEvidenciaLavadero } from './conductor-lavadero.api';
 
-vi.mock('@/core/api/client', () => ({ api: { post: vi.fn(), get: vi.fn() } }));
-vi.mock('@/core/lib/supabase', () => ({ obtenerSupabase: vi.fn() }));
+vi.mock('@/core/api/client', () => ({ api: { post: vi.fn(), get: vi.fn() }, refrescarSesion: vi.fn() }));
+vi.mock('@/core/lib/supabase', () => ({ obtenerSupabaseConToken: vi.fn() }));
+vi.mock('@/features/auth/infrastructure/tokenStorage', () => ({ tokenStorage: { getAccess: vi.fn() } }));
 vi.mock('expo-image-picker', () => ({
   requestCameraPermissionsAsync: vi.fn(),
   launchCameraAsync: vi.fn(),
@@ -24,7 +26,8 @@ describe('subirEvidenciaLavadero · validación estricta de video antes de subir
     vi.clearAllMocks();
     vi.mocked(FileSystem.readAsStringAsync).mockResolvedValue('AAAA');
     mockUpload = vi.fn().mockResolvedValue({ data: { path: 'p' }, error: null });
-    vi.mocked(obtenerSupabase).mockReturnValue({
+    vi.mocked(tokenStorage.getAccess).mockResolvedValue('token-conductor');
+    vi.mocked(obtenerSupabaseConToken).mockReturnValue({
       storage: { from: vi.fn().mockReturnValue({ upload: mockUpload }) },
     } as never);
   });

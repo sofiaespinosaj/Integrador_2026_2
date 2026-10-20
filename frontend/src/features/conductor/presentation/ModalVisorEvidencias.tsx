@@ -13,7 +13,8 @@ import { Image } from 'expo-image';
 import { WebView } from 'react-native-webview';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { colores } from '@/core/ui/tema';
-import { obtenerSupabase } from '@/core/lib/supabase';
+import { obtenerSupabaseConToken } from '@/core/lib/supabase';
+import { tokenStorage } from '@/features/auth/infrastructure/tokenStorage';
 import {
   BUCKET_EVIDENCIAS_LAVADO,
   type EvidenciaLavadoItem,
@@ -67,7 +68,12 @@ export function ModalVisorEvidencias({
     let activo = true;
 
     Promise.resolve()
-      .then(() => obtenerSupabase().storage.from(BUCKET_EVIDENCIAS_LAVADO).createSignedUrl(ruta, 3600))
+      .then(async () => {
+        // Como el conductor (su token): la política de Storage solo le deja leer las evidencias de su servicio.
+        const token = await tokenStorage.getAccess();
+        if (!token) throw new Error('sin sesión');
+        return obtenerSupabaseConToken(token).storage.from(BUCKET_EVIDENCIAS_LAVADO).createSignedUrl(ruta, 3600);
+      })
       .then(({ data, error }) => {
         if (activo) setUrlResuelta(!error && data?.signedUrl ? data.signedUrl : ruta);
       })

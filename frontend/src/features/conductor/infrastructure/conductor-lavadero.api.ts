@@ -1,5 +1,6 @@
-import { api } from '@/core/api/client';
-import { obtenerSupabase } from '@/core/lib/supabase';
+import { api, refrescarSesion } from '@/core/api/client';
+import { obtenerSupabaseConToken } from '@/core/lib/supabase';
+import { tokenStorage } from '@/features/auth/infrastructure/tokenStorage';
 import * as ImageManipulator from 'expo-image-manipulator';
 import * as ImagePicker from 'expo-image-picker';
 import * as FileSystem from 'expo-file-system/legacy';
@@ -249,13 +250,23 @@ export async function subirEvidenciaLavadero(
   const nombreArchivo = `${Date.now()}_${Math.random().toString(36).slice(2, 8)}.${extension}`;
   const rutaEnBucket = `servicios/${servicioId}/${nombreArchivo}`;
 
-  const supabase = obtenerSupabase();
   const arrayBuffer = await leerArchivoComoArrayBuffer(uriOptimizada);
 
-  const subida = await supabase.storage.from(BUCKET_EVIDENCIAS_LAVADO).upload(rutaEnBucket, arrayBuffer, {
-    contentType,
-    upsert: false,
-  });
+  // La subida va como el conductor (su access token), no como anónimo: la política de Storage exige al conductor asignado.
+  const subirCon = (accessToken: string) =>
+    obtenerSupabaseConToken(accessToken)
+      .storage.from(BUCKET_EVIDENCIAS_LAVADO)
+      .upload(rutaEnBucket, arrayBuffer, { contentType, upsert: false });
+
+  const accessToken = await tokenStorage.getAccess();
+  if (!accessToken) throw new Error('Tu sesión expiró. Inicia sesión de nuevo');
+
+  let subida = await subirCon(accessToken);
+  // Token vencido: se renueva una vez y se reintenta. Un rechazo de la política (RLS) NO se reintenta.
+  if (subida.error && /jwt|token|expired|exp claim/i.test(subida.error.message ?? '')) {
+    const sesion = await refrescarSesion();
+    subida = await subirCon(sesion.accessToken);
+  }
 
   if (subida.error) {
     throw new Error(

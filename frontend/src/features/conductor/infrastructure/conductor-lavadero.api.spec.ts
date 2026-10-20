@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { api } from '@/core/api/client';
+import { api, refrescarSesion } from '@/core/api/client';
 import {
   registrarLlegadaLavadero,
   iniciarLavadoServicio,
@@ -18,17 +18,23 @@ import {
 import * as ImageManipulator from 'expo-image-manipulator';
 import * as ImagePicker from 'expo-image-picker';
 import * as FileSystem from 'expo-file-system/legacy';
-import { obtenerSupabase } from '@/core/lib/supabase';
+import { obtenerSupabaseConToken } from '@/core/lib/supabase';
+import { tokenStorage } from '@/features/auth/infrastructure/tokenStorage';
 
 vi.mock('@/core/api/client', () => ({
   api: {
     post: vi.fn(),
     get: vi.fn(),
   },
+  refrescarSesion: vi.fn(),
 }));
 
 vi.mock('@/core/lib/supabase', () => ({
-  obtenerSupabase: vi.fn(),
+  obtenerSupabaseConToken: vi.fn(),
+}));
+
+vi.mock('@/features/auth/infrastructure/tokenStorage', () => ({
+  tokenStorage: { getAccess: vi.fn() },
 }));
 
 vi.mock('expo-image-picker', () => ({
@@ -58,6 +64,7 @@ vi.mock('expo-file-system/legacy', () => ({
 
 describe('conductor-lavadero.api', () => {
   beforeEach(() => {
+    vi.mocked(tokenStorage.getAccess).mockResolvedValue('token-conductor');
     vi.clearAllMocks();
   });
 
@@ -275,7 +282,7 @@ describe('conductor-lavadero.api', () => {
           from: mockStorageFrom,
         },
       };
-      vi.mocked(obtenerSupabase).mockReturnValue(mockSupabase as any);
+      vi.mocked(obtenerSupabaseConToken).mockReturnValue(mockSupabase as any);
 
       const path = await subirEvidenciaLavadero('srv-123', 'file:///cache/raw.jpg', 'foto');
 
@@ -299,7 +306,7 @@ describe('conductor-lavadero.api', () => {
           from: mockStorageFrom,
         },
       };
-      vi.mocked(obtenerSupabase).mockReturnValue(mockSupabase as any);
+      vi.mocked(obtenerSupabaseConToken).mockReturnValue(mockSupabase as any);
 
       const path = await subirEvidenciaLavadero('srv-123', 'file:///cache/clip.mp4', 'video');
 
@@ -324,7 +331,7 @@ describe('conductor-lavadero.api', () => {
           from: mockStorageFrom,
         },
       };
-      vi.mocked(obtenerSupabase).mockReturnValue(mockSupabase as any);
+      vi.mocked(obtenerSupabaseConToken).mockReturnValue(mockSupabase as any);
 
       const path = await subirEvidenciaLavadero('srv-123', 'file:///cache/video_iphone.mov', 'video');
 
@@ -346,11 +353,58 @@ describe('conductor-lavadero.api', () => {
           }),
         },
       };
-      vi.mocked(obtenerSupabase).mockReturnValue(mockSupabase as any);
+      vi.mocked(obtenerSupabaseConToken).mockReturnValue(mockSupabase as any);
 
       await expect(
         subirEvidenciaLavadero('srv-123', 'file:///cache/clip.mp4', 'video'),
       ).rejects.toThrow('No se pudo subir la evidencia al servidor de almacenamiento: RLS Error');
+    });
+
+    it('subirEvidenciaLavadero sube COMO EL CONDUCTOR: usa el access token de la sesión, no un cliente anónimo', async () => {
+      vi.mocked(ImageManipulator.manipulateAsync).mockResolvedValue({ uri: 'file:///cache/opt.jpg', width: 1, height: 1 });
+      vi.mocked(FileSystem.readAsStringAsync).mockResolvedValue('SGVsbG8=');
+      const upload = vi.fn().mockResolvedValue({ data: { path: 'p' }, error: null });
+      vi.mocked(obtenerSupabaseConToken).mockReturnValue({ storage: { from: vi.fn().mockReturnValue({ upload }) } } as any);
+
+      await subirEvidenciaLavadero('srv-123', 'file:///cache/raw.jpg', 'foto');
+
+      expect(obtenerSupabaseConToken).toHaveBeenCalledWith('token-conductor');
+      expect(upload).toHaveBeenCalledWith(expect.any(String), expect.any(ArrayBuffer), expect.objectContaining({ upsert: false }));
+    });
+
+    it('subirEvidenciaLavadero sin sesión no intenta subir y pide iniciar sesión', async () => {
+      vi.mocked(tokenStorage.getAccess).mockResolvedValue(null);
+      vi.mocked(FileSystem.readAsStringAsync).mockResolvedValue('AAAA');
+
+      await expect(subirEvidenciaLavadero('srv-123', 'file:///cache/clip.mp4', 'video')).rejects.toThrow('Tu sesión expiró');
+      expect(obtenerSupabaseConToken).not.toHaveBeenCalled();
+    });
+
+    it('subirEvidenciaLavadero renueva el token una vez y reintenta si el token venció', async () => {
+      vi.mocked(FileSystem.readAsStringAsync).mockResolvedValue('AAAA');
+      const upload = vi
+        .fn()
+        .mockResolvedValueOnce({ data: null, error: new Error('exp claim timestamp check failed') })
+        .mockResolvedValueOnce({ data: { path: 'p' }, error: null });
+      vi.mocked(obtenerSupabaseConToken).mockReturnValue({ storage: { from: vi.fn().mockReturnValue({ upload }) } } as any);
+      vi.mocked(refrescarSesion).mockResolvedValue({ accessToken: 'token-nuevo', refreshToken: 'r' } as any);
+
+      const path = await subirEvidenciaLavadero('srv-123', 'file:///cache/clip.mp4', 'video');
+
+      expect(refrescarSesion).toHaveBeenCalledTimes(1);
+      expect(obtenerSupabaseConToken).toHaveBeenLastCalledWith('token-nuevo');
+      expect(upload).toHaveBeenCalledTimes(2);
+      expect(path).toMatch(/^servicios\/srv-123\//);
+    });
+
+    it('subirEvidenciaLavadero NO reintenta cuando la política de Storage rechaza la subida', async () => {
+      vi.mocked(FileSystem.readAsStringAsync).mockResolvedValue('AAAA');
+      const upload = vi.fn().mockResolvedValue({ data: null, error: new Error('new row violates row-level security policy') });
+      vi.mocked(obtenerSupabaseConToken).mockReturnValue({ storage: { from: vi.fn().mockReturnValue({ upload }) } } as any);
+
+      await expect(subirEvidenciaLavadero('srv-123', 'file:///cache/clip.mp4', 'video')).rejects.toThrow('row-level security');
+      expect(refrescarSesion).not.toHaveBeenCalled();
+      expect(upload).toHaveBeenCalledTimes(1);
     });
   });
 
