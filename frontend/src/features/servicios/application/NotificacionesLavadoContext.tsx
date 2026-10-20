@@ -184,17 +184,22 @@ export function NotificacionesLavadoProvider({ children }: { children: ReactNode
     if (!userId || !esCliente) {
       inicializadoRef.current = false;
       estadosPreviosRef.current.clear();
-      setNotificaciones([]);
+      queueMicrotask(() => {
+        setNotificaciones((prev) => (prev.length > 0 ? [] : prev));
+      });
       return;
     }
 
-    void verificarTransiciones();
+    const timerInicial = setTimeout(() => {
+      void verificarTransiciones();
+    }, 0);
     const intervalo = setInterval(() => void verificarTransiciones(), 10000);
     const sub = AppState.addEventListener('change', (estado) => {
       if (estado === 'active') void verificarTransiciones();
     });
 
     return () => {
+      clearTimeout(timerInicial);
       clearInterval(intervalo);
       sub.remove();
     };

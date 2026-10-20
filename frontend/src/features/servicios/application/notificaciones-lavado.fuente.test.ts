@@ -10,7 +10,6 @@ describe('Notificaciones de Lavado In-App (HU17)', () => {
   const bannerCodigo = leer('../presentation/BannerNotificacionLavado.tsx');
   const layoutCodigo = leer('../../../app/_layout.tsx');
   const notifScreenCodigo = leer('../../../app/notificaciones.tsx');
-  const homeCodigo = leer('../../home/presentation/HomeCliente.tsx');
 
   it('el contexto NotificacionesLavadoProvider solo opera para el rol cliente', () => {
     expect(contextCodigo).toContain("user?.role === 'cliente'");

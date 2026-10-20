@@ -63,12 +63,22 @@ export function useEvidenciasCliente(
   useEffect(() => {
     montado.current = true;
     if (deberiaConsultar) {
-      void recargar();
-    } else {
-      setEvidencias([]);
-      setError(null);
-      setCargando(false);
+      const timer = setTimeout(() => {
+        void recargar();
+      }, 0);
+      return () => {
+        clearTimeout(timer);
+        montado.current = false;
+      };
     }
+
+    queueMicrotask(() => {
+      if (montado.current) {
+        setEvidencias((prev) => (prev.length === 0 ? prev : []));
+        setError((prev) => (prev === null ? prev : null));
+        setCargando((prev) => (!prev ? prev : false));
+      }
+    });
     return () => {
       montado.current = false;
     };
