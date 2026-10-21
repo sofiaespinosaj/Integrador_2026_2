@@ -68,7 +68,7 @@ Medida el 2026-10-21 (T01) sobre la rama `feature/HU18-fotos-finales`, que equiv
 | T08 validación estática | ✅ | el commit de «validación estática (T08)» |
 | T09 consulta previa | ✅ ejecutada por Sofía | — |
 | T10 migración A | ✅ ejecutada por Sofía | — |
-| T11 migración B + prueba ejecutable | ⛔ **abierta**: `B-verificar` `todo_ok = true`; prueba con 46 claves en true, `E60` «omitida» y `E63` en false. Causas halladas (solo defectos de la prueba, la migración A está bien): `E63` reescribía el mismo texto que ya tenía la final (el trigger deja pasar un UPDATE sin cambios) y `E60` hacía UPDATE sobre `estado_cuenta`, que no tiene fila hasta `iniciar_eliminacion`. Prueba corregida (48 claves); Sofía debe volver a ejecutarla | — |
+| T11 migración B + prueba ejecutable | ✅ ejecutada por Sofía: `B-verificar` `todo_ok = true`; prueba 48/48 (`ok = true`) salvo `E60` «omitida» (`iniciar_eliminacion` → `ESQUEMA_NO_LISTO`, ver `resultado-migracion-B.md` y `consultas/02-diagnostico-esquema-hu33.sql`). **Condición D21 pendiente antes de T27:** `E60` en «ok» o el paso de eliminación de T38 pasado | — |
 | T12 dominio nuevo (tipo, motivos, tope) | ✅ | `d1dbc07` |
 | T13 reglas y acceso por tipo | ✅ | `f807640` |
 | T14 puerto y repositorio en memoria | ✅ (junto a T16: el puerto abstracto obliga a implementar ambos para que compile) | `9e71423` |
@@ -108,7 +108,7 @@ Medida el 2026-10-21 (T01) sobre la rama `feature/HU18-fotos-finales`, que equiv
 | T08 | ✅ 🤖 **Validación estática** (pglast 8.7 en un venv fuera del repo: ver `resultado-validacion-estatica.md` y `sql/parsear-con-pglast.py` para el comando exacto) de todos los `.sql`: sintaxis, encabezado «NO EJECUTADA — la ejecuta Sofía», LF, ninguna sentencia destructiva fuera de las reversas, md5 de los cuerpos que se guardan en guardias. | — | — | Informe corto en el commit | RNF-01 | T05, T06, T07 | S |
 | T09 | ✅ ⛔ 👤 **Aviso A+B y consulta previa.** Enviar el aviso (1) de T02, ejecutar `00-previas-solo-lectura.sql` en Supabase y pegarme el JSON. **Puerta:** confirmas que `inspecciones` tiene las columnas esperadas, `ES425` está libre y el enum `tipo` incluye `final`. | Tú | — | JSON pegado y revisado; se guarda en `resultado-previas.md` | RH18-55, RH18-59, CA-38 | T08 | S |
 | T10 | ✅ ⛔ 👤 **Ejecutar A** y luego `sql/A-verificar.sql`. **Puerta:** `todo_ok = true`. Si falla, no sigas: `A-reversa.sql`. | A | `todo_ok = true` | `docs(HU18): resultado de la migración A` | RNF-01 | T09 | S |
-| T11 | ⛔ 👤 **Ejecutar B**, `sql/B-verificar.sql` y `sql/prueba-ejecutable.sql` (con C sin aplicar: `E40`–`E47` aún no existen). **Puerta:** `todo_ok = true`, `ok = true`, sin claves con fallo, `E60` «ok» u «omitida» con motivo. Sin esto no se avanza a integración contra la BD. | B | Todo en verde | `docs(HU18): resultado de la migración B` | CA-1 a CA-13, CA-23, CA-30 a CA-35, CA-37, CA-40, CA-41 | T10 | M |
+| T11 | ✅ ⛔ 👤 **Ejecutar B**, `sql/B-verificar.sql` y `sql/prueba-ejecutable.sql` (con C sin aplicar: `E40`–`E47` aún no existen). **Puerta:** `todo_ok = true`, `ok = true`, sin claves con fallo, `E60` «ok» u «omitida» con motivo. Sin esto no se avanza a integración contra la BD. | B | Todo en verde | `docs(HU18): resultado de la migración B` | CA-1 a CA-13, CA-23, CA-30 a CA-35, CA-37, CA-40, CA-41 | T10 | M |
 
 ## F2 · Backend (con repositorio en memoria; todo bajo `backend/src/inspecciones/`)
 
