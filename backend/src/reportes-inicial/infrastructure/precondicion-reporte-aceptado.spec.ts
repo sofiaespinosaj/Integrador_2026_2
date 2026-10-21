@@ -133,7 +133,7 @@ describe('cableado en el módulo de servicios (RH15-69)', () => {
   it('ServiciosModule enchufa la precondición en el gancho de HU09 (ya no es una lista vacía) e importa el módulo del reporte', () => {
     const modulo = leer('../../servicios/servicios.module.ts');
     expect(modulo).not.toMatch(/provide: PRECONDICIONES_TRANSICION, useValue: \[\]/);
-    expect(modulo).toMatch(/provide: PRECONDICIONES_TRANSICION,\s*useFactory: \(reporteAceptado: PrecondicionReporteAceptado\) => \[reporteAceptado\]/);
+    expect(modulo).toMatch(/provide: PRECONDICIONES_TRANSICION,\s*useFactory: \(reporteAceptado: PrecondicionReporteAceptado, inspeccionFinal: PrecondicionInspeccionFinalCerrada\) => \[reporteAceptado, inspeccionFinal\]/);
     expect(modulo).toContain('ReportesInicialModule');
   });
 
