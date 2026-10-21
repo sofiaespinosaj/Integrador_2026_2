@@ -10,6 +10,9 @@ import { textoAdvertencias, textoIntento, tituloAngulo } from '../domain/inspecc
 import type { AnguloVista, TomaVista } from '../domain/tipos';
 import { inspeccionApi } from '../infrastructure/inspeccionApi';
 
+// Lo que la revisión necesita de la API: la inicial (por defecto) o la final (HU18).
+type ApiRevision = Pick<typeof inspeccionApi, 'url' | 'confirmar'>;
+
 // HU13 · T47 — Revisión de una toma (RF-21, RF-22, RF-45): ver la foto, repetirla o confirmar que «se ve clara». Si el servidor
 // detectó avisos de calidad, confirmar exige una aceptación EXPLÍCITA («Usar de todas formas») y queda registrado.
 // La foto se muestra desde el archivo local recién tomado o, al retomar una inspección, desde una URL firmada de 180 s.
@@ -22,6 +25,7 @@ interface Props {
   onConfirmada: () => void;
   onRepetir: () => void;
   onVolver: () => void;
+  api?: ApiRevision;
 }
 
 // Márgenes de la pantalla (16 a cada lado) y relleno de la tarjeta (10 a cada lado) que no son ancho de la foto.
@@ -29,7 +33,7 @@ const ANCHO_NO_UTIL = 52;
 const MIN_ALTO_MARCO = 220;
 const MAX_ALTO_MARCO = 460;
 
-export function RevisionToma({ servicioId, angulo, toma, uriLocal, onConfirmada, onRepetir, onVolver }: Props) {
+export function RevisionToma({ servicioId, angulo, toma, uriLocal, onConfirmada, onRepetir, onVolver, api }: Props) {
   const [uriRemota, setUriRemota] = useState<string | null>(null);
   // Proporción de la foto (ancho/alto), conocida al cargarla: la tarjeta se ajusta a ella sin pasar de ciertos límites.
   const [proporcion, setProporcion] = useState<number | null>(null);
@@ -49,13 +53,13 @@ export function RevisionToma({ servicioId, angulo, toma, uriLocal, onConfirmada,
   useEffect(() => {
     if (uriLocal) return;
     let vivo = true;
-    inspeccionApi.url(servicioId, toma.id)
+    (api ? api.url(servicioId, toma.id) : inspeccionApi.url(servicioId, toma.id))
       .then((r) => vivo && setUriRemota(r.url))
       .catch((e: unknown) => vivo && setErrorFoto(e instanceof ErrorInspeccionApp ? e.message : 'No pudimos mostrar la foto.'));
     return () => {
       vivo = false;
     };
-  }, [servicioId, toma.id, uriLocal]);
+  }, [api, servicioId, toma.id, uriLocal]);
 
   const confirmar = async (aceptar: boolean) => {
     if (enviando.current) return;
@@ -63,7 +67,7 @@ export function RevisionToma({ servicioId, angulo, toma, uriLocal, onConfirmada,
     setEnviandoUi(true);
     setErrorAccion(null);
     try {
-      await inspeccionApi.confirmar(servicioId, toma.id, aceptar);
+      await (api ? api.confirmar(servicioId, toma.id, aceptar) : inspeccionApi.confirmar(servicioId, toma.id, aceptar));
       onConfirmada();
     } catch (e) {
       setErrorAccion(e instanceof ErrorInspeccionApp ? e.message : 'No pudimos confirmar la foto. Intenta de nuevo.');

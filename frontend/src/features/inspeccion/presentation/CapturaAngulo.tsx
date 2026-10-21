@@ -1,6 +1,6 @@
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { CameraView, useCameraPermissions } from 'expo-camera';
-import { useRef, useState } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Boton } from '@/core/ui/Boton';
@@ -21,13 +21,16 @@ interface Props {
   // Descarta lo capturado y vuelve a la cámara.
   onTomarOtra: () => void;
   onVolver: () => void;
+  // HU18: ayuda visual junto a la cámara (foto inicial de guía) y una acción extra (excepción). Sin ellas, la captura es la de siempre.
+  guia?: ReactNode;
+  accionSecundaria?: ReactNode;
 }
 
 const OBTURADOR = 76;
 // Ancho del panel lateral (flecha, título, instrucción y obturador) cuando el celular está en horizontal.
 const PANEL_LATERAL = 230;
 
-export function CapturaAngulo({ angulo, estado, onCapturada, onReintentar, onTomarOtra, onVolver }: Props) {
+export function CapturaAngulo({ angulo, estado, onCapturada, onReintentar, onTomarOtra, onVolver, guia, accionSecundaria }: Props) {
   const [permiso, pedirPermiso] = useCameraPermissions();
   const [lista, setLista] = useState(false);
   // Linterna (la luz del celular encendida mientras se encuadra). Apagada al entrar; se apaga sola mientras se prepara o sube la foto.
@@ -94,6 +97,9 @@ export function CapturaAngulo({ angulo, estado, onCapturada, onReintentar, onTom
     </>
   );
 
+  const guiaVisible = !mostrandoResultado && guia;
+  const accionVisible = !mostrandoResultado && accionSecundaria;
+
   const botonLinterna = !mostrandoResultado && (
     <Pressable
       onPress={() => setLinterna((encendida) => !encendida)}
@@ -139,7 +145,9 @@ export function CapturaAngulo({ angulo, estado, onCapturada, onReintentar, onTom
         <View style={[styles.panel, { width: anchoPanel, paddingRight: insets.right + 16, paddingTop: insets.top + 12, paddingBottom: insets.bottom + 16 }]}>
           <View style={styles.cabeceraLateral}>{cabecera}</View>
           <Text style={styles.instruccion}>{angulo.instruccion}</Text>
+          {guiaVisible}
           <View style={styles.obturadorLateral}>
+            {accionVisible}
             {botonLinterna}
             {obturador}
           </View>
@@ -153,6 +161,8 @@ export function CapturaAngulo({ angulo, estado, onCapturada, onReintentar, onTom
           <View style={[styles.pie, { paddingBottom: insets.bottom + 16 }]}>
             <Text style={styles.instruccion}>{angulo.instruccion}</Text>
             {avisoGiro && <Text style={styles.sugerencia}>{avisoGiro}</Text>}
+            {guiaVisible}
+            {accionVisible}
             {obturador}
           </View>
         </>
