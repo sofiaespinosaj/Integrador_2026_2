@@ -7,6 +7,7 @@ import { SolicitudProvider } from '@/features/servicios/application/SolicitudCon
 import { LavaderoAsignadoProvider } from '@/features/lavaderos/application/LavaderoAsignadoContext';
 import { ChatNotificacionesProvider } from '@/features/chat/application/ChatNotificacionesContext';
 import { NotificacionesReporteProvider } from '@/features/reporte-inicial/application/NotificacionesReporteContext';
+import { NotificacionesLavadoProvider } from '@/features/servicios/application/NotificacionesLavadoContext';
 
 // El splash se mantiene hasta saber si hay sesión.
 void SplashScreen.preventAutoHideAsync();
@@ -76,7 +77,9 @@ export default function RootLayout() {
           <SolicitudProvider>
             <ChatNotificacionesProvider>
               <NotificacionesReporteProvider>
-                <Navegacion />
+                <NotificacionesLavadoProvider>
+                  <Navegacion />
+                </NotificacionesLavadoProvider>
               </NotificacionesReporteProvider>
             </ChatNotificacionesProvider>
           </SolicitudProvider>

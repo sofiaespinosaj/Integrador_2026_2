@@ -10,12 +10,15 @@ import {
   Param,
   ParseUUIDPipe,
   Post,
+  UseGuards,
 } from '@nestjs/common';
+import { SkipThrottle, Throttle, ThrottlerGuard } from '@nestjs/throttler';
 import { CambiarEstadoServicioUseCase } from '../application/cambiar-estado-servicio.use-case.js';
 import { RegistrarLlegadaLavaderoUseCase } from '../application/registrar-llegada-lavadero.use-case.js';
 import { IniciarLavadoUseCase } from '../application/iniciar-lavado.use-case.js';
 import { RegistrarEvidenciaAdicionalUseCase } from '../application/registrar-evidencia-adicional.use-case.js';
 import { FinalizarLavadoUseCase } from '../application/finalizar-lavado.use-case.js';
+import { ListarEvidenciasClienteUseCase } from '../application/listar-evidencias-cliente.use-case.js';
 import { EvidenciasLavadoRepositorio } from '../domain/evidencias-lavado.repositorio.js';
 import { CurrentUser } from '../../auth/presentation/decorators/current-user.decorator.js';
 import { Roles } from '../../auth/presentation/decorators/roles.decorator.js';
@@ -41,6 +44,7 @@ export class TransicionServicioController {
     private readonly registrarEvidenciaAdicionalUseCase: RegistrarEvidenciaAdicionalUseCase,
     private readonly finalizarLavadoUseCase: FinalizarLavadoUseCase,
     private readonly evidenciasRepo: EvidenciasLavadoRepositorio,
+    private readonly listarEvidenciasClienteUseCase: ListarEvidenciasClienteUseCase,
   ) {}
 
   // 200 (no 201): no crea un recurso, y repetirla responde «idempotente» en vez de fallar.
@@ -121,14 +125,21 @@ export class TransicionServicioController {
     });
   }
 
-  // HU16: Consulta de evidencias registradas para el servicio
+  // HU16 / HU17: Consulta de evidencias registradas para el servicio (conductor, admin y cliente)
   @Get(':id/evidencias')
   @HttpCode(HttpStatus.OK)
-  @Roles('conductor', 'admin')
+  @Roles('conductor', 'admin', 'cliente')
+  @UseGuards(ThrottlerGuard)
+  @SkipThrottle({ login: true, registro: true, didit_session: true, simit_consultar: true, runt_consultar: true, chat_envio: true })
+  @Throttle({ tracking_servicio: { ttl: 60_000, limit: 60 } })
   async listarEvidencias(
     @CurrentUser() user: AuthUser,
     @Param('id', idValido) id: string,
   ) {
+    if (user.role === 'cliente') {
+      return this.listarEvidenciasClienteUseCase.execute(user.id, id);
+    }
+
     if (user.role === 'conductor') {
       const verificacion = await this.evidenciasRepo.verificarConductorAsignado(id, user.id);
       if (verificacion.estado === null) {

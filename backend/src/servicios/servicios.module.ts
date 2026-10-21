@@ -51,6 +51,8 @@ import { RegistrarEvidenciaAdicionalUseCase } from './application/registrar-evid
 import { FinalizarLavadoUseCase } from './application/finalizar-lavado.use-case.js';
 import { EvidenciasLavadoRepositorio } from './domain/evidencias-lavado.repositorio.js';
 import { SupabaseEvidenciasLavadoRepositorio } from './infrastructure/supabase-evidencias-lavado.repositorio.js';
+// HU17: consulta de evidencias para el cliente
+import { ListarEvidenciasClienteUseCase } from './application/listar-evidencias-cliente.use-case.js';
 // HU15: precondición del candado hacia `en_camino_lavadero` (reporte de estado inicial aceptado por el cliente).
 import { PrecondicionReporteAceptado } from '../reportes-inicial/infrastructure/precondicion-reporte-aceptado.js';
 import { ReportesInicialModule } from '../reportes-inicial/reportes-inicial.module.js';
@@ -85,6 +87,8 @@ import { ReportesInicialModule } from '../reportes-inicial/reportes-inicial.modu
     RegistrarEvidenciaAdicionalUseCase,
     FinalizarLavadoUseCase,
     { provide: EvidenciasLavadoRepositorio, useClass: SupabaseEvidenciasLavadoRepositorio },
+    // HU17: evidencias para el cliente
+    ListarEvidenciasClienteUseCase,
     {
       provide: PRECONDICIONES_TRANSICION,
       useFactory: (reporteAceptado: PrecondicionReporteAceptado) => [reporteAceptado],

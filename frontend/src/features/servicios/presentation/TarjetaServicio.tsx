@@ -13,6 +13,9 @@ interface Props {
 // dirección. Ningún texto se sale de la tarjeta (todos saltan de línea o se recortan con puntos suspensivos).
 export function TarjetaServicio({ servicio, onPress }: Props) {
   const datos = datosTarjeta(servicio);
+  const enLavado = servicio.estado === 'lavado_en_proceso';
+  const lavadoTerminado = servicio.estado === 'lavado_terminado';
+
   return (
     <Pressable
       onPress={onPress}
@@ -33,6 +36,17 @@ export function TarjetaServicio({ servicio, onPress }: Props) {
       <Fila icono="car-outline" texto={datos.vehiculo} lineas={2} />
       <Fila icono="calendar-clock-outline" texto={datos.fechaHora} lineas={1} />
       <Fila icono="map-marker-outline" texto={datos.direccion} lineas={2} />
+      {enLavado ? (
+        <View style={styles.badgeAvance}>
+          <MaterialCommunityIcons name="camera-outline" size={13} color="#0284C7" />
+          <Text style={styles.badgeAvanceTexto}>Fotos y avances disponibles</Text>
+        </View>
+      ) : lavadoTerminado ? (
+        <View style={[styles.badgeAvance, styles.badgeAvanceTerminado]}>
+          <MaterialCommunityIcons name="check-circle" size={13} color="#059669" />
+          <Text style={[styles.badgeAvanceTexto, styles.badgeAvanceTextoTerminado]}>Lavado completado · Ver evidencias</Text>
+        </View>
+      ) : null}
     </Pressable>
   );
 }
@@ -64,4 +78,28 @@ const styles = StyleSheet.create({
   estadoTexto: { ...tipografia.ayuda, color: colores.azulProfundo, fontWeight: '600', textAlign: 'center' },
   fila: { flexDirection: 'row', alignItems: 'flex-start', gap: 8, marginTop: 6 },
   filaTexto: { ...tipografia.detalle, color: colores.texto, flex: 1 },
+  badgeAvance: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: colores.espuma,
+    alignSelf: 'flex-start',
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 6,
+    marginTop: 10,
+  },
+  badgeAvanceTerminado: {
+    backgroundColor: colores.fondo,
+    borderWidth: 1,
+    borderColor: colores.borde,
+  },
+  badgeAvanceTexto: {
+    ...tipografia.ayuda,
+    color: colores.azul,
+    fontWeight: '700',
+  },
+  badgeAvanceTextoTerminado: {
+    color: colores.azulProfundo,
+  },
 });

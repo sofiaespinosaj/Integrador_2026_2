@@ -31,6 +31,11 @@ import {
 import { PantallaDetalleServicioConductor } from '@/features/conductor/presentation/PantallaDetalleServicioConductor';
 import { usePendientesReporte } from '@/features/reporte-inicial/application/usePendientesReporte';
 import { BannerReportePendiente } from '@/features/reporte-inicial/presentation/BannerReportePendiente';
+import { SeccionAvanceLavado } from '@/features/servicios/presentation/SeccionAvanceLavado';
+import {
+  tieneEvidenciasVisibles,
+  useEvidenciasCliente,
+} from '@/features/servicios/application/useEvidenciasCliente';
 
 type Fase = 'cargando' | 'error' | 'noEncontrado' | 'listo';
 
@@ -121,13 +126,21 @@ export default function DetalleServicioScreen() {
     }
   }, [id, esConductor, mostrarNoEncontrado]);
 
-  // Una sola recarga para toda la pantalla: detalle y trazabilidad en paralelo (ninguna espera a la otra, y la
-  // trazabilidad nunca lanza: su error queda en su estado).
+  const estadoActual = trazabilidad.datos?.estado ?? servicio?.estado ?? '';
+
+  const {
+    evidencias: evidenciasCliente,
+    cargando: cargandoEvidencias,
+    error: errorEvidencias,
+    recargar: recargarEvidencias,
+  } = useEvidenciasCliente(String(id), estadoActual);
+
+  // Una sola recarga para toda la pantalla: detalle y trazabilidad en paralelo
   const { recargar: recargarTrazabilidad } = trazabilidad;
-  const recargarTodo = useCallback(
-    () => Promise.all([cargar(), recargarTrazabilidad()]).then(() => undefined),
-    [cargar, recargarTrazabilidad],
-  );
+  const recargarTodo = useCallback(() => {
+    void recargarEvidencias();
+    return Promise.all([cargar(), recargarTrazabilidad()]).then(() => undefined);
+  }, [cargar, recargarTrazabilidad, recargarEvidencias]);
 
   // Tiempo real: un cambio del servicio relee todo; si el canal se cae, el respaldo relee cada 15 s.
   const conexion = useServicioEnVivo(String(id), recargarTodo);
@@ -169,7 +182,6 @@ export default function DetalleServicioScreen() {
 
   const botones = servicio ? botonesDetalle(servicio) : null;
   // El mismo «Paso N de 10» que la tarjeta de Inicio (`progresoServicio`); la trazabilidad es más fresca que el detalle.
-  const estadoActual = trazabilidad.datos?.estado ?? servicio?.estado ?? '';
   const paso = progresoServicio(estadoActual)?.texto ?? null;
 
   if (esConductor && servicioConductor && fase === 'listo') {
@@ -210,6 +222,15 @@ export default function DetalleServicioScreen() {
             estadoServicio={estadoActual}
             rolDestino="conductor"
           />
+          {tieneEvidenciasVisibles(estadoActual) ? (
+            <SeccionAvanceLavado
+              estadoActual={estadoActual}
+              evidencias={evidenciasCliente}
+              cargando={cargandoEvidencias}
+              error={errorEvidencias}
+              onReintentar={() => void recargarEvidencias()}
+            />
+          ) : null}
           <View style={styles.seguimiento}>
             <Text style={styles.tituloSeguimiento} accessibilityRole="header">
               Seguimiento
