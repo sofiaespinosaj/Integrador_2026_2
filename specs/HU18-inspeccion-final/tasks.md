@@ -84,6 +84,13 @@ Medida el 2026-10-21 (T01) sobre la rama `feature/HU18-fotos-finales`, que equiv
 | T23 controlador, DTO y módulo (cierre de F2) | ✅ | `86708ba` |
 | T24 capa 1 del candado (backend) | ✅ | `97f9c2a`, `4963cd2` |
 | T25 migración C + verificación + reversa + E40–E47 | ✅ (escrita, **NO ejecutada**; guardia solo por md5; diff = solo el bloque ES425) | `aaa77d5`, `99053fb` |
+| T28 dominio de la app | ✅ | `19bbce6` |
+| T29 API y hooks de la app | ✅ | `3637fbf` |
+| T30 parametrización mínima (`ListaAngulos` no se parametriza: `ListaAngulosFinal` nueva) | ✅ | `8f54f64` |
+| T31 componentes nuevos (+ `ListaAngulosFinal`) | ✅ | `6a8a238` |
+| T32 pantalla de la inspección final | ✅ | `8cf6d0f` |
+| T33 tarjeta y botón de entrega (falla cerrado) | ✅ | `dcc91fa` |
+| T34 pruebas de fuente y cierre de F4 | ✅ | `3ec30af` |
 
 **F2 cerrada el 2026-10-21:** `tsc` backend 0 errores · `vitest` 176 archivos / 4 281 pruebas, todas pasan (línea base: 160 / 4 098; +16 archivos y +183 pruebas, todos nuevos) · `oxlint` 0 errores y 0 advertencias. Las suites de la inicial no se editaron. La app no se tocó.
 
