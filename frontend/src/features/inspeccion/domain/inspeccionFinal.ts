@@ -85,3 +85,15 @@ export function estadoBotonEntrega(
   // 'error', «ok» sin datos o un valor desconocido: no se asume nada.
   return { habilitado: false, motivo: MOTIVO_NO_SE_PUDO_COMPROBAR, accion: 'reintentar' };
 }
+
+// ---- Punto de entrada a la inspección final desde el panel del conductor (D3) ------------------------------------------------------------
+export interface DestinoInspeccionFinal {
+  pathname: '/inspeccion-final/[servicioId]';
+  params: { servicioId: string };
+}
+
+export function destinoDeInspeccionFinal(servicio: { id: string; estado: string } | null | undefined): DestinoInspeccionFinal | null {
+  if (!servicio || typeof servicio.id !== 'string' || servicio.id.length === 0) return null;
+  if (servicio.estado !== 'en_camino_regreso') return null;
+  return { pathname: '/inspeccion-final/[servicioId]', params: { servicioId: servicio.id } };
+}

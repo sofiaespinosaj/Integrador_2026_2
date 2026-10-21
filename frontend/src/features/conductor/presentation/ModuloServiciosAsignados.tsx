@@ -6,7 +6,7 @@ import { colores, radio, tipografia } from '@/core/ui/tema';
 import type { ServicioActivoConductorDetalle } from '@/features/didit/infrastructure/didit-licencia-api';
 import type { AvanceInspeccion } from '@/features/inspeccion/domain/avance';
 import type { ReporteParaTarjeta } from '@/features/reporte-inicial/domain/acciones';
-import { accionesDeTarjeta, type AccionTarjeta } from '../domain/accionesTarjeta';
+import { accionesDeTarjeta, type AccionTarjeta, type AvanceFinalTarjeta } from '../domain/accionesTarjeta';
 import { motivoLlevarAlLavadero } from '@/features/reporte-inicial/domain/acciones';
 
 interface ModuloServiciosAsignadosProps {
@@ -16,6 +16,9 @@ interface ModuloServiciosAsignadosProps {
   onPressServicio?: () => void;
   // HU13 · T53: abre la pantalla de la inspección (botones «Iniciar inspección…», «Continuar inspección…» y «Ver fotos»).
   onPressInspeccion?: () => void;
+  // HU18: abre la pantalla de la inspección final (con el servicio en camino de regreso) y lo que la tarjeta sabe de ella.
+  onPressInspeccionFinal?: () => void;
+  avanceFinal?: AvanceFinalTarjeta | null;
   // Avance de la inspección (solo se consulta con el servicio en inspeccion_inicial); null = todavía no se sabe.
   avanceInspeccion?: AvanceInspeccion | null;
   // HU15: abre la pantalla del reporte de estado inicial (botón del reporte, con la inspección cerrada).
@@ -88,17 +91,20 @@ export function ModuloServiciosAsignados({
   onPressFiltros,
   onPressServicio,
   onPressInspeccion,
+  onPressInspeccionFinal,
   avanceInspeccion,
+  avanceFinal,
   onPressReporte,
   reporteTarjeta,
   onPressLlevarAlLavadero,
   llevandoAlLavadero,
   errorLlevarAlLavadero,
 }: ModuloServiciosAsignadosProps) {
-  const acciones = servicioActivo ? accionesDeTarjeta(servicioActivo.estado, avanceInspeccion ?? null, reporteTarjeta ?? null) : null;
+  const acciones = servicioActivo ? accionesDeTarjeta(servicioActivo.estado, avanceInspeccion ?? null, reporteTarjeta ?? null, avanceFinal ?? null) : null;
   const pulsar = (accion: AccionTarjeta) => {
     if (accion.destino === 'reporte') onPressReporte?.();
     else if (accion.destino === 'inspeccion') onPressInspeccion?.();
+    else if (accion.destino === 'inspeccion_final') onPressInspeccionFinal?.();
     else onPressServicio?.();
   };
   // HU15 · T41: con la inspección cerrada (el panel solo pasa el reporte entonces) el botón está VISIBLE; habilitado solo con el reporte aceptado.

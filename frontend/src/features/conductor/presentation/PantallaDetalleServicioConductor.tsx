@@ -9,7 +9,10 @@ import {
 } from 'react-native';
 import { Image } from 'expo-image';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import { colores } from '@/core/ui/tema';
+import { router, type Href } from 'expo-router';
+import { colores, radio, tipografia } from '@/core/ui/tema';
+import { useAvanceInspeccionFinal } from '@/features/inspeccion/application/useAvanceInspeccionFinal';
+import { destinoDeInspeccionFinal, estadoBotonEntrega } from '@/features/inspeccion/domain/inspeccionFinal';
 import { FondoLavado } from '@/core/ui/FondoLavado';
 import type { ServicioActivoConductorDetalle } from '@/features/didit/infrastructure/didit-licencia-api';
 import { registrarUbicacionConductor } from '@/features/didit/infrastructure/didit-licencia-api';
@@ -318,6 +321,13 @@ export function PantallaDetalleServicioConductor({
     ubicacionEfectiva,
     onTransicionExitosa,
   );
+
+  // HU18: «Confirmar Entrega del Vehículo» FALLA CERRADO. Solo se habilita con la inspección final comprobada y cerrada; si no se pudo
+  // comprobar o está en curso, queda deshabilitado. Es una ayuda de interfaz: el candado real es el del backend (ES425).
+  const avanceFinal = useAvanceInspeccionFinal(servicio.id, servicio.estado);
+  const entrega = accionSiguiente?.estadoDestino === 'vehiculo_entregado' ? estadoBotonEntrega(avanceFinal.comprobacion, avanceFinal.avance) : null;
+  const entregaBloqueada = entrega !== null && !entrega.habilitado;
+  const destinoFinal = destinoDeInspeccionFinal(servicio);
 
   // HU16: Registrar llegada al lavadero
   const handleRegistrarLlegadaLavadero = async () => {
@@ -1040,11 +1050,15 @@ export function PantallaDetalleServicioConductor({
       {accionSiguiente && servicio.estado !== 'en_camino_lavadero' ? (
         <TouchableOpacity
           style={[styles.botonAccionTransicion, { backgroundColor: accionSiguiente.colorFondo }]}
-          onPress={avanzarEstado}
-          disabled={cargando}
+          onPress={() => {
+            if (entregaBloqueada) return;
+            avanzarEstado();
+          }}
+          disabled={cargando || entregaBloqueada}
           activeOpacity={0.85}
           accessibilityRole="button"
           accessibilityLabel={accionSiguiente.textoBoton}
+          accessibilityState={{ disabled: cargando || entregaBloqueada }}
         >
           {cargando ? (
             <ActivityIndicator color={colores.blanco} size="small" />
@@ -1055,6 +1069,27 @@ export function PantallaDetalleServicioConductor({
             </View>
           )}
         </TouchableOpacity>
+      ) : null}
+
+      {entrega && !entrega.habilitado ? (
+        <View style={styles.bloqueEntrega}>
+          <Text style={styles.textoBloqueEntrega}>{entrega.motivo}</Text>
+          {entrega.accion === 'reintentar' ? (
+            <TouchableOpacity style={styles.botonBloqueEntrega} onPress={() => avanceFinal.reintentar()} accessibilityRole="button" accessibilityLabel="Reintentar">
+              <Text style={styles.textoBotonBloqueEntrega}>Reintentar</Text>
+            </TouchableOpacity>
+          ) : null}
+          {entrega.accion === 'abrir_final' && destinoFinal ? (
+            <TouchableOpacity
+              style={styles.botonBloqueEntrega}
+              onPress={() => router.push(destinoFinal as unknown as Href)}
+              accessibilityRole="button"
+              accessibilityLabel="Ir a la inspección final"
+            >
+              <Text style={styles.textoBotonBloqueEntrega}>Ir a la inspección final</Text>
+            </TouchableOpacity>
+          ) : null}
+        </View>
       ) : null}
 
       {/* Botón inferior volver */}
@@ -1612,6 +1647,10 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 8,
   },
+  bloqueEntrega: { gap: 8, marginBottom: 10 },
+  textoBloqueEntrega: { ...tipografia.detalle, color: colores.textoSuave, textAlign: 'center' },
+  botonBloqueEntrega: { minHeight: 44, minWidth: 44, alignItems: 'center', justifyContent: 'center', borderRadius: radio.campo, borderWidth: 1.5, borderColor: colores.azul, backgroundColor: colores.blanco },
+  textoBotonBloqueEntrega: { ...tipografia.etiqueta, color: colores.azul },
   textoBotonAccionTransicion: {
     fontSize: 15,
     fontWeight: '700',
