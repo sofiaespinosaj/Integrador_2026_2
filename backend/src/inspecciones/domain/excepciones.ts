@@ -6,7 +6,7 @@
 // PROVISIONAL, igual que UMBRALES_PROVISIONALES de HU13: es una primera estimación, pendiente de validar con Credilondon.
 export const EXCEPCIONES_PROVISIONALES = true;
 
-export const LIMITES_EXCEPCIONES = Object.freeze({
+export const LIMITES_EXCEPCIONES = Object.freeze<{ readonly maxActivas: number }>({
   // Máximo de excepciones activas «efectivas» (las de ángulos SIN toma confirmada) por inspección final. Debe ser MENOR que el número de
   // obligatorias: hu13_cerrar_inspeccion cierra con una lista vacía, así la final nunca cierra sin fotos.
   maxActivas: 3,

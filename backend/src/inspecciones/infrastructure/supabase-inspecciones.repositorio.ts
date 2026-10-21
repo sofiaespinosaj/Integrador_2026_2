@@ -4,10 +4,15 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { ErrorInspeccion, traducirErrorBase } from '../application/errores-inspeccion.js';
 import {
   InspeccionesRepositorio,
+  type EntradaCerrarInspeccionFinal,
+  type EntradaRegistrarExcepcion,
   type EntradaRegistrarToma,
+  type ExcepcionRegistro,
+  type HitosFinal,
   type InspeccionRegistro,
   type ProblemaGuardado,
   type ResultadoCierre,
+  type ResultadoCierreFinal,
   type ServicioParaInspeccion,
   type TomaRegistro,
 } from '../application/inspecciones.repositorio.js';
@@ -69,6 +74,14 @@ function leerInspeccion(fila: unknown): InspeccionRegistro {
     versionPlantilla: typeof fila.version_plantilla === 'number' ? fila.version_plantilla : null,
   };
 }
+
+function leerExcepcion(fila: unknown): ExcepcionRegistro {
+  if (!esObjeto(fila) || typeof fila.id !== 'string' || typeof fila.inspeccion_id !== 'string' || typeof fila.angulo !== 'string' || typeof fila.motivo !== 'string') throw roto();
+  if (fila.estado !== 'activa' && fila.estado !== 'retirada') throw roto();
+  return { id: fila.id, inspeccionId: fila.inspeccion_id, angulo: fila.angulo, motivo: fila.motivo, estado: fila.estado };
+}
+
+const texto = (v: unknown): string | null => (typeof v === 'string' ? v : null);
 
 @Injectable()
 export class SupabaseInspeccionesRepositorio extends InspeccionesRepositorio {
@@ -207,6 +220,109 @@ export class SupabaseInspeccionesRepositorio extends InspeccionesRepositorio {
       cerrada: data.cerrada,
       faltan: Array.isArray(data.faltan) ? data.faltan.filter((f): f is string => typeof f === 'string') : [],
       repetida: data.repetida === true,
+    };
+  }
+
+  // ---- HU18: inspección FINAL ----
+  async listarExcepciones(inspeccionId: string): Promise<ExcepcionRegistro[]> {
+    const { data, error } = await this.admin
+      .from('inspeccion_excepciones')
+      .select('id, inspeccion_id, angulo, motivo, estado')
+      .eq('inspeccion_id', inspeccionId)
+      .order('created_at', { ascending: true });
+    if (error) this.fallar('listarExcepciones', error);
+    return Array.isArray(data) ? data.map(leerExcepcion) : [];
+  }
+
+  // La base de comparación es la inspección INICIAL CERRADA del servicio; sin ella no hay guía (D17).
+  private async inicialCerrada(servicioId: string): Promise<InspeccionRegistro | null> {
+    const inicial = await this.obtenerInspeccion(servicioId, 'inicial');
+    return inicial?.estado === 'cerrada' ? inicial : null;
+  }
+
+  async listarAngulosConBaseInicial(servicioId: string): Promise<string[]> {
+    const inicial = await this.inicialCerrada(servicioId);
+    if (!inicial) return [];
+    const { data, error } = await this.admin.from('inspeccion_fotos').select('angulo').eq('inspeccion_id', inicial.id).eq('estado', 'confirmada');
+    if (error) this.fallar('listarAngulosConBaseInicial', error);
+    const angulos = Array.isArray(data) ? data.flatMap((f) => (esObjeto(f) && typeof f.angulo === 'string' ? [f.angulo] : [])) : [];
+    return [...new Set(angulos)];
+  }
+
+  async obtenerTomaInicialVigente(servicioId: string, angulo: string): Promise<TomaRegistro | null> {
+    const inicial = await this.inicialCerrada(servicioId);
+    if (!inicial) return null;
+    const { data, error } = await this.admin
+      .from('inspeccion_fotos')
+      .select(COLUMNAS_TOMA)
+      .eq('inspeccion_id', inicial.id)
+      .eq('angulo', angulo)
+      .eq('estado', 'confirmada')
+      .maybeSingle();
+    if (error) this.fallar('obtenerTomaInicialVigente', error);
+    return data ? leerToma(data) : null;
+  }
+
+  async registrarExcepcion(entrada: EntradaRegistrarExcepcion): Promise<{ repetida: boolean; excepcion: ExcepcionRegistro }> {
+    const { data, error } = await this.admin.rpc('hu18_registrar_excepcion', {
+      p_inspeccion_id: entrada.inspeccionId,
+      p_angulo: entrada.angulo,
+      p_motivo: entrada.motivo,
+      p_actor: entrada.actorUserId,
+      p_obligatorios: [...entrada.obligatorios],
+      p_opcionales: [...entrada.opcionales],
+      p_max_activas: entrada.maxActivas,
+    });
+    if (error) this.fallar('registrarExcepcion', error);
+    if (!esObjeto(data) || typeof data.repetida !== 'boolean') throw roto();
+    return { repetida: data.repetida, excepcion: leerExcepcion(data.excepcion) };
+  }
+
+  async retirarExcepcion(inspeccionId: string, excepcionId: string, userId: string): Promise<{ repetida: boolean }> {
+    const { data, error } = await this.admin.rpc('hu18_retirar_excepcion', {
+      p_inspeccion_id: inspeccionId,
+      p_excepcion_id: excepcionId,
+      p_actor: userId,
+    });
+    if (error) this.fallar('retirarExcepcion', error);
+    if (!esObjeto(data) || typeof data.repetida !== 'boolean') throw roto();
+    return { repetida: data.repetida };
+  }
+
+  async cerrarInspeccionFinal(entrada: EntradaCerrarInspeccionFinal): Promise<ResultadoCierreFinal> {
+    const { data, error } = await this.admin.rpc('hu18_cerrar_inspeccion_final', {
+      p_inspeccion_id: entrada.inspeccionId,
+      p_actor: entrada.actorUserId,
+      p_obligatorios: [...entrada.obligatorios],
+      p_opcionales: [...entrada.opcionales],
+      p_version: entrada.version,
+      p_max_activas: entrada.maxActivas,
+    });
+    if (error) this.fallar('cerrarInspeccionFinal', error);
+    if (!esObjeto(data) || typeof data.cerrada !== 'boolean') throw roto();
+    return {
+      cerrada: data.cerrada,
+      faltan: Array.isArray(data.faltan) ? data.faltan.filter((f): f is string => typeof f === 'string') : [],
+      repetida: data.repetida === true,
+      excepciones: typeof data.excepciones === 'number' ? data.excepciones : 0,
+    };
+  }
+
+  async obtenerHitos(servicioId: string): Promise<HitosFinal> {
+    const entrada = await this.admin
+      .from('historial_estados')
+      .select('created_at')
+      .eq('servicio_id', servicioId)
+      .eq('estado', 'en_camino_regreso')
+      .order('created_at', { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    if (entrada.error) this.fallar('obtenerHitos', entrada.error);
+    const cierre = await this.admin.from('inspecciones').select('cerrada_at').eq('servicio_id', servicioId).eq('tipo', 'final').maybeSingle();
+    if (cierre.error) this.fallar('obtenerHitos', cierre.error);
+    return {
+      enCaminoRegresoAt: esObjeto(entrada.data) ? texto(entrada.data.created_at) : null,
+      cerradaAt: esObjeto(cierre.data) ? texto(cierre.data.cerrada_at) : null,
     };
   }
 }
