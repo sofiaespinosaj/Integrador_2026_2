@@ -12,6 +12,7 @@ import {
   type TomaRegistro,
 } from '../application/inspecciones.repositorio.js';
 import { ESTADOS_TOMA, type EstadoToma } from '../domain/reglas-captura.js';
+import type { TipoInspeccion } from '../domain/tipo-inspeccion.js';
 
 // HU13 · T27 — Repositorio de la inspección con Supabase y la LLAVE DE SERVICIO (solo existe en el backend): la app no toca estas
 // tablas. Las reglas de evidencia (idempotencia, reemplazo, tope de intentos, cierre atómico) viven en las funciones hu13_* y en los
@@ -105,24 +106,24 @@ export class SupabaseInspeccionesRepositorio extends InspeccionesRepositorio {
     return { id: data.id, estado: data.estado, conductorUserId };
   }
 
-  async obtenerInspeccion(servicioId: string): Promise<InspeccionRegistro | null> {
+  async obtenerInspeccion(servicioId: string, tipo: TipoInspeccion = 'inicial'): Promise<InspeccionRegistro | null> {
     const { data, error } = await this.admin
       .from('inspecciones')
       .select('id, servicio_id, estado, version_plantilla')
       .eq('servicio_id', servicioId)
-      .eq('tipo', 'inicial')
+      .eq('tipo', tipo)
       .maybeSingle();
     if (error) this.fallar('obtenerInspeccion', error);
     return data ? leerInspeccion(data) : null;
   }
 
-  async abrirInspeccion(servicioId: string): Promise<InspeccionRegistro> {
+  async abrirInspeccion(servicioId: string, tipo: TipoInspeccion = 'inicial'): Promise<InspeccionRegistro> {
     // Idempotente por (servicio_id, tipo): si ya existe no hace nada. El estado y los datos de cierre los pone la base (en curso).
     const { error } = await this.admin
       .from('inspecciones')
-      .upsert({ servicio_id: servicioId, tipo: 'inicial' }, { onConflict: 'servicio_id,tipo', ignoreDuplicates: true });
+      .upsert({ servicio_id: servicioId, tipo }, { onConflict: 'servicio_id,tipo', ignoreDuplicates: true });
     if (error) this.fallar('abrirInspeccion', error);
-    const inspeccion = await this.obtenerInspeccion(servicioId);
+    const inspeccion = await this.obtenerInspeccion(servicioId, tipo);
     if (!inspeccion) throw roto();
     return inspeccion;
   }

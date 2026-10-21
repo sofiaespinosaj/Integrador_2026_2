@@ -1,4 +1,5 @@
 import { autorizarAcceso, type Decision } from '../domain/reglas-captura.js';
+import type { TipoInspeccion } from '../domain/tipo-inspeccion.js';
 import { ErrorInspeccion } from './errores-inspeccion.js';
 import type { InspeccionesRepositorio, InspeccionRegistro, ServicioParaInspeccion, TomaRegistro } from './inspecciones.repositorio.js';
 
@@ -26,8 +27,11 @@ export async function cargarServicioAutorizado(
 }
 
 // Convierte una decisión de las reglas puras en el error HTTP correspondiente.
-export function exigir(decision: Decision): void {
-  if (!decision.permitido) throw new ErrorInspeccion(decision.codigo);
+// HU18: para la inspección FINAL el estado inválido tiene su propio código (su mensaje no habla de la inicial).
+export function exigir(decision: Decision, tipo: TipoInspeccion = 'inicial'): void {
+  if (decision.permitido) return;
+  if (tipo === 'final' && decision.codigo === 'ESTADO_SERVICIO_INVALIDO') throw new ErrorInspeccion('ESTADO_SERVICIO_INVALIDO_FINAL');
+  throw new ErrorInspeccion(decision.codigo);
 }
 
 // La toma `fotoId` debe pertenecer a la inspección DEL SERVICIO de la URL. Si no existe, no hay inspección o es de otro servicio
@@ -36,8 +40,9 @@ export async function cargarTomaDelServicio(
   repositorio: InspeccionesRepositorio,
   servicioId: string,
   fotoId: string,
+  tipo: TipoInspeccion = 'inicial',
 ): Promise<{ inspeccion: InspeccionRegistro; toma: TomaRegistro }> {
-  const inspeccion = await repositorio.obtenerInspeccion(servicioId);
+  const inspeccion = await repositorio.obtenerInspeccion(servicioId, tipo);
   if (!inspeccion) throw new ErrorInspeccion('NO_ENCONTRADO');
   const toma = await repositorio.obtenerToma(fotoId);
   if (!toma || toma.inspeccionId !== inspeccion.id) throw new ErrorInspeccion('NO_ENCONTRADO');

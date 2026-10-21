@@ -1,4 +1,5 @@
 import type { EstadoInspeccion, EstadoToma } from '../domain/reglas-captura.js';
+import type { TipoInspeccion } from '../domain/tipo-inspeccion.js';
 
 // HU13 · T21 — Puerto del repositorio de inspecciones (la implementación con Supabase y la llave de servicio llega en T27).
 // Contrato: los métodos lanzan ErrorInspeccion ya traducido (nunca el error crudo de la base). Todo el acceso es por el backend
@@ -60,10 +61,10 @@ export interface ResultadoCierre {
 
 export abstract class InspeccionesRepositorio {
   abstract obtenerServicio(servicioId: string): Promise<ServicioParaInspeccion | null>;
-  // Inspección `inicial` del servicio, o null si todavía no se abrió.
-  abstract obtenerInspeccion(servicioId: string): Promise<InspeccionRegistro | null>;
-  // Crea la cabecera si no existe (idempotente por servicio + tipo).
-  abstract abrirInspeccion(servicioId: string): Promise<InspeccionRegistro>;
+  // Inspección del `tipo` (por defecto `inicial`) del servicio, o null si todavía no se abrió.
+  abstract obtenerInspeccion(servicioId: string, tipo?: TipoInspeccion): Promise<InspeccionRegistro | null>;
+  // Crea la cabecera si no existe (idempotente por servicio + tipo; tipo por defecto `inicial`).
+  abstract abrirInspeccion(servicioId: string, tipo?: TipoInspeccion): Promise<InspeccionRegistro>;
   // Todas las tomas de la inspección (de todos los estados), de la más antigua a la más nueva.
   abstract listarTomas(inspeccionId: string): Promise<TomaRegistro[]>;
   abstract obtenerToma(tomaId: string): Promise<TomaRegistro | null>;

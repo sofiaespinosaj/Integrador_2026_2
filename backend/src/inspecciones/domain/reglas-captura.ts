@@ -51,8 +51,13 @@ export function autorizarAcceso(
 
 // --- Cuándo ------------------------------------------------------------------------------------------------------------
 // `estadoInspeccion` null = la inspección todavía no se abrió (se abre al vuelo al subir la primera foto).
-export function puedeCapturar(estadoServicio: string, estadoInspeccion: EstadoInspeccion | null): Decision {
-  if (estadoServicio !== ESTADO_SERVICIO_CAPTURA) return NO('ESTADO_SERVICIO_INVALIDO');
+// HU18: `estadoRequerido` es el estado del servicio en el que se captura; por defecto el de la inspección inicial (sin cambios).
+export function puedeCapturar(
+  estadoServicio: string,
+  estadoInspeccion: EstadoInspeccion | null,
+  estadoRequerido: string = ESTADO_SERVICIO_CAPTURA,
+): Decision {
+  if (estadoServicio !== estadoRequerido) return NO('ESTADO_SERVICIO_INVALIDO');
   if (estadoInspeccion === 'cerrada') return NO('INSPECCION_CERRADA');
   return OK;
 }
@@ -64,9 +69,10 @@ export function puedeSubirToma(
   estadoInspeccion: EstadoInspeccion | null,
   intentosUsados: number,
   maxIntentos: number = LIMITES_INSPECCION.maxIntentosPorAngulo,
+  estadoRequerido: string = ESTADO_SERVICIO_CAPTURA,
 ): Decision {
   if (!Number.isInteger(intentosUsados) || intentosUsados < 0) throw new Error('intentosUsados no es válido');
-  const captura = puedeCapturar(estadoServicio, estadoInspeccion);
+  const captura = puedeCapturar(estadoServicio, estadoInspeccion, estadoRequerido);
   if (!captura.permitido) return captura;
   if (intentosUsados >= maxIntentos) return NO('DEMASIADOS_INTENTOS');
   return OK;
@@ -96,19 +102,25 @@ export function decidirConfirmar(
   aceptoAdvertencias: boolean,
   estadoServicio: string,
   estadoInspeccion: EstadoInspeccion,
+  estadoRequerido: string = ESTADO_SERVICIO_CAPTURA,
 ): DecisionConfirmar {
   if (foto.estado === 'confirmada') return { permitido: true, idempotente: true }; // confirmar lo ya confirmado: 200, sin cambios
   if (foto.estado !== 'subida') return NO('FOTO_NO_VIGENTE');
-  const captura = puedeCapturar(estadoServicio, estadoInspeccion);
+  const captura = puedeCapturar(estadoServicio, estadoInspeccion, estadoRequerido);
   if (!captura.permitido) return captura;
   if (tieneAdvertencias(foto) && !aceptoAdvertencias) return NO('REQUIERE_ACEPTAR_ADVERTENCIAS');
   return OK;
 }
 
-export function decidirDescartar(foto: { estado: EstadoToma }, estadoServicio: string, estadoInspeccion: EstadoInspeccion): Decision {
+export function decidirDescartar(
+  foto: { estado: EstadoToma },
+  estadoServicio: string,
+  estadoInspeccion: EstadoInspeccion,
+  estadoRequerido: string = ESTADO_SERVICIO_CAPTURA,
+): Decision {
   if (foto.estado === 'reemplazada' || foto.estado === 'descartada') return NO('FOTO_NO_VIGENTE');
   if (foto.estado === 'confirmada') return NO('FOTO_YA_CONFIRMADA'); // una toma confirmada solo se reemplaza con otra toma
-  return puedeCapturar(estadoServicio, estadoInspeccion);
+  return puedeCapturar(estadoServicio, estadoInspeccion, estadoRequerido);
 }
 
 // --- Cierre y avance ---------------------------------------------------------------------------------------------------

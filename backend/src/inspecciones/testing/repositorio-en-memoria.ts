@@ -11,6 +11,7 @@ import {
 import { ValidadorCalidadImagen, type ResultadoValidacion } from '../application/validador-calidad-imagen.js';
 import type { Orientacion } from '../domain/plantilla-angulos.js';
 import { esTransicionValida } from '../domain/reglas-captura.js';
+import type { TipoInspeccion } from '../domain/tipo-inspeccion.js';
 
 // HU13 · Dobles de prueba EN MEMORIA para los casos de uso. El repositorio imita las reglas de las funciones y los triggers de la
 // migración B (hu13_registrar_toma, hu13_cerrar_inspeccion, transiciones de estado): repositorio-en-memoria.spec.ts lo comprueba.
@@ -21,6 +22,8 @@ const copia = <T>(valor: T): T => structuredClone(valor);
 export class InspeccionesRepositorioMemoria extends InspeccionesRepositorio {
   private readonly servicios = new Map<string, ServicioParaInspeccion>();
   private readonly inspecciones = new Map<string, InspeccionRegistro>();
+  // Tipo de cada inspección (la inicial es el valor por defecto en todo).
+  private readonly tipos = new Map<string, TipoInspeccion>();
   private tomas: TomaRegistro[] = [];
   private secuencia = 0;
   private readonly fallos = new Map<string, unknown>();
@@ -53,18 +56,19 @@ export class InspeccionesRepositorioMemoria extends InspeccionesRepositorio {
     return s ? copia(s) : null;
   }
 
-  async obtenerInspeccion(servicioId: string): Promise<InspeccionRegistro | null> {
+  async obtenerInspeccion(servicioId: string, tipo: TipoInspeccion = 'inicial'): Promise<InspeccionRegistro | null> {
     this.entrar('obtenerInspeccion');
-    const i = [...this.inspecciones.values()].find((x) => x.servicioId === servicioId);
+    const i = [...this.inspecciones.values()].find((x) => x.servicioId === servicioId && this.tipos.get(x.id) === tipo);
     return i ? copia(i) : null;
   }
 
-  async abrirInspeccion(servicioId: string): Promise<InspeccionRegistro> {
+  async abrirInspeccion(servicioId: string, tipo: TipoInspeccion = 'inicial'): Promise<InspeccionRegistro> {
     this.entrar('abrirInspeccion');
-    const existente = [...this.inspecciones.values()].find((x) => x.servicioId === servicioId);
+    const existente = [...this.inspecciones.values()].find((x) => x.servicioId === servicioId && this.tipos.get(x.id) === tipo);
     if (existente) return copia(existente);
     const nueva: InspeccionRegistro = { id: `insp-${++this.secuencia}`, servicioId, estado: 'en_curso', versionPlantilla: null };
     this.inspecciones.set(nueva.id, nueva);
+    this.tipos.set(nueva.id, tipo);
     return copia(nueva);
   }
 
