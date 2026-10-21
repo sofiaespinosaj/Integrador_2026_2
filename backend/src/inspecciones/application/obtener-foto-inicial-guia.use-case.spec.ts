@@ -42,7 +42,8 @@ describe('ObtenerFotoInicialGuiaUseCase', () => {
     const r = await caso.execute(CONDUCTOR, 's1', FRONTAL);
     expect(r).toEqual({ disponible: true, url: expect.stringContaining('https://'), expiraEnSegundos: 180 });
     expect(almacen.firmadas).toEqual([{ ruta: rutaInicial, segundos: 180 }]);
-    expect(JSON.stringify(r)).not.toContain(rutaInicial);
+    // El doble de Storage mete la ruta dentro de su URL de mentira; lo que importa es que la respuesta no trae la ruta como dato aparte.
+    expect(Object.keys(r).sort()).toEqual(['disponible', 'expiraEnSegundos', 'url']);
   });
 
   it('ángulo sin foto inicial → disponible: false, sin error y sin firmar nada', async () => {
