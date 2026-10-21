@@ -83,7 +83,7 @@ Los requisitos se agrupan por tema; las secciones siguientes (6 a 14) completan 
 | RH18-02 | El sistema **no creará ningún estado de servicio nuevo**; la captura solo se permite con el servicio en `en_camino_regreso`. | Falta | D3 |
 | RH18-03 | Habrá **una sola inspección final por servicio**, garantizada por `UNIQUE(servicio_id, tipo)`. | Hecho (restricción existente) | D3 |
 | RH18-04 | La inspección final usará la **plantilla v1** de ángulos sin cambiar su contenido ni su versión. El tablero se replica como una toma más. | Hecho (plantilla) / Falta (uso) | D1, D3 |
-| RH18-05 | El sistema **no registrará ni leerá kilometraje**, no hará OCR y no tocará nada de HU14. Si existe algún campo de km (p. ej. `kilometraje_reportado` en `servicios`), queda sin uso. | Hecho (no existe código) | D1 |
+| RH18-05 | El sistema **no registrará ni leerá kilometraje**, no hará OCR y no tocará nada de HU14. Si existe algún campo de km, queda sin uso y **fuera de alcance por decisión del equipo**: existe `kilometraje_reportado` en `servicios` (fixtures de pruebas e2e y comentario de la migración HU09) y `kilometraje_ia` y `kilometraje_confirmado` en `inspecciones` (diagnóstico de HU13, §88; también `porcentaje_coincidencia`, de HU19). HU18 no los lee ni los escribe. El trigger de D21 los protege en una final cerrada igual que a las demás columnas. | Hecho (no existe código) | D1 |
 | RH18-06 | Las rutas de la inspección final serán **propias y separadas** de las de la inicial (nombre exacto en `design.md`). El actor sale siempre del token. | Falta | D3, D7 |
 | RH18-07 | El sistema **no exigirá geovalla** para capturar: basta el servicio en `en_camino_regreso`. Riesgo aceptado: las fotos podrían tomarse antes de llegar; ver mitigación en RH18-89. | Falta | D19 |
 

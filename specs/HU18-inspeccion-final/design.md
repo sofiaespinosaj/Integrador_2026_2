@@ -8,6 +8,7 @@
 |---|---|
 | 1 | Primera versión del diseño. |
 | 2 | Aprobada con ajustes. (A) **D21**: se aprueba el trigger `hu18_inspeccion_final_antes_update`, condicionado a verificar en el código las rutas que actualizan `inspecciones`; la verificación (§2.6) encontró una ruta legítima (`anonimizar_cuenta`) y el trigger la exceptúa de forma explícita y acotada. Casos `E60`–`E63` en `prueba-ejecutable.sql`. Columnas `*_at` (`retirada_at`, `cerrada_at`) y `p_angulos` como parámetro, confirmados. (B) El tope cuenta solo las excepciones activas **efectivas** de forma unificada en SQL de registro, SQL de cierre, respuesta temprana y vista (§3.2, §3.3, §5.6, §5.7); caso de prueba E17. (C) La migración C ya no falla por servicios en `en_camino_regreso`: la compuerta es la consulta previa de solo lectura y `C-verificar.sql` solo informa (§9). (D) Evidencia de `hu13_cerrar_inspeccion` con archivo y línea (§3.6); corrección: se añade una guardia para que el tope sea menor que el número de obligatorias. (E) Verificación de módulos y ausencia de ciclos (§5.9). (F) El botón de entrega falla cerrado si no se puede comprobar la final (§6.1 a §6.3). Nuevos hallazgos en §11. |
+| 2.1 | Ajustes surgidos al escribir las migraciones A y B (T05–T08), sin cambiar decisiones: (1) `H1810` para las operaciones no permitidas que lanzan los triggers de la migración A; (2) las funciones `hu18_registrar_excepcion`, `hu18_retirar_excepcion` y `hu18_cerrar_inspeccion_final` exigen `p_actor` no nulo; (3) la migración A **se detiene** si `inspecciones` tiene `updated_at` (en lugar de restarlo en silencio en el trigger de D21); (4) las columnas de kilometraje de `inspecciones` (`kilometraje_ia`, `kilometraje_confirmado`) existen en la BD y quedan fuera de alcance; (5) `hu18_comparativo_final` es `STABLE` y la prueba comprueba sus 6 columnas. |
 
 Parte de [requirements.md](requirements.md) v3 (D1–D21, RH18-01 a RH18-103, CA-1 a CA-41) y de [diagnostico.md](diagnostico.md). Todo lo que sigue cita el requisito o la decisión que lo origina. **Ningún SQL de este documento se ha ejecutado**; los archivos de migración que salgan de él llevarán el encabezado «NO EJECUTADA — la ejecuta Sofía».
 
@@ -213,7 +214,7 @@ begin
 end $function$;
 ```
 
-Notas: (a) el trigger **no modifica** `hu13_inspeccion_antes_update`; ambos corren antes del `UPDATE`, en orden alfabético de nombre, y el de HU13 sigue protegiendo el cierre; (b) si `inspecciones` tiene una columna `updated_at` que alguien actualice por trigger, se resta igual que las dos columnas (la migración A lista las columnas de `inspecciones` en `A-verificar.sql` para confirmarlo antes de ejecutarla); (c) el trigger solo mira `old.tipo = 'final'`: **no cambia nada de la inspección inicial** (CA-16); (d) `DELETE` no pasa por este trigger: la cascada de borrado de servicio sigue funcionando (CA-13).
+Notas: (a) el trigger **no modifica** `hu13_inspeccion_antes_update`; ambos corren antes del `UPDATE`, en orden alfabético de nombre, y el de HU13 sigue protegiendo el cierre; (b) **`inspecciones` no tiene `updated_at`** (las columnas conocidas son las del diagnóstico de HU13, §88: `tipo`, `kilometraje_ia`, `reporte_ia`, `nivel_confianza`, `requiere_revision_humana`, `observaciones_conductor`, `kilometraje_confirmado`, `confirmado_conductor_at`, `correcciones_cliente`, `aceptado_cliente_at`, `porcentaje_coincidencia`, más las de HU13). En lugar de restarla en silencio, la migración A **se detiene** si apareciera esa columna, para que la excepción siga siendo exactamente dos columnas; `00-previas-solo-lectura.sql` lista las columnas reales antes de ejecutar nada; (c) el trigger solo mira `old.tipo = 'final'`: **no cambia nada de la inspección inicial** (CA-16); (d) `DELETE` no pasa por este trigger: la cascada de borrado de servicio sigue funcionando (CA-13).
 
 **Pruebas de este punto** (en `sql/prueba-ejecutable.sql`, dentro de `BEGIN … ROLLBACK`; ver §10):
 
@@ -239,6 +240,7 @@ Todas: `SECURITY DEFINER`, `set search_path to 'public','pg_temp'`, `revoke all 
 | `H1807` | Motivo fuera de la lista | 400 `MOTIVO_NO_VALIDO` |
 | `H1808` | Ya hay una excepción activa distinta para ese ángulo | 409 `EXCEPCION_YA_REGISTRADA` |
 | `H1809` | La final cerrada no admite ese cambio (trigger D21) | 409 `INSPECCION_CERRADA` |
+| `H1810` | Operación no permitida sobre una excepción (no es una inspección final, datos fijos, transición no permitida, `DELETE` directo; lo lanzan los triggers de la migración A) | 503 `NO_DISPONIBLE` (no debería ocurrir por la API: las funciones validan antes) |
 
 ### 3.1 Cómo se calcula «ángulo exigido» (RH18-32, RH18-34, D5, D17)
 
@@ -838,4 +840,4 @@ Se miden antes de empezar (línea base) y después, **sin editar** estas suites:
 
 ### Abiertas
 
-Ninguna que bloquee. Dos comprobaciones técnicas se resuelven al escribir la migración A, sin decisión tuya: que `inspecciones` tenga las columnas `correcciones_cliente` y `observaciones_conductor` (la migración se detiene si no) y si existe una columna `updated_at` que haya que restar en el trigger (§2.6, nota b).
+Ninguna que bloquee. Las dos comprobaciones técnicas que quedaban abiertas se resolvieron al escribir la migración A: la migración **se detiene** si `inspecciones` no tiene `correcciones_cliente` y `observaciones_conductor`, o si tiene una columna `updated_at` (§2.6, nota b). Ambas se confirman con el JSON de `consultas/00-previas-solo-lectura.sql` (T09).
