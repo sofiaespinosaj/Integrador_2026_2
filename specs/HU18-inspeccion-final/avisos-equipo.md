@@ -29,7 +29,7 @@
 
 ## Aviso 4 · Archivos de backend de HU09
 
-> HU18 toca tres archivos de HU09 con cambios mínimos: `backend/src/servicios/servicios.module.ts` (importa `InspeccionesModule` y registra una segunda precondición en `PRECONDICIONES_TRANSICION`, con el mismo patrón de `PrecondicionReporteAceptado`), `backend/src/servicios/infrastructure/supabase-motor-estados.gateway.ts` (un `case 'ES425'` junto al `ES424`) y `backend/src/servicios/domain/mensajes-transicion.ts` (una constante). No hay ciclo de módulos: `InspeccionesModule` solo importa `ConfigModule`. Las pruebas existentes de estos archivos no se editan.
+> HU18 toca tres archivos de HU09 con cambios mínimos: `backend/src/servicios/servicios.module.ts` (importa `InspeccionesModule` y registra una segunda precondición en `PRECONDICIONES_TRANSICION`, con el mismo patrón de `PrecondicionReporteAceptado`), `backend/src/servicios/infrastructure/supabase-motor-estados.gateway.ts` (un `case 'ES425'` junto al `ES424`) y `backend/src/servicios/domain/mensajes-transicion.ts` (una constante). No hay ciclo de módulos: `InspeccionesModule` solo importa `ConfigModule`. Las pruebas existentes de estos archivos no se editan, **salvo una expresión** de `backend/src/reportes-inicial/infrastructure/precondicion-reporte-aceptado.spec.ts` (HU15): fijaba el texto exacto `=> [reporteAceptado]` de la fábrica de `PRECONDICIONES_TRANSICION`, que ahora lleva dos entradas; se actualizó solo esa expresión (commit `4963cd2`, aprobado por Sofía). Archivo de HU15 tocado: avisar a quien la hizo.
 
 ## Aviso 5 · Archivos de la inspección inicial (HU13) y de la app
 
