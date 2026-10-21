@@ -10,6 +10,7 @@ import React, {
 import { useRouter, usePathname, type Href } from 'expo-router';
 import { AppState, Platform } from 'react-native';
 import * as SecureStore from 'expo-secure-store';
+import type { RealtimeChannel } from '@supabase/supabase-js';
 import { alRenovarSesion } from '@/core/api/client';
 import { obtenerSupabase } from '@/core/lib/supabase';
 import { useAuth } from '@/features/auth/application/AuthContext';
@@ -101,7 +102,7 @@ export function NotificacionesLavadoProvider({ children }: { children: ReactNode
   }, [pathname]);
 
   const estadosPreviosRef = useRef<Map<string, string>>(new Map());
-  const canalRef = useRef<any>(null);
+  const canalRef = useRef<RealtimeChannel | null>(null);
   const inicializadoRef = useRef(false);
 
   // Guardar en almacenamiento seguro cuando cambie
