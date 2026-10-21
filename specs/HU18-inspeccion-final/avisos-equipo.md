@@ -11,6 +11,7 @@
 | 5 | Quien tenga HU13, HU25 y el panel del conductor | Archivos de app y backend de la inspección inicial parametrizados | Antes de integrar el código (T13, T30) |
 | 6 | Quien tenga HU17 | Texto del aviso de `lavado_terminado` (3 sitios) | Antes de T35 |
 | 7 | Credilondon y la profesora | Cambio de alcance (ver `nota-credilondon.md`) | Antes de T09 (T02b) |
+| 8 | Quien haya hecho `lavaderos` (HU37/HU07) y HU33 | FK `lavaderos.usuario_id` → `auth.users` (se quita) | Antes de ejecutar `20261021000150_hu33_c_quitar_fk_lavaderos.sql` |
 
 ---
 
@@ -37,6 +38,18 @@
 ## Aviso 6 · HU17 (texto del aviso)
 
 > HU18 cambia solo la frase del aviso del cliente al llegar a `lavado_terminado`: «Revisa las fotografías finales del resultado» pasa a «Revisa la evidencia del lavado». Está en `notificacionesLavado.ts` (líneas 30 y 67) y `NotificacionesLavadoContext.tsx` (línea 244). Motivo: «fotografías finales» ahora es el nombre de la inspección final de HU18 (otra tabla y otro momento). No cambia la lógica ni las pruebas existentes.
+
+## Aviso 8 · FK `lavaderos.usuario_id` hacia `auth.users` (HU33)
+
+> **Qué cambia:** se quita la clave foránea `lavaderos.usuario_id → auth.users(id)` (era `ON DELETE NO ACTION`, nombre por defecto `lavaderos_usuario_id_fkey`). La columna **sigue ahí como `uuid`, con sus datos intactos**; solo deja de validar que el usuario exista. No se toca ninguna fila ni ninguna función de HU33 (`fk_que_bloquean_auth`, `bloqueo_cuenta`, `iniciar_eliminacion`, `anonimizar_cuenta`).
+>
+> **Por qué:** esa FK se creó **después** de la migración 2 de HU33 (que quitó otras 7). Mientras exista, `fk_que_bloquean_auth()` devuelve `["lavaderos.usuario_id"]` y `iniciar_eliminacion` responde `ESQUEMA_NO_LISTO`: **hoy ninguna cuenta puede eliminarse** en la base compartida, no solo las de dueños de lavadero. Además, borrar de Auth a un usuario que figure ahí fallaría. HU33 conserva el historial sin datos personales y deja los ids como «uuid huérfano»; esto aplica la misma regla.
+>
+> **Qué deben saber:** (1) si se elimina la cuenta de alguien que figura en `lavaderos.usuario_id`, el lavadero **se conserva** con ese uuid ya sin dueño (no se borra ni se pone en NULL). (2) La app y el backend no leen esa columna (`supabase-lavaderos.repositorio.ts` no la selecciona), así que no hay cambios de API. (3) Quien necesite la relación dueño→lavadero con integridad debe resolverla en el backend, como el resto de columnas de usuario.
+>
+> **Cómo se revierte:** `specs/HU33-eliminacion-cuenta/sql/reversas/lavaderos-reversa.sql` recrea la FK tal cual estaba y **se niega** si ya hay lavaderos con un `usuario_id` que no existe en `auth.users`. Con la reversa aplicada, la eliminación de cuenta vuelve a responder `ESQUEMA_NO_LISTO`. Verificación: `specs/HU33-eliminacion-cuenta/sql/verificar-lavaderos-solo-lectura.sql`.
+>
+> **Orden:** se ejecuta **antes** de repetir `prueba-ejecutable.sql` de HU18 (para que `E60` sea real), y después de ella debe correrse `npm run test:hu33` (107/107). La ejecuta Sofía.
 
 ## Aviso 7 · Credilondon y la profesora
 
