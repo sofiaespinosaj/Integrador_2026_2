@@ -105,8 +105,10 @@ begin
   return v_id;
 end $f$;
 
--- Pone un texto en correcciones_cliente y observaciones_conductor (el tipo de las columnas se lee de la base).
-create function pg_temp.poner_texto(p_insp uuid) returns void
+-- Pone un texto en correcciones_cliente y observaciones_conductor (el tipo de las columnas se lee de la base). El texto es un parámetro:
+-- el trigger de D21 deja pasar un UPDATE que no cambia ningún valor, así que para probar el bloqueo hay que escribir un texto DISTINTO
+-- del que ya tienen las columnas.
+create function pg_temp.poner_texto(p_insp uuid, p_valor text default 'prueba') returns void
 language plpgsql as $f$
 declare
   c text;
@@ -116,7 +118,7 @@ begin
   foreach c in array array['correcciones_cliente', 'observaciones_conductor'] loop
     select data_type into t from information_schema.columns
      where table_schema = 'public' and table_name = 'inspecciones' and column_name = c;
-    v := case when t in ('json', 'jsonb') then quote_literal('{"nota":"prueba"}') || '::' || t else quote_literal('prueba') end;
+    v := case when t in ('json', 'jsonb') then quote_literal(json_build_object('nota', p_valor)::text) || '::' || t else quote_literal(p_valor) end;
     execute format('update public.inspecciones set %I = %s where id = %L', c, v, p_insp);
   end loop;
 end $f$;
@@ -385,7 +387,8 @@ begin
     if not v_texto_ok then
       r := r || jsonb_build_object('E60_anonimizar_cuenta_con_final_cerrada', 'omitida: el tipo de las columnas de texto no permitió preparar la prueba');
       r := r || jsonb_build_object('E61_sentencias_de_anonimizacion_pasan', 'omitida: el tipo de las columnas de texto no permitió preparar la prueba');
-      r := r || jsonb_build_object('E63_texto_bloqueado_en_final_y_libre_en_inicial', 'omitida: el tipo de las columnas de texto no permitió preparar la prueba');
+      r := r || jsonb_build_object('E63a_texto_nuevo_bloqueado_en_final_cerrada', 'omitida: el tipo de las columnas de texto no permitió preparar la prueba');
+      r := r || jsonb_build_object('E63b_texto_libre_en_inicial_cerrada', 'omitida: el tipo de las columnas de texto no permitió preparar la prueba');
     else
       -- E61: las dos sentencias de anonimizar_cuenta (HU15-D líneas 91 y 118), tal cual, sobre una final cerrada con texto.
       begin
@@ -405,25 +408,32 @@ begin
         end if;
       end;
       -- E63: texto NUEVO en la final cerrada se bloquea; en la INICIAL cerrada sigue libre (como hoy).
-      r := r || jsonb_build_object('E63_texto_bloqueado_en_final_y_libre_en_inicial',
-             pg_temp.intentar(format('select pg_temp.poner_texto(%L)', v_fin), null, 'postgres') like 'bloqueado%'
-         and pg_temp.intentar(format('select pg_temp.poner_texto(%L)', v_ini), null, 'postgres') = 'PERMITIDO');
+      -- E63a: la final ya tiene 'prueba' en las dos columnas (E20); un texto DISTINTO se rechaza con H1809. (Repetir el mismo texto pasaría: no cambia nada.)
+      r := r || jsonb_build_object('E63a_texto_nuevo_bloqueado_en_final_cerrada',
+             pg_temp.intentar(format('select pg_temp.poner_texto(%L, %L)', v_fin, 'otro texto'), null, 'postgres') like 'bloqueado [H1809]%');
+      -- E63b: en la INICIAL cerrada el texto sigue libre (HU13 solo protege estado, cierre y versión).
+      r := r || jsonb_build_object('E63b_texto_libre_en_inicial_cerrada',
+             pg_temp.intentar(format('select pg_temp.poner_texto(%L)', v_ini), null, 'postgres') = 'PERMITIDO');
       -- E60: anonimizar_cuenta REAL de la cuenta del cliente cuyo servicio tiene la final cerrada (con texto en las dos columnas).
       -- Va en un bloque APARTE que siempre se revierte (centinela ES999): lo que haga no afecta a los casos siguientes. Si la cuenta no se
       -- puede dejar en «eliminando» o tiene bloqueos y la función no llega a anonimizar, dice «omitida» (no «ok»): en ese caso el paso de
       -- eliminación de cuenta del script de integración es OBLIGATORIO antes de ejecutar la migración C.
       begin
+        -- La cuenta NO tiene fila en estado_cuenta hasta que se inicia la eliminación (la crea iniciar_eliminacion con INSERT … ON CONFLICT),
+        -- así que un UPDATE sobre esa tabla no encuentra nada. Se usa la función real de HU33 (solo se LLAMA; no se modifica): marca
+        -- «eliminando», crea la solicitud y devuelve su id, o un bloqueo / ESQUEMA_NO_LISTO.
         begin
           update servicios set estado = 'servicio_finalizado' where cliente_id = v_cli;      -- la sesión del SQL Editor no está sujeta al candado de HU09
-          update estado_cuenta set estado_previo = estado, estado = 'eliminando' where user_id = v_cli_u;
-          get diagnostics v_n = row_count;
-          v_prep := (v_n = 1);
+          x := public.iniciar_eliminacion(v_cli_u, 'cliente', 'app');
+          v_prep := (x ? 'solicitud_id');
+          if v_prep then v_sol := (x ->> 'solicitud_id')::uuid; end if;
         exception when others then
           v_prep := false;
+          x := jsonb_build_object('error', 'excepcion ' || sqlstate);
         end;
         if not v_prep then
           r := r || jsonb_build_object('E60_anonimizar_cuenta_con_final_cerrada',
-                 'omitida: no se pudo dejar la cuenta de prueba en eliminando');
+                 'omitida: iniciar_eliminacion no dejó la cuenta en eliminando (' || left(coalesce(x::text, 'sin respuesta'), 60) || ')');
         else
           begin
             perform public.anonimizar_cuenta(v_cli_u, v_sol);
@@ -549,7 +559,8 @@ with e as (
     'E56_sin_inicial_solo_obligatorias',
     'E60_anonimizar_cuenta_con_final_cerrada',
     'E61_sentencias_de_anonimizacion_pasan',
-    'E63_texto_bloqueado_en_final_y_libre_en_inicial',
+    'E63a_texto_nuevo_bloqueado_en_final_cerrada',
+    'E63b_texto_libre_en_inicial_cerrada',
     'E70_rls_lectura',
     'E71_la_app_no_escribe_ni_llama_funciones',
     'E72_privilegios_efectivos',
