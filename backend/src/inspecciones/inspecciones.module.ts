@@ -1,13 +1,19 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
+import { AbrirInspeccionFinalUseCase } from './application/abrir-inspeccion-final.use-case.js';
 import { AbrirInspeccionUseCase } from './application/abrir-inspeccion.use-case.js';
 import { AlmacenFotos } from './application/almacen-fotos.js';
+import { CerrarInspeccionFinalUseCase } from './application/cerrar-inspeccion-final.use-case.js';
 import { CerrarInspeccionUseCase } from './application/cerrar-inspeccion.use-case.js';
 import { ConfirmarTomaUseCase } from './application/confirmar-toma.use-case.js';
 import { DescartarTomaUseCase } from './application/descartar-toma.use-case.js';
 import { InspeccionesRepositorio } from './application/inspecciones.repositorio.js';
+import { ObtenerFotoInicialGuiaUseCase } from './application/obtener-foto-inicial-guia.use-case.js';
+import { ObtenerInspeccionFinalUseCase } from './application/obtener-inspeccion-final.use-case.js';
 import { ObtenerInspeccionUseCase } from './application/obtener-inspeccion.use-case.js';
 import { ObtenerUrlFotoUseCase } from './application/obtener-url-foto.use-case.js';
+import { RegistrarExcepcionUseCase } from './application/registrar-excepcion.use-case.js';
+import { RetirarExcepcionUseCase } from './application/retirar-excepcion.use-case.js';
 import { SubirTomaUseCase } from './application/subir-toma.use-case.js';
 import { RevisorContenidoDesactivado, RevisorContenidoImagen } from './application/revisor-contenido-imagen.js';
 import { ValidadorCalidadImagen } from './application/validador-calidad-imagen.js';
@@ -16,12 +22,13 @@ import { RevisorContenidoVision } from './infrastructure/revisor-contenido-visio
 import { SupabaseAlmacenFotos } from './infrastructure/supabase-almacen-fotos.js';
 import { SupabaseInspeccionesRepositorio } from './infrastructure/supabase-inspecciones.repositorio.js';
 import { ValidadorCalidadEnTrabajador } from './infrastructure/validador-calidad-en-trabajador.js';
+import { InspeccionFinalController } from './presentation/inspeccion-final.controller.js';
 import { InspeccionesController } from './presentation/inspecciones.controller.js';
 
 // HU13 — Inspección fotográfica guiada del conductor. Registrar este módulo en AppModule es el aviso 6 (T30).
 @Module({
   imports: [ConfigModule],
-  controllers: [InspeccionesController],
+  controllers: [InspeccionesController, InspeccionFinalController],
   providers: [
     { provide: InspeccionesRepositorio, useClass: SupabaseInspeccionesRepositorio },
     { provide: AlmacenFotos, useClass: SupabaseAlmacenFotos },
@@ -60,6 +67,14 @@ import { InspeccionesController } from './presentation/inspecciones.controller.j
     DescartarTomaUseCase,
     CerrarInspeccionUseCase,
     ObtenerUrlFotoUseCase,
+    // HU18: inspección FINAL. Subir, confirmar, descartar y URL son LOS MISMOS casos de uso de arriba (reciben el tipo); el cupo de subidas
+    // por conductor es uno solo. El de cierre lleva un logger con valor por defecto, así que se construye con una fábrica.
+    AbrirInspeccionFinalUseCase,
+    ObtenerInspeccionFinalUseCase,
+    RegistrarExcepcionUseCase,
+    RetirarExcepcionUseCase,
+    ObtenerFotoInicialGuiaUseCase,
+    { provide: CerrarInspeccionFinalUseCase, useFactory: (repositorio: InspeccionesRepositorio) => new CerrarInspeccionFinalUseCase(repositorio), inject: [InspeccionesRepositorio] },
   ],
 })
 export class InspeccionesModule {}
