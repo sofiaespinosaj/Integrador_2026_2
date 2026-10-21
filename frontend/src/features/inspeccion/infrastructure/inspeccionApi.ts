@@ -8,7 +8,7 @@ export { ErrorInspeccionApp };
 // HU13 · T41 — Cliente HTTP de la inspección. Todo error sale como ErrorInspeccionApp: mensaje en español, status, code, espera
 // (429) y faltantes (409), sin dejar pasar el error crudo de la librería ni el texto del servidor para un code conocido.
 
-function traducir(error: unknown): ErrorInspeccionApp {
+export function traducir(error: unknown): ErrorInspeccionApp {
   if (error instanceof ErrorInspeccionApp) return error;
   if (!isAxiosError(error)) return new ErrorInspeccionApp(MENSAJE_GENERICO, 'NO_DISPONIBLE', undefined, false);
 
@@ -49,7 +49,7 @@ function respuestaRetryAfter(cabeceras: unknown): number | undefined {
   return Number.isFinite(n) && n > 0 ? n : undefined;
 }
 
-async function conTraduccion<T>(accion: () => Promise<T>): Promise<T> {
+export async function conTraduccion<T>(accion: () => Promise<T>): Promise<T> {
   try {
     return await accion();
   } catch (error) {
