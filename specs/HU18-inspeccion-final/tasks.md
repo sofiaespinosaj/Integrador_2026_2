@@ -1,0 +1,240 @@
+# HU18 — Tareas (Fase 3)
+
+**Estado:** borrador para tu aprobación. **No se escribe código ni se ejecuta nada hasta que apruebes este archivo (Fase 4).** Cubre [requirements.md](requirements.md) v3 (`RH18-xx`, `RNF-xx`, `CA-xx`, D1–D21) y [design.md](design.md) v2 (§). Rama: `feature/HU18-fotos-finales`.
+
+## Reglas que rigen todas las tareas
+
+1. **Una tarea = un commit local** (Conventional Commits, en español, con la línea `Co-Authored-By` indicada). Tareas de 1 a 3 horas; si una crece, se parte en el momento y se avisa. **Ningún push** hasta que lo ordenes.
+2. **Pruebas primero:** en cada tarea con código se escriben las pruebas, se ve que **fallan (rojo)** y luego se escribe el código hasta verde. El commit lleva ambas cosas.
+3. **Nada de dependencias nuevas** (ni NetInfo ni librerías de imagen). Si una tarea descubre que hace falta una, **se detiene y te pregunta**.
+4. **Ninguna tarea ejecuta SQL ni `test:*`**, ni `npm run build`, ni `docker restart`, ni levanta contenedores, ni toca la BD compartida, **sin tu confirmación explícita en ese momento**. Todo `.sql` que se escriba lleva el encabezado **«NO EJECUTADA — la ejecuta Sofía»**. Lo que escriba en la base o en Storage compartidos lo ejecutas **tú** (👤). Una tarea 🤖 que necesite correr `tsc`, `vitest` u `oxlint` lo hace **solo con tu OK explícito para npm 11**.
+5. **Marcas:** 🤖 = lo hace Claude Code · 👤 = lo hace Sofía · ⛔ = **puerta de control**: me detengo y no sigo hasta que confirmes el resultado.
+6. **No se tocan** `legal/`, `develop`, ni lo ajeno al lint. **No se commitean** `.agents/`, `skills-lock.json`, `.gitignore` ni `tsconfig.json`. Fixtures por código: nunca fotos reales en el repositorio.
+7. **Lo inicial no se edita:** las suites existentes de la inspección inicial (backend, base y app) se corren **sin editarlas** (RH18-60). Si una prueba existente falla por un cambio mío, el cambio es el que está mal.
+8. **`node_modules` y `git worktree`:** nunca symlink ni copia de `node_modules`, ni borrados con `--force` de rutas que puedan contener enlaces. Si hace falta reinstalar, **pido permiso** (`npx npm@11 ci`, sin modificar `package.json` ni `package-lock.json`).
+9. **Reglas de interfaz** (tareas de app): `tipografia` y tokens de `core/ui/tema.ts` sin hexadecimales, safe area, nada desbordado, nunca `NaN`/`undefined`/`null`, todo en español, táctiles ≥ 44 dp, texto grande y ~320 dp, etiquetas accesibles que empiezan por el texto visible, fechas del servidor (nunca el reloj del teléfono), terminología fija de D10.
+10. **Reglas del módulo de inspecciones que el código nuevo debe respetar** (`modulo-inspecciones.fuente.spec.ts`, sin editar): ningún id de ángulo entre comillas fuera de `plantilla-angulos.ts`; ningún número de umbral fuera de `umbrales-calidad.ts`; ningún `logger`/`console` con `ruta|path|filename|buffer|.jpg`.
+
+**Columnas:** *Pruebas primero* = qué se escribe en rojo antes del código · *Verificación* = cómo se comprueba que terminó · *Cubre* = requisitos y criterios · *Dep.* = tareas previas · *Esf.* = esfuerzo relativo (S ≤ 1 h, M ≈ 2 h, L ≈ 3 h).
+
+## Orden elegido y ajustes justificados
+
+El orden sugerido (F0 a F9) se mantiene, con tres ajustes:
+
+1. **F2 (backend) puede empezar tras T08**, sin esperar la puerta de la base (T09–T11): su trabajo usa el repositorio en memoria. La puerta de la base bloquea solo lo que habla con la BD real: el script de F6 y la ejecución de C. Así no se pierde tiempo mientras Sofía ejecuta A y B.
+2. **La ejecución de C (T27) se hace después de la integración de F6** (T37–T38), no justo después de desplegar. Es el mismo orden que en HU15 (integración antes de C): C cambia una función compartida de HU09 y debe ir **de última**, con el backend desplegado y la integración ya verde. Por eso T27 está en F3 por tema pero depende de T38.
+3. **Los casos SQL del candado (`E40`–`E47`) se escriben en T25**, junto a la migración C, y no en T07: antes de aplicar C esos casos dicen «omitida» (como `C01`–`C03` de HU15).
+
+**Orden real de ejecución del SQL y puertas:** T04 consulta previa → T09 aviso A+B y consulta → **T10 A** → **T11 B + prueba ejecutable** → (código T12–T35) → **T26 backend desplegado y avisos** → T36–T38 integración → **T27 C, de última** → T40 pruebas manuales.
+
+## Línea base (F0)
+
+Se rellena en T01 con lo que se **mida** (no se da ninguna cifra de antemano). Referencia de la línea de HU15 al cerrar: tsc backend y app en 0 errores, lint backend y app en 0 problemas; las pruebas variaron con las HU siguientes, por eso se vuelve a medir.
+
+| Qué | Comando | Resultado en `develop` (`3e1c87b`) |
+|---|---|---|
+| `tsc` backend | `npx tsc --noEmit -p tsconfig.json` (en `backend/`) | *pendiente (T01)* |
+| `tsc` app | `npx tsc --noEmit` (en `frontend/`) | *pendiente (T01)* |
+| Pruebas backend | `npx vitest run` (en `backend/`) | *pendiente (T01)* |
+| Pruebas app | `npx vitest run` (en `frontend/`) | *pendiente (T01)* |
+| Lint backend | `npx oxlint src/ test/` (en `backend/`) | *pendiente (T01)* |
+| Lint app | `npm run lint` (en `frontend/`) | *pendiente (T01)* |
+
+**Criterio (RNF-05):** al terminar, `tsc` sin errores, todas las pruebas verdes y lint no peor que esta línea base, en backend y app. Lo que HU18 añada debe estar limpio.
+
+---
+
+## F0 · Línea base y preparación
+
+| ID | Tarea | Archivos | Pruebas primero | Verificación | Cubre | Dep. | Esf. |
+|---|---|---|---|---|---|---|---|
+| T01 | 🤖 **Línea base.** Con tu OK para npm 11, medir `tsc`, `vitest` y lint de backend y app sobre la rama (equivale a `develop`, solo hay specs nuevas) **antes de tocar nada** y anotar los resultados en la tabla de arriba. No se arregla lo ajeno. | `specs/HU18-inspeccion-final/tasks.md` | — | Tabla completa; commit con las cifras | RNF-05 | — | S |
+| T02 | 🤖 **Avisos al equipo (borradores).** Dejar el texto de cada aviso en `avisos-equipo.md`: (1) A y B, objetos nuevos sin tocar existentes; (2) C, HU09/HU15/HU08/HU22 por `ES425`; (3) trigger D21 sobre `inspecciones` y su excepción para HU33; (4) archivos de backend de HU09 (`servicios.module.ts`, `supabase-motor-estados.gateway.ts`, `mensajes-transicion.ts`); (5) archivos de app de otras HU; (6) HU17 por el texto del aviso; (7) HU13 por la parametrización por tipo. | `specs/HU18-inspeccion-final/avisos-equipo.md` | — | Un aviso por A+B, C, trigger, backend de HU09, app compartida, HU17, HU13 | RH18-57, RH18-101 | — | S |
+| T03 | ⛔ 👤 **Puerta de aprobación:** apruebas la línea base y este `tasks.md` (Fase 4). | — | — | Tu OK escrito | — | T01, T02 | — |
+
+## F1 · Base de datos (solo archivos: nada se ejecuta)
+
+| ID | Tarea | Archivos | Pruebas primero | Verificación | Cubre | Dep. | Esf. |
+|---|---|---|---|---|---|---|---|
+| T04 | 🤖 **Consultas de solo lectura.** `00-previas-solo-lectura.sql`: servicios en `en_camino_regreso` (total y sin final cerrada), `ES425` en uso, md5 de `cambiar_estado_servicio`, valores del enum `tipo`, finales existentes, existencia de la tabla de excepciones, **columnas de `inspecciones`** (para `correcciones_cliente`, `observaciones_conductor` y `updated_at`). `01-telemetria.sql`: excepciones por inspección (design §8) y tiempo entre `en_camino_regreso` y `cerrada_at`. | `specs/HU18-inspeccion-final/consultas/00-previas-solo-lectura.sql`, `consultas/01-telemetria.sql` | — | Sintaxis válida (`pglast`, como en HU15; con tu OK si hay que instalar algo); un solo JSON; ninguna sentencia que escriba | RH18-59, RH18-89, CA-36, CA-38 | T03 | S |
+| T05 | 🤖 **Migración A + verificación + reversa.** Tabla `inspeccion_excepciones` (design §2.2), `CHECK` de motivos (los 5 de la lista), índice único parcial de activas, triggers de inmutabilidad (§2.3), permisos y RLS (§2.5) y **trigger `hu18_inspeccion_final_antes_update` con la excepción acotada** (§2.6). Guardia: se detiene si faltan las tablas de HU13, `es_conductor_de`, `hu13_cerrar_inspeccion` o las columnas `correcciones_cliente`/`observaciones_conductor`. | `supabase/migrations/20261021000000_hu18_a_excepciones.sql`, `specs/HU18-inspeccion-final/sql/A-verificar.sql`, `sql/A-reversa.sql` | `A-verificar.sql` se escribe primero (JSON con `todo_ok`: columnas, restricciones, índice, triggers, privilegios efectivos `anon.*`/`authenticated.*` vacíos salvo SELECT, políticas, columnas de `inspecciones`) | Encabezado «NO EJECUTADA»; LF; `pglast` sin errores; la reversa se niega si hay filas | RH18-40 a 43, RH18-63, RH18-64, RH18-67, RH18-82, RH18-86, CA-13, CA-33, CA-39, CA-40 | T04 | L |
+| T06 | 🤖 **Migración B + verificación + reversa.** `hu18_registrar_excepcion`, `hu18_retirar_excepcion`, `hu18_cerrar_inspeccion_final` (con el **conteo efectivo** y la guardia `p_max_activas < cardinality(p_obligatorios)`, design §3.2 a §3.6) y `hu18_comparativo_final`. `SECURITY DEFINER`, `search_path`, `EXECUTE` solo `service_role`. | `supabase/migrations/20261021000100_hu18_b_funciones.sql`, `sql/B-verificar.sql`, `sql/B-reversa.sql` | `B-verificar.sql` primero (existencia, `prosecdef`, `search_path`, permisos de cada función) | Encabezado «NO EJECUTADA»; `pglast`; las funciones se leen contra design §3 línea a línea | RH18-32 a 37, RH18-47 a 49, RH18-70 a 74, CA-8 a CA-12, CA-23, CA-30 a CA-35, CA-37 | T05 | L |
+| T07 | 🤖 **Prueba SQL ejecutable.** `prueba-ejecutable.sql` con `BEGIN … ROLLBACK` y helper de datos de prueba (patrón de `crear-servicio-prueba-inspeccion.sql` y `clonar-inspeccion-para-prueba.sql` de HU15): `E01`–`E03` apertura; `E10`–`E16` registro y tope; **`E17`** excepción → toma confirmada en el ángulo → otra excepción sin superar el tope; `E20`–`E25` cierre (exigidos, tope, lista parcial, tope ≥ obligatorias); `E26`–`E29` retiro y sustitución; `E30`–`E38` inmutabilidad (UPDATE/DELETE/TRUNCATE, también con rol de servicio); `E50`–`E55` comparativo (comparable, no comparable, sin base, final sin cerrar → 0 filas); **`E60`–`E63`** anonimización y trigger D21 (design §2.6). Sin cuenta de prueba, `E60` dice «omitida». | `sql/prueba-ejecutable.sql`, `sql/crear-servicio-prueba-final.sql`, `sql/limpiar-pruebas-hu18.sql` | La propia prueba es lo primero; cada caso tiene resultado esperado escrito | `pglast` sobre el archivo; cada `E##` mapeado a un criterio (ver trazabilidad); termina en error centinela y `ROLLBACK` | CA-1, CA-2, CA-8 a CA-13, CA-23, CA-30 a CA-35, CA-37, CA-40, CA-41 | T05, T06 | L |
+| T08 | 🤖 **Validación estática** de todos los `.sql`: sintaxis, encabezado «NO EJECUTADA — la ejecuta Sofía», LF, ninguna sentencia destructiva fuera de las reversas, md5 de los cuerpos que se guardan en guardias. | — | — | Informe corto en el commit | RNF-01 | T05, T06, T07 | S |
+| T09 | ⛔ 👤 **Aviso A+B y consulta previa.** Enviar el aviso (1) de T02, ejecutar `00-previas-solo-lectura.sql` en Supabase y pegarme el JSON. **Puerta:** confirmas que `inspecciones` tiene las columnas esperadas, `ES425` está libre y el enum `tipo` incluye `final`. | Tú | — | JSON pegado y revisado; se guarda en `resultado-previas.md` | RH18-55, RH18-59, CA-38 | T08 | S |
+| T10 | ⛔ 👤 **Ejecutar A** y luego `sql/A-verificar.sql`. **Puerta:** `todo_ok = true`. Si falla, no sigas: `A-reversa.sql`. | A | `todo_ok = true` | `docs(HU18): resultado de la migración A` | RNF-01 | T09 | S |
+| T11 | ⛔ 👤 **Ejecutar B**, `sql/B-verificar.sql` y `sql/prueba-ejecutable.sql` (con C sin aplicar: `E40`–`E47` aún no existen). **Puerta:** `todo_ok = true`, `ok = true`, sin claves con fallo, `E60` «ok» u «omitida» con motivo. Sin esto no se avanza a integración contra la BD. | B | Todo en verde | `docs(HU18): resultado de la migración B` | CA-1 a CA-13, CA-23, CA-30 a CA-35, CA-37, CA-40, CA-41 | T10 | M |
+
+## F2 · Backend (con repositorio en memoria; todo bajo `backend/src/inspecciones/`)
+
+| ID | Tarea | Archivos | Pruebas primero | Verificación | Cubre | Dep. | Esf. |
+|---|---|---|---|---|---|---|---|
+| T12 | 🤖 **Dominio nuevo:** `tipo-inspeccion.ts` (`TipoInspeccion`, `CONTEXTO_INSPECCION`) y `excepciones.ts` (`MOTIVOS_EXCEPCION`, `LIMITES_EXCEPCIONES.maxActivas = 3`, `EXCEPCIONES_PROVISIONALES = true`). | `domain/tipo-inspeccion.ts`, `domain/excepciones.ts` (+ specs) | Los 5 motivos exactos y ningún otro; el tope es 3 y está marcado provisional; **los códigos coinciden con el `CHECK` de la migración A** (la prueba lee el `.sql`); el tope y los motivos no se repiten en otro archivo; el tope es menor que el número de obligatorias | Verde; `modulo-inspecciones.fuente.spec.ts` sin editar sigue verde | RH18-42, RH18-47, CA-8, CA-39 | T05, T08 | S |
+| T13 | 🤖 **Parametrización de reglas y acceso con defaults idénticos:** parámetro final opcional `estadoRequerido` en `puedeCapturar`, `puedeSubirToma`, `decidirConfirmar`, `decidirDescartar`; `tipo = 'inicial'` en `cargarTomaDelServicio` y `exigir` (para la final traduce a `ESTADO_SERVICIO_INVALIDO_FINAL`). | `domain/reglas-captura.ts`, `application/acceso.ts` | `reglas-captura.spec.ts` y las del módulo **sin editar** (deben seguir verdes); casos nuevos de `reglas-captura` con `en_camino_regreso` y de `exigir` con `tipo = 'final'` | Suite de la inicial verde sin tocarla | RH18-02, RH18-60, RH18-61, CA-2, CA-16 | T12 | M |
+| T14 | 🤖 **Puerto y repositorio en memoria.** Métodos nuevos del puerto: `tipo` opcional en `obtenerInspeccion`/`abrirInspeccion`; `listarAngulosConTomaInicial`, `obtenerTomaInicialVigente`, `listarExcepciones`, `registrarExcepcion`, `retirarExcepcion`, `cerrarInspeccionFinal`, `obtenerHitosEntrada`. El repositorio en memoria **imita los triggers y las funciones** (tope efectivo, sustitución, inmutabilidad de la cerrada). | `application/inspecciones.repositorio.ts`, `testing/repositorio-en-memoria.ts` (+ spec **nuevo** `testing/repositorio-en-memoria.final.spec.ts`; el spec existente no se edita) | El repositorio en memoria **rechaza** lo que rechazan los triggers: excepción en inspección cerrada, ángulo no exigido, ángulo con toma confirmada, tope efectivo, cierre sin faltantes; `inspecciones.module.spec.ts` (usa este repositorio) sigue verde | Verde; spec existente del repositorio en memoria sin editar | RH18-32 a 35, RH18-47 a 49, CA-12, CA-30, CA-34 | T12, T13 | L |
+| T15 | 🤖 **Errores:** `ESTADO_SERVICIO_INVALIDO_FINAL`, `MOTIVO_NO_VALIDO`, `EXCEPCION_NO_PERMITIDA`, `EXCEPCION_YA_REGISTRADA`, `TOPE_EXCEPCIONES` (con `max`), `FALTAN_ANGULOS` (con `faltan`); `traducirErrorBase` gana `H1802`–`H1809` y `23514` con `motivo`. | `application/errores-inspeccion.ts` (+ `errores-inspeccion.spec.ts`, solo se **añaden** casos; los existentes no se editan), `presentation/filtro-errores-inspeccion.ts` si hace falta | Un caso por código SQLSTATE y por código HTTP; nunca el mensaje crudo de la base | Verde | RH18-48, sección 15, CA-8, CA-30 | T12 | S |
+| T16 | 🤖 **Repositorio Supabase:** `tipo` opcional (defaults `inicial`; hoy fijos en `supabase-inspecciones.repositorio.ts:113,123`), llamadas RPC a `hu18_*` con `p_obligatorios`, `p_opcionales`, `p_max_activas` y `p_version`, lectura de excepciones, toma inicial vigente (inspección inicial **cerrada**), hitos de entrada. | `infrastructure/supabase-inspecciones.repositorio.ts` (+ `supabase-inspecciones.repositorio.final.spec.ts` nuevo) | Con cliente falso: la consulta de inicial sigue exacta (`.eq('tipo','inicial')` por defecto); `final` filtra `final`; traducción de errores; respuestas con forma rota → 503, no `TypeError` | Verde; `supabase-inspecciones.repositorio.spec.ts` existente sin editar | RH18-21, RH18-22, RH18-60, RH18-61, CA-16 | T14, T15 | M |
+| T17 | 🤖 **Casos de uso compartidos con `tipo` opcional:** `SubirToma` (campo de la entrada), `ConfirmarToma`, `DescartarToma`, `ObtenerUrlFoto` (último parámetro). Sin tocar `abrir`, `obtener` ni `cerrar` de la inicial. | `application/subir-toma.use-case.ts`, `confirmar-toma.use-case.ts`, `descartar-toma.use-case.ts`, `obtener-url-foto.use-case.ts` | **Todos los specs existentes de estos casos sin editar**; casos nuevos con `tipo = 'final'` (estado del servicio, ruta de la inspección, calidad y advertencias) | Verde la suite de la inicial | RH18-10 a 14, RH18-30, CA-3, CA-4, CA-16 | T13, T16 | M |
+| T18 | 🤖 **Vista de la final** (`construirVista` + `exigido`, `tieneFotoInicial`, `excepcion`, `excepcionesActivas` **efectivas**, `maxExcepciones`, `motivos`, `faltan`, `puedeCerrar`, `hitos` solo admin). | `application/vista-inspeccion-final.ts` (+ spec) | Efectivas vs activas (excepción + toma confirmada en el ángulo); exigidos con y sin inicial cerrada (D17); sin `undefined`; sin ruta de Storage ni `claveToma`; `hitos` ausente para conductor | Verde; `vista-inspeccion.spec.ts` sin editar | RH18-32, RH18-34, RH18-48, RH18-89, CA-30, CA-35, CA-36 | T14 | M |
+| T19 | 🤖 **Abrir y obtener la final.** | `application/abrir-inspeccion-final.use-case.ts`, `application/obtener-inspeccion-final.use-case.ts` (+ specs) | Idempotencia; estado ≠ `en_camino_regreso` → 409; conductor ajeno/servicio inexistente → mismo 404; cliente → 403; admin solo lee y recibe `hitos` | Verde | RH18-01 a 03, RH18-80 a 82, CA-1, CA-2, CA-14, CA-15, CA-36 | T14, T18 | M |
+| T20 | 🤖 **Registrar y retirar excepción.** Respuesta temprana de tope con **conteo efectivo**; idempotencia por (ángulo, motivo); validación de ángulo (plantilla) y motivo (lista). | `application/registrar-excepcion.use-case.ts`, `application/retirar-excepcion.use-case.ts` (+ specs) | Motivo fuera de lista → 400; ángulo no exigido → 409; ángulo con toma confirmada → 409; tope; **excepción → toma confirmada → otra excepción sin superar el tope**; retiro; inspección cerrada → 409 | Verde | RH18-40 a 44, RH18-47 a 49, CA-8, CA-9, CA-30, CA-33, CA-34 | T15, T19 | L |
+| T21 | 🤖 **Cerrar la final.** Calcula `p_obligatorios`/`p_opcionales` de la plantilla, respuesta temprana (faltan, tope), llama a la función; si cierra, **log** `INSPECCION_FINAL_CERRADA inspeccion=<id> excepciones=<n>` sin datos personales. | `application/cerrar-inspeccion-final.use-case.ts` (+ spec) | Cierra con fotos; cierra con ≤ 3 excepciones; falta algo → `FALTAN_ANGULOS` con lista; no cierra con todo en excepciones; idempotente; **espía del logger**: solo código y conteos; ningún import de IA/visión | Verde | RH18-31 a 37, RH18-44, RH18-49, CA-5, CA-10 a CA-12, CA-27, CA-32 | T20 | M |
+| T22 | 🤖 **Foto inicial de guía.** | `application/obtener-foto-inicial-guia.use-case.ts` (+ spec) | Con inicial cerrada y toma confirmada → `{disponible:true,url,expiraEnSegundos}`; sin toma, sin inicial o inicial no cerrada → `{disponible:false}` sin error; final no abierta → 404; conductor ajeno → 404; admin y cliente → 403; la URL no se registra | Verde | RH18-20 a 23, CA-6, CA-7, CA-35 | T16 | M |
+| T23 | 🤖 **Controlador, DTO y módulo.** `InspeccionFinalController` (rutas de design §5.4), `RegistrarExcepcionDto`, registro en `inspecciones.module.ts` (proveedores nuevos, controlador). Cierra F2: con tu OK, `tsc`, `vitest` y `oxlint` del backend contra la línea base. | `presentation/inspeccion-final.controller.ts`, `presentation/dto/registrar-excepcion.dto.ts`, `inspecciones.module.ts` (+ `inspeccion-final.controller.spec.ts`, `inspeccion-final.controller.fuente.spec.ts`, `inspecciones.module.final.spec.ts` nuevos) | Tabla rol × ruta (404/403/200); contrato de fuente: `@PermitePoliticasPendientes`, `@Roles`, `ParseUUIDPipe`, sin `Throttle` con nombre, sin URLs ni rutas en logs; módulo resuelve los casos nuevos; **`inspecciones.module.spec.ts` y `modulo-inspecciones.fuente.spec.ts` sin editar** | Backend sin errores nuevos de `tsc`, pruebas verdes, lint no peor que T01 | RH18-06, RH18-80 a 84, RH18-87, CA-7, CA-14, CA-15, CA-16, CA-27 | T17 a T22 | L |
+
+## F3 · Candado `ES425`
+
+| ID | Tarea | Archivos | Pruebas primero | Verificación | Cubre | Dep. | Esf. |
+|---|---|---|---|---|---|---|---|
+| T24 | 🤖 **Capa 1 del candado (backend).** `PrecondicionInspeccionFinalCerrada` (destino `vehiculo_entregado`, rol `conductor`, **falla cerrado**), exportada por `InspeccionesModule`; `servicios.module.ts` importa `InspeccionesModule` y arma `[reporteAceptado, inspeccionFinal]` (patrón de `PrecondicionReporteAceptado`, design §5.9); `MSG_INSPECCION_FINAL_NO_CERRADA`; `case 'ES425'` en el gateway. | `backend/src/inspecciones/infrastructure/precondicion-inspeccion-final-cerrada.ts`, `backend/src/inspecciones/inspecciones.module.ts`, `backend/src/servicios/servicios.module.ts`, `backend/src/servicios/domain/mensajes-transicion.ts`, `backend/src/servicios/infrastructure/supabase-motor-estados.gateway.ts` (+ specs; los del gateway y la matriz se **amplían, no se editan**) | Admin y `sistema` no se afectan; conductor sin final / final en curso → `ConflictException`; error de la base → se propaga (falla cerrado); `ES425` → 409 con el mensaje; **prueba de ciclo:** se compila `ServiciosModule` + `InspeccionesModule` juntos y ningún archivo de `inspecciones/` importa `servicios.module`; `matriz-transiciones.spec.ts` sin editar | Verde; `transicion-servicio.controller.spec.ts` sin editar | RH18-50, RH18-52, RH18-58, CA-17, CA-21 | T23 | M |
+| T25 | 🤖 **Migración C + verificación + reversa + casos `E40`–`E47`.** Bloque `ES425` exactamente como design §4.1, tras el bloque `ES424`. **Solo guardia por md5** (`665474b6…` o el nuevo, calculado con `specs/HU15-reporte-estado-inicial/sql/comprobar_md5.py`); **no falla** por servicios en `en_camino_regreso`. `C-verificar.sql` **solo informa** cuántos servicios en `en_camino_regreso` quedan sin final cerrada y comprueba 86 filas + hash de la matriz. `C-reversa.sql` restaura el cuerpo de HU15-C. | `supabase/migrations/20261021000200_hu18_c_candado_es425.sql`, `sql/C-verificar.sql`, `sql/C-reversa.sql`, `sql/prueba-ejecutable.sql` (se amplía) | `C-verificar.sql` y `E40`–`E47` primero: conductor sin final → `ES425`/`inspeccion_final_no_cerrada`; con final cerrada pasa; admin con motivo pasa y queda en historial; sin motivo → `ES400`; repetir la transición → «idempotente»; matriz intacta | Encabezado «NO EJECUTADA»; `pglast`; el cuerpo nuevo difiere del de HU15-C solo en el bloque (diff) | RH18-51 a 57, RH18-59, CA-18 a CA-21 | T24, T11 | L |
+| T26 | ⛔ 👤 **Desplegar el backend de HU18** (`npm run build` y `docker restart lavacarti-backend`; `dist` se monta) y **enviar el aviso (2)** a quien tenga HU09 y HU15 (y HU08/HU22, que pasan por el motor). **Puerta:** `GET /servicios/<uuid>/inspeccion-final` sin sesión → 401; el backend arranca sin errores; aviso enviado. | Tú | — | Resultado pegado | RH18-57 | T23, T24, T25 | S |
+| T27 | ⛔ 👤 **Ejecutar C, de última.** Solo si: T26 hecho, **T38 (integración) en verde**, y el JSON de T09 sin servicios sin final en `en_camino_regreso` (o con ellos ya terminados o con acuerdo de usar el bypass). Probar antes los `SELECT` de la guardia y `C-verificar.sql` (solo lectura). Ejecutar C, `C-verificar.sql` y `prueba-ejecutable.sql` completa. **Puerta:** `todo_ok = true`, matriz 86 filas con el mismo hash, `E40`–`E47` en «ok». | C | Todo en verde | `docs(HU18): resultado de la migración C` | RH18-51 a 57, CA-18 a CA-21 | T26, T38 | S |
+
+## F4 · App (Expo Go, `frontend/src/`)
+
+| ID | Tarea | Archivos | Pruebas primero | Verificación | Cubre | Dep. | Esf. |
+|---|---|---|---|---|---|---|---|
+| T28 | 🤖 **Dominio de la app:** tipos de la vista final, catálogo de errores nuevos (`mensajeParaCodigo`), ayudantes de excepciones, y `accionesDeTarjeta` con el caso `en_camino_regreso` (4.º argumento opcional `avanceFinal`) y destino `'inspeccion_final'`. | `features/inspeccion/domain/tiposFinal.ts`, `features/inspeccion/domain/excepciones.ts`, `features/inspeccion/domain/errores.ts`, `features/conductor/domain/accionesTarjeta.ts` | **Todas las pruebas existentes de `accionesTarjeta` y `errores` sin editar**; casos nuevos: «Iniciar/Continuar/Revisar y cerrar inspección final», sello «Inspección final completa», sin avance conocido | Verde | RH18-91, RH18-92, CA-22, CA-25 | T23 | M |
+| T29 | 🤖 **API y hooks:** `inspeccionFinalApi.ts` (con la misma `traducir`), `useInspeccionFinal` (última vista, `sinConexion`, sin cola), `useFotoInicialGuia` (refresca al expirar), `useAvanceInspeccionFinal` (`comprobacion: 'cargando' \| 'ok' \| 'error'`; **falla cerrado**; un error limpia el avance anterior). | `features/inspeccion/infrastructure/inspeccionFinalApi.ts`, `features/inspeccion/application/useInspeccionFinal.ts`, `useFotoInicialGuia.ts`, `useAvanceInspeccionFinal.ts` (+ tests) | Con `fetch` falso: 401, 403, 404, 409, red caída; **error de red en el avance → `comprobacion = 'error'` y nunca `cerrada = true`**; tras un error, el avance viejo no sobrevive; sin conexión: cierre y excepción fallan, la vista se conserva | Verde | RH18-56, RH18-95, CA-22, CA-26 | T28 | M |
+| T30 | 🤖 **Parametrización mínima de componentes existentes** con valores por defecto iguales: `CapturaAngulo` (`guia?: ReactNode`), `RevisionToma` (`api?`), `useSubirToma` (`api?`), `ListaAngulos` (props opcionales de excepción/exigido). | `features/inspeccion/presentation/CapturaAngulo.tsx`, `RevisionToma.tsx`, `ListaAngulos.tsx`, `features/inspeccion/application/useSubirToma.ts` | Las pruebas existentes de estos archivos **sin editar**; casos nuevos: sin `guia`/`api` el render es idéntico | Verde | RH18-15, RH18-60, CA-16 | T28 | M |
+| T31 | 🤖 **Componentes nuevos:** `GuiaFotoInicial` (miniatura ampliable, «Sin foto inicial de este ángulo»), `SelectorExcepcion` (lista cerrada, **sin campo de texto**), `ResumenInspeccionFinal` (foto o excepción por ángulo, contador `n de máx`, cierre con toque explícito). | `features/inspeccion/presentation/GuiaFotoInicial.tsx`, `SelectorExcepcion.tsx`, `ResumenInspeccionFinal.tsx` (+ tests de fuente) | Contrato de fuente: tokens y `tipografia`, sin hexadecimales, sin reloj del teléfono, sin `NaN`/`undefined`/`null`, táctiles ≥ 44 dp, etiquetas accesibles; **el selector no tiene `TextInput`** | Verde | RH18-20, RH18-31, RH18-40, RH18-93, RH18-94, CA-8, CA-25, CA-28 | T29, T30 | L |
+| T32 | 🤖 **Pantalla `app/inspeccion-final/[servicioId].tsx`:** lista → captura (con guía) → revisión → excepción → resumen/cierre; retiro de excepción; estados de carga, error, sin conexión y vacío. | `frontend/src/app/inspeccion-final/[servicioId].tsx` (+ test de fuente) | Contrato de fuente (terminología D10: nada de «evidencias del lavado» ni «vehículo terminado»; sin hexadecimales; sin reloj); cliente sin acceso: la ruta no ofrece nada | Verde | RH18-90, RH18-92, RH18-93, RH18-95, CA-14, CA-25, CA-26 | T31 | L |
+| T33 | 🤖 **Tarjeta y botón de entrega (falla cerrado).** `ModuloServiciosAsignados` mapea el destino nuevo; `PantallaDetalleServicioConductor` deshabilita «Confirmar Entrega del Vehículo» salvo con la final **comprobada y cerrada**, con tres mensajes (design §6.3) y «Reintentar». | `features/conductor/presentation/ModuloServiciosAsignados.tsx`, `PantallaDetalleServicioConductor.tsx` (+ tests) | `obtenerAccionSiguiente('en_camino_regreso')` de `useTransicionServicio.spec.ts` **sin editar**; casos nuevos: cerrada → habilitado; sin cerrar → deshabilitado con motivo; **error de red o de carga → deshabilitado con «No se pudo comprobar la inspección final»**; comprobación en curso → deshabilitado | Verde; el bloqueo de la UI no sustituye al backend (prueba de que el 409 se muestra) | RH18-56, RH18-91, CA-22 | T29, T32 | M |
+| T34 | 🤖 **Pruebas de fuente y cierre de F4:** terminología, tokens, reloj, ruta de la inspección inicial intacta; con tu OK, `tsc`, `vitest` y `npm run lint` de la app contra la línea base de T01. | `frontend/src/features/inspeccion/inspeccion-final.fuente.test.ts` | Falla si aparece «evidencias del lavado» o «vehículo terminado» en archivos de la final, o «fotos finales» en HU16/17 | App sin errores nuevos de `tsc`; pruebas verdes; lint no peor que T01 | RH18-92, RH18-93, CA-16, CA-25, CA-28 | T33 | M |
+
+## F5 · Texto de HU17
+
+| ID | Tarea | Archivos | Pruebas primero | Verificación | Cubre | Dep. | Esf. |
+|---|---|---|---|---|---|---|---|
+| T35 | 🤖 **Corregir el aviso de `lavado_terminado`** en sus 3 sitios («…Revisa las fotografías finales del resultado.» → «…Revisa la evidencia del lavado.») y avisar a quien hizo HU17. Sin tocar lógica. | `frontend/src/features/servicios/domain/notificacionesLavado.ts` (líneas 30 y 67), `frontend/src/features/servicios/application/NotificacionesLavadoContext.tsx` (línea 244), `frontend/src/features/servicios/application/notificaciones-lavado.fuente.test.ts` (caso nuevo) | Prueba de fuente: exige la frase nueva y **prohíbe la antigua** en los 3 sitios (en rojo hasta el cambio); las pruebas existentes de HU17 sin editar | Verde | RH18-101, CA-24 | T03 | S |
+
+## F6 · Script de integración (no se ejecuta contra la BD compartida)
+
+| ID | Tarea | Archivos | Pruebas primero | Verificación | Cubre | Dep. | Esf. |
+|---|---|---|---|---|---|---|---|
+| T36 | 🤖 **`probar-flujo-hu18.mjs`** (patrón de `probar-flujo-hu15.mjs` y su módulo de seguridad): cuentas desechables, **imágenes sintéticas por código**, abre la final, sube y confirma tomas, registra y retira excepciones, prueba el tope y la sustitución, cierra, prueba el candado (409 y `ES425`), el bypass del admin con motivo, 403 del cliente, 404 del conductor ajeno, la consulta de HU19 (`hu18_comparativo_final`), y el **paso de eliminación de cuenta con una final cerrada (`E60` real)**. Modos `--prueba-en-seco` (solo lectura, **también lista** el paso de eliminación sin ejecutarlo) y `--confirmo`; limpia lo que crea. **No lo ejecuto.** | `backend/scripts/probar-flujo-hu18.mjs`, `backend/scripts/hu18-seguridad.mjs` (+ prueba del módulo de seguridad), script `test:hu18` en `backend/package.json` solo si lo apruebas | El módulo de seguridad se prueba primero: se niega a correr sin `--confirmo`, contra una base que no sea la esperada o con cuentas que no sean desechables | `node --check` y la prueba del módulo de seguridad; revisión de que nada escribe en `--prueba-en-seco` | CA-3, CA-6 a CA-15, CA-17 a CA-19, CA-30 a CA-35, CA-41 | T23, T24 | L |
+| T37 | ⛔ 👤 **Integración en seco:** `npm run test:hu18 -- --prueba-en-seco` (o `node backend/scripts/probar-flujo-hu18.mjs --prueba-en-seco`). **Cómo:** con el backend desplegado (T26) y A y B ejecutadas (T10, T11). **Puerta:** lista los pasos y no escribe nada. | Tú | — | Salida pegada | — | T26, T36 | S |
+| T38 | ⛔ 👤 **Integración real, sin C:** `… -- --confirmo` con cuentas desechables (primero **sin** el paso de eliminación; luego, si estás de acuerdo, con él). Los casos del candado (`ES425`) se saltan o fallan «esperado» porque C aún no está aplicada; el candado del backend (capa 1) sí se prueba. **Puerta:** todo en verde y limpieza hecha. | Tú | — | Salida pegada | CA-3, CA-6 a CA-15, CA-30 a CA-35, CA-41 | T37 | M |
+
+## F7 · Pruebas manuales en Expo Go
+
+| ID | Tarea | Archivos | Pruebas primero | Verificación | Cubre | Dep. | Esf. |
+|---|---|---|---|---|---|---|---|
+| T39 | 🤖 **Redactar la lista de pruebas manuales** (la de abajo, con pasos y resultado esperado) en un archivo propio y la tabla de resultados por plataforma. | `specs/HU18-inspeccion-final/pruebas-manuales.md` | — | Lista M-01 a M-22 completa | CA-3, CA-6, CA-14, CA-15, CA-22, CA-26, CA-28 | T34 | S |
+| T40 | ⛔ 👤 **Ejecutar las pruebas manuales** en iPhone y Android con cuentas y servicio desechables, **después de ejecutar C (T27)**. **Puerta:** M-01 a M-22 en «ok», o lo pendiente documentado. | Tú | — | Tabla de resultados pegada | Todos los M-xx | T27, T39 | L |
+
+### Lista de pruebas manuales (resumen; el detalle va en `pruebas-manuales.md`)
+
+| N.º | Pasos | Resultado esperado |
+|---|---|---|
+| M-01 | Con un servicio en `en_camino_regreso`, abrir la tarjeta del conductor y pulsar «Iniciar inspección final». | Lista de ángulos con los 10 obligatorios marcados y contador de excepciones `0 de 3`. |
+| M-02 | Abrir el ángulo de frente: ver la miniatura de la foto inicial al lado, ampliarla, tomar la foto y confirmarla. | La miniatura se ve y se amplía; la toma pasa a «confirmada»; sin errores. |
+| M-03 | Repetir M-02 con el celular en horizontal. | La guía queda en el panel lateral, sin tapar la silueta ni el obturador. |
+| M-04 | Abrir un ángulo opcional sin foto inicial (por ejemplo baúl). | «Sin foto inicial de este ángulo»; no se exige; no ofrece excepción. |
+| M-05 | Abrir la final de un servicio **sin inspección inicial cerrada** (si hay servicio de prueba). | Se exigen los 10 obligatorios; ninguna miniatura; sin error. |
+| M-06 | En un ángulo exigido, elegir «No puedo tomar esta foto» y un motivo. | Solo los 5 motivos de la lista, sin campo de texto; el ángulo muestra su motivo; contador `1 de 3`. |
+| M-07 | Registrar 3 excepciones y probar una cuarta. | La cuarta se rechaza con mensaje claro (409); el contador queda en `3 de 3`. |
+| M-08 | Retirar una excepción. | El ángulo vuelve a pendiente; el contador baja. |
+| M-09 | Registrar una excepción en un ángulo y después tomar y confirmar una foto en el mismo. | El contador baja (la sustituida ya no cuenta); se puede registrar otra excepción; al cerrar, la excepción sustituida no aparece como activa. |
+| M-10 | Cerrar con ángulos pendientes y luego completos. | Pendientes: no deja cerrar o responde con la lista de faltantes; completos: cierra y aparece «Inspección final completa». |
+| M-11 | Con la final cerrada, intentar repetir una toma, registrar o retirar una excepción. | Mensaje claro de inspección cerrada; nada cambia. |
+| M-12 | En `en_camino_regreso` con la final **sin cerrar**, mirar el botón de entrega. | «Confirmar Entrega del Vehículo» deshabilitado con «Primero cierra la inspección final» y acceso a ella. |
+| M-13 | Con la final cerrada, pulsar «Confirmar Entrega del Vehículo». | Habilitado; el servicio pasa a `vehiculo_entregado`. |
+| M-14 | En la pantalla de entrega, activar modo avión y volver a abrirla. | Botón **deshabilitado** con «No se pudo comprobar la inspección final» y «Reintentar»; al reconectar y reintentar, se habilita si la final está cerrada. |
+| M-15 | En la inspección final, activar modo avión: intentar cerrar y registrar una excepción; subir una foto y reconectar. | Cerrar y excepción muestran el error de conexión y no se encolan; la última vista sigue visible; la foto se reintenta con la misma clave, sin duplicarse. |
+| M-16 | Con la cuenta del cliente dueño del servicio, buscar cualquier acceso a la inspección final. | No hay pantalla ni dato de la final; las rutas responden 403. |
+| M-17 | Con la cuenta de administrador, consultar la final y sus excepciones (por la API o la consulta SQL de telemetría). | Solo lectura; se ve la hora de entrada a `en_camino_regreso`, `cerrada_at` y su diferencia; escribir da 403. |
+| M-18 | Con un servicio en `en_camino_regreso` sin final, el administrador pasa a `vehiculo_entregado` con motivo (≥ 10 caracteres). | Pasa y queda en `historial_estados`; sin motivo falla. |
+| M-19 | Repetir lista, captura, selector de excepción y resumen a ~320 dp y con texto grande. | Nada se desborda, sin `NaN`/`undefined`/`null`, táctiles ≥ 44 dp. |
+| M-20 | **No regresión:** hacer una inspección **inicial** completa, el reporte, la aceptación del cliente y «Llevar al lavadero». | Todo se comporta exactamente como antes. |
+| M-21 | Revisar los textos de la final y el aviso del cliente al llegar a `lavado_terminado`. | Nunca «evidencias del lavado» ni «vehículo terminado» en la final; el aviso dice «Revisa la evidencia del lavado». |
+| M-22 | (Con el script de integración) eliminar la cuenta desechable de un cliente con un servicio entregado y la final cerrada. | La eliminación termina sin error; la final sigue cerrada. |
+
+## F8 · Documentación
+
+| ID | Tarea | Archivos | Pruebas primero | Verificación | Cubre | Dep. | Esf. |
+|---|---|---|---|---|---|---|---|
+| T41 | 🤖 **README de la HU:** qué hace y qué no hace (sin IA, sin km), flujo del conductor, excepciones y tope provisional, candado y bypass del admin (instructivo sin pantalla, con el motivo de ≥ 10 caracteres), consulta de HU19, privacidad y retención pendiente, cómo verificar, riesgo D19 y la consulta de tiempo. | `specs/HU18-inspeccion-final/README.md` | — | Revisión contra requirements | D1 a D21 | T38 | M |
+| T42 | 🤖 **Avisos finales y notas.** Pulir `avisos-equipo.md` (HU09/HU15 por `ES425`; HU17 por el texto; HU33 por el trigger; HU13 por la parametrización) y redactar la **nota para Credilondon y la profesora** (cambio de alcance: sin km ni IA en HU18; lista de motivos y tope provisional por validar). | `specs/HU18-inspeccion-final/avisos-equipo.md`, `specs/HU18-inspeccion-final/nota-credilondon.md` | — | Cada aviso con destinatario, objeto y fecha | RH18-57, RH18-101, D14 | T27 | S |
+| T43 | ⏸ 🤖 **Tarea D14 (diferida): actualizar la fila HU18 de `docs/backlog/product-backlog.md`** (quitar «lectura del kilometraje final» y «la IA elabore el reporte»). **No se hace** hasta que me lo ordenes, después de comunicar a Credilondon y a la profesora. | `docs/backlog/product-backlog.md` | — | La fila ya no menciona km ni IA | RH18-103, CA-29 | T42 + tu OK | S |
+| T44 | 🤖 **Borrador de la descripción del PR** (resumen, riesgos, migraciones y orden, avisos, cómo verificar, lo que no se hizo). **No se abre el PR.** | `specs/HU18-inspeccion-final/pr-descripcion.md` | — | Revisión | — | T41, T42 | S |
+
+## F9 · Verificación final
+
+| ID | Tarea | Archivos | Pruebas primero | Verificación | Cubre | Dep. | Esf. |
+|---|---|---|---|---|---|---|---|
+| T45 | 🤖 **Revisión final** (con tu OK): `tsc`, `vitest` y lint de backend y app **contra la línea base de T01**; las suites de la inicial corridas sin editar (design §10.2); `cuenta.controller.spec.ts` verde; **búsqueda de llaves, URLs y datos personales** en logs y en el diff (`git diff develop…HEAD`); **verificación de que lo inicial no cambió** (diff de `inspecciones.controller.ts`, `abrir/obtener/cerrar-inspeccion.use-case.ts` y de las rutas de la inicial: vacío); lista de archivos de otras HU tocados. | `specs/HU18-inspeccion-final/resultado-verificacion.md` | — | Tabla antes/después sin empeoramiento; diff de la inicial vacío | RNF-04, RNF-05, RH18-60, RH18-87, CA-16, CA-27 | T40, T43 | M |
+| T46 | ⛔ 👤 **Pruebas de cierre:** `npm run test:hu33` (107/107), `test:hu13` (con `VISION_ACTIVA=false`), `test:hu15` y `test:hu09` (si aplican); `prueba-ejecutable.sql` de HU13 y HU15 y sus `B-verificar` sin cambios; `prueba-ejecutable.sql` de HU18 completa. **Puerta:** todo verde. | Tú | — | Salidas pegadas | CA-16, CA-18 a CA-21, CA-40, CA-41 | T45 | M |
+| T47 | ⛔ 👤 **Cierre de la HU:** apruebas el resultado; decides cuándo hacer push y abrir el PR. Hasta entonces, nada sale del equipo local. | Tú | — | Tu OK | — | T46 | — |
+
+---
+
+## Trazabilidad de criterios de aceptación
+
+| CA | Tareas |
+|---|---|
+| 1 Apertura | T05, T07, T19, T23, T36 |
+| 2 Estado inválido | T07, T13, T19 |
+| 3 Captura | T17, T23, T36, T40 (M-02) |
+| 4 Calidad | T17 |
+| 5 Sin IA | T21, T23 |
+| 6 Guía | T22, T31, T36, T40 (M-02, M-04) |
+| 7 Conductor ajeno sin URL | T22, T23, T36 |
+| 8 Excepción y lista cerrada | T05, T06, T07, T12, T15, T20, T31 |
+| 9 Excepción en ángulo no exigido | T07, T20 |
+| 10 Cierre | T06, T07, T21, T36, T40 (M-10) |
+| 11 Cierre con excepciones | T21 |
+| 12 Cierre atómico y concurrente | T06, T07, T14, T21 |
+| 13 Inmutabilidad | T05, T07 |
+| 14 Cliente no ve nada | T19, T23, T32, T36, T40 (M-16) |
+| 15 Vista admin | T19, T23, T36, T40 (M-17) |
+| 16 No regresión de la inicial | T01, T13, T16, T17, T30, T34, T45, T46, T40 (M-20) |
+| 17 Candado en el backend | T24, T36 |
+| 18 ES425 atómico | T25, T27, T46 |
+| 19 Bypass del admin | T25, T27, T36, T40 (M-18) |
+| 20 Idempotencia del motor | T25, T27 |
+| 21 Matriz intacta | T24, T25, T27 |
+| 22 Botón de entrega (falla cerrado) | T28, T29, T33, T40 (M-12, M-13, M-14) |
+| 23 Dato para HU19 | T06, T07 |
+| 24 Texto del aviso | T35, T40 (M-21) |
+| 25 Terminología | T28, T31, T32, T34, T40 (M-21) |
+| 26 Sin conexión | T29, T32, T40 (M-14, M-15) |
+| 27 Logs sin datos personales | T21, T23, T45 |
+| 28 Interfaz | T31, T34, T40 (M-19) |
+| 29 Documentación | T43 (diferida) |
+| 30 Tope (conteo efectivo) | T05, T06, T07 (`E17`), T14, T18, T20, T36 |
+| 31 Tope en el cierre | T06, T07 |
+| 32 No cierra con todo en excepciones | T06, T07, T21 |
+| 33 Retiro sin borrado | T05, T07, T20 |
+| 34 Sustitución por toma | T06, T07, T20, T40 (M-09) |
+| 35 Sin inspección inicial | T06, T07, T18, T22, T40 (M-05) |
+| 36 Tiempo consultable | T04, T18, T40 (M-17) |
+| 37 Sin comparación (bypass) | T06, T07 |
+| 38 Consulta previa | T04, T09 |
+| 39 Motivos | T05, T07, T12 |
+| 40 Inmutabilidad total (D21) | T05, T07 (`E61`–`E63`) |
+| 41 Anonimización con final cerrada | T05, T07 (`E60`), T36, T38, T40 (M-22) |
+
+## Resumen de esfuerzo relativo
+
+| Fase | Tareas | S | M | L |
+|---|---|---|---|---|
+| F0 | T01–T03 | 2 | — | — |
+| F1 | T04–T11 | 4 | 1 | 3 |
+| F2 | T12–T23 | 2 | 7 | 3 |
+| F3 | T24–T27 | 2 | 1 | 1 |
+| F4 | T28–T34 | — | 5 | 2 |
+| F5 | T35 | 1 | — | — |
+| F6 | T36–T38 | 1 | 1 | 1 |
+| F7 | T39–T40 | 1 | — | 1 |
+| F8 | T41–T44 | 3 | 1 | — |
+| F9 | T45–T47 | — | 2 | — |
+
+(47 tareas en total, incluidas las puertas ⛔ y las tareas 👤, que dependen de tu disponibilidad.)
+
+## Definición de «hecha» de una tarea
+
+Pruebas escritas en rojo y luego en verde · `tsc` sin errores nuevos en lo tocado (con tu OK para correrlo) · las suites de la inicial relacionadas, verdes y **sin editar** · un commit local con el mensaje indicado · tarea marcada en este archivo · si toca un objeto compartido, su aviso ya está redactado (T02).
+
+**Detenido. Espero tu aprobación de `tasks.md` antes de la Fase 4.**
