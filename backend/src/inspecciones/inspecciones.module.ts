@@ -22,6 +22,7 @@ import { RevisorContenidoVision } from './infrastructure/revisor-contenido-visio
 import { SupabaseAlmacenFotos } from './infrastructure/supabase-almacen-fotos.js';
 import { SupabaseInspeccionesRepositorio } from './infrastructure/supabase-inspecciones.repositorio.js';
 import { ValidadorCalidadEnTrabajador } from './infrastructure/validador-calidad-en-trabajador.js';
+import { PrecondicionInspeccionFinalCerrada } from './infrastructure/precondicion-inspeccion-final-cerrada.js';
 import { InspeccionFinalController } from './presentation/inspeccion-final.controller.js';
 import { InspeccionesController } from './presentation/inspecciones.controller.js';
 
@@ -29,6 +30,8 @@ import { InspeccionesController } from './presentation/inspecciones.controller.j
 @Module({
   imports: [ConfigModule],
   controllers: [InspeccionesController, InspeccionFinalController],
+  // HU18: la precondición del candado hacia `vehiculo_entregado` la consume ServiciosModule (HU09), como la de HU15.
+  exports: [PrecondicionInspeccionFinalCerrada],
   providers: [
     { provide: InspeccionesRepositorio, useClass: SupabaseInspeccionesRepositorio },
     { provide: AlmacenFotos, useClass: SupabaseAlmacenFotos },
@@ -74,6 +77,7 @@ import { InspeccionesController } from './presentation/inspecciones.controller.j
     RegistrarExcepcionUseCase,
     RetirarExcepcionUseCase,
     ObtenerFotoInicialGuiaUseCase,
+    { provide: PrecondicionInspeccionFinalCerrada, useFactory: (repositorio: InspeccionesRepositorio) => new PrecondicionInspeccionFinalCerrada(repositorio), inject: [InspeccionesRepositorio] },
     { provide: CerrarInspeccionFinalUseCase, useFactory: (repositorio: InspeccionesRepositorio) => new CerrarInspeccionFinalUseCase(repositorio), inject: [InspeccionesRepositorio] },
   ],
 })

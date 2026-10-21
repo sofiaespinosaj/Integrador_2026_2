@@ -12,6 +12,8 @@ export const MSG_CONDUCTOR_SOLO_AL_ASIGNAR = 'El conductor solo se indica al asi
 export const MSG_NO_SE_PUDO_CAMBIAR = 'No se pudo cambiar el estado';
 // HU15: el conductor no lleva el vehículo al lavadero sin un reporte de estado inicial aceptado por el cliente (ES424 de la base y la precondición).
 export const MSG_REPORTE_NO_ACEPTADO = 'Falta que el cliente acepte el reporte de estado inicial';
+// HU18: el conductor no entrega el vehículo sin la inspección final cerrada (ES425 de la base y la precondición).
+export const MSG_INSPECCION_FINAL_NO_CERRADA = 'Falta cerrar la inspección final del vehículo';
 
 // Por el `hint` que devuelve la base en ES423.
 export const MSG_CONDUCTOR: Record<string, string> = {

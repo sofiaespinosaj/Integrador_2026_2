@@ -20,6 +20,7 @@ import {
   MSG_ESTADO_CAMBIO,
   MSG_MOTIVO_OBLIGATORIO,
   MSG_NO_SE_PUDO_CAMBIAR,
+  MSG_INSPECCION_FINAL_NO_CERRADA,
   MSG_REPORTE_NO_ACEPTADO,
   MSG_SERVICIO_NO_ENCONTRADO,
   MSG_SIN_PERMISO,
@@ -87,6 +88,8 @@ export class SupabaseMotorEstadosGateway extends MotorEstadosGateway {
         return new ConflictException(MSG_CONDUCTOR[error.hint ?? ''] ?? MSG_CONDUCTOR_NO_APTO);
       case 'ES424': // HU15: el conductor no lleva el vehículo al lavadero sin un reporte aceptado (migración C)
         return new ConflictException(MSG_REPORTE_NO_ACEPTADO);
+      case 'ES425': // HU18: el conductor no entrega el vehículo sin la inspección final cerrada (migración C)
+        return new ConflictException(MSG_INSPECCION_FINAL_NO_CERRADA);
       case 'ES400':
         // Rol no válido, o un «admin» que no existe en `administradores`: se trata como falta de permiso.
         if (error.hint === 'rol') return new ForbiddenException(MSG_SIN_PERMISO);
