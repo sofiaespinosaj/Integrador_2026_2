@@ -20,6 +20,8 @@ ARCHIVOS = sorted(
     [RAIZ / 'supabase/migrations/20261021000000_hu18_a_excepciones.sql', RAIZ / 'supabase/migrations/20261021000100_hu18_b_funciones.sql']
     + list((RAIZ / 'specs/HU18-inspeccion-final/sql').glob('*.sql'))
     + list((RAIZ / 'specs/HU18-inspeccion-final/consultas').glob('*.sql'))
+    + [RAIZ / 'supabase/migrations/20261021000150_hu33_c_quitar_fk_lavaderos.sql', RAIZ / 'specs/HU33-eliminacion-cuenta/sql/verificar-lavaderos-solo-lectura.sql',
+       RAIZ / 'specs/HU33-eliminacion-cuenta/sql/reversas/lavaderos-reversa.sql']
     + ([RAIZ / 'supabase/migrations/20261021000200_hu18_c_candado_es425.sql'] if (RAIZ / 'supabase/migrations/20261021000200_hu18_c_candado_es425.sql').exists() else [])
 )
 

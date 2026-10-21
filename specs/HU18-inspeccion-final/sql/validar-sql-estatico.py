@@ -20,8 +20,12 @@ ARCHIVOS = [
     'supabase/migrations/20261021000200_hu18_c_candado_es425.sql',
     'specs/HU18-inspeccion-final/sql/C-verificar.sql',
     'specs/HU18-inspeccion-final/sql/C-reversa.sql',
+    # Corrección de HU33 (no es de HU18, pero se valida igual): quitar la FK lavaderos.usuario_id.
+    'supabase/migrations/20261021000150_hu33_c_quitar_fk_lavaderos.sql',
+    'specs/HU33-eliminacion-cuenta/sql/verificar-lavaderos-solo-lectura.sql',
+    'specs/HU33-eliminacion-cuenta/sql/reversas/lavaderos-reversa.sql',
 ]
-SOLO_LECTURA = {'A-verificar.sql', 'B-verificar.sql', 'C-verificar.sql', '00-previas-solo-lectura.sql', '01-telemetria.sql', '02-diagnostico-esquema-hu33.sql'}
+SOLO_LECTURA = {'A-verificar.sql', 'B-verificar.sql', 'C-verificar.sql', '00-previas-solo-lectura.sql', '01-telemetria.sql', '02-diagnostico-esquema-hu33.sql', 'verificar-lavaderos-solo-lectura.sql'}
 errores = []
 
 
