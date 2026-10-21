@@ -15,6 +15,29 @@
 --   · Se corre en el SQL Editor (rol postgres): el candado de HU09 solo frena a los usuarios de la app, no a esta sesión.
 --   · El servicio queda marcado con la dirección «Servicio de prueba HU18» (así lo reconoce la limpieza).
 --
+-- Columnas que usa el INSERT y dónde constan (verificado contra el repo; las tablas base `servicios`, `tipos_lavado` y `vehiculos` NO las crea
+-- ninguna migración del repo: vienen de antes y las migraciones solo las alteran, así que el esquema base consta en el diagnóstico de HU06,
+-- verificado contra la base el 2026-10-04):
+--   · servicios.cliente_id, vehiculo_id, tipo_lavado_id, fecha_hora_recogida, direccion_recogida, latitud_recogida, longitud_recogida,
+--     direccion_entrega, latitud_entrega, longitud_entrega: NOT NULL sin valor por defecto (specs/HU06-solicitud-servicio/diagnostico.md:149-160;
+--     lat/long double precision, fecha timestamptz). Por eso el INSERT las da todas. Ningún CHECK sobre ellas (ídem:179).
+--   · servicios.conductor_id y lavadero_id: NULL permitidos, FK a conductores y lavaderos (ídem:151-152). lavadero_id NO lo crea ninguna migración
+--     del repo (la `lavadero_id` de supabase/migrations/20261015000000_hu37_catalogo_lavaderos.sql:30 es de tipos_lavado); si faltara, quita esa columna.
+--   · servicios.estado: tipo estado_servicio de 12 valores, con 'en_camino_regreso' en la posición 9
+--     (supabase/migrations/20261007130100_hu09_b_transicion.sql:31-35); por defecto 'solicitado'.
+--   · servicios.precio: NOT NULL sin default, lo fija el trigger BEFORE INSERT fijar_precio_servicio con el precio del tipo de lavado ACTIVO
+--     (ídem:161 y 176): por eso el INSERT elige `tipos_lavado.activo` (columna usada en supabase/migrations/20261005000100_hu05_tipos_lavado_pruebas.sql:28
+--     y 20261015000000_hu37_catalogo_lavaderos.sql:84). Un tipo inactivo haría fallar el INSERT.
+--   · Triggers BEFORE INSERT de servicios que SÍ intervienen: servicios_proteger_alta (HU09-C, supabase/migrations/20261007130300_hu09_c_candado.sql:94-95;
+--     prohíbe estado distinto de «solicitado» o conductor_id SOLO a usuarios de la app: la sesión del SQL Editor, rol postgres, no está sujeta) y
+--     servicios_proteger_monto (HU29-A, 20261011000000_hu29_a_parametros_y_monto.sql:94-96; el INSERT deja monto_cobro_desplazamiento en NULL, que sí admite).
+--   · vehiculos.cliente_id y vehiculos.placa: la política de lectura usa cliente_id (supabase/migrations/20261005000000_hu05_vehiculos_select.sql:29) y la
+--     lista de columnas de HU33 lo confirma (20261006000000_hu33_a_cuenta.sql:36); placa es varchar(7) NOT NULL (20261003000000_hu03_vehiculos.sql:29).
+--     (El create table de HU03 solo trae user_id: la columna cliente_id llegó después, fuera de ese archivo.)
+--   · inspecciones (servicio_id, tipo; estado por defecto 'en_curso') e inspeccion_fotos (inspeccion_id, angulo, intento, estado, foto_url, metricas,
+--     aceptable, problemas, con_advertencias): supabase/migrations/20261013000000_hu13_a_esquema_inspeccion.sql:36-75; al confirmar exige confirmada_por
+--     (ídem:89-92) y al cerrar exige cerrada_por (ídem:48-51); version_plantilla es NULL o >= 1 (ídem:52-55).
+--
 -- Cómo usarlo:
 --   1. PASO 1 (solo lectura): elige la inspección ORIGEN (cerrada, con las 10 obligatorias confirmadas, ojalá también «asientos») y el cliente
 --      y el conductor de prueba. Pega los uuid donde dice PEGA-AQUI-…
