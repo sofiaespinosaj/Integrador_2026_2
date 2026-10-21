@@ -1,8 +1,8 @@
 -- ============================================================
 -- HU18 · PRUEBA EJECUTABLE — BEGIN … ROLLBACK, sin datos personales y sin dejar ningún cambio   (NO EJECUTADA — la ejecuta Sofía)
 --
--- Cuándo: después de las migraciones A y B (casos E01–E72). Los casos del candado ES425 (E40–E47) se añaden en la tarea T25, junto
--- a la migración C. Antes de aplicar C, esos casos no existen en este archivo.
+-- Cuándo: después de las migraciones A y B (casos E01–E72). Los casos del candado ES425 (E40–E47) solo valen con la migración C aplicada;
+-- antes salen «omitida: migración C sin aplicar» (como C01–C03 de HU15), y son un resultado válido.
 -- Qué usa: UN servicio SIN ninguna inspección (y, si existe, un SEGUNDO servicio sin inspección para E55/E56), su conductor, otro
 -- conductor, su cliente y un administrador, que YA existen. Solo lee sus ids dentro de la función y NO los devuelve. Todo lo que
 -- crea (inspecciones inicial y final, fotos, excepciones) y los DELETE de la prueba de cascada corren dentro de UNA transacción
@@ -19,6 +19,9 @@
 --             registrar una excepción, confirmar una toma en ese ángulo y poder registrar otra sin superar el tope)
 --   E24–E25   cierre: tope inválido; más activas efectivas que el tope no cierra
 --   E26–E28   retirar (no borra, idempotente, inexistente, volver a registrar), datos fijos, sin DELETE ni TRUNCATE
+--   E40–E47   candado ES425 (migración C): el conductor sin final cerrada → ES425; admin sin motivo → ES400 y con motivo pasa y queda en el
+--             historial; el conductor con la final cerrada pasa y repetir es «idempotente»; el conductor hacia otros destinos no se afecta; matriz
+--             de 86 filas con el mismo hash; la función sigue ejecutable solo por service_role
 --   E54       comparativo para HU19: cero filas sin final cerrada
 --   E20–E23   cierre: faltan sin efectos; cierra con actor, hora y versión; sustituidas quedan retiradas; pendientes descartadas;
 --             idempotente
@@ -123,6 +126,28 @@ begin
   end loop;
 end $f$;
 
+-- Llama al motor de HU09 (cambiar_estado_servicio) con textos para los estados. Devuelve su jsonb o lanza su error.
+create function pg_temp.mover(p_serv uuid, p_esp text, p_dest text, p_actor uuid, p_rol text, p_motivo text default null) returns jsonb
+language sql as $f$
+  select public.cambiar_estado_servicio(p_serv, p_esp::estado_servicio, p_dest::estado_servicio, p_actor, p_rol, p_motivo, null)
+$f$;
+
+-- Devuelve el SQLSTATE y el hint (separados por «|») con los que falla una llamada al motor, o 'OK' si no falla. Todo se revierte.
+create function pg_temp.codigo_y_hint(p_sql text) returns text
+language plpgsql as $f$
+declare
+  v_state text;
+  v_hint  text;
+begin
+  begin
+    execute p_sql;
+    raise exception 'revertir' using errcode = 'ES999';
+  exception when others then
+    get stacked diagnostics v_state = returned_sqlstate, v_hint = pg_exception_hint;
+    return case when v_state = 'ES999' then 'OK' else v_state || '|' || coalesce(v_hint, '') end;
+  end;
+end $f$;
+
 create function pg_temp.probar() returns jsonb
 language plpgsql as $f$
 declare
@@ -143,6 +168,7 @@ declare
   v_exc_li   uuid;
   v_exc_ld   uuid;
   v_prep     boolean := false;
+  v_c        boolean := false;
   v_sol      uuid := gen_random_uuid();
   v_exc_tra  uuid;
   v_ang      text;
@@ -250,6 +276,43 @@ begin
        and (select count(*) from inspeccion_excepciones e where e.inspeccion_id = v_fin and e.estado = 'activa') = 4
        and pg_temp.codigo(format('select pg_temp.reg(%L, %L, %L, %L)', v_fin, 'lateral_derecho', 'acceso_bloqueado', v_cond_u)) = 'H1805');
 
+    -- ---- E40–E42, E46 · candado ES425 con la final SIN cerrar (solo con la migración C aplicada) -------------------------------------------------
+    -- Se deja el servicio en en_camino_regreso con un UPDATE de la sesión (no pasa por el motor ni por el candado de HU09, que solo frena a la app).
+    v_c := exists (select 1 from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname = 'cambiar_estado_servicio'
+                    and position('ES425' in p.prosrc) > 0);
+    if not v_c then
+      foreach v_ang in array array['E40_conductor_sin_final_cerrada_es425', 'E41_admin_sin_motivo_es400', 'E42_admin_con_motivo_pasa_y_queda_en_historial',
+                                   'E43_conductor_con_final_cerrada_pasa', 'E44_repetir_la_transicion_es_idempotente', 'E45_matriz_intacta_86_filas_y_hash',
+                                   'E46_conductor_otros_destinos_no_se_afecta', 'E47_funcion_solo_service_role_y_con_es424_y_es425'] loop
+        r := r || jsonb_build_object(v_ang, 'omitida: migración C sin aplicar');
+      end loop;
+    else
+      update servicios set estado = 'en_camino_regreso' where id = v_serv;
+      r := r || jsonb_build_object('E40_conductor_sin_final_cerrada_es425',
+             pg_temp.codigo_y_hint(format('select pg_temp.mover(%L, %L, %L, %L, %L)', v_serv, 'en_camino_regreso', 'vehiculo_entregado', v_cond_u, 'conductor'))
+               = 'ES425|inspeccion_final_no_cerrada'
+         and (select s.estado::text from servicios s where s.id = v_serv) = 'en_camino_regreso');
+      if v_adm_u is null then
+        r := r || jsonb_build_object('E41_admin_sin_motivo_es400', 'omitida: no hay un administrador');
+        r := r || jsonb_build_object('E42_admin_con_motivo_pasa_y_queda_en_historial', 'omitida: no hay un administrador');
+      else
+        r := r || jsonb_build_object('E41_admin_sin_motivo_es400',
+               pg_temp.codigo_y_hint(format('select pg_temp.mover(%L, %L, %L, %L, %L)', v_serv, 'en_camino_regreso', 'vehiculo_entregado', v_adm_u, 'admin'))
+                 = 'ES400|motivo');
+        x := pg_temp.mover(v_serv, 'en_camino_regreso', 'vehiculo_entregado', v_adm_u, 'admin', 'Entrega autorizada sin inspección final por una falla del teléfono');
+        r := r || jsonb_build_object('E42_admin_con_motivo_pasa_y_queda_en_historial',
+               x ->> 'resultado' = 'cambiado'
+           and exists (select 1 from historial_estados h where h.servicio_id = v_serv and h.estado::text = 'vehiculo_entregado'
+                        and h.rol = 'admin' and h.actor = v_adm_u and h.motivo is not null));
+        update servicios set estado = 'en_camino_regreso' where id = v_serv;
+      end if;
+      -- E46: el candado solo mira vehiculo_entregado; el conductor sigue pasando de lavado_terminado a en_camino_regreso sin final cerrada.
+      update servicios set estado = 'lavado_terminado' where id = v_serv;
+      x := pg_temp.mover(v_serv, 'lavado_terminado', 'en_camino_regreso', v_cond_u, 'conductor');
+      r := r || jsonb_build_object('E46_conductor_otros_destinos_no_se_afecta', x ->> 'resultado' = 'cambiado');
+      update servicios set estado = 'en_camino_regreso' where id = v_serv;
+    end if;
+
     -- ---- E24–E25 · el cierre y el tope -----------------------------------------------------------------------------------------
     r := r || jsonb_build_object('E24_cierre_tope_invalido',
            pg_temp.codigo(format('select pg_temp.cer(%L, %L, 10)', v_fin, v_cond_u)) = 'P0001'
@@ -326,6 +389,26 @@ begin
               from inspecciones i where i.id = v_fin));
     y := pg_temp.cer(v_fin, v_cond_u);
     r := r || jsonb_build_object('E22_cierre_idempotente', y ->> 'cerrada' = 'true' and y ->> 'repetida' = 'true');
+
+    -- ---- E43–E45, E47 · candado ES425 con la final CERRADA ---------------------------------------------------------------------------------------
+    if v_c then
+      update servicios set estado = 'en_camino_regreso' where id = v_serv;
+      x := pg_temp.mover(v_serv, 'en_camino_regreso', 'vehiculo_entregado', v_cond_u, 'conductor');
+      r := r || jsonb_build_object('E43_conductor_con_final_cerrada_pasa', x ->> 'resultado' = 'cambiado' and x ->> 'estado' = 'vehiculo_entregado');
+      -- Repetir la misma transición (reintento) es «idempotente». Con la final cerrada el bloque ES425 no estorba.
+      y := pg_temp.mover(v_serv, 'en_camino_regreso', 'vehiculo_entregado', v_cond_u, 'conductor');
+      r := r || jsonb_build_object('E44_repetir_la_transicion_es_idempotente', y ->> 'resultado' = 'idempotente');
+      r := r || jsonb_build_object('E45_matriz_intacta_86_filas_y_hash',
+             (select count(*) = 86 from public.transiciones_estado)
+         and (select md5(string_agg(t.origen::text || '>' || t.destino::text || ':' || t.rol || ':' || t.requiere_motivo::text, ','
+                                    order by t.origen, t.destino, t.rol collate "C")) = 'b4ec1fd26c3f510886b1175a90ef7af2' from public.transiciones_estado t));
+      r := r || jsonb_build_object('E47_funcion_solo_service_role_y_con_es424_y_es425',
+             (select p.prosecdef and position('ES424' in p.prosrc) > 0 and position('ES425' in p.prosrc) > 0
+                     and has_function_privilege('service_role', p.oid, 'execute')
+                     and not has_function_privilege('anon', p.oid, 'execute')
+                     and not has_function_privilege('authenticated', p.oid, 'execute')
+                from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname = 'cambiar_estado_servicio'));
+    end if;
 
     -- ---- E30–E34 · la final cerrada no se modifica ----------------------------------------------------------------------------------
     r := r || jsonb_build_object('E30_fotos_cerradas_no_cambian',
@@ -532,6 +615,14 @@ with e as (
     'E15_tope_invalido',
     'E16_tope_de_excepciones',
     'E17_conteo_efectivo_toma_confirmada_libera_cupo',
+    'E40_conductor_sin_final_cerrada_es425',
+    'E41_admin_sin_motivo_es400',
+    'E42_admin_con_motivo_pasa_y_queda_en_historial',
+    'E43_conductor_con_final_cerrada_pasa',
+    'E44_repetir_la_transicion_es_idempotente',
+    'E45_matriz_intacta_86_filas_y_hash',
+    'E46_conductor_otros_destinos_no_se_afecta',
+    'E47_funcion_solo_service_role_y_con_es424_y_es425',
     'E24_cierre_tope_invalido',
     'E25_cierre_falla_con_mas_activas_que_el_tope',
     'E26_retirar_no_borra',

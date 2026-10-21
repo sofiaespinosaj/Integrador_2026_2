@@ -16,8 +16,12 @@ ARCHIVOS = [
     'specs/HU18-inspeccion-final/sql/limpiar-pruebas-hu18.sql',
     'specs/HU18-inspeccion-final/consultas/00-previas-solo-lectura.sql',
     'specs/HU18-inspeccion-final/consultas/01-telemetria.sql',
+    'specs/HU18-inspeccion-final/consultas/02-diagnostico-esquema-hu33.sql',
+    'supabase/migrations/20261021000200_hu18_c_candado_es425.sql',
+    'specs/HU18-inspeccion-final/sql/C-verificar.sql',
+    'specs/HU18-inspeccion-final/sql/C-reversa.sql',
 ]
-SOLO_LECTURA = {'A-verificar.sql', 'B-verificar.sql', '00-previas-solo-lectura.sql', '01-telemetria.sql'}
+SOLO_LECTURA = {'A-verificar.sql', 'B-verificar.sql', 'C-verificar.sql', '00-previas-solo-lectura.sql', '01-telemetria.sql', '02-diagnostico-esquema-hu33.sql'}
 errores = []
 
 
@@ -93,7 +97,7 @@ for rel in ARCHIVOS:
         for m in re.finditer(r'\bdrop\s+(trigger|policy|function|index)\b[^;]*;', top):
             if 'hu18' not in m.group(0) and 'conductor_asignado_ve_excepciones' not in m.group(0) and 'admin_ve_excepciones' not in m.group(0):
                 errores.append(f'{nombre}: DROP sobre un objeto que no es de HU18: {m.group(0)[:80]}')
-        if 'cambiar_estado_servicio' in top or 'anonimizar_cuenta' in top and 'create' in top:
+        if ('hu18_a_' in rel or 'hu18_b_' in rel) and ('cambiar_estado_servicio' in top or 'anonimizar_cuenta' in top and 'create' in top):
             errores.append(f'{nombre}: toca un objeto compartido (no debería en A ni B)')
 
 # Coherencia entre archivos: los motivos del CHECK, de la función y de la prueba son los mismos cinco.
@@ -123,6 +127,39 @@ for k in sorted(declaradas - asignadas):
     errores.append(f'prueba-ejecutable.sql: la clave {k} está en la lista pero no se asigna')
 for k in sorted(asignadas - declaradas):
     errores.append(f'prueba-ejecutable.sql: la clave {k} se asigna pero no está en la lista')
+
+# Migración C: el md5 declarado coincide con el del cuerpo que se escribe (y la reversa restaura el de HU15-C); el nuevo solo añade el bloque ES425.
+import hashlib
+CR = chr(13)
+
+
+def cuerpo(rel):
+    t = (RAIZ / rel).read_text(encoding='utf-8')
+    m = re.search(r"as \$function\$(.*?)\$function\$;", t, flags=re.S)
+    return t, m.group(1)
+
+
+md5 = lambda x: hashlib.md5(x.replace(CR, '').encode('utf-8')).hexdigest()
+MD5_15C = '665474b64b768d8cf14ca31db1d02ed2'
+tc, cc = cuerpo('supabase/migrations/20261021000200_hu18_c_candado_es425.sql')
+tr, cr = cuerpo('specs/HU18-inspeccion-final/sql/C-reversa.sql')
+tv = (RAIZ / 'specs/HU18-inspeccion-final/sql/C-verificar.sql').read_text(encoding='utf-8')
+if md5(cr) != MD5_15C:
+    errores.append('C-reversa.sql: el cuerpo que restaura no tiene el md5 de HU15-C ' + MD5_15C)
+nuevo = md5(cc)
+for nombre, texto in (('migración C', tc), ('C-reversa.sql', tr), ('C-verificar.sql', tv)):
+    if nuevo not in texto:
+        errores.append(nombre + ': no declara el md5 del cuerpo nuevo ' + nuevo)
+if MD5_15C not in tc:
+    errores.append('migración C: la guardia no admite el md5 de HU15-C')
+previa = re.sub(r"--[^\n]*", '', tc.split('create or replace function', 1)[0]).replace('pg_proc', '')
+if 'servicios' in previa:
+    errores.append('migración C: la guardia previa menciona servicios (no debe fallar por servicios en en_camino_regreso)')
+if cc.count("errcode = 'ES425'") != 1 or cr.count('ES425') != 0:
+    errores.append('migración C / reversa: ES425 debe estar una vez en la migración y ninguna en la reversa')
+# El cuerpo nuevo es el de HU15-C más EXACTAMENTE el bloque ES425, delante de `if v_asignacion`.
+if cc.replace(cc[cc.index('    -- HU18: el CONDUCTOR'):cc.index('    if v_asignacion then')], '', 1) != cr:
+    errores.append('migración C: quitar el bloque ES425 no devuelve el cuerpo de HU15-C')
 
 if errores:
     print('HAY PROBLEMAS:')

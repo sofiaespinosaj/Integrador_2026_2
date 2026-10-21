@@ -10,6 +10,7 @@ Qué hace por archivo: (1) parse_sql del archivo completo; (2) para cada CREATE 
 bloque DO, parse_plpgsql del cuerpo envuelto en una función. Informa OK o el error con línea y columna. No valida nombres de tablas ni de
 columnas (eso solo lo hace la base al ejecutar)."""
 import pathlib
+import re
 import sys
 
 import pglast
@@ -73,6 +74,15 @@ for ruta in ARCHIVOS:
             try:
                 pglast.parse_plpgsql(trozo)
             except pglast.parser.ParseError as e:
+                # Limitación del analizador de PL/pgSQL de pglast: no resuelve los tipos enum (estado_servicio) y trata esas variables como
+                # «record». Ya rechaza el cuerpo ORIGINAL de HU09/HU15-C (cambiar_estado_servicio). Para esa función se vuelve a analizar con el
+                # enum sustituido por text: valida el resto del cuerpo, incluido el bloque ES425.
+                if 'record variable cannot be part of multiple-item INTO list' in str(e) and 'estado_servicio' in trozo:
+                    try:
+                        pglast.parse_plpgsql(re.sub(r'\bestado_servicio\b', 'text', trozo))
+                        continue
+                    except pglast.parser.ParseError as e2:
+                        e = e2
                 fallos.append('plpgsql (función): ' + error(texto, e, inicio))
         elif tipo == 'DoStmt':
             cuerpo = cuerpo_do(raw.stmt)
