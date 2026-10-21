@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import type { TipoInspeccion } from '../domain/tipo-inspeccion.js';
 import { LIMITES_INSPECCION } from '../domain/umbrales-calidad.js';
 import { cargarServicioAutorizado, cargarTomaDelServicio, type Actor } from './acceso.js';
 import { AlmacenFotos } from './almacen-fotos.js';
@@ -16,9 +17,9 @@ export class ObtenerUrlFotoUseCase {
     private readonly almacen: AlmacenFotos,
   ) {}
 
-  async execute(actor: Actor, servicioId: string, fotoId: string): Promise<{ url: string; expiraEnSegundos: number }> {
+  async execute(actor: Actor, servicioId: string, fotoId: string, tipo: TipoInspeccion = 'inicial'): Promise<{ url: string; expiraEnSegundos: number }> {
     await cargarServicioAutorizado(this.repositorio, actor, servicioId, false);
-    const { toma } = await cargarTomaDelServicio(this.repositorio, servicioId, fotoId);
+    const { toma } = await cargarTomaDelServicio(this.repositorio, servicioId, fotoId, tipo);
     try {
       const url = await this.almacen.firmar(toma.ruta, LIMITES_INSPECCION.vigenciaUrlSegundos);
       return { url, expiraEnSegundos: LIMITES_INSPECCION.vigenciaUrlSegundos };

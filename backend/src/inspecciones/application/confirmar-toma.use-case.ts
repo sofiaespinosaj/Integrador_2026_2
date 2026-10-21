@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { decidirConfirmar, tieneAdvertencias } from '../domain/reglas-captura.js';
-import { cargarServicioAutorizado, cargarTomaDelServicio, type Actor } from './acceso.js';
-import { ErrorInspeccion } from './errores-inspeccion.js';
+import { CONTEXTO_INSPECCION, type TipoInspeccion } from '../domain/tipo-inspeccion.js';
+import { cargarServicioAutorizado, cargarTomaDelServicio, exigir, type Actor } from './acceso.js';
 import { InspeccionesRepositorio } from './inspecciones.repositorio.js';
 import { vistaToma, type VistaToma } from './vista-inspeccion.js';
 
@@ -14,12 +14,13 @@ import { vistaToma, type VistaToma } from './vista-inspeccion.js';
 export class ConfirmarTomaUseCase {
   constructor(private readonly repositorio: InspeccionesRepositorio) {}
 
-  async execute(actor: Actor, servicioId: string, fotoId: string, aceptoAdvertencias: boolean): Promise<{ foto: VistaToma }> {
+  // HU18: `tipo` (por defecto la inicial) elige la inspección de la toma y el estado del servicio en el que se puede confirmar.
+  async execute(actor: Actor, servicioId: string, fotoId: string, aceptoAdvertencias: boolean, tipo: TipoInspeccion = 'inicial'): Promise<{ foto: VistaToma }> {
     const servicio = await cargarServicioAutorizado(this.repositorio, actor, servicioId, true);
-    const { inspeccion, toma } = await cargarTomaDelServicio(this.repositorio, servicioId, fotoId);
+    const { inspeccion, toma } = await cargarTomaDelServicio(this.repositorio, servicioId, fotoId, tipo);
 
-    const decision = decidirConfirmar(toma, aceptoAdvertencias, servicio.estado, inspeccion.estado);
-    if (!decision.permitido) throw new ErrorInspeccion(decision.codigo);
+    const decision = decidirConfirmar(toma, aceptoAdvertencias, servicio.estado, inspeccion.estado, CONTEXTO_INSPECCION[tipo].estadoServicioCaptura);
+    exigir(decision, tipo);
     if ('idempotente' in decision) return { foto: vistaToma(toma) };
 
     const confirmada = await this.repositorio.confirmarToma(toma.id, actor.userId, tieneAdvertencias(toma));
