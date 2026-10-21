@@ -1,6 +1,15 @@
 # HU18 — Tareas (Fase 3)
 
-**Estado:** borrador para tu aprobación. **No se escribe código ni se ejecuta nada hasta que apruebes este archivo (Fase 4).** Cubre [requirements.md](requirements.md) v3 (`RH18-xx`, `RNF-xx`, `CA-xx`, D1–D21) y [design.md](design.md) v2 (§). Rama: `feature/HU18-fotos-finales`.
+**Versión:** 2 (2026-10-21)
+
+### Registro de cambios
+
+| Versión | Cambios |
+|---|---|
+| 1 | Primera versión: 47 tareas en F0–F9, trazabilidad CA-1 a CA-41. |
+| 2 | Aprobada con ajustes. (1) La **nota para Credilondon y la profesora** pasa de T42 a F0 como **T02b**, sin dependencia de C; debe estar redactada antes de T09. T42 conserva solo el pulido de `avisos-equipo.md`. (2) Nueva **T39b «preparación del servicio de prueba»**: cómo conseguir un servicio en `en_camino_regreso` con inspección inicial cerrada y fotos reales, evaluando las dos opciones; `crear-servicio-prueba-final.sql` (T07) debe producir ese estado si es posible. (3) **`E60` y el paso de eliminación de cuenta pasan a ser obligatorios antes de T27**; T38 ya no los trata como opcionales. (4) T36 anota que el script puede reducirse a lo esencial si el tiempo aprieta, y que lo decide Sofía. Total: 49 tareas. |
+
+**Estado:** aprobada con ajustes (v2). **Fase 4 en curso hasta la puerta T09** (T01 a T08; T03 es tu aprobación y T09–T11 las ejecutas tú). Cubre [requirements.md](requirements.md) v3 (`RH18-xx`, `RNF-xx`, `CA-xx`, D1–D21) y [design.md](design.md) v2 (§). Rama: `feature/HU18-fotos-finales`.
 
 ## Reglas que rigen todas las tareas
 
@@ -25,20 +34,20 @@ El orden sugerido (F0 a F9) se mantiene, con tres ajustes:
 2. **La ejecución de C (T27) se hace después de la integración de F6** (T37–T38), no justo después de desplegar. Es el mismo orden que en HU15 (integración antes de C): C cambia una función compartida de HU09 y debe ir **de última**, con el backend desplegado y la integración ya verde. Por eso T27 está en F3 por tema pero depende de T38.
 3. **Los casos SQL del candado (`E40`–`E47`) se escriben en T25**, junto a la migración C, y no en T07: antes de aplicar C esos casos dicen «omitida» (como `C01`–`C03` de HU15).
 
-**Orden real de ejecución del SQL y puertas:** T04 consulta previa → T09 aviso A+B y consulta → **T10 A** → **T11 B + prueba ejecutable** → (código T12–T35) → **T26 backend desplegado y avisos** → T36–T38 integración → **T27 C, de última** → T40 pruebas manuales.
+**Orden real de ejecución del SQL y puertas:** T02b nota lista → T04 consulta previa → T09 aviso A+B y consulta → **T10 A** → **T11 B + prueba ejecutable** → (código T12–T35) → **T26 backend desplegado y avisos** → T36–T38 integración → **T27 C, de última** → T40 pruebas manuales.
 
 ## Línea base (F0)
 
-Se rellena en T01 con lo que se **mida** (no se da ninguna cifra de antemano). Referencia de la línea de HU15 al cerrar: tsc backend y app en 0 errores, lint backend y app en 0 problemas; las pruebas variaron con las HU siguientes, por eso se vuelve a medir.
+Medida el 2026-10-21 (T01) sobre la rama `feature/HU18-fotos-finales`, que equivale a `develop` (`3e1c87b`) más solo specs. Se usaron los binarios locales (`node_modules/.bin/tsc`, `vitest`, `oxlint`, `expo lint`) con Node 22.19 y npm 10.9.3; no se instaló nada ni se tocó `node_modules`, `package.json` ni `package-lock.json`. Ninguna orden escribe en la base ni en Storage. Los mensajes `ERROR` que salen en las pruebas del backend son registros esperados de pruebas de error, no fallos. Referencia de la línea de HU15 al cerrar: tsc backend y app en 0 errores, lint backend y app en 0 problemas; las pruebas variaron con las HU siguientes, por eso se vuelve a medir.
 
 | Qué | Comando | Resultado en `develop` (`3e1c87b`) |
 |---|---|---|
-| `tsc` backend | `npx tsc --noEmit -p tsconfig.json` (en `backend/`) | *pendiente (T01)* |
-| `tsc` app | `npx tsc --noEmit` (en `frontend/`) | *pendiente (T01)* |
-| Pruebas backend | `npx vitest run` (en `backend/`) | *pendiente (T01)* |
-| Pruebas app | `npx vitest run` (en `frontend/`) | *pendiente (T01)* |
-| Lint backend | `npx oxlint src/ test/` (en `backend/`) | *pendiente (T01)* |
-| Lint app | `npm run lint` (en `frontend/`) | *pendiente (T01)* |
+| `tsc` backend | `npx tsc --noEmit -p tsconfig.json` (en `backend/`) | **0 errores** |
+| `tsc` app | `npx tsc --noEmit` (en `frontend/`) | **0 errores** |
+| Pruebas backend | `npx vitest run` (en `backend/`) | **160 archivos, 4 098 pruebas, todas pasan** |
+| Pruebas app | `npx vitest run` (en `frontend/`) | **111 archivos, 1 871 pruebas, todas pasan** |
+| Lint backend | `npx oxlint src/ test/` (en `backend/`) | **0 errores, 0 advertencias** (`oxlint` sin salida) |
+| Lint app | `npm run lint` (en `frontend/`) | **0 problemas** (`expo lint` sin salida) |
 
 **Criterio (RNF-05):** al terminar, `tsc` sin errores, todas las pruebas verdes y lint no peor que esta línea base, en backend y app. Lo que HU18 añada debe estar limpio.
 
@@ -50,7 +59,8 @@ Se rellena en T01 con lo que se **mida** (no se da ninguna cifra de antemano). R
 |---|---|---|---|---|---|---|---|
 | T01 | 🤖 **Línea base.** Con tu OK para npm 11, medir `tsc`, `vitest` y lint de backend y app sobre la rama (equivale a `develop`, solo hay specs nuevas) **antes de tocar nada** y anotar los resultados en la tabla de arriba. No se arregla lo ajeno. | `specs/HU18-inspeccion-final/tasks.md` | — | Tabla completa; commit con las cifras | RNF-05 | — | S |
 | T02 | 🤖 **Avisos al equipo (borradores).** Dejar el texto de cada aviso en `avisos-equipo.md`: (1) A y B, objetos nuevos sin tocar existentes; (2) C, HU09/HU15/HU08/HU22 por `ES425`; (3) trigger D21 sobre `inspecciones` y su excepción para HU33; (4) archivos de backend de HU09 (`servicios.module.ts`, `supabase-motor-estados.gateway.ts`, `mensajes-transicion.ts`); (5) archivos de app de otras HU; (6) HU17 por el texto del aviso; (7) HU13 por la parametrización por tipo. | `specs/HU18-inspeccion-final/avisos-equipo.md` | — | Un aviso por A+B, C, trigger, backend de HU09, app compartida, HU17, HU13 | RH18-57, RH18-101 | — | S |
-| T03 | ⛔ 👤 **Puerta de aprobación:** apruebas la línea base y este `tasks.md` (Fase 4). | — | — | Tu OK escrito | — | T01, T02 | — |
+| T02b | 🤖 **Nota para Credilondon y la profesora** (borrador, sin dependencia de C; debe estar lista **antes de T09**). Contenido: el cambio de alcance de la HU18 (sin kilometraje y sin IA; captura guiada con verificación humana del conductor; excepciones con motivo de lista cerrada y **tope provisional de 3**; candado hacia `vehiculo_entregado`); **qué se pide validar** (la lista de 5 motivos y el tope); y que la fila HU18 del backlog se actualizará después (T43). | `specs/HU18-inspeccion-final/nota-credilondon.md` | — | Revisión contra requirements (D1, D2, D6, D14, D15) | RH18-103, D14, D15 | — | S |
+| T03 | ⛔ 👤 **Puerta de aprobación:** apruebas la línea base y este `tasks.md` (Fase 4). | — | — | Tu OK escrito | — | T01, T02, T02b | — |
 
 ## F1 · Base de datos (solo archivos: nada se ejecuta)
 
@@ -89,7 +99,7 @@ Se rellena en T01 con lo que se **mida** (no se da ninguna cifra de antemano). R
 | T24 | 🤖 **Capa 1 del candado (backend).** `PrecondicionInspeccionFinalCerrada` (destino `vehiculo_entregado`, rol `conductor`, **falla cerrado**), exportada por `InspeccionesModule`; `servicios.module.ts` importa `InspeccionesModule` y arma `[reporteAceptado, inspeccionFinal]` (patrón de `PrecondicionReporteAceptado`, design §5.9); `MSG_INSPECCION_FINAL_NO_CERRADA`; `case 'ES425'` en el gateway. | `backend/src/inspecciones/infrastructure/precondicion-inspeccion-final-cerrada.ts`, `backend/src/inspecciones/inspecciones.module.ts`, `backend/src/servicios/servicios.module.ts`, `backend/src/servicios/domain/mensajes-transicion.ts`, `backend/src/servicios/infrastructure/supabase-motor-estados.gateway.ts` (+ specs; los del gateway y la matriz se **amplían, no se editan**) | Admin y `sistema` no se afectan; conductor sin final / final en curso → `ConflictException`; error de la base → se propaga (falla cerrado); `ES425` → 409 con el mensaje; **prueba de ciclo:** se compila `ServiciosModule` + `InspeccionesModule` juntos y ningún archivo de `inspecciones/` importa `servicios.module`; `matriz-transiciones.spec.ts` sin editar | Verde; `transicion-servicio.controller.spec.ts` sin editar | RH18-50, RH18-52, RH18-58, CA-17, CA-21 | T23 | M |
 | T25 | 🤖 **Migración C + verificación + reversa + casos `E40`–`E47`.** Bloque `ES425` exactamente como design §4.1, tras el bloque `ES424`. **Solo guardia por md5** (`665474b6…` o el nuevo, calculado con `specs/HU15-reporte-estado-inicial/sql/comprobar_md5.py`); **no falla** por servicios en `en_camino_regreso`. `C-verificar.sql` **solo informa** cuántos servicios en `en_camino_regreso` quedan sin final cerrada y comprueba 86 filas + hash de la matriz. `C-reversa.sql` restaura el cuerpo de HU15-C. | `supabase/migrations/20261021000200_hu18_c_candado_es425.sql`, `sql/C-verificar.sql`, `sql/C-reversa.sql`, `sql/prueba-ejecutable.sql` (se amplía) | `C-verificar.sql` y `E40`–`E47` primero: conductor sin final → `ES425`/`inspeccion_final_no_cerrada`; con final cerrada pasa; admin con motivo pasa y queda en historial; sin motivo → `ES400`; repetir la transición → «idempotente»; matriz intacta | Encabezado «NO EJECUTADA»; `pglast`; el cuerpo nuevo difiere del de HU15-C solo en el bloque (diff) | RH18-51 a 57, RH18-59, CA-18 a CA-21 | T24, T11 | L |
 | T26 | ⛔ 👤 **Desplegar el backend de HU18** (`npm run build` y `docker restart lavacarti-backend`; `dist` se monta) y **enviar el aviso (2)** a quien tenga HU09 y HU15 (y HU08/HU22, que pasan por el motor). **Puerta:** `GET /servicios/<uuid>/inspeccion-final` sin sesión → 401; el backend arranca sin errores; aviso enviado. | Tú | — | Resultado pegado | RH18-57 | T23, T24, T25 | S |
-| T27 | ⛔ 👤 **Ejecutar C, de última.** Solo si: T26 hecho, **T38 (integración) en verde**, y el JSON de T09 sin servicios sin final en `en_camino_regreso` (o con ellos ya terminados o con acuerdo de usar el bypass). Probar antes los `SELECT` de la guardia y `C-verificar.sql` (solo lectura). Ejecutar C, `C-verificar.sql` y `prueba-ejecutable.sql` completa. **Puerta:** `todo_ok = true`, matriz 86 filas con el mismo hash, `E40`–`E47` en «ok». | C | Todo en verde | `docs(HU18): resultado de la migración C` | RH18-51 a 57, CA-18 a CA-21 | T26, T38 | S |
+| T27 | ⛔ 👤 **Ejecutar C, de última.** Solo si: T26 hecho, **T38 (integración) en verde**, el JSON de T09 sin servicios sin final en `en_camino_regreso` (o con ellos ya terminados o con acuerdo de usar el bypass) **y la condición obligatoria de D21: `E60` en «ok» (no «omitida») en la ejecución de T11, o el paso de eliminación de cuenta de T38 ya pasado** (RH18-68, CA-41). Probar antes los `SELECT` de la guardia y `C-verificar.sql` (solo lectura). Ejecutar C, `C-verificar.sql` y `prueba-ejecutable.sql` completa. **Puerta:** `todo_ok = true`, matriz 86 filas con el mismo hash, `E40`–`E47` en «ok». | C | Todo en verde | `docs(HU18): resultado de la migración C` | RH18-51 a 57, RH18-68, CA-18 a CA-21, CA-41 | T26, T38 | S |
 
 ## F4 · App (Expo Go, `frontend/src/`)
 
@@ -113,16 +123,17 @@ Se rellena en T01 con lo que se **mida** (no se da ninguna cifra de antemano). R
 
 | ID | Tarea | Archivos | Pruebas primero | Verificación | Cubre | Dep. | Esf. |
 |---|---|---|---|---|---|---|---|
-| T36 | 🤖 **`probar-flujo-hu18.mjs`** (patrón de `probar-flujo-hu15.mjs` y su módulo de seguridad): cuentas desechables, **imágenes sintéticas por código**, abre la final, sube y confirma tomas, registra y retira excepciones, prueba el tope y la sustitución, cierra, prueba el candado (409 y `ES425`), el bypass del admin con motivo, 403 del cliente, 404 del conductor ajeno, la consulta de HU19 (`hu18_comparativo_final`), y el **paso de eliminación de cuenta con una final cerrada (`E60` real)**. Modos `--prueba-en-seco` (solo lectura, **también lista** el paso de eliminación sin ejecutarlo) y `--confirmo`; limpia lo que crea. **No lo ejecuto.** | `backend/scripts/probar-flujo-hu18.mjs`, `backend/scripts/hu18-seguridad.mjs` (+ prueba del módulo de seguridad), script `test:hu18` en `backend/package.json` solo si lo apruebas | El módulo de seguridad se prueba primero: se niega a correr sin `--confirmo`, contra una base que no sea la esperada o con cuentas que no sean desechables | `node --check` y la prueba del módulo de seguridad; revisión de que nada escribe en `--prueba-en-seco` | CA-3, CA-6 a CA-15, CA-17 a CA-19, CA-30 a CA-35, CA-41 | T23, T24 | L |
+| T36 | 🤖 **`probar-flujo-hu18.mjs`** (patrón de `probar-flujo-hu15.mjs` y su módulo de seguridad): cuentas desechables, **imágenes sintéticas por código**, abre la final, sube y confirma tomas, registra y retira excepciones, prueba el tope y la sustitución, cierra, prueba el candado (409 y `ES425`), el bypass del admin con motivo, 403 del cliente, 404 del conductor ajeno, la consulta de HU19 (`hu18_comparativo_final`), y el **paso de eliminación de cuenta con una final cerrada (`E60` real)**. Modos `--prueba-en-seco` (solo lectura, **también lista** el paso de eliminación sin ejecutarlo) y `--confirmo`; limpia lo que crea. **No lo ejecuto.** *Nota:* si el tiempo aprieta, el script puede reducirse a lo esencial (flujo feliz, candado, 403/404 y eliminación de cuenta con final cerrada); **lo decide Sofía**, no se reduce por cuenta propia. | `backend/scripts/probar-flujo-hu18.mjs`, `backend/scripts/hu18-seguridad.mjs` (+ prueba del módulo de seguridad), script `test:hu18` en `backend/package.json` solo si lo apruebas | El módulo de seguridad se prueba primero: se niega a correr sin `--confirmo`, contra una base que no sea la esperada o con cuentas que no sean desechables | `node --check` y la prueba del módulo de seguridad; revisión de que nada escribe en `--prueba-en-seco` | CA-3, CA-6 a CA-15, CA-17 a CA-19, CA-30 a CA-35, CA-41 | T23, T24 | L |
 | T37 | ⛔ 👤 **Integración en seco:** `npm run test:hu18 -- --prueba-en-seco` (o `node backend/scripts/probar-flujo-hu18.mjs --prueba-en-seco`). **Cómo:** con el backend desplegado (T26) y A y B ejecutadas (T10, T11). **Puerta:** lista los pasos y no escribe nada. | Tú | — | Salida pegada | — | T26, T36 | S |
-| T38 | ⛔ 👤 **Integración real, sin C:** `… -- --confirmo` con cuentas desechables (primero **sin** el paso de eliminación; luego, si estás de acuerdo, con él). Los casos del candado (`ES425`) se saltan o fallan «esperado» porque C aún no está aplicada; el candado del backend (capa 1) sí se prueba. **Puerta:** todo en verde y limpieza hecha. | Tú | — | Salida pegada | CA-3, CA-6 a CA-15, CA-30 a CA-35, CA-41 | T37 | M |
+| T38 | ⛔ 👤 **Integración real, sin C:** `… -- --confirmo` con cuentas desechables. **El paso de eliminación de cuenta con una final cerrada NO es opcional** (es la comprobación real de `E60` y de D21): se ejecuta en esta tarea. Los casos del candado (`ES425`) se saltan o fallan «esperado» porque C aún no está aplicada; el candado del backend (capa 1) sí se prueba. **Puerta:** todo en verde, el paso de eliminación pasado y la limpieza hecha. | Tú | — | Salida pegada | CA-3, CA-6 a CA-15, CA-30 a CA-35, CA-41 | T37 | M |
 
 ## F7 · Pruebas manuales en Expo Go
 
 | ID | Tarea | Archivos | Pruebas primero | Verificación | Cubre | Dep. | Esf. |
 |---|---|---|---|---|---|---|---|
 | T39 | 🤖 **Redactar la lista de pruebas manuales** (la de abajo, con pasos y resultado esperado) en un archivo propio y la tabla de resultados por plataforma. | `specs/HU18-inspeccion-final/pruebas-manuales.md` | — | Lista M-01 a M-22 completa | CA-3, CA-6, CA-14, CA-15, CA-22, CA-26, CA-28 | T34 | S |
-| T40 | ⛔ 👤 **Ejecutar las pruebas manuales** en iPhone y Android con cuentas y servicio desechables, **después de ejecutar C (T27)**. **Puerta:** M-01 a M-22 en «ok», o lo pendiente documentado. | Tú | — | Tabla de resultados pegada | Todos los M-xx | T27, T39 | L |
+| T39b | 🤖 **Preparación del servicio de prueba.** Dejar por escrito en `pruebas-manuales.md` cómo conseguir un servicio en `en_camino_regreso` con una **inspección inicial cerrada y con fotos reales** para M-01 a M-18. Evaluar y documentar las dos opciones —(A) reutilizar `clonar-inspeccion-para-prueba.sql` de HU15; (B) avanzar los estados con el bypass del admin y motivo— con sus riesgos (fotos en Storage, `ES424`, cuentas de prueba, limpieza con `limpiar-pruebas-hu18.sql`), qué hace Sofía en Supabase y qué hace en la app. `crear-servicio-prueba-final.sql` (T07) produce ese estado si es posible. | `specs/HU18-inspeccion-final/pruebas-manuales.md` | — | Cada opción con pasos, riesgos y limpieza; revisión contra T07 | CA-3, CA-6, CA-35 | T07, T39 | M |
+| T40 | ⛔ 👤 **Ejecutar las pruebas manuales** en iPhone y Android con cuentas y servicio desechables (preparados según T39b), **después de ejecutar C (T27)**. **Puerta:** M-01 a M-22 en «ok», o lo pendiente documentado. | Tú | — | Tabla de resultados pegada | Todos los M-xx | T27, T39, T39b | L |
 
 ### Lista de pruebas manuales (resumen; el detalle va en `pruebas-manuales.md`)
 
@@ -156,7 +167,7 @@ Se rellena en T01 con lo que se **mida** (no se da ninguna cifra de antemano). R
 | ID | Tarea | Archivos | Pruebas primero | Verificación | Cubre | Dep. | Esf. |
 |---|---|---|---|---|---|---|---|
 | T41 | 🤖 **README de la HU:** qué hace y qué no hace (sin IA, sin km), flujo del conductor, excepciones y tope provisional, candado y bypass del admin (instructivo sin pantalla, con el motivo de ≥ 10 caracteres), consulta de HU19, privacidad y retención pendiente, cómo verificar, riesgo D19 y la consulta de tiempo. | `specs/HU18-inspeccion-final/README.md` | — | Revisión contra requirements | D1 a D21 | T38 | M |
-| T42 | 🤖 **Avisos finales y notas.** Pulir `avisos-equipo.md` (HU09/HU15 por `ES425`; HU17 por el texto; HU33 por el trigger; HU13 por la parametrización) y redactar la **nota para Credilondon y la profesora** (cambio de alcance: sin km ni IA en HU18; lista de motivos y tope provisional por validar). | `specs/HU18-inspeccion-final/avisos-equipo.md`, `specs/HU18-inspeccion-final/nota-credilondon.md` | — | Cada aviso con destinatario, objeto y fecha | RH18-57, RH18-101, D14 | T27 | S |
+| T42 | 🤖 **Pulido de `avisos-equipo.md`** con lo ocurrido (HU09/HU15 por `ES425`; HU17 por el texto; HU33 por el trigger; HU13 por la parametrización): destinatario, objeto y fecha. (La nota para Credilondon y la profesora ya se redactó en T02b.) | `specs/HU18-inspeccion-final/avisos-equipo.md` | — | Cada aviso con destinatario, objeto y fecha | RH18-57, RH18-101 | T27 | S |
 | T43 | ⏸ 🤖 **Tarea D14 (diferida): actualizar la fila HU18 de `docs/backlog/product-backlog.md`** (quitar «lectura del kilometraje final» y «la IA elabore el reporte»). **No se hace** hasta que me lo ordenes, después de comunicar a Credilondon y a la profesora. | `docs/backlog/product-backlog.md` | — | La fila ya no menciona km ni IA | RH18-103, CA-29 | T42 + tu OK | S |
 | T44 | 🤖 **Borrador de la descripción del PR** (resumen, riesgos, migraciones y orden, avisos, cómo verificar, lo que no se hizo). **No se abre el PR.** | `specs/HU18-inspeccion-final/pr-descripcion.md` | — | Revisión | — | T41, T42 | S |
 
@@ -220,18 +231,18 @@ Se rellena en T01 con lo que se **mida** (no se da ninguna cifra de antemano). R
 
 | Fase | Tareas | S | M | L |
 |---|---|---|---|---|
-| F0 | T01–T03 | 2 | — | — |
+| F0 | T01–T03 (con T02b) | 3 | — | — |
 | F1 | T04–T11 | 4 | 1 | 3 |
 | F2 | T12–T23 | 2 | 7 | 3 |
 | F3 | T24–T27 | 2 | 1 | 1 |
 | F4 | T28–T34 | — | 5 | 2 |
 | F5 | T35 | 1 | — | — |
 | F6 | T36–T38 | 1 | 1 | 1 |
-| F7 | T39–T40 | 1 | — | 1 |
+| F7 | T39–T40 (con T39b) | 1 | 1 | 1 |
 | F8 | T41–T44 | 3 | 1 | — |
 | F9 | T45–T47 | — | 2 | — |
 
-(47 tareas en total, incluidas las puertas ⛔ y las tareas 👤, que dependen de tu disponibilidad.)
+(49 tareas en total, incluidas las puertas ⛔ y las tareas 👤, que dependen de tu disponibilidad.)
 
 ## Definición de «hecha» de una tarea
 
