@@ -57,6 +57,10 @@ declare
   v_exc      public.inspeccion_excepciones;
   v_activas  integer;
 begin
+  -- Un NULL en las listas no puede saltarse la comprobación de «ángulo exigido»: `p_angulo = any(NULL)` da NULL y el `if not (...)`
+  -- no se dispararía. Se normalizan a listas vacías (sin obligatorias el tope es inválido; sin opcionales ningún opcional se exige).
+  p_obligatorios := coalesce(p_obligatorios, '{}'::text[]);
+  p_opcionales   := coalesce(p_opcionales, '{}'::text[]);
   -- El tope debe ser menor que el número de obligatorias: así una final nunca cierra sin fotos.
   if p_max_activas is null or p_max_activas < 1 or p_max_activas >= coalesce(cardinality(p_obligatorios), 0) then
     raise exception 'p_max_activas no es válido';
@@ -79,7 +83,7 @@ begin
   end if;
 
   -- Solo un ángulo EXIGIDO admite excepción.
-  if not (p_angulo = any (p_obligatorios)
+  if p_angulo is null or not (p_angulo = any (p_obligatorios)
           or (p_angulo = any (p_opcionales) and exists (
                 select 1
                   from public.inspecciones ini
@@ -181,6 +185,9 @@ declare
   v_res                jsonb;
   v_n                  integer;
 begin
+  -- Mismas listas normalizadas que en el registro (un NULL equivale a una lista vacía).
+  p_obligatorios := coalesce(p_obligatorios, '{}'::text[]);
+  p_opcionales   := coalesce(p_opcionales, '{}'::text[]);
   -- Mismo criterio que el registro: el tope siempre menor que las obligatorias (hu13_cerrar_inspeccion cierra con una lista vacía).
   if p_max_activas is null or p_max_activas < 1 or p_max_activas >= coalesce(cardinality(p_obligatorios), 0) then
     raise exception 'p_max_activas no es válido';

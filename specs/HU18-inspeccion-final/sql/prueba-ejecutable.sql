@@ -14,7 +14,7 @@
 -- Casos (la lista exacta está al final, en `claves`):
 --   E01–E03   la final nace en curso y es única por servicio; la inicial queda intacta
 --   E10–E15   registrar excepciones: idempotente, motivo de lista cerrada (función y CHECK), ángulo no exigido, otra excepción
---             activa, ángulo con toma confirmada, tope inválido
+--             activa, ángulo con toma confirmada, tope inválido; E12c: un NULL en las listas (o en el ángulo) no se salta «exigido»
 --   E16–E17   TOPE: no deja la cuarta; el conteo es EFECTIVO (una excepción cuyo ángulo ya tiene toma confirmada deja de contar:
 --             registrar una excepción, confirmar una toma en ese ángulo y poder registrar otra sin superar el tope)
 --   E24–E25   cierre: tope inválido; más activas efectivas que el tope no cierra
@@ -210,6 +210,16 @@ begin
     r := r || jsonb_build_object('E12_angulo_no_exigido_sin_base',
            pg_temp.codigo(format('select pg_temp.reg(%L, %L, %L, %L)', v_fin, 'baul', 'acceso_bloqueado', v_cond_u)) = 'H1803'
        and pg_temp.codigo(format('select pg_temp.reg(%L, %L, %L, %L)', v_fin, 'no_existe', 'acceso_bloqueado', v_cond_u)) = 'H1803');
+    -- Un NULL en las listas no puede saltarse «ángulo exigido»: «asientos» es opcional CON foto inicial, pero sin lista de opcionales
+    -- (NULL) no se exige y la excepción se rechaza (H1803); con obligatorias NULL el tope no es válido (P0001); un ángulo NULL también (H1803).
+    r := r || jsonb_build_object('E12c_listas_nulas_no_saltan_angulo_exigido',
+           pg_temp.codigo(format('select public.hu18_registrar_excepcion(%L, %L, %L, %L, %L::text[], null::text[], 3)',
+             v_fin, 'asientos', 'acceso_bloqueado', v_cond_u, pg_temp.obligatorios())) = 'H1803'
+       and pg_temp.codigo(format('select public.hu18_registrar_excepcion(%L, %L, %L, %L, null::text[], %L::text[], 3)',
+             v_fin, 'asientos', 'acceso_bloqueado', v_cond_u, pg_temp.opcionales())) = 'P0001'
+       and pg_temp.codigo(format('select public.hu18_registrar_excepcion(%L, null::text, %L, %L, %L::text[], %L::text[], 3)',
+             v_fin, 'acceso_bloqueado', v_cond_u, pg_temp.obligatorios(), pg_temp.opcionales())) = 'H1803'
+       and (select count(*) from inspeccion_excepciones e where e.inspeccion_id = v_fin and e.angulo = 'asientos') = 0);
     x := pg_temp.reg(v_fin, 'asientos', 'acceso_bloqueado', v_cond_u);              -- opcional CON foto inicial: sí se exige
     v_exc_ase := (x -> 'excepcion' ->> 'id')::uuid;
     r := r || jsonb_build_object('E12b_opcional_con_base_si_se_exige', x ->> 'repetida' = 'false');
@@ -505,6 +515,7 @@ with e as (
     'E11_motivo_fuera_de_lista',
     'E11b_check_de_motivo_en_la_tabla',
     'E12_angulo_no_exigido_sin_base',
+    'E12c_listas_nulas_no_saltan_angulo_exigido',
     'E12b_opcional_con_base_si_se_exige',
     'E13_otra_excepcion_activa_en_el_angulo',
     'E14_angulo_con_toma_confirmada',
