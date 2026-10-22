@@ -1,4 +1,4 @@
-import { Link } from 'expo-router';
+import { Link, router } from 'expo-router';
 import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { mensajeDeError } from '@/core/api/client';
@@ -45,6 +45,9 @@ export default function Registro() {
     setError(null);
     try {
       await register({ email, password, rol, aceptaciones: [...marcadas] });
+      if (rol === 'lavadero') {
+        router.replace('/lavadero/registro' as any);
+      }
     } catch (e) {
       setError(mensajeDeError(e));
       setEnviando(false);

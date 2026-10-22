@@ -10,6 +10,8 @@ export class LavaderoSalidaDto {
   horarios: string | null;
   estado: EstadoLavadero;
   fotoUrl: string | null;
+  visibleEnCatalogo: boolean;
+  nit?: string | null;
 
   constructor(lavadero: Lavadero) {
     this.id = lavadero.id;
@@ -21,6 +23,8 @@ export class LavaderoSalidaDto {
     this.horarios = lavadero.horarios;
     this.estado = lavadero.estado;
     this.fotoUrl = lavadero.fotoUrl;
+    this.visibleEnCatalogo = lavadero.visibleEnCatalogo;
+    this.nit = lavadero.nit ?? null;
   }
 
   static fromEntity(lavadero: Lavadero): LavaderoSalidaDto {

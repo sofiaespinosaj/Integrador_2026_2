@@ -1,13 +1,25 @@
+import * as FileSystem from 'expo-file-system/legacy';
+import { decode } from 'base64-arraybuffer';
 import { api } from '@/core/api/client';
-import type { AsignarLavaderoRequest, LavaderoSalida, TipoLavadoLavadero } from '../domain/lavadero';
+import { tokenStorage } from '@/features/auth/infrastructure/tokenStorage';
+import { obtenerSupabaseConToken } from '@/core/lib/supabase';
+import type {
+  ActualizarEstadoLavaderoInput,
+  AsignarLavaderoRequest,
+  CrearLavaderoInput,
+  CrearTipoLavadoInput,
+  LavaderoSalida,
+  TipoLavadoLavadero,
+} from '../domain/lavadero';
 import { LAVADEROS_FALLBACK, TIPOS_LAVADERO_FALLBACK } from '../domain/catalogo';
 
 export { LAVADEROS_FALLBACK, TIPOS_LAVADERO_FALLBACK };
 
+export const BUCKET_LAVADEROS_FOTOS = 'lavaderos-fotos';
+
 export async function getCatalogoLavaderos(): Promise<LavaderoSalida[]> {
   try {
     const { data } = await api.get<LavaderoSalida[]>('/lavaderos');
-    // Si la API devuelve los lavaderos aliados los usamos; si está vacío usamos los aliados de catálogo
     if (Array.isArray(data) && data.length > 0) {
       return data;
     }
@@ -52,6 +64,105 @@ export async function asignarLavadero(req: AsignarLavaderoRequest): Promise<Lava
       '[asignarLavadero] Error al asignar lavadero:',
       error.response?.data ?? error.message ?? error,
     );
+    throw error;
+  }
+}
+
+/**
+ * HU20: Lectura segura de archivo local a ArrayBuffer compatible con Web y Móvil.
+ */
+async function leerArchivoComoArrayBuffer(uri: string): Promise<ArrayBuffer> {
+  if (uri.startsWith('blob:') || uri.startsWith('data:')) {
+    const res = await fetch(uri);
+    return await res.arrayBuffer();
+  }
+  try {
+    const base64 = await FileSystem.readAsStringAsync(uri, {
+      encoding: FileSystem.EncodingType.Base64,
+    });
+    return decode(base64);
+  } catch {
+    const res = await fetch(uri);
+    return await res.arrayBuffer();
+  }
+}
+
+/**
+ * HU20: Sube la foto del establecimiento a Supabase Storage y retorna la URL pública permanente.
+ */
+export async function subirFotoLavadero(localUri: string): Promise<string> {
+  const token = await tokenStorage.getAccess();
+  if (!token) throw new Error('Tu sesión ha expirado. Inicia sesión nuevamente.');
+
+  const clienteSupabase = obtenerSupabaseConToken(token);
+  const { data: authData } = await clienteSupabase.auth.getUser();
+  const userId = authData?.user?.id;
+  if (!userId) throw new Error('No se pudo identificar al usuario autenticado.');
+
+  const arrayBuffer = await leerArchivoComoArrayBuffer(localUri);
+  const extension = 'jpg';
+  const nombreArchivo = `${Date.now()}_${Math.random().toString(36).slice(2, 8)}.${extension}`;
+  const rutaEnBucket = `locales/${userId}/${nombreArchivo}`;
+
+  const { error: subidaError } = await clienteSupabase.storage
+    .from(BUCKET_LAVADEROS_FOTOS)
+    .upload(rutaEnBucket, arrayBuffer, {
+      contentType: 'image/jpeg',
+      upsert: false,
+    });
+
+  if (subidaError) {
+    throw new Error(`Error al subir la foto a Supabase Storage: ${subidaError.message}`);
+  }
+
+  const { data } = clienteSupabase.storage
+    .from(BUCKET_LAVADEROS_FOTOS)
+    .getPublicUrl(rutaEnBucket);
+
+  return data.publicUrl;
+}
+
+/**
+ * HU20: Registra un lavadero en el backend asociado al usuario autenticado.
+ */
+export async function crearLavadero(datos: CrearLavaderoInput): Promise<LavaderoSalida> {
+  const { data } = await api.post<LavaderoSalida>('/lavaderos', datos);
+  return data;
+}
+
+/**
+ * HU20: Registra un tipo de lavado en el catálogo del lavadero.
+ */
+export async function crearTipoLavado(
+  lavaderoId: string,
+  datos: CrearTipoLavadoInput,
+): Promise<TipoLavadoLavadero> {
+  const { data } = await api.post<TipoLavadoLavadero>(`/lavaderos/${lavaderoId}/tipos-lavado`, datos);
+  return data;
+}
+
+/**
+ * HU20: Actualiza el estado y la visibilidad en catálogo del lavadero.
+ */
+export async function actualizarEstadoLavadero(
+  lavaderoId: string,
+  input: ActualizarEstadoLavaderoInput,
+): Promise<LavaderoSalida> {
+  const { data } = await api.patch<LavaderoSalida>(`/lavaderos/${lavaderoId}/estado`, input);
+  return data;
+}
+
+/**
+ * HU20: Consulta el lavadero asociado al usuario autenticado actual.
+ */
+export async function getMiLavadero(): Promise<LavaderoSalida | null> {
+  try {
+    const { data } = await api.get<LavaderoSalida>('/lavaderos/mi-lavadero');
+    return data;
+  } catch (error: any) {
+    if (error?.response?.status === 404) {
+      return null;
+    }
     throw error;
   }
 }

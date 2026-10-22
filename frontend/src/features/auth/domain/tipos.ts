@@ -2,8 +2,9 @@ import type { TipoDocumento } from '@/core/legal/documentos';
 import type { EstadoCuentaApp } from '@/features/cuenta/domain/cuenta';
 
 // Mismas formas que responde la API (design.md §4.1; HU32 §5.5).
-export type Rol = 'cliente' | 'conductor' | 'admin';
+export type Rol = 'cliente' | 'conductor' | 'admin' | 'lavadero';
 export type RolRegistrable = Exclude<Rol, 'admin'>;
+
 
 export interface AuthUser {
   id: string;

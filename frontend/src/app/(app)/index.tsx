@@ -15,6 +15,7 @@ import { colores, degradado, radio } from '@/core/ui/tema';
 import { HomeCliente } from '@/features/home/presentation/HomeCliente';
 
 import { PanelConductor } from '@/features/conductor/presentation/PanelConductor';
+import { PanelLavadero } from '@/features/lavaderos/presentation/PanelLavadero';
 
 // Contenido mínimo del Home de cada rol (RF-23). Los módulos reales llegan en otras HU.
 // El cliente ya no está aquí: su pantalla de inicio es `HomeCliente` (HU36).
@@ -26,6 +27,10 @@ const POR_ROL: Record<Exclude<Rol, 'cliente'>, { titulo: string; mensaje: string
   admin: {
     titulo: 'Bienvenido a LavaCarTi',
     mensaje: 'Muy pronto gestionarás la operación de LavaCarTi desde aquí.',
+  },
+  lavadero: {
+    titulo: 'Panel de Lavadero Aliado',
+    mensaje: 'Gestiona la información de tu establecimiento y catálogo de servicios.',
   },
 };
 
@@ -40,13 +45,13 @@ export default function Home() {
     if (user) {
       if (!user.role) {
         router.replace('/completar-registro');
-      } else if (user.role !== 'admin' && !user.identidadVerificada) {
+      } else if (user.role !== 'admin' && user.role !== 'lavadero' && !user.identidadVerificada) {
         router.replace('/perfil');
       }
     }
   }, [user]);
 
-  if (!user?.role || (user.role !== 'admin' && !user.identidadVerificada)) {
+  if (!user?.role || (user.role !== 'admin' && user.role !== 'lavadero' && !user.identidadVerificada)) {
     return (
       <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: colores.fondo }}>
         <ActivityIndicator size="large" color={colores.azul} />
@@ -58,6 +63,9 @@ export default function Home() {
 
   // El conductor tiene su propio panel operativo (HU25).
   if (user.role === 'conductor') return <PanelConductor />;
+
+  // El lavadero aliado tiene su propio panel de establecimiento y catálogo (HU20).
+  if (user.role === 'lavadero') return <PanelLavadero />;
 
   const rol = POR_ROL[user.role];
 

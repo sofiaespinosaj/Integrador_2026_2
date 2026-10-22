@@ -265,6 +265,7 @@ function TarjetaVehiculo({
 export default function PerfilScreen() {
   const { user, updateProfile, logout, refrescarUsuario } = useAuth();
   const esConductor = user?.role === 'conductor';
+  const esLavadero = user?.role === 'lavadero';
   const { seccion } = useLocalSearchParams<{ seccion?: string }>();
 
   const [error, setError] = useState<string | null>(null);
@@ -367,11 +368,11 @@ export default function PerfilScreen() {
       if (user?.profileCompleted) {
         if (esConductor) {
           cargarDetalleLicencia();
-        } else {
+        } else if (!esLavadero) {
           cargarVehiculos();
         }
       }
-    }, [user?.profileCompleted, esConductor, cargarDetalleLicencia, cargarVehiculos])
+    }, [user?.profileCompleted, esConductor, esLavadero, cargarDetalleLicencia, cargarVehiculos])
   );
 
   const valido = numeroCedula.length > 5 && nombres.length > 2 && apellidos.length > 2;
@@ -414,7 +415,9 @@ export default function PerfilScreen() {
           user.identidadVerificada
             ? esConductor
               ? 'Información verificada del conductor'
-              : 'Información verificada y vehículos'
+              : esLavadero
+                ? 'Información de tu establecimiento'
+                : 'Información verificada y vehículos'
             : 'Información de tu cuenta'
         }
       >
@@ -837,7 +840,7 @@ export default function PerfilScreen() {
               </View>
             )}
           </View>
-        ) : (
+        ) : !esLavadero ? (
           <View style={[styles.desplegableContenedor, styles.desplegableEspacio]}>
             <Pressable
               style={[
@@ -934,7 +937,7 @@ export default function PerfilScreen() {
               </View>
             )}
           </View>
-        )}
+        ) : null}
 
         <View style={styles.botones}>
           <Boton texto="Cerrar sesión" variante="secundario" onPress={cerrarSesion} cargando={saliendo} />

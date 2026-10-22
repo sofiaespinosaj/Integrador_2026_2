@@ -11,6 +11,8 @@ export interface Lavadero {
   estado: EstadoLavadero;
   fotoUrl: string | null;
   visibleEnCatalogo: boolean;
+  usuarioId?: string | null;
+  nit?: string | null;
   createdAt: Date;
 }
 
@@ -21,4 +23,6 @@ export interface TipoLavadoEstablecimiento {
   precioBase: number;
   duracionMinutos: number;
   lavaderoId: string;
+  activo?: boolean;
 }
+

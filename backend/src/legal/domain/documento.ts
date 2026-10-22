@@ -21,6 +21,7 @@ export type TipoAceptable = Exclude<TipoDocumento, 'aviso'>;
 export const DOCUMENTOS_REGISTRO: Record<Rol, readonly TipoAceptable[]> = {
   cliente: ['terminos', 'privacidad'],
   conductor: ['terminos_conductor', 'privacidad', 'antecedentes'],
+  lavadero: ['terminos', 'privacidad'],
   admin: [],
 };
 
@@ -28,6 +29,7 @@ export const DOCUMENTOS_REGISTRO: Record<Rol, readonly TipoAceptable[]> = {
 export const ACEPTABLES_POR_ROL: Record<Rol, readonly TipoAceptable[]> = {
   cliente: [...DOCUMENTOS_REGISTRO.cliente, 'biometria', 'servicio'],
   conductor: [...DOCUMENTOS_REGISTRO.conductor, 'biometria'],
+  lavadero: [...DOCUMENTOS_REGISTRO.lavadero],
   admin: ['privacidad'],
 };
 

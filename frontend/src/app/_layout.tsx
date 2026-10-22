@@ -54,6 +54,11 @@ function Navegacion() {
         <Stack.Screen name="solicitar" />
         <Stack.Screen name="notificaciones" />
       </Stack.Protected>
+      {/* HU20: Rutas de registro y catálogo del lavadero; van después de (app) para que la pantalla por defecto al entrar con sesión sea el panel principal */}
+      <Stack.Protected guard={estado === 'sinRol' || estado === 'conSesion'}>
+        <Stack.Screen name="lavadero/registro" />
+        <Stack.Screen name="lavadero/tipos-lavado" />
+      </Stack.Protected>
       {/* «Eliminar mi cuenta» (HU33): solo con el perfil creado (conSesion, que es donde está el enlace en Mi perfil) y desde la pantalla de cuenta desactivada,
           que también ofrece eliminarla.
           Va después de las pantallas propias de cada estado: al cambiar de estado, la app abre la primera pantalla permitida. */}

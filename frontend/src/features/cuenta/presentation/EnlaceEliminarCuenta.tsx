@@ -8,7 +8,7 @@ import { useAuth } from '@/features/auth/application/AuthContext';
 export function EnlaceEliminarCuenta() {
   const router = useRouter();
   const { user } = useAuth();
-  if (!user || user.role === 'admin') return null;
+  if (!user || user.role === 'admin' || user.role === 'lavadero') return null;
 
   return (
     <Pressable
