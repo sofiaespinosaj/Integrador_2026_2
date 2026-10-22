@@ -35,3 +35,20 @@ describe('CapturaAngulo en vertical', () => {
     expect(c).toContain('anchoPanel');
   });
 });
+
+// HU18 · ajuste de la captura en horizontal: con guía o acción extra el panel lateral es más ancho y pone guía y acciones en una fila, para
+// que el obturador no se salga de la pantalla. Sin extras (inspección inicial) el panel es el de siempre.
+describe('CapturaAngulo en horizontal con guía o acción extra', () => {
+  const c = leer('./CapturaAngulo.tsx');
+
+  it('el panel es más ancho solo cuando hay extras', () => {
+    expect(c).toMatch(/PANEL_LATERAL_EXTRAS/);
+    expect(c).toMatch(/conExtras \? PANEL_LATERAL_EXTRAS : PANEL_LATERAL/);
+  });
+
+  it('guía y acciones (excepción y linterna) van en una fila y el obturador debajo, completo', () => {
+    expect(c).toMatch(/styles\.filaLateral/);
+    expect(c).toMatch(/styles\.columnaAcciones/);
+    expect(c).toMatch(/conExtras \? null : botonLinterna/);
+  });
+});

@@ -29,6 +29,8 @@ interface Props {
 const OBTURADOR = 76;
 // Ancho del panel lateral (flecha, título, instrucción y obturador) cuando el celular está en horizontal.
 const PANEL_LATERAL = 230;
+// Con guía o acción extra (inspección final) el panel necesita más ancho para poner guía y acciones en una fila.
+const PANEL_LATERAL_EXTRAS = 330;
 
 export function CapturaAngulo({ angulo, estado, onCapturada, onReintentar, onTomarOtra, onVolver, guia, accionSecundaria }: Props) {
   const [permiso, pedirPermiso] = useCameraPermissions();
@@ -43,7 +45,8 @@ export function CapturaAngulo({ angulo, estado, onCapturada, onReintentar, onTom
   // altura y la flecha, el título, la instrucción y el obturador van en un panel a la derecha; la silueta se centra en la cámara.
   const { width, height } = useWindowDimensions();
   const horizontal = width > height;
-  const anchoPanel = PANEL_LATERAL + insets.right;
+  const conExtras = Boolean(guia || accionSecundaria);
+  const anchoPanel = (conExtras ? PANEL_LATERAL_EXTRAS : PANEL_LATERAL) + insets.right;
   // En vertical, el encabezado y el pie tapan parte de la cámara: se miden para centrar la silueta en lo que SÍ se ve.
   const [altoEncabezado, setAltoEncabezado] = useState(0);
   const [altoPie, setAltoPie] = useState(0);
@@ -152,10 +155,17 @@ export function CapturaAngulo({ angulo, estado, onCapturada, onReintentar, onTom
         <View style={[styles.panel, { width: anchoPanel, paddingRight: insets.right + 16, paddingTop: insets.top + 12, paddingBottom: insets.bottom + 16 }]}>
           <View style={styles.cabeceraLateral}>{cabecera}</View>
           <Text style={styles.instruccion}>{angulo.instruccion}</Text>
-          {guiaVisible}
+          {conExtras ? (
+            <View style={styles.filaLateral}>
+              <View style={styles.lado}>{guiaVisible}</View>
+              <View style={styles.columnaAcciones}>
+                {accionVisible}
+                {botonLinterna}
+              </View>
+            </View>
+          ) : null}
           <View style={styles.obturadorLateral}>
-            {accionVisible}
-            {botonLinterna}
+            {conExtras ? null : botonLinterna}
             {obturador}
           </View>
         </View>
@@ -230,6 +240,8 @@ const styles = StyleSheet.create({
   cabeceraLateral: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   filaAcciones: { alignSelf: 'stretch', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   lado: { width: 112, alignItems: 'center', justifyContent: 'center' },
+  filaLateral: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  columnaAcciones: { flex: 1, alignItems: 'center', gap: 8 },
   obturadorLateral: { alignItems: 'center', gap: 16 },
   linterna: { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 10, paddingVertical: 4, borderRadius: radio.campo },
   linternaEncendida: { backgroundColor: colores.celeste },
