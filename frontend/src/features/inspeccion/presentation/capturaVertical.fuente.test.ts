@@ -64,3 +64,16 @@ describe('CapturaAngulo en horizontal: acción compacta', () => {
     expect(c).toMatch(/PANEL_LATERAL_EXTRAS = 300;/);
   });
 });
+
+// HU18 · la inspección INICIAL (HU13) queda exactamente como antes: el ajuste de la silueta en vertical solo se aplica con guía o acción extra.
+describe('CapturaAngulo: la inspección inicial no cambia', () => {
+  const c = leer('./CapturaAngulo.tsx');
+  it('la silueta conserva el tamaño de siempre (260) y la posición de siempre sin extras', () => {
+    expect(c).toMatch(/conExtras \? Math\.min\(260, Math\.max\(120, altoVisible \* 0\.9\)\) : 260/);
+    expect(c).toMatch(/conExtras \? \{ top: altoEncabezado, bottom: altoPie \} : undefined/);
+  });
+  it('el encabezado y el pie solo se miden con extras', () => {
+    expect(c).toMatch(/onLayout=\{conExtras \? \(e\) => setAltoEncabezado/);
+    expect(c).toMatch(/onLayout=\{conExtras \? \(e\) => setAltoPie/);
+  });
+});

@@ -47,11 +47,12 @@ export function CapturaAngulo({ angulo, estado, onCapturada, onReintentar, onTom
   const horizontal = width > height;
   const conExtras = Boolean(guia || accionSecundaria);
   const anchoPanel = (conExtras ? PANEL_LATERAL_EXTRAS : PANEL_LATERAL) + insets.right;
-  // En vertical, el encabezado y el pie tapan parte de la cámara: se miden para centrar la silueta en lo que SÍ se ve.
+  // Solo con guía o acción extra (inspección final): el pie es más alto y tapa parte de la cámara, así que se miden el encabezado y el pie para
+  // centrar la silueta en lo que SÍ se ve. La inspección inicial conserva su posición y tamaño de siempre.
   const [altoEncabezado, setAltoEncabezado] = useState(0);
   const [altoPie, setAltoPie] = useState(0);
   const altoVisible = height - altoEncabezado - altoPie;
-  const anchoSilueta = horizontal ? Math.min(460, (width - anchoPanel) * 0.72) : Math.min(260, Math.max(120, altoVisible * 0.9));
+  const anchoSilueta = horizontal ? Math.min(460, (width - anchoPanel) * 0.72) : conExtras ? Math.min(260, Math.max(120, altoVisible * 0.9)) : 260;
 
   const ocupado = estado.fase === 'preparando' || estado.fase === 'subiendo';
   const mostrandoResultado = estado.fase !== 'inactiva';
@@ -147,7 +148,7 @@ export function CapturaAngulo({ angulo, estado, onCapturada, onReintentar, onTom
         onCameraReady={() => setLista(true)}
       />
 
-      <View style={[styles.guia, horizontal ? { right: anchoPanel } : { top: altoEncabezado, bottom: altoPie }]} pointerEvents="none">
+      <View style={[styles.guia, horizontal ? { right: anchoPanel } : conExtras ? { top: altoEncabezado, bottom: altoPie } : undefined]} pointerEvents="none">
         <SiluetaAngulo silueta={angulo.silueta} ancho={anchoSilueta} />
       </View>
 
@@ -171,11 +172,11 @@ export function CapturaAngulo({ angulo, estado, onCapturada, onReintentar, onTom
         </View>
       ) : (
         <>
-          <View style={[styles.encabezado, { paddingTop: insets.top + 8 }]} onLayout={(e) => setAltoEncabezado(e.nativeEvent.layout.height)}>
+          <View style={[styles.encabezado, { paddingTop: insets.top + 8 }]} onLayout={conExtras ? (e) => setAltoEncabezado(e.nativeEvent.layout.height) : undefined}>
             {cabecera}
             {botonLinterna}
           </View>
-          <View style={[styles.pie, { paddingBottom: insets.bottom + 16 }]} onLayout={(e) => setAltoPie(e.nativeEvent.layout.height)}>
+          <View style={[styles.pie, { paddingBottom: insets.bottom + 16 }]} onLayout={conExtras ? (e) => setAltoPie(e.nativeEvent.layout.height) : undefined}>
             <Text style={styles.instruccion}>{angulo.instruccion}</Text>
             {avisoGiro && <Text style={styles.sugerencia}>{avisoGiro}</Text>}
             {hayExtras ? (
