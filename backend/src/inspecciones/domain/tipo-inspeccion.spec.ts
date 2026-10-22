@@ -1,14 +1,11 @@
-import { CONTEXTO_INSPECCION, esTipoInspeccion, TIPOS_INSPECCION } from './tipo-inspeccion.js';
+import { CONTEXTO_INSPECCION } from './tipo-inspeccion.js';
 import { ESTADO_SERVICIO_CAPTURA } from './reglas-captura.js';
 
 // HU18 · T12 · D3, RH18-02, RH18-61. El tipo de inspección y el estado del servicio en el que se captura cada una. La INICIAL debe
 // seguir exactamente como hoy (valor por defecto idéntico).
 describe('CONTEXTO_INSPECCION', () => {
-  it('hay dos tipos: inicial y final', () => {
-    expect([...TIPOS_INSPECCION]).toEqual(['inicial', 'final']);
-    expect(esTipoInspeccion('inicial')).toBe(true);
-    expect(esTipoInspeccion('final')).toBe(true);
-    for (const malo of ['', 'FINAL', 'intermedia', null, undefined, 1]) expect(esTipoInspeccion(malo)).toBe(false);
+  it('hay dos contextos: inicial y final', () => {
+    expect(Object.keys(CONTEXTO_INSPECCION)).toEqual(['inicial', 'final']);
   });
 
   it('la inicial se captura en inspeccion_inicial, igual que la constante de HU13', () => {
