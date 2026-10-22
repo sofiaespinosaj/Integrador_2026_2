@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { ConflictException, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
 import { ObtenerLavaderoPorIdUseCase } from './obtener-lavadero-por-id.use-case.js';
 import { ListarTiposPorLavaderoUseCase } from './listar-tipos-por-lavadero.use-case.js';
 import { CrearLavaderoUseCase } from './crear-lavadero.use-case.js';
@@ -158,6 +158,13 @@ describe('Casos de uso de Lavaderos', () => {
       expect(repoMock.actualizarEstado).toHaveBeenCalledWith('fake-token', 'lav-1', 'inactivo', false);
       expect(res.estado).toBe('inactivo');
       expect(res.visibleEnCatalogo).toBe(false);
+    });
+
+    it('lanza BadRequestException si se intenta activar un lavadero sin tipos de lavado', async () => {
+      vi.mocked(repoMock.listarTiposPorLavadero).mockResolvedValueOnce([]);
+      await expect(
+        useCase.execute('fake-token', 'lav-sin-servicios', 'activo', true),
+      ).rejects.toThrow(BadRequestException);
     });
   });
 

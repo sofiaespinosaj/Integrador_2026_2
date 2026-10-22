@@ -8,7 +8,7 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { createClient } from '@supabase/supabase-js';
-import type { Lavadero, TipoLavadoEstablecimiento } from '../domain/lavadero.entity.js';
+import type { EstadoLavadero, Lavadero, TipoLavadoEstablecimiento } from '../domain/lavadero.entity.js';
 import { LavaderosRepositorio } from '../domain/lavaderos.gateway.js';
 
 @Injectable()
@@ -35,6 +35,24 @@ export class SupabaseLavaderosRepositorio extends LavaderosRepositorio {
     });
   }
 
+  private mapearFilaALavadero(data: any): Lavadero {
+    return {
+      id: data.id,
+      nombre: data.nombre,
+      direccion: data.direccion,
+      latitud: data.latitud ? Number(data.latitud) : null,
+      longitud: data.longitud ? Number(data.longitud) : null,
+      telefono: data.telefono,
+      horarios: data.horarios,
+      estado: data.estado,
+      fotoUrl: data.foto_url ?? null,
+      visibleEnCatalogo: data.visible_en_catalogo ?? true,
+      usuarioId: data.usuario_id ?? null,
+      nit: data.nit ?? null,
+      createdAt: new Date(data.created_at),
+    };
+  }
+
   async listarActivos(token: string): Promise<Lavadero[]> {
     const userClient = this.createAuthClient(token);
     const { data, error } = await userClient
@@ -50,19 +68,7 @@ export class SupabaseLavaderosRepositorio extends LavaderosRepositorio {
     // Filtra lavaderos visibles en el catálogo (excluyendo los que tengan visible_en_catalogo = false)
     return (data || [])
       .filter((row) => row.visible_en_catalogo !== false)
-      .map((row) => ({
-        id: row.id,
-        nombre: row.nombre,
-        direccion: row.direccion,
-        latitud: row.latitud ? Number(row.latitud) : null,
-        longitud: row.longitud ? Number(row.longitud) : null,
-        telefono: row.telefono,
-        horarios: row.horarios,
-        estado: row.estado,
-        fotoUrl: row.foto_url ?? null,
-        visibleEnCatalogo: row.visible_en_catalogo ?? true,
-        createdAt: new Date(row.created_at),
-      }));
+      .map((row) => this.mapearFilaALavadero(row));
   }
 
   async obtenerPorId(id: string, token: string): Promise<Lavadero | null> {
@@ -79,20 +85,7 @@ export class SupabaseLavaderosRepositorio extends LavaderosRepositorio {
     }
 
     if (!data) return null;
-
-    return {
-      id: data.id,
-      nombre: data.nombre,
-      direccion: data.direccion,
-      latitud: data.latitud ? Number(data.latitud) : null,
-      longitud: data.longitud ? Number(data.longitud) : null,
-      telefono: data.telefono,
-      horarios: data.horarios,
-      estado: data.estado,
-      fotoUrl: data.foto_url ?? null,
-      visibleEnCatalogo: data.visible_en_catalogo ?? true,
-      createdAt: new Date(data.created_at),
-    };
+    return this.mapearFilaALavadero(data);
   }
 
   async listarTiposPorLavadero(lavaderoId: string, token: string): Promise<TipoLavadoEstablecimiento[]> {
@@ -134,22 +127,7 @@ export class SupabaseLavaderosRepositorio extends LavaderosRepositorio {
     }
 
     if (!data) return null;
-
-    return {
-      id: data.id,
-      nombre: data.nombre,
-      direccion: data.direccion,
-      latitud: data.latitud ? Number(data.latitud) : null,
-      longitud: data.longitud ? Number(data.longitud) : null,
-      telefono: data.telefono,
-      horarios: data.horarios,
-      estado: data.estado,
-      fotoUrl: data.foto_url ?? null,
-      visibleEnCatalogo: data.visible_en_catalogo ?? true,
-      usuarioId: data.usuario_id ?? null,
-      nit: data.nit ?? null,
-      createdAt: new Date(data.created_at),
-    };
+    return this.mapearFilaALavadero(data);
   }
 
   async crear(token: string, datos: Omit<Lavadero, 'id' | 'createdAt'>): Promise<Lavadero> {
@@ -180,27 +158,13 @@ export class SupabaseLavaderosRepositorio extends LavaderosRepositorio {
       throw new InternalServerErrorException('No se pudo registrar el lavadero.');
     }
 
-    return {
-      id: data.id,
-      nombre: data.nombre,
-      direccion: data.direccion,
-      latitud: data.latitud ? Number(data.latitud) : null,
-      longitud: data.longitud ? Number(data.longitud) : null,
-      telefono: data.telefono,
-      horarios: data.horarios,
-      estado: data.estado,
-      fotoUrl: data.foto_url ?? null,
-      visibleEnCatalogo: data.visible_en_catalogo ?? true,
-      usuarioId: data.usuario_id ?? null,
-      nit: data.nit ?? null,
-      createdAt: new Date(data.created_at),
-    };
+    return this.mapearFilaALavadero(data);
   }
 
   async actualizarEstado(
     token: string,
     id: string,
-    estado: import('../domain/lavadero.entity.js').EstadoLavadero,
+    estado: EstadoLavadero,
     visibleEnCatalogo: boolean,
   ): Promise<Lavadero> {
     const userClient = this.createAuthClient(token);
@@ -225,21 +189,7 @@ export class SupabaseLavaderosRepositorio extends LavaderosRepositorio {
       throw new InternalServerErrorException('No se pudo actualizar el estado del lavadero.');
     }
 
-    return {
-      id: data.id,
-      nombre: data.nombre,
-      direccion: data.direccion,
-      latitud: data.latitud ? Number(data.latitud) : null,
-      longitud: data.longitud ? Number(data.longitud) : null,
-      telefono: data.telefono,
-      horarios: data.horarios,
-      estado: data.estado,
-      fotoUrl: data.foto_url ?? null,
-      visibleEnCatalogo: data.visible_en_catalogo ?? true,
-      usuarioId: data.usuario_id ?? null,
-      nit: data.nit ?? null,
-      createdAt: new Date(data.created_at),
-    };
+    return this.mapearFilaALavadero(data);
   }
 
   async crearTipoLavado(

@@ -202,6 +202,12 @@ describe('entrega 2: enlaces y navegación', () => {
     expect(codigo).toContain('!esLavadero');
   });
 
+  it('el enlace de eliminar cuenta no se muestra al administrador ni a lavaderos', () => {
+    const codigo = sinComentarios(leer('./EnlaceEliminarCuenta.tsx'));
+    expect(codigo).toContain("user.role === 'admin'");
+    expect(codigo).toContain("user.role === 'lavadero'");
+  });
+
   it('_layout: la pantalla de cuenta desactivada va antes que las de sinRol y las demás, y «cuenta» se abre también desde ella', () => {
     const sin = sinComentarios(leer('../../../app/_layout.tsx'));
     expect(sin.indexOf("estado === 'cuentaDesactivada'")).toBeGreaterThan(-1);

@@ -11,7 +11,6 @@ export class LavaderoSalidaDto {
   estado: EstadoLavadero;
   fotoUrl: string | null;
   visibleEnCatalogo: boolean;
-  usuarioId?: string | null;
   nit?: string | null;
 
   constructor(lavadero: Lavadero) {
@@ -25,7 +24,6 @@ export class LavaderoSalidaDto {
     this.estado = lavadero.estado;
     this.fotoUrl = lavadero.fotoUrl;
     this.visibleEnCatalogo = lavadero.visibleEnCatalogo;
-    this.usuarioId = lavadero.usuarioId ?? null;
     this.nit = lavadero.nit ?? null;
   }
 

@@ -94,12 +94,16 @@ export async function subirFotoLavadero(localUri: string): Promise<string> {
   const token = await tokenStorage.getAccess();
   if (!token) throw new Error('Tu sesión ha expirado. Inicia sesión nuevamente.');
 
+  const clienteSupabase = obtenerSupabaseConToken(token);
+  const { data: authData } = await clienteSupabase.auth.getUser();
+  const userId = authData?.user?.id;
+  if (!userId) throw new Error('No se pudo identificar al usuario autenticado.');
+
   const arrayBuffer = await leerArchivoComoArrayBuffer(localUri);
   const extension = 'jpg';
   const nombreArchivo = `${Date.now()}_${Math.random().toString(36).slice(2, 8)}.${extension}`;
-  const rutaEnBucket = `locales/${nombreArchivo}`;
+  const rutaEnBucket = `locales/${userId}/${nombreArchivo}`;
 
-  const clienteSupabase = obtenerSupabaseConToken(token);
   const { error: subidaError } = await clienteSupabase.storage
     .from(BUCKET_LAVADEROS_FOTOS)
     .upload(rutaEnBucket, arrayBuffer, {
@@ -119,58 +123,11 @@ export async function subirFotoLavadero(localUri: string): Promise<string> {
 }
 
 /**
- * HU20: Registra un lavadero en la base de datos asociado al usuario autenticado.
+ * HU20: Registra un lavadero en el backend asociado al usuario autenticado.
  */
 export async function crearLavadero(datos: CrearLavaderoInput): Promise<LavaderoSalida> {
-  try {
-    const { data } = await api.post<LavaderoSalida>('/lavaderos', datos);
-    return data;
-  } catch (apiError: any) {
-    const token = await tokenStorage.getAccess();
-    if (!token) throw apiError;
-
-    const clienteSupabase = obtenerSupabaseConToken(token);
-    const { data: authData } = await clienteSupabase.auth.getUser();
-    const userId = authData?.user?.id;
-    if (!userId) throw new Error('No se pudo identificar al usuario autenticado.');
-
-    const { data, error } = await clienteSupabase
-      .from('lavaderos')
-      .insert({
-        nombre: datos.nombre.trim(),
-        nit: datos.nit.trim(),
-        telefono: datos.telefono.trim(),
-        horarios: datos.horarios.trim(),
-        direccion: datos.direccion.trim(),
-        latitud: datos.latitud,
-        longitud: datos.longitud,
-        foto_url: datos.fotoUrl ?? null,
-        estado: 'inactivo',
-        visible_en_catalogo: false,
-        usuario_id: userId,
-      })
-      .select('id, nombre, direccion, latitud, longitud, telefono, horarios, estado, foto_url, visible_en_catalogo, usuario_id, nit')
-      .single();
-
-    if (error) {
-      throw new Error(error.message || 'Error al guardar el lavadero en Supabase');
-    }
-
-    return {
-      id: data.id,
-      nombre: data.nombre,
-      direccion: data.direccion,
-      latitud: data.latitud ? Number(data.latitud) : null,
-      longitud: data.longitud ? Number(data.longitud) : null,
-      telefono: data.telefono,
-      horarios: data.horarios,
-      estado: data.estado,
-      fotoUrl: data.foto_url ?? null,
-      visibleEnCatalogo: data.visible_en_catalogo ?? false,
-      usuarioId: data.usuario_id ?? null,
-      nit: data.nit ?? null,
-    };
-  }
+  const { data } = await api.post<LavaderoSalida>('/lavaderos', datos);
+  return data;
 }
 
 /**
@@ -180,41 +137,8 @@ export async function crearTipoLavado(
   lavaderoId: string,
   datos: CrearTipoLavadoInput,
 ): Promise<TipoLavadoLavadero> {
-  try {
-    const { data } = await api.post<TipoLavadoLavadero>(`/lavaderos/${lavaderoId}/tipos-lavado`, datos);
-    return data;
-  } catch (apiError: any) {
-    const token = await tokenStorage.getAccess();
-    if (!token) throw apiError;
-
-    const clienteSupabase = obtenerSupabaseConToken(token);
-    const { data, error } = await clienteSupabase
-      .from('tipos_lavado')
-      .insert({
-        nombre: datos.nombre.trim(),
-        descripcion: datos.descripcion.trim(),
-        precio_base: datos.precioBase,
-        duracion_minutos: datos.duracionMinutos,
-        lavadero_id: lavaderoId,
-        activo: datos.activo ?? true,
-      })
-      .select('id, nombre, descripcion, precio_base, duracion_minutos, lavadero_id, activo')
-      .single();
-
-    if (error) {
-      throw new Error(error.message || 'Error al guardar el servicio en Supabase');
-    }
-
-    return {
-      id: data.id,
-      nombre: data.nombre,
-      descripcion: data.descripcion ?? '',
-      precioBase: Number(data.precio_base),
-      duracionMinutos: Number(data.duracion_minutos ?? 45),
-      lavaderoId: data.lavadero_id,
-      activo: data.activo ?? true,
-    };
-  }
+  const { data } = await api.post<TipoLavadoLavadero>(`/lavaderos/${lavaderoId}/tipos-lavado`, datos);
+  return data;
 }
 
 /**
@@ -224,43 +148,8 @@ export async function actualizarEstadoLavadero(
   lavaderoId: string,
   input: ActualizarEstadoLavaderoInput,
 ): Promise<LavaderoSalida> {
-  try {
-    const { data } = await api.patch<LavaderoSalida>(`/lavaderos/${lavaderoId}/estado`, input);
-    return data;
-  } catch (apiError: any) {
-    const token = await tokenStorage.getAccess();
-    if (!token) throw apiError;
-
-    const clienteSupabase = obtenerSupabaseConToken(token);
-    const { data, error } = await clienteSupabase
-      .from('lavaderos')
-      .update({
-        estado: input.estado,
-        visible_en_catalogo: input.visibleEnCatalogo,
-      })
-      .eq('id', lavaderoId)
-      .select('id, nombre, direccion, latitud, longitud, telefono, horarios, estado, foto_url, visible_en_catalogo, usuario_id, nit')
-      .single();
-
-    if (error) {
-      throw new Error(error.message || 'Error al actualizar estado en Supabase');
-    }
-
-    return {
-      id: data.id,
-      nombre: data.nombre,
-      direccion: data.direccion,
-      latitud: data.latitud ? Number(data.latitud) : null,
-      longitud: data.longitud ? Number(data.longitud) : null,
-      telefono: data.telefono,
-      horarios: data.horarios,
-      estado: data.estado,
-      fotoUrl: data.foto_url ?? null,
-      visibleEnCatalogo: data.visible_en_catalogo ?? false,
-      usuarioId: data.usuario_id ?? null,
-      nit: data.nit ?? null,
-    };
-  }
+  const { data } = await api.patch<LavaderoSalida>(`/lavaderos/${lavaderoId}/estado`, input);
+  return data;
 }
 
 /**
@@ -270,36 +159,10 @@ export async function getMiLavadero(): Promise<LavaderoSalida | null> {
   try {
     const { data } = await api.get<LavaderoSalida>('/lavaderos/mi-lavadero');
     return data;
-  } catch {
-    const token = await tokenStorage.getAccess();
-    if (!token) return null;
-
-    const clienteSupabase = obtenerSupabaseConToken(token);
-    const { data: authData } = await clienteSupabase.auth.getUser();
-    const userId = authData?.user?.id;
-    if (!userId) return null;
-
-    const { data, error } = await clienteSupabase
-      .from('lavaderos')
-      .select('id, nombre, direccion, latitud, longitud, telefono, horarios, estado, foto_url, visible_en_catalogo, usuario_id, nit')
-      .eq('usuario_id', userId)
-      .maybeSingle();
-
-    if (error || !data) return null;
-
-    return {
-      id: data.id,
-      nombre: data.nombre,
-      direccion: data.direccion,
-      latitud: data.latitud ? Number(data.latitud) : null,
-      longitud: data.longitud ? Number(data.longitud) : null,
-      telefono: data.telefono,
-      horarios: data.horarios,
-      estado: data.estado,
-      fotoUrl: data.foto_url ?? null,
-      visibleEnCatalogo: data.visible_en_catalogo ?? false,
-      usuarioId: data.usuario_id ?? null,
-      nit: data.nit ?? null,
-    };
+  } catch (error: any) {
+    if (error?.response?.status === 404) {
+      return null;
+    }
+    throw error;
   }
 }

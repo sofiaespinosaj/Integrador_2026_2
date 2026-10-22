@@ -17,6 +17,7 @@ alter table public.lavaderos
   add column if not exists nit text;
 
 create unique index if not exists lavaderos_usuario_id_unique_idx on public.lavaderos (usuario_id) where usuario_id is not null;
+create unique index if not exists lavaderos_nit_unique_idx on public.lavaderos (nit) where nit is not null;
 
 -- 2. Habilitación y políticas RLS en public.lavaderos
 alter table public.lavaderos enable row level security;
@@ -27,14 +28,14 @@ drop policy if exists "lavaderos_update_propietario" on public.lavaderos;
 drop policy if exists "lavaderos_delete_propietario" on public.lavaderos;
 
 -- Lectura:
--- - Lavaderos activos y visibles en catálogo para cualquier usuario (público / clientes)
+-- - Lavaderos activos para cualquier usuario (permite catálogo público y tracking de servicios express/aliados)
 -- - Propietario puede ver su propio lavadero en cualquier estado
 -- - Administradores pueden ver todos los lavaderos
 create policy "lavaderos_select_publico"
   on public.lavaderos
   for select
   using (
-    (estado = 'activo' and visible_en_catalogo = true)
+    estado = 'activo'
     or (auth.uid() is not null and usuario_id = auth.uid())
     or (select coalesce(public.es_admin(), false))
   );
@@ -183,19 +184,31 @@ create policy "lavaderos_fotos_insert_autenticado"
   on storage.objects
   for insert
   to authenticated
-  with check (bucket_id = 'lavaderos-fotos');
+  with check (
+    bucket_id = 'lavaderos-fotos'
+    and (storage.foldername(name))[1] = 'locales'
+    and (storage.foldername(name))[2] = auth.uid()::text
+  );
 
 create policy "lavaderos_fotos_update_autenticado"
   on storage.objects
   for update
   to authenticated
-  using (bucket_id = 'lavaderos-fotos');
+  using (
+    bucket_id = 'lavaderos-fotos'
+    and (storage.foldername(name))[1] = 'locales'
+    and (storage.foldername(name))[2] = auth.uid()::text
+  );
 
 create policy "lavaderos_fotos_delete_autenticado"
   on storage.objects
   for delete
   to authenticated
-  using (bucket_id = 'lavaderos-fotos');
+  using (
+    bucket_id = 'lavaderos-fotos'
+    and (storage.foldername(name))[1] = 'locales'
+    and (storage.foldername(name))[2] = auth.uid()::text
+  );
 
 commit;
 
@@ -213,10 +226,13 @@ commit;
 -- drop policy if exists "tipos_lavado_update_propietario" on public.tipos_lavado;
 -- drop policy if exists "tipos_lavado_insert_propietario" on public.tipos_lavado;
 -- drop policy if exists "tipos_lavado_select" on public.tipos_lavado;
+-- alter table public.tipos_lavado disable row level security;
 -- drop policy if exists "lavaderos_delete_propietario" on public.lavaderos;
 -- drop policy if exists "lavaderos_update_propietario" on public.lavaderos;
 -- drop policy if exists "lavaderos_insert_propietario" on public.lavaderos;
 -- drop policy if exists "lavaderos_select_publico" on public.lavaderos;
+-- alter table public.lavaderos disable row level security;
+-- drop index if exists public.lavaderos_nit_unique_idx;
 -- drop index if exists public.lavaderos_usuario_id_unique_idx;
 -- alter table public.lavaderos drop column if exists nit;
 -- alter table public.lavaderos drop column if exists usuario_id;

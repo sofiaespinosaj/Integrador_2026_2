@@ -10,7 +10,7 @@ export class CuentaNoEnEliminacionError extends Error {
 }
 
 export type CanalSolicitud = 'app' | 'web';
-export type RolCuenta = 'cliente' | 'conductor' | 'lavadero';
+export type RolCuenta = 'cliente' | 'conductor';
 export type PasoEliminacion = 'didit' | 'anonimizar' | 'auth' | 'cerrar';
 
 export type ResultadoInicio =

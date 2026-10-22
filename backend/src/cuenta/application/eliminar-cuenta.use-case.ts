@@ -45,6 +45,11 @@ export class EliminarCuentaUseCase {
     // El rol del token puede estar desactualizado: el administrador se decide con el de Supabase.
     const rol = await this.auth.getUserRole(user.id);
     if (rol === 'admin') throw new ForbiddenException(MSG_ADMIN_NO_ELIMINA);
+    if (rol === 'lavadero') {
+      throw new ForbiddenException(
+        'Los establecimientos lavaderos aliados deben gestionar el retiro de la plataforma a través de soporte comercial.',
+      );
+    }
 
     // Dos llamadas simultáneas de la misma cuenta: la que llega tarde se encuentra con que la otra ya terminó. En vez de un 500
     // se vuelve a evaluar desde el principio una vez (eliminada → 401; si la otra la devolvió a su estado, continúa o se bloquea).
