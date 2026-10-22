@@ -234,6 +234,22 @@ export class SupabaseAuthGateway extends AuthGateway {
     if (rol === 'admin') return null;
     const texto = (v: unknown) => (typeof v === 'string' && v !== '' ? v : undefined);
 
+    if (rol === 'lavadero') {
+      const { data, error } = await this.admin
+        .from('lavaderos')
+        .select('id, nombre, direccion, telefono, horarios, nit, foto_url, estado')
+        .eq('usuario_id', userId)
+        .maybeSingle();
+
+      if (error) throw new Error(`No se pudo leer el perfil de lavadero (${error.code})`);
+      if (!data) return null;
+
+      return {
+        identidadVerificada: true,
+        names: texto(data.nombre),
+      };
+    }
+
     if (rol === 'conductor') {
       const { data, error } = await this.admin
         .from('conductores')

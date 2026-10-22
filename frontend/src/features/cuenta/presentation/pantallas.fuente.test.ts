@@ -1,10 +1,12 @@
 import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { PALABRA_CONFIRMACION } from '../domain/cuenta';
 
 // No hay librería de pruebas de componentes: estas pruebas leen el código de las pantallas de la HU33 para fijar reglas que
 // no deben romperse por descuido (interfaz compartida, confirmación, sin mostrar el rol, enlaces en las pantallas previas).
-const leer = (relativa: string) => readFileSync(new URL(relativa, import.meta.url), 'utf8');
+const leer = (relativa: string) =>
+  readFileSync(fileURLToPath(new URL(relativa, import.meta.url).href), 'utf8');
 const sinComentarios = (codigo: string) => codigo.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '').replace(/\s\/\/.*$/gm, '');
 
 describe('app/cuenta/eliminar.tsx', () => {
@@ -186,11 +188,24 @@ describe('entrega 2: enlaces y navegación', () => {
     expect(codigo.indexOf('<EnlaceRevocarBiometria />')).toBeLessThan(codigo.indexOf('titulo="Completa tu perfil"'));
   });
 
-  it('el enlace de revocar no se muestra al administrador ni a quien no tiene identidad verificada', () => {
+  it('el enlace de revocar no se muestra al administrador ni a lavaderos ni a quien no tiene identidad verificada', () => {
     const codigo = sinComentarios(leer('./EnlaceRevocarBiometria.tsx'));
     expect(codigo).toContain("user.role === 'admin'");
+    expect(codigo).toContain("user.role === 'lavadero'");
     expect(codigo).toContain('!user.identidadVerificada');
     expect(codigo).toContain('minHeight: 44');
+  });
+
+  it('Mi perfil no muestra la sección de vehículos registrados al rol lavadero', () => {
+    const codigo = sinComentarios(leer('../../../app/(app)/perfil.tsx'));
+    expect(codigo).toContain("user?.role === 'lavadero'");
+    expect(codigo).toContain('!esLavadero');
+  });
+
+  it('el enlace de eliminar cuenta no se muestra al administrador ni a lavaderos', () => {
+    const codigo = sinComentarios(leer('./EnlaceEliminarCuenta.tsx'));
+    expect(codigo).toContain("user.role === 'admin'");
+    expect(codigo).toContain("user.role === 'lavadero'");
   });
 
   it('_layout: la pantalla de cuenta desactivada va antes que las de sinRol y las demás, y «cuenta» se abre también desde ella', () => {
