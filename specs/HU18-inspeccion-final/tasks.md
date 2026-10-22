@@ -88,6 +88,9 @@ Medida el 2026-10-21 (T01) sobre la rama `feature/HU18-fotos-finales`, que equiv
 | T27 migración C | ✅ ejecutada por Sofía el 2026-10-22: `C-verificar` `todo_ok = true`, md5 `3f92d5c3a909d5547f0c92fdc49bd372`, 86 filas, hash `b4ec1fd26c3f510886b1175a90ef7af2`; `prueba-ejecutable.sql` 56/56 claves, sin omitidas (`E60` y `E40`–`E47` en true). Ver `resultado-migracion-C.md` | — |
 | T37 integración en seco | ✅ ejecutada por Sofía el 2026-10-22: PASS 27/27 | — |
 | T38 integración real | ✅ ejecutada por Sofía el 2026-10-22: antes de C PASS 52/52 y 1 omitida (`ES425`, esperada); repetida después de C PASS 54/54 con `ES425` en PASS y limpieza en 0. Ver `resultado-integracion.md` | — |
+| T41 README de la HU | ✅ | `e2963df` |
+| T42 pulido de `avisos-equipo.md` | ✅ pulido; **el envío de cada aviso queda pendiente de confirmar por Sofía** | `f66137b` |
+| T44 borrador de `pr-descripcion.md` (PR **no abierto**) | ✅ | `6ca63f9` |
 | T28 dominio de la app | ✅ | `19bbce6` |
 | T29 API y hooks de la app | ✅ | `3637fbf` |
 | T30 parametrización mínima (`ListaAngulos` no se parametriza: `ListaAngulosFinal` nueva) | ✅ | `8f54f64` |
@@ -221,10 +224,10 @@ Medida el 2026-10-21 (T01) sobre la rama `feature/HU18-fotos-finales`, que equiv
 
 | ID | Tarea | Archivos | Pruebas primero | Verificación | Cubre | Dep. | Esf. |
 |---|---|---|---|---|---|---|---|
-| T41 | 🤖 **README de la HU:** qué hace y qué no hace (sin IA, sin km), flujo del conductor, excepciones y tope provisional, candado y bypass del admin (instructivo sin pantalla, con el motivo de ≥ 10 caracteres), consulta de HU19, privacidad y retención pendiente, cómo verificar, riesgo D19 y la consulta de tiempo. | `specs/HU18-inspeccion-final/README.md` | — | Revisión contra requirements | D1 a D21 | T38 | M |
-| T42 | 🤖 **Pulido de `avisos-equipo.md`** con lo ocurrido (HU09/HU15 por `ES425`; HU17 por el texto; HU33 por el trigger; HU13 por la parametrización): destinatario, objeto y fecha. (La nota para Credilondon y la profesora ya se redactó en T02b.) | `specs/HU18-inspeccion-final/avisos-equipo.md` | — | Cada aviso con destinatario, objeto y fecha | RH18-57, RH18-101 | T27 | S |
+| T41 | ✅ 🤖 **README de la HU:** qué hace y qué no hace (sin IA, sin km), flujo del conductor, excepciones y tope provisional, candado y bypass del admin (instructivo sin pantalla, con el motivo de ≥ 10 caracteres), consulta de HU19, privacidad y retención pendiente, cómo verificar, riesgo D19 y la consulta de tiempo. | `specs/HU18-inspeccion-final/README.md` | — | Revisión contra requirements | D1 a D21 | T38 | M |
+| T42 | ✅ 🤖 **Pulido de `avisos-equipo.md`** con lo ocurrido (HU09/HU15 por `ES425`; HU17 por el texto; HU33 por el trigger; HU13 por la parametrización): destinatario, objeto y fecha. (La nota para Credilondon y la profesora ya se redactó en T02b.) | `specs/HU18-inspeccion-final/avisos-equipo.md` | — | Cada aviso con destinatario, objeto y fecha | RH18-57, RH18-101 | T27 | S |
 | T43 | ⏸ 🤖 **Tarea D14 (diferida): actualizar la fila HU18 de `docs/backlog/product-backlog.md`** (quitar «lectura del kilometraje final» y «la IA elabore el reporte»). **No se hace** hasta que me lo ordenes, después de comunicar a Credilondon y a la profesora. | `docs/backlog/product-backlog.md` | — | La fila ya no menciona km ni IA | RH18-103, CA-29 | T42 + tu OK | S |
-| T44 | 🤖 **Borrador de la descripción del PR** (resumen, riesgos, migraciones y orden, avisos, cómo verificar, lo que no se hizo). **No se abre el PR.** | `specs/HU18-inspeccion-final/pr-descripcion.md` | — | Revisión | — | T41, T42 | S |
+| T44 | ✅ 🤖 **Borrador de la descripción del PR** (resumen, riesgos, migraciones y orden, avisos, cómo verificar, lo que no se hizo). **No se abre el PR.** | `specs/HU18-inspeccion-final/pr-descripcion.md` | — | Revisión | — | T41, T42 | S |
 
 ## F9 · Verificación final
 
