@@ -167,7 +167,7 @@ export class SupabaseLavaderosRepositorio extends LavaderosRepositorio {
 
     if (error) {
       this.logger.error(`Error registrando lavadero: ${error.message}`);
-      throw new InternalServerErrorException(`No se pudo registrar el lavadero: ${error.message}`);
+      throw new InternalServerErrorException('No se pudo registrar el lavadero.');
     }
 
     return {
@@ -206,7 +206,7 @@ export class SupabaseLavaderosRepositorio extends LavaderosRepositorio {
 
     if (error) {
       this.logger.error(`Error actualizando estado de lavadero ${id}: ${error.message}`);
-      throw new InternalServerErrorException(`No se pudo actualizar el estado del lavadero: ${error.message}`);
+      throw new InternalServerErrorException('No se pudo actualizar el estado del lavadero.');
     }
 
     return {
@@ -246,7 +246,7 @@ export class SupabaseLavaderosRepositorio extends LavaderosRepositorio {
 
     if (error) {
       this.logger.error(`Error creando paquete de lavado para lavadero ${datos.lavaderoId}: ${error.message}`);
-      throw new InternalServerErrorException(`No se pudo crear el servicio de lavado: ${error.message}`);
+      throw new InternalServerErrorException('No se pudo crear el servicio de lavado.');
     }
 
     return {

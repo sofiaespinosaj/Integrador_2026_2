@@ -155,11 +155,7 @@ create policy "tipos_lavado_delete_propietario"
     or (select coalesce(public.es_admin(), false))
   );
 
--- 4. Eliminación de tabla o vista obsoleta tipos_lavados (el sistema usa únicamente public.tipos_lavado)
-drop view if exists public.tipos_lavados cascade;
-drop table if exists public.tipos_lavados cascade;
-
--- 5. Bucket de almacenamiento en Supabase Storage para fotos de establecimientos
+-- 4. Bucket de almacenamiento en Supabase Storage para fotos de establecimientos
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
 values (
   'lavaderos-fotos',
@@ -203,3 +199,27 @@ create policy "lavaderos_fotos_delete_autenticado"
   using (bucket_id = 'lavaderos-fotos');
 
 commit;
+
+-- ============================================================
+-- SCRIPT DE REVERSIÓN (DOWN):
+-- En caso de requerir rollback manual en ambiente compartido:
+--
+-- begin;
+-- drop policy if exists "lavaderos_fotos_delete_autenticado" on storage.objects;
+-- drop policy if exists "lavaderos_fotos_update_autenticado" on storage.objects;
+-- drop policy if exists "lavaderos_fotos_insert_autenticado" on storage.objects;
+-- drop policy if exists "lavaderos_fotos_select_publica" on storage.objects;
+-- delete from storage.buckets where id = 'lavaderos-fotos';
+-- drop policy if exists "tipos_lavado_delete_propietario" on public.tipos_lavado;
+-- drop policy if exists "tipos_lavado_update_propietario" on public.tipos_lavado;
+-- drop policy if exists "tipos_lavado_insert_propietario" on public.tipos_lavado;
+-- drop policy if exists "tipos_lavado_select" on public.tipos_lavado;
+-- drop policy if exists "lavaderos_delete_propietario" on public.lavaderos;
+-- drop policy if exists "lavaderos_update_propietario" on public.lavaderos;
+-- drop policy if exists "lavaderos_insert_propietario" on public.lavaderos;
+-- drop policy if exists "lavaderos_select_publico" on public.lavaderos;
+-- drop index if exists public.lavaderos_usuario_id_idx;
+-- alter table public.lavaderos drop column if exists nit;
+-- alter table public.lavaderos drop column if exists usuario_id;
+-- commit;
+-- ============================================================

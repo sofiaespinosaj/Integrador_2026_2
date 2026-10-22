@@ -14,6 +14,7 @@ import {
 } from '@nestjs/common';
 import type { Request } from 'express';
 import { CurrentUser, type RequestAutenticada } from '../../auth/presentation/decorators/current-user.decorator.js';
+import { Roles } from '../../auth/presentation/decorators/roles.decorator.js';
 import type { AuthUser } from '../../auth/domain/auth-user.js';
 import { ListarLavaderosUseCase } from '../application/listar-lavaderos.use-case.js';
 import { AsignarLavaderoUseCase } from '../application/asignar-lavadero.use-case.js';
@@ -72,6 +73,7 @@ export class LavaderosController {
    * Se declara antes de :id para evitar colisión de rutas en NestJS.
    */
   @Get('mi-lavadero')
+  @Roles('lavadero', 'admin')
   @HttpCode(HttpStatus.OK)
   async obtenerMiLavadero(
     @CurrentUser() user: AuthUser,
@@ -91,6 +93,7 @@ export class LavaderosController {
    * Registra un nuevo establecimiento lavadero asociado al usuario autenticado.
    */
   @Post()
+  @Roles('lavadero', 'admin')
   @HttpCode(HttpStatus.CREATED)
   async crear(
     @CurrentUser() user: AuthUser,
@@ -108,6 +111,7 @@ export class LavaderosController {
    * Actualiza el estado (activo/inactivo) y la visibilidad en catálogo del lavadero.
    */
   @Patch(':id/estado')
+  @Roles('lavadero', 'admin')
   @HttpCode(HttpStatus.OK)
   async actualizarEstado(
     @Param('id', ParseUUIDPipe) id: string,
@@ -130,6 +134,7 @@ export class LavaderosController {
    * Registra un paquete/tipo de lavado en el catálogo del lavadero aliado.
    */
   @Post(':id/tipos-lavado')
+  @Roles('lavadero', 'admin')
   @HttpCode(HttpStatus.CREATED)
   async crearTipoLavado(
     @Param('id', ParseUUIDPipe) id: string,

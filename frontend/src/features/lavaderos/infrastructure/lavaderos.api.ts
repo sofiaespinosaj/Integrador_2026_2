@@ -126,7 +126,6 @@ export async function crearLavadero(datos: CrearLavaderoInput): Promise<Lavadero
     const { data } = await api.post<LavaderoSalida>('/lavaderos', datos);
     return data;
   } catch (apiError: any) {
-    console.warn('[crearLavadero] Intento vía API falló, reintentando con cliente Supabase autenticado RLS:', apiError.message);
     const token = await tokenStorage.getAccess();
     if (!token) throw apiError;
 
@@ -185,7 +184,6 @@ export async function crearTipoLavado(
     const { data } = await api.post<TipoLavadoLavadero>(`/lavaderos/${lavaderoId}/tipos-lavado`, datos);
     return data;
   } catch (apiError: any) {
-    console.warn('[crearTipoLavado] Reintentando con cliente Supabase autenticado RLS:', apiError.message);
     const token = await tokenStorage.getAccess();
     if (!token) throw apiError;
 
@@ -230,7 +228,6 @@ export async function actualizarEstadoLavadero(
     const { data } = await api.patch<LavaderoSalida>(`/lavaderos/${lavaderoId}/estado`, input);
     return data;
   } catch (apiError: any) {
-    console.warn('[actualizarEstadoLavadero] Reintentando con cliente Supabase autenticado RLS:', apiError.message);
     const token = await tokenStorage.getAccess();
     if (!token) throw apiError;
 
