@@ -136,7 +136,7 @@ Escribe **ok**, **fallo** (con la causa) o **pendiente**. Pega aquí la tabla al
 | M-20 | | | |
 | M-21 | | | |
 | M-22 | | | |
-| CA-36 (consulta de tiempo) | — | — | |
+| CA-36 (consulta de tiempo) | — | — | **Hecho el 2026-10-22** con el servicio real: diferencia 02:45:11 entre la última entrada a `en_camino_regreso` (18:56:06) y el cierre (21:41:17). |
 
 **Dispositivos usados:** iPhone ______ (iOS ___) · Android ______ (versión ___)
 **Fecha y responsable:** ______________________

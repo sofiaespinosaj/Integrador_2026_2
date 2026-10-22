@@ -104,7 +104,19 @@ Resultados que reportó Sofía el 2026-10-22: `test:hu13` 56/59 y `test:hu15` 26
 
 **Conclusión:** ninguno de los dos problemas se explica por código de esta rama. El de HU15 es la configuración del proceso en marcha frente al `.env`; el de HU13 es un servidor que no respondió durante la corrida (reinicio, compilación o red). Ninguno de los dos se confirmó ejecutando algo: son lo más probable según el código y la configuración.
 
-## 3. Qué sigue
+## 3. Consulta de tiempo (criterio 36, D19) — ejecutada por Sofía
+
+`consultas/01-telemetria.sql`, sección 2, sobre el servicio de la prueba real (final cerrada con las 10 obligatorias confirmadas y sin excepciones):
+
+| Campo | Valor |
+|---|---|
+| `entro_en_camino_regreso` | 2026-10-22 18:56:06.893985+00 |
+| `cerrada_at` | 2026-10-22 21:41:17.904627+00 |
+| `diferencia` | 02:45:11.010642 |
+
+Coincide con lo calculado a mano a partir de `historial_estados` (el servicio entró a `en_camino_regreso` varias veces por el armado de la prueba; la consulta toma la **última entrada anterior al cierre**, igual que el campo `hitos` del backend). La diferencia es larga porque es un servicio de prueba, no una entrega real. **Criterio 36 comprobado.**
+
+## 4. Qué sigue
 1. Alinear el entorno del backend (recrear el contenedor, o reiniciar `start:dev`) y confirmar `DANOS_IA_ACTIVA=false`.
 2. Limpiar con `--limpiar --confirmo` de `test:hu13` y `test:hu15`.
 3. Repetir `test:hu13` y `test:hu15` con el backend estable y sin tocar `backend/src` mientras corren.

@@ -95,7 +95,7 @@ Detalle en [`resultado-migracion-B.md`](resultado-migracion-B.md), [`resultado-m
 - **Push:** la rama remota se actualiza con cada entrega; subir lo último antes de abrir el PR.
 - **Quitar el cast `as unknown as Href`:** cuando se regeneren los tipos de rutas.
 - **Auditoría previa al PR (2026-10-22, sobre `be5b12c`): sin bloqueantes; ya corregido en esta rama:** el tiempo de D19 del backend usa el mismo criterio que la consulta SQL (última entrada anterior al cierre); el criterio 5 se corrigió (la final ya no llama al revisor de visión) y quedó protegido con pruebas de lectura de código, igual que el 25 («fotos finales» solo en la inspección final); se quitaron `TIPOS_INSPECCION` y `esTipoInspeccion`; `test:hu18` agregó la prueba de concurrencia de excepciones y las comprobaciones de solo lectura del administrador; `M-09` se ajustó a la interfaz real.
-- **Pendiente tras la auditoría:** ejecutar `test:hu18` con lo agregado (las 7 comprobaciones nuevas **no se han ejecutado**; esperado 61/61 con C y eliminación); ejecutar `consultas/01-telemetria.sql` con la final real cerrada (criterio 36); criterio 29 (backlog, T43) diferido; se dejaron a propósito la duplicación de `inspeccionFinalApi.ts` y el ternario de `RevisionToma.tsx`.
+- **Pendiente tras la auditoría:** ejecutar `test:hu18` con lo agregado (las 7 comprobaciones nuevas **no se han ejecutado**; esperado 61/61 con C y eliminación); criterio 29 (backlog, T43) diferido; se dejaron a propósito la duplicación de `inspeccionFinalApi.ts` y el ternario de `RevisionToma.tsx`.
 
 ## Checklist antes de fusionar
 
