@@ -1,6 +1,6 @@
 # HU18 · Guía de integración para Sofía (T26, T37, T38)
 
-> Esta guía **no se ha ejecutado**: es el paso a paso exacto para ti. Todo se corre desde `backend/`, en la terminal. El script (`probar-flujo-hu18.mjs`) escribe en la base y en Storage **compartidos** y lo ejecutas tú, no Claude.
+> Esta guía la ejecutó Sofía el 2026-10-22 (T26, T37, T38 y T27 en verde; resultados en [resultado-integracion.md](resultado-integracion.md) y [resultado-migracion-C.md](resultado-migracion-C.md)). Queda como el paso a paso para repetirla. Todo se corre desde `backend/`, en la terminal. El script (`probar-flujo-hu18.mjs`) escribe en la base y en Storage **compartidos** y lo ejecutas tú, no Claude.
 >
 > Orden de la HU (de [tasks.md](tasks.md)): **T26** desplegar el backend → **T37** prueba en seco → **T38** prueba completa → **T27** migración C (de última) → **T40** pruebas manuales ([pruebas-manuales.md](pruebas-manuales.md)).
 
@@ -63,7 +63,7 @@ npm run test:hu18 -- --prueba-en-seco
 
 Solo **lee**: variables, tablas (con las columnas que usa el script), funciones, bucket, Auth y backend. Añadir `--con-eliminacion` solo **lista** el paso de eliminación.
 
-**Salida esperada** (28 comprobaciones, todas `✔ PASS`):
+**Salida esperada** (27 comprobaciones, todas `✔ PASS`):
 
 ```
 ✔ PASS variables de entorno de Supabase presentes en backend/.env
@@ -80,7 +80,7 @@ Solo **lee**: variables, tablas (con las columnas que usa el script), funciones,
 ✔ PASS el backend tiene la HU18 desplegada (la final sin sesión responde 401)
 ✔ PASS no hay cuentas desechables (prefijo hu18- y marca) de corridas anteriores
 ✔ PASS no hay administradores desechables con poder real
-PASS: 28/28 comprobaciones correctas (prueba en seco)
+PASS: 27/27 comprobaciones correctas (prueba en seco)
 ```
 
 **Qué mirar si algo falla:**
@@ -145,23 +145,24 @@ Borra, desde el registro (`%TEMP%\flashwash-hu18-registro.jsonl`), las cuentas d
 3. Si dice que hay cuentas con el prefijo y la marca que **no figuran en el registro** (por ejemplo, otro equipo o un registro perdido), **no las toca**: revísalas a mano en Auth antes de borrar nada.
 4. Un **administrador desechable** vivo es lo más importante de comprobar: la última línea de la limpieza debe ser `admins desechables restantes: 0`.
 
-## 6. Supuestos sin comprobar y qué hacer si fallan
+## 6. Supuestos del script y qué hacer si algún día fallan
 
-Son cosas que el script da por ciertas y que **no se han ejecutado**. Si una falla, **primero decide de quién es el fallo** y **no arregles el backend por eso**: avísanos con el FAIL y las peticiones recientes.
+Eran cosas que el script daba por ciertas. **Se comprobaron** con las corridas del 2026-10-22: T38 antes de C (PASS 52/52, 1 omitida) y repetida después de C (PASS 54/54). Se dejan por si una corrida futura falla.
 
-> **Cómo decidir:** compara lo que pasó con [requirements.md](requirements.md) (RH18-xx, CA-xx). Si el comportamiento contradice un requisito, es un **defecto de HU18**. Si el requisito no lo dice (o el código del backend dice otra cosa), es un **supuesto equivocado del script**: se corrige la comprobación, no el backend.
+> **Cómo decidir de quién es un fallo** (y **no arreglar el backend por eso**): compara lo que pasó con [requirements.md](requirements.md). Si contradice un requisito, es un **defecto de HU18**. Si el requisito no lo dice (o el código del backend dice otra cosa), es un **supuesto equivocado del script**: se corrige la comprobación, no el backend. Pega el bloque del FAIL con las peticiones recientes (el script no imprime tokens).
 
-| # | Supuesto del script | Qué se leyó en el código | Si falla |
+| # | Supuesto | Estado | Si falla otra vez |
 |---|---|---|---|
-| 1 | La vista trae `angulos[].exigido`, `motivos[].codigo`, `maxExcepciones`, `faltan`, `puedeCerrar` (y ≥ 4 ángulos exigidos). | Está en `vista-inspeccion-final.ts` (y la app depende de los mismos campos). No se vio en una respuesta real. | Si falta un campo: **defecto de HU18** (la app depende de los mismos campos). Si la forma cambió a propósito: supuesto del script. |
-| 2 | Una fila de `administradores` con `rol: 'soporte'` es válida. | La usan `test:hu09`, `test:hu13` y `test:hu15`, que ya corriste. La tabla no se crea en el repo, así que un `CHECK` de `rol` no se pudo leer. | **Supuesto del script** (no es de HU18). El script ya añade columnas obligatorias que falten; si rechaza `rol`, cambia el valor como en los otros scripts. |
-| 3 | Tras un `cambiar_estado_servicio` sin ES425 (antes de C) el script puede devolver el servicio a `en_camino_regreso` con un `UPDATE` directo. | `proteger_campos_servicio` solo frena a usuarios de la app (`authenticated`/`anon`), no a la llave de servicio. La función antes de C **sí** cambia el estado y deja una fila extra en `historial_estados`. No se ejecutó. | Si el `UPDATE` falla: **supuesto del script**; el servicio de prueba igual se borra al final. La fila extra del historial desaparece con él (cascada). |
-| 4 | Retirar una excepción que no existe responde 4xx (el código lee 404). | `H1806` → `NO_ENCONTRADO` (404) en `errores-inspeccion.ts`. El script exige solo «4xx». | Un 5xx (o un 200) es **defecto de HU18**. |
-| 5 | El administrador sin motivo, o con uno de menos de 10 caracteres, recibe 400. | `ES400` con pista `motivo` → 400 (`MSG_MOTIVO_OBLIGATORIO`) y `MOTIVO_MIN = 10`. No se vio que la **base** rechace uno corto. | Si el motivo corto pasa (200): **no es de HU18**, es de HU09 (motor de estados). Avísanos; ajustaríamos la comprobación, no el backend. |
-| 6 | Las fotos sintéticas pasan la validación de calidad (o piden «Usar de todas formas»). | Idénticas a las de `test:hu13` (ruido nítido). El script reintenta `confirmar` con `aceptoAdvertencias: true` si el servidor lo pide. | Una falla dura (`FOTO_*`, 4xx): supuesto del script (la calidad la mide HU13). |
-| 7 | `GET …/angulos/:angulo/foto-inicial` devuelve `disponible: true` para el primer ángulo exigido. | La inicial sembrada tiene sus 10 obligatorias y los objetos existen en el bucket. | Si dice `false`: puede ser el script (la inicial no quedó cerrada) o **defecto de HU18**; revisa que `inspecciones` tenga la inicial cerrada de ese servicio. |
-| 8 | `DELETE /cuenta` responde `200 {estado: 'completada'}` para cuentas de prueba con la final cerrada y el servicio finalizado. | Contrato leído en `cuenta.controller.ts` y `eliminar-cuenta.use-case.ts`; el servicio se deja finalizado para que `bloqueo_cuenta` no lo rechace. | **409 `SERVICIO_EN_CURSO`** u otro bloqueo: supuesto del script (estado del servicio). Un **error 500 o una final que cambió/ya no está**: **defecto de HU18** (trigger D21, `anonimizar_cuenta`). |
-| 9 | Las dos capas del candado (backend y base) responden el mismo 409. | `MSG_INSPECCION_FINAL_NO_CERRADA` en ambas. Por eso ES425 se prueba llamando a `cambiar_estado_servicio` directo y no por HTTP. | Con C ejecutada y sin ES425: **defecto de la migración C**. |
-| 10 | Una excepción registrada en un ángulo con foto confirmada → 409 `EXCEPCION_NO_PERMITIDA`; el tope → 409 `TOPE_EXCEPCIONES` (con `max` si viene). | Leído en los casos de uso y en `errores-inspeccion.ts`; `max` solo si la base informa el tope. | Otro código en estos casos: **defecto de HU18** (contradice los requisitos de excepciones de requirements.md). |
+| 1 | La vista trae `angulos[].exigido`, `motivos[].codigo`, `maxExcepciones`, `faltan`, `puedeCerrar`. | **Comprobado**: la corrida de abrir, excepciones y cierre pasó leyendo esos campos. | Campo ausente: **defecto de HU18** (la app depende de los mismos campos). |
+| 2 | Una fila de `administradores` con `rol: 'soporte'` es válida. | **Comprobado**: el administrador desechable se creó y se borró en las dos corridas (también lo usan `test:hu09`, `hu13` y `hu15`). | **Supuesto del script**, no de HU18: cambia el valor como en los otros scripts. |
+| 3 | Tras un `cambiar_estado_servicio` sin `ES425` (antes de C) el servicio de prueba puede devolverse a `en_camino_regreso` con un `UPDATE` directo. | **Comprobado** en T38 antes de C: la comprobación salió omitida, no falló, y la corrida siguió. | Si el `UPDATE` falla: supuesto del script; el servicio de prueba igual se borra al final. |
+| 4 | Retirar una excepción que no existe responde 4xx. | **Comprobado** (la comprobación pasó; el script exige «4xx» y el código lee 404, `H1806`). | Un 5xx o un 200: **defecto de HU18**. |
+| 5 | El administrador sin motivo, o con uno de menos de 10 caracteres, recibe 400; con motivo pasa. | **Comprobado** (`E41` en la base y las comprobaciones del bypass en el script). | Si un motivo corto pasa: tema de HU09 (motor de estados), no de HU18. |
+| 6 | El historial guarda el motivo de la entrega del administrador. | **Comprobado** (`E42` y la comprobación del script sobre `historial_estados`). | Es de HU09/HU18 según el caso; revisar `E42`. |
+| 7 | Las fotos sintéticas pasan la validación de calidad (o piden «Usar de todas formas»). | **Comprobado**: se subieron y confirmaron. | Una falla dura (`FOTO_*`): supuesto del script (la calidad la mide HU13). |
+| 8 | `GET …/angulos/:angulo/foto-inicial` devuelve `disponible: true` para el primer ángulo exigido. | **Comprobado**. | Si dice `false`: revisa que la inicial sembrada esté cerrada con sus objetos en el bucket. |
+| 9 | `DELETE /cuenta` responde `200 {estado: 'completada'}` con la final cerrada y el servicio finalizado, y la final permanece. | **Comprobado** (paso de eliminación en T38 y `E60`–`E63` en la base). | `409 SERVICIO_EN_CURSO`: supuesto del script (estado del servicio). Un 500, o una final que cambió o desapareció: **defecto de HU18** (trigger D21, `anonimizar_cuenta`). |
+| 10 | Las dos capas del candado devuelven el mismo 409, y `ES425` se prueba llamando a `cambiar_estado_servicio` directo. | **Comprobado**: omitida antes de C y en PASS después de C. | Con C ejecutada y sin `ES425`: **defecto de la migración C**. |
+| 11 | Excepción en ángulo con foto confirmada → 409 `EXCEPCION_NO_PERMITIDA`; tope → 409 `TOPE_EXCEPCIONES`. | **Comprobado**. | Otro código: **defecto de HU18** (contradice los requisitos de excepciones). |
 
-Si un `FAIL` no encaja en esta tabla, **no lo corrijas tú ni el script**: pega el bloque del FAIL con las peticiones recientes (sin tokens: el script no los imprime) y lo analizamos.
+Si un `FAIL` no encaja en esta tabla, no lo corrijas tú ni el script: pega el bloque del FAIL y lo analizamos.
