@@ -275,6 +275,31 @@ describe('el script principal respeta las reglas de seguridad (contrato de fuent
     }
   });
 
+  it('la eliminación deja el servicio en servicio_finalizado ANTES de llamar a DELETE /cuenta (si no, bloqueo_cuenta lo rechaza)', () => {
+    const paso = sinComentarios.slice(sinComentarios.indexOf('async function escenarioEliminacion'));
+    expect(paso).toContain("llevarA(S, 'servicio_finalizado')");
+    expect(paso.indexOf("llevarA(S, 'servicio_finalizado')")).toBeLessThan(paso.indexOf("'DELETE', '/cuenta'"));
+    expect(paso).toContain("estado === 'completada'");
+    expect(paso).toContain('429');
+  });
+
+  it('DELETE /cuenta se llama como el contrato real: solo el token, sin cuerpo ni confirmaciones', () => {
+    for (const llamada of sinComentarios.matchAll(/http_\('DELETE', '\/cuenta', ([^)]*)\)/g)) expect(llamada[1]).toMatch(/^\{ token: \w+\.token \}$/);
+  });
+
+  it('el 404 del conductor ajeno se compara por estado, código y mensaje, no por el cuerpo completo', () => {
+    expect(sinComentarios).not.toContain('JSON.stringify(ajeno.body)');
+    expect(sinComentarios).toContain('estable(ajeno)');
+    expect(sinComentarios).toContain('estable(inexistente)');
+  });
+
+  it('las dependencias externas se cargan con un mensaje claro: .env, supabase-js y jpeg-js no hacen caer el script con un volcado', () => {
+    expect(sinComentarios).toMatch(/try \{\s*process\.loadEnvFile\('\.env'\)/);
+    expect(sinComentarios).toMatch(/try \{\s*\(\{ createClient \} = await import\('@supabase\/supabase-js'\)\)/);
+    expect(sinComentarios).toMatch(/try \{\s*jpeg = \(await import\('jpeg-js'\)\)\.default/);
+    expect(sinComentarios).toContain("prueba('jpeg-js se puede cargar");
+  });
+
   it('el paso de eliminación solo corre con --con-eliminacion; en seco se lista sin ejecutarlo', () => {
     expect(sinComentarios).toMatch(/if \(CON_ELIMINACION\)/);
     expect(sinComentarios).toContain('Paso de eliminación de cuenta');

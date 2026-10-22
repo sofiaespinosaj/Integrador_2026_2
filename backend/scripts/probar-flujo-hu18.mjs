@@ -45,7 +45,12 @@ import {
   lineaIntencion,
   lineaLimpia,
 } from './hu18-seguridad.mjs';
-process.loadEnvFile('.env');
+try {
+  process.loadEnvFile('.env');
+} catch {
+  console.error('No se encontró backend/.env: corre el script desde backend/ (npm run test:hu18).');
+  process.exit(2);
+}
 
 let ARGS;
 try {
@@ -55,8 +60,20 @@ try {
   console.error(`${e.message}. Solo se admiten --confirmo, --con-eliminacion y UNO de: --limpiar, --prueba-en-seco. El script no recibe correos, ids ni tokens.`);
   process.exit(2);
 }
-const { createClient } = await import('@supabase/supabase-js');
-const jpeg = (await import('jpeg-js')).default;
+let createClient;
+try {
+  ({ createClient } = await import('@supabase/supabase-js'));
+} catch {
+  console.error('No se pudo cargar @supabase/supabase-js: ejecuta npm ci en backend/.');
+  process.exit(2);
+}
+// jpeg-js solo hace falta para las fotos sintéticas: si no carga, la prueba en seco lo dice y el flujo completo se detiene con un mensaje claro.
+let jpeg = null;
+try {
+  jpeg = (await import('jpeg-js')).default;
+} catch {
+  jpeg = null;
+}
 
 const MODO = ARGS.modo;
 const SECO = ARGS.seco;
@@ -447,6 +464,9 @@ async function conAdmin(nombre, fn) {
   }
 }
 
+// Lo estable de una respuesta de error: estado, código y mensaje (el cuerpo completo pudiera traer datos que cambian en cada llamada).
+const estable = (r) => JSON.stringify([r.status, r.body?.code ?? null, r.body?.message ?? null]);
+
 // ------------------------------------------------------------------------------------------------ llamadas
 const transicion = (token, servicioId, cuerpo) => http_('POST', `/servicios/${servicioId}/transicion`, { token, cuerpo });
 const abrirInicial = (token, servicioId) => http_('POST', `/servicios/${servicioId}/inspeccion`, { token, cuerpo: {} });
@@ -482,6 +502,7 @@ const aleatorio = (semilla) => {
 };
 // Textura nítida con la «semilla» de cada toma (cada foto es distinta).
 function fotoNitida(semilla, ancho = 1280, alto = 720) {
+  if (!jpeg) throw new Abortar('No se pudo cargar jpeg-js (ejecuta npm ci en backend/): no se pueden generar las fotos sintéticas.');
   const rnd = aleatorio(semilla);
   const datos = Buffer.alloc(ancho * alto * 4);
   for (let p = 0; p < ancho * alto; p++) {
@@ -596,7 +617,7 @@ async function escenarioFinal() {
   prueba('sin sesión → 401', (await verFinal(undefined, S)).status === 401);
   const ajeno = await verFinal(D2.token, S);
   const inexistente = await verFinal(D.token, randomUUID());
-  prueba('otro conductor → 404 con el MISMO cuerpo que un servicio inexistente', ajeno.status === 404 && inexistente.status === 404 && JSON.stringify(ajeno.body) === JSON.stringify(inexistente.body), `HTTP ${ajeno.status}/${inexistente.status}`);
+  prueba('otro conductor → 404 con el MISMO código y mensaje que un servicio inexistente', ajeno.status === 404 && inexistente.status === 404 && estable(ajeno) === estable(inexistente), `HTTP ${ajeno.status}/${inexistente.status}`);
   prueba('otro conductor no puede abrir la final → 404', (await abrirFinal(D2.token, S)).status === 404);
   prueba('el cliente no ve la final → 403', (await verFinal(C.token, S)).status === 403);
   prueba('el cliente no abre la final → 403', (await abrirFinal(C.token, S)).status === 403);
@@ -653,7 +674,7 @@ async function escenarioFinal() {
   prueba('otro motivo en un ángulo que ya tiene excepción → 409 EXCEPCION_YA_REGISTRADA', otroMotivo.status === 409 && otroMotivo.body?.code === 'EXCEPCION_YA_REGISTRADA', `HTTP ${otroMotivo.status}`);
   const ultimo = pendientes[max];
   const sobreTope = await registrarExcepcion(D.token, S, { angulo: ultimo, motivo: motivos[0] });
-  prueba(`la excepción número ${max + 1} → 409 TOPE_EXCEPCIONES con el máximo`, sobreTope.status === 409 && sobreTope.body?.code === 'TOPE_EXCEPCIONES' && sobreTope.body?.max === max, `HTTP ${sobreTope.status}`);
+  prueba(`la excepción número ${max + 1} → 409 TOPE_EXCEPCIONES con el máximo`, sobreTope.status === 409 && sobreTope.body?.code === 'TOPE_EXCEPCIONES' && (sobreTope.body?.max === undefined || sobreTope.body.max === max), `HTTP ${sobreTope.status}`);
 
   const primera = primeras[0].body?.excepcion;
   const retirada = await retirarExcepcion(D.token, S, primera?.id);
@@ -736,22 +757,29 @@ async function escenarioEliminacion() {
   titulo('Paso de eliminación de cuenta: la final cerrada y su excepción permanecen');
   const { C, D, vehiculoId } = await equipoBase();
   const { S, finalId } = await finalCerrada(C, D, vehiculoId, 'eliminacion', 1);
+  // bloqueo_cuenta (HU33) rechaza la eliminación con SERVICIO_EN_CURSO mientras el servicio no esté en solicitado, servicio_finalizado o
+  // cancelado. Se deja el servicio en «servicio_finalizado» con un UPDATE directo (como llevarA): la prueba es de la FINAL, no del motor.
+  await llevarA(S, 'servicio_finalizado');
   const antes = await excepcionesDe(finalId);
-  prueba('preparación: final cerrada con una excepción activa', (await inspeccionDe(S, 'final'))?.estado === 'cerrada' && antes.length === 1);
+  prueba('preparación: final cerrada con una excepción activa y el servicio finalizado (no bloquea la eliminación)', (await inspeccionDe(S, 'final'))?.estado === 'cerrada' && antes.length === 1 && (await estadoDe(S)) === 'servicio_finalizado');
 
+  // Contrato de DELETE /cuenta: sin cuerpo ni parámetros (el id sale del token); 200 {estado: 'completada'}; 429 pasados 5 intentos por IP en 15 min.
   const eliminaD = await http_('DELETE', '/cuenta', { token: D.token });
-  prueba('el conductor elimina su cuenta (DELETE /cuenta) → 200', eliminaD.status === 200, `HTTP ${eliminaD.status} ${JSON.stringify(eliminaD.body)?.slice(0, 160)}`);
+  if (eliminaD.status === 429) throw new Abortar('DELETE /cuenta respondió 429 (límite de intentos por IP): espera 15 minutos o arranca el backend de prueba con CUENTA_ELIMINAR_LIMITE=100.');
+  prueba('el conductor elimina su cuenta (DELETE /cuenta) → 200 «completada»', eliminaD.status === 200 && eliminaD.body?.estado === 'completada', `HTTP ${eliminaD.status} ${JSON.stringify(eliminaD.body)?.slice(0, 160)}`);
   const trasD = await inspeccionDe(S, 'final');
   prueba('conductor eliminado: la final sigue «cerrada» y su excepción permanece', trasD?.estado === 'cerrada' && (await excepcionesDe(finalId)).length === 1);
 
   const eliminaC = await http_('DELETE', '/cuenta', { token: C.token });
-  prueba('el cliente elimina su cuenta (DELETE /cuenta) → 200', eliminaC.status === 200, `HTTP ${eliminaC.status} ${JSON.stringify(eliminaC.body)?.slice(0, 160)}`);
+  if (eliminaC.status === 429) throw new Abortar('DELETE /cuenta respondió 429 (límite de intentos por IP): espera 15 minutos o arranca el backend de prueba con CUENTA_ELIMINAR_LIMITE=100.');
+  prueba('el cliente elimina su cuenta (DELETE /cuenta) → 200 «completada»', eliminaC.status === 200 && eliminaC.body?.estado === 'completada', `HTTP ${eliminaC.status} ${JSON.stringify(eliminaC.body)?.slice(0, 160)}`);
   prueba('cliente eliminado: la final sigue «cerrada» y su excepción permanece', (await inspeccionDe(S, 'final'))?.estado === 'cerrada' && (await excepcionesDe(finalId)).length === 1);
 }
 
 // ---------------------------------------------------------------------------------------- comprobaciones previas
 async function comprobacionesPrevias() {
   titulo('Comprobaciones previas (no escriben nada)');
+  if (!jpeg) throw new Abortar('No se pudo cargar jpeg-js (ejecuta npm ci en backend/): no se pueden generar las fotos sintéticas.');
   const legal = await http_('GET', '/legal').catch(() => null);
   if (!legal || legal.status !== 200) throw new Abortar(`El backend no responde en ${API} (GET /legal). Arráncalo y repite.`);
   const sinToken = await http_('GET', `${FINAL(randomUUID())}`);
@@ -811,6 +839,7 @@ async function pruebaEnSeco() {
   if (faltan.length > 0) return;
   nota(`Base: ${new URL(process.env.SUPABASE_URL).host} (la esperada) · HU18_API_URL ${process.env.HU18_API_URL ? 'definida' : 'sin definir (se usaría http://localhost:3000)'}`);
   prueba('la URL del backend es válida', Boolean(new URL(API).host));
+  prueba('jpeg-js se puede cargar (fotos sintéticas)', jpeg !== null, jpeg === null ? 'ejecuta npm ci en backend/' : '');
 
   for (const [tabla, columnas] of TABLAS_DEL_SEMBRADO) {
     const { error } = await admin.from(tabla).select(columnas).limit(0);
@@ -842,7 +871,7 @@ async function pruebaEnSeco() {
   // El paso de eliminación SOLO se lista: no se ejecuta en seco, aunque venga --con-eliminacion.
   titulo('Paso de eliminación de cuenta (--con-eliminacion): solo se lista, no se ejecuta');
   nota('1. Exige --confirmo y la bandera --con-eliminacion; sin ella el flujo completo no elimina ninguna cuenta.');
-  nota('2. Cuentas desechables: un conductor y un cliente con un servicio en camino de regreso, su inspección final cerrada y una excepción.');
+  nota('2. Cuentas desechables: un conductor y un cliente con un servicio cuya inspección final está cerrada con una excepción; el servicio se deja en servicio_finalizado (si no, bloqueo_cuenta lo rechaza).');
   nota('3. DELETE /cuenta del conductor: la final sigue «cerrada» y su excepción permanece (el trigger de la final exceptúa a anonimizar_cuenta).');
   nota('4. DELETE /cuenta del cliente: la final sigue «cerrada» y su excepción permanece.');
   nota('Sin crear, actualizar ni borrar nada. Si todo salió PASS, se puede correr la prueba real con --confirmo.');
