@@ -92,6 +92,9 @@ Medida el 2026-10-21 (T01) sobre la rama `feature/HU18-fotos-finales`, que equiv
 | T33 tarjeta y botón de entrega (falla cerrado) | ✅ | `dcc91fa` |
 | T34 pruebas de fuente y cierre de F4 | ✅ | `3ec30af` |
 | Notas de F4 | `ListaAngulosFinal` queda como **componente adicional** (T30/T31: `ListaAngulos` no se parametriza). El cast `as unknown as Href` en `PanelConductor.tsx` y `PantallaDetalleServicioConductor.tsx` es **temporal**: se retira cuando se regeneren los tipos de rutas de expo-router (con la ruta `inspeccion-final/[servicioId]` ya registrada). El avance de la final solo se consulta y se pasa a la tarjeta con el servicio en `en_camino_regreso` (prueba de fuente). | — |
+| T35 aviso de `lavado_terminado` | ✅ | `91c1f08` |
+| T36 integración **reducida** (`test:hu18`, `hu18-seguridad`; **no ejecutado**) | ✅ escrita; la ejecuta Sofía en T37/T38 | `f5bce6e` |
+| T39 y T39b pruebas manuales y preparación del servicio (`pruebas-manuales.md`) | ✅ | el commit de «pruebas manuales (T39, T39b)» |
 
 **F2 cerrada el 2026-10-21:** `tsc` backend 0 errores · `vitest` 176 archivos / 4 281 pruebas, todas pasan (línea base: 160 / 4 098; +16 archivos y +183 pruebas, todos nuevos) · `oxlint` 0 errores y 0 advertencias. Las suites de la inicial no se editaron. La app no se tocó.
 
