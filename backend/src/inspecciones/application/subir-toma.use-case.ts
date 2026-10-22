@@ -93,7 +93,8 @@ export class SubirTomaUseCase {
     const validacion = await this.analizar(archivo, plantilla.orientacion);
     if (!validacion.guardable || !validacion.limpio) throw fallaDuraAError(validacion.fallaDura ?? FALLAS_DURAS.FOTO_ILEGIBLE);
 
-    const noEsVehiculo = (await this.revisarContenido(validacion.limpio)) === false;
+    // HU18: solo la inspección inicial envía la foto al revisor de visión; la final no usa IA (CA-5).
+    const noEsVehiculo = CONTEXTO_INSPECCION[tipo].revisaContenido && (await this.revisarContenido(validacion.limpio)) === false;
     const problemas = noEsVehiculo ? [ADVERTENCIAS.NO_ES_VEHICULO, ...validacion.problemas] : validacion.problemas;
 
     inspeccion ??= await this.repositorio.abrirInspeccion(servicioId, tipo);

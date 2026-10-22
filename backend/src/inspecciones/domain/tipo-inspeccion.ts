@@ -6,9 +6,11 @@ import { ESTADO_SERVICIO_CAPTURA } from './reglas-captura.js';
 export const TIPOS_INSPECCION = ['inicial', 'final'] as const;
 export type TipoInspeccion = (typeof TIPOS_INSPECCION)[number];
 
+// `revisaContenido`: la revisión de contenido con un modelo de visión (¿es un vehículo?) es de la INICIAL (HU13). La FINAL no usa IA ni envía fotos
+// a ningún proveedor externo (D2, RH18-12, CA-5), aunque VISION_* esté configurada.
 export const CONTEXTO_INSPECCION = Object.freeze({
-  inicial: Object.freeze({ tipo: 'inicial', estadoServicioCaptura: ESTADO_SERVICIO_CAPTURA }),
-  final: Object.freeze({ tipo: 'final', estadoServicioCaptura: 'en_camino_regreso' }),
+  inicial: Object.freeze({ tipo: 'inicial', estadoServicioCaptura: ESTADO_SERVICIO_CAPTURA, revisaContenido: true }),
+  final: Object.freeze({ tipo: 'final', estadoServicioCaptura: 'en_camino_regreso', revisaContenido: false }),
 } as const);
 
 export function esTipoInspeccion(valor: unknown): valor is TipoInspeccion {
