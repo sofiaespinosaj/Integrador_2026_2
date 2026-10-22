@@ -1,10 +1,12 @@
 # PR · feat(HU18): captura guiada de la inspección final del vehículo
 
-> **Borrador (T44). El PR no está abierto.** Rama `feature/HU18-fotos-finales` → `develop`. Cuando se abra, pegar desde el siguiente título. Actualizar las cifras tras la revisión final (T45).
+> **Borrador (T44). El PR no está abierto y debe abrirse como BORRADOR (Draft PR).** Rama `feature/HU18-fotos-finales` → `develop`. Cuando se abra, pegar desde el siguiente título. Actualizar las cifras tras la revisión final (T45). Se pasa a «listo para revisar» cuando estén T40 (pruebas manuales) y los avisos.
 
 ## Resumen
 
 Al regresar con el vehículo, el conductor fotografía de nuevo cada ángulo, guiado por la foto inicial del mismo ángulo. Esas fotos quedan en una **inspección final** inmutable que la HU19 usará para comparar. Si un ángulo no se puede fotografiar, el conductor registra una **excepción** con un motivo de una lista cerrada (tope provisional de 3). Sin la final cerrada, el conductor **no puede marcar `vehiculo_entregado`** (candado en el backend y en la base); la administración conserva la salida con motivo (≥ 10 caracteres).
+
+**Este PR también lleva una corrección de HU33** (`fix(HU33)`, commit `64beb8b`, migración `20261021000150_hu33_c_quitar_fk_lavaderos.sql`): quita la FK `lavaderos.usuario_id → auth.users`, que impedía eliminar **cualquier** cuenta y bloqueaba la comprobación de D21. Va aquí porque la HU18 la necesitaba para su prueba de eliminación; autorizada por la dueña de HU33 y avisada (aviso 8). Si se prefiere, puede revisarse y fusionarse aparte.
 
 **Qué no hace:** sin IA, sin kilometraje, sin geovalla, sin cola sin conexión, sin pantalla para el bypass del administrador. El plazo de retención de las fotos queda pendiente (legal). Detalle en [README.md](README.md).
 
@@ -15,6 +17,7 @@ Al regresar con el vehículo, el conductor fotografía de nuevo cada ángulo, gu
 | **Base** | Tabla `inspeccion_excepciones`; funciones `hu18_registrar_excepcion`, `hu18_retirar_excepcion`, `hu18_cerrar_inspeccion_final`, `hu18_comparativo_final`; triggers propios, entre ellos `hu18_inspeccion_final_antes_update` (D21); bloque `ES425` en `cambiar_estado_servicio`. |
 | **Backend** | 10 rutas nuevas bajo `servicios/:id/inspeccion-final`; la inspección inicial de HU13 se parametriza por tipo con valores por defecto idénticos; `PrecondicionInspeccionFinalCerrada` en `servicios` (gancho que dejó HU09). |
 | **App** | Pantalla `inspeccion-final/[servicioId]` (lista, captura con guía ampliable, revisión, excepción, cierre); tarjeta del conductor; botón «Confirmar Entrega del Vehículo» que **falla cerrado**. |
+| **Corrección de HU33** | Migración `20261021000150_hu33_c_quitar_fk_lavaderos.sql` (y su verificación y reversa en `specs/HU33-eliminacion-cuenta/sql/`). |
 | **Otros** | Aviso del cliente en `lavado_terminado`: «Revisa la evidencia del lavado» (HU17); `npm run test:hu18` (integración); specs, avisos y guías en `specs/HU18-inspeccion-final/`. |
 
 ## Migraciones y orden
@@ -43,6 +46,8 @@ Cada una trae su `-verificar.sql` y su reversa (`specs/HU18-inspeccion-final/sql
 
 9. **Migraciones de HU20 (coordinado).** La rama de HU20 traía `20261021000000_hu20_registro_lavadero.sql`, con el mismo prefijo que nuestra A. Melody (HU20) la renombró a `20261022000000_hu20_registro_lavadero.sql`, posterior a nuestras cuatro, y confirmó que no recrea ninguna FK con `NO ACTION` ni `RESTRICT` sobre `lavaderos.usuario_id` (su migración usa `ON DELETE SET NULL`, que no bloquea la eliminación de cuentas). Además, en la base compartida no existe `supabase_migrations.schema_migrations` (las migraciones se corren por el SQL Editor), así que no hay registro que choque. Es lo que ella declaró: confirmar el archivo renombrado en su rama antes de fusionar.
 
+10. **Sin IA en la final: corrección en un archivo compartido de HU13.** La revisión de contenido con un modelo de visión («¿es un vehículo?») se aplicaba también a las tomas finales: con `VISION_*` configurada, las fotos de la final salían a un proveedor externo, contra D2 y el criterio 5. Se corrigió con un indicador `revisaContenido` en `CONTEXTO_INSPECCION` (`tipo-inspeccion.ts`; inicial `true`, final `false`) y la condición en `subir-toma.use-case.ts`. **La inspección inicial queda igual** (su prueba y el comportamiento de HU13 no cambian). Se agregaron pruebas que fallan si la final vuelve a llamar al revisor o a cualquier IA/red (`inspeccion-final.reglas-de-codigo.spec.ts`).
+
 ## Avisos al equipo
 
 Ocho avisos en [`avisos-equipo.md`](avisos-equipo.md) (A y B; C; trigger D21; archivos de HU09; archivos de HU13 y de la app; texto de HU17; nota a Credilondon y la profesora; FK de HU33). **Los envía Sofía; su estado de envío está pendiente de confirmar.** Antes del merge conviene que cada destinatario lo haya recibido.
@@ -60,12 +65,12 @@ Ocho avisos en [`avisos-equipo.md`](avisos-equipo.md) (A y B; C; trigger D21; ar
 
 ## Resultados
 
-| Medida | Línea base (T01) | Última medición (2026-10-22) |
-|---|---|---|
-| Backend: archivos / pruebas | 178 / 4 298 | 179 / 4 351 |
-| Backend: `tsc` / `oxlint` | 0 / 0 | 0 / 0 |
-| App: archivos / pruebas | 111 / 1 871 | 123 / 2 058 |
-| App: `tsc` / lint | 0 / 0 | 0 / 0 |
+| Medida | Línea base (T01) | Auditoría (`be5b12c`) | Última medición (`05b4141`, tras los arreglos de la auditoría) |
+|---|---|---|---|
+| Backend: archivos / pruebas | 178 / 4 298 | 180 / 4 365 | 182 / 4 401 |
+| Backend: `tsc` / `oxlint` | 0 / 0 | 0 / 0 | 0 / 0 |
+| App: archivos / pruebas | 111 / 1 871 | 126 / 2 082 | 127 / 2 107 |
+| App: `tsc` / lint | 0 / 0 | 0 / 0 | 0 / 0 |
 
 | Prueba en la base compartida | Resultado |
 |---|---|
@@ -87,16 +92,19 @@ Detalle en [`resultado-migracion-B.md`](resultado-migracion-B.md), [`resultado-m
 - **Plazo de retención de las fotos:** fuera de la HU18; decisión legal.
 - **Pantalla de administración para el bypass:** no existe; se hace por la API con motivo (instructivo en el README).
 - **Sin IA, sin kilometraje, sin geovalla, sin cola local sin conexión:** por decisión de alcance (D1, D18, D19).
-- **Push de los últimos commits:** la rama remota está 10 commits por detrás de la local (se sube antes de abrir el PR).
+- **Push:** la rama remota se actualiza con cada entrega; subir lo último antes de abrir el PR.
 - **Quitar el cast `as unknown as Href`:** cuando se regeneren los tipos de rutas.
-- **Auditoría previa al PR (2026-10-22), puntos abiertos:** no hay prueba de peticiones simultáneas (criterios 12 y 30; solo diseño con `FOR UPDATE`); `consultas/01-telemetria.sql` (criterio 36) sin ejecutar; el criterio 5 (sin IA) tiene evidencia estática débil; ninguna prueba exige que HU16/HU17 no digan «fotos finales» (criterio 25); código sin uso menor (`EXCEPCIONES_PROVISIONALES`, `esTipoInspeccion`, `TIPOS_INSPECCION`).
+- **Auditoría previa al PR (2026-10-22, sobre `be5b12c`): sin bloqueantes; ya corregido en esta rama:** el tiempo de D19 del backend usa el mismo criterio que la consulta SQL (última entrada anterior al cierre); el criterio 5 se corrigió (la final ya no llama al revisor de visión) y quedó protegido con pruebas de lectura de código, igual que el 25 («fotos finales» solo en la inspección final); se quitaron `TIPOS_INSPECCION` y `esTipoInspeccion`; `test:hu18` agregó la prueba de concurrencia de excepciones y las comprobaciones de solo lectura del administrador; `M-09` se ajustó a la interfaz real.
+- **Pendiente tras la auditoría:** ejecutar `test:hu18` con lo agregado (las 7 comprobaciones nuevas **no se han ejecutado**; esperado 61/61 con C y eliminación); ejecutar `consultas/01-telemetria.sql` con la final real cerrada (criterio 36); criterio 29 (backlog, T43) diferido; se dejaron a propósito la duplicación de `inspeccionFinalApi.ts` y el ternario de `RevisionToma.tsx`.
 
 ## Checklist antes de fusionar
 
+- [ ] Abrir como **borrador** (Draft PR) y pasarlo a «listo para revisar» al cumplirse los puntos siguientes.
 - [ ] Avisos enviados y confirmados (Sofía).
 - [ ] T40: tabla de pruebas manuales completa.
 - [ ] T45: suites contra la línea base.
-- [x] Rama subida al remoto (hasta `e54deef`; subir lo que se agregue después).
+- [ ] Rama subida al remoto con los últimos commits (sin push desde `be5b12c`).
+- [ ] `test:hu18` ejecutado con las comprobaciones nuevas (concurrencia y administrador).
 - [ ] Revisión de HU09, HU13, HU15, HU16 y HU17 sobre los archivos tocados.
 - [ ] M-20 (no regresión: inspección inicial completa) probado.
 - [ ] Rama de HU20 con la migración renombrada confirmada (`20261022000000_…`).
