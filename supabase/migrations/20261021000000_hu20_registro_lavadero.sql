@@ -1,0 +1,205 @@
+-- ============================================================
+-- HU20 — Registro de Lavadero Aliado y Catálogo de Servicios
+--
+-- 1. Ampliación de tabla public.lavaderos:
+--    - usuario_id: FK hacia auth.users(id) para asociar el lavadero al propietario autenticado.
+--    - nit: número de identificación tributaria del establecimiento.
+-- 2. Habilitación de RLS en public.lavaderos con políticas para propietario y catálogo público.
+-- 3. Habilitación de RLS en public.tipos_lavado con políticas de inserción y modificación para el propietario del lavadero.
+-- 4. Eliminación de tabla/vista obsoleta public.tipos_lavados.
+-- 5. Creación y configuración del bucket público 'lavaderos-fotos' en Supabase Storage con políticas RLS.
+-- ============================================================
+
+begin;
+
+-- 1. Columnas usuario_id y nit en lavaderos
+alter table public.lavaderos
+  add column if not exists usuario_id uuid references auth.users(id) on delete set null,
+  add column if not exists nit text;
+
+create index if not exists lavaderos_usuario_id_idx on public.lavaderos (usuario_id);
+
+-- 2. Habilitación y políticas RLS en public.lavaderos
+alter table public.lavaderos enable row level security;
+
+drop policy if exists "lavaderos_select_publico" on public.lavaderos;
+drop policy if exists "lavaderos_insert_propietario" on public.lavaderos;
+drop policy if exists "lavaderos_update_propietario" on public.lavaderos;
+drop policy if exists "lavaderos_delete_propietario" on public.lavaderos;
+
+-- Lectura:
+-- - Lavaderos activos y visibles en catálogo para cualquier usuario (público / clientes)
+-- - Propietario puede ver su propio lavadero en cualquier estado
+-- - Administradores pueden ver todos los lavaderos
+create policy "lavaderos_select_publico"
+  on public.lavaderos
+  for select
+  using (
+    (estado = 'activo' and visible_en_catalogo = true)
+    or (auth.uid() is not null and usuario_id = auth.uid())
+    or (select coalesce(public.es_admin(), false))
+  );
+
+-- Inserción:
+-- El usuario autenticado solo puede registrar un lavadero asignando su propio usuario_id (auth.uid())
+create policy "lavaderos_insert_propietario"
+  on public.lavaderos
+  for insert
+  to authenticated
+  with check (
+    usuario_id = auth.uid()
+  );
+
+-- Actualización:
+-- Solo el propietario (o un admin) puede actualizar la información de su establecimiento
+create policy "lavaderos_update_propietario"
+  on public.lavaderos
+  for update
+  to authenticated
+  using (
+    usuario_id = auth.uid()
+    or (select coalesce(public.es_admin(), false))
+  )
+  with check (
+    usuario_id = auth.uid()
+    or (select coalesce(public.es_admin(), false))
+  );
+
+-- Eliminación:
+create policy "lavaderos_delete_propietario"
+  on public.lavaderos
+  for delete
+  to authenticated
+  using (
+    usuario_id = auth.uid()
+    or (select coalesce(public.es_admin(), false))
+  );
+
+-- 3. Habilitación y políticas RLS en public.tipos_lavado
+alter table public.tipos_lavado enable row level security;
+
+drop policy if exists "tipos_lavado_select" on public.tipos_lavado;
+drop policy if exists "tipos_lavado_insert_propietario" on public.tipos_lavado;
+drop policy if exists "tipos_lavado_update_propietario" on public.tipos_lavado;
+drop policy if exists "tipos_lavado_delete_propietario" on public.tipos_lavado;
+
+-- Lectura de paquetes de lavado:
+-- - Paquetes activos (o servicios globales con lavadero_id nulo) son visibles para clientes
+-- - El dueño del lavadero puede consultar todos los paquetes (activos e inactivos) de su establecimiento
+-- - Administradores pueden ver todos
+create policy "tipos_lavado_select"
+  on public.tipos_lavado
+  for select
+  using (
+    activo = true
+    or (
+      auth.uid() is not null
+      and exists (
+        select 1 from public.lavaderos l
+        where l.id = tipos_lavado.lavadero_id
+          and l.usuario_id = auth.uid()
+      )
+    )
+    or (select coalesce(public.es_admin(), false))
+  );
+
+-- Inserción de paquetes:
+-- El usuario autenticado solo puede insertar paquetes vinculados a un lavadero que le pertenezca
+create policy "tipos_lavado_insert_propietario"
+  on public.tipos_lavado
+  for insert
+  to authenticated
+  with check (
+    lavadero_id is not null
+    and exists (
+      select 1 from public.lavaderos l
+      where l.id = tipos_lavado.lavadero_id
+        and l.usuario_id = auth.uid()
+    )
+  );
+
+-- Actualización de paquetes:
+-- Solo el dueño del lavadero vinculado puede actualizar sus propios servicios
+create policy "tipos_lavado_update_propietario"
+  on public.tipos_lavado
+  for update
+  to authenticated
+  using (
+    exists (
+      select 1 from public.lavaderos l
+      where l.id = tipos_lavado.lavadero_id
+        and l.usuario_id = auth.uid()
+    )
+    or (select coalesce(public.es_admin(), false))
+  )
+  with check (
+    exists (
+      select 1 from public.lavaderos l
+      where l.id = tipos_lavado.lavadero_id
+        and l.usuario_id = auth.uid()
+    )
+    or (select coalesce(public.es_admin(), false))
+  );
+
+-- Eliminación de paquetes:
+create policy "tipos_lavado_delete_propietario"
+  on public.tipos_lavado
+  for delete
+  to authenticated
+  using (
+    exists (
+      select 1 from public.lavaderos l
+      where l.id = tipos_lavado.lavadero_id
+        and l.usuario_id = auth.uid()
+    )
+    or (select coalesce(public.es_admin(), false))
+  );
+
+-- 4. Eliminación de tabla o vista obsoleta tipos_lavados (el sistema usa únicamente public.tipos_lavado)
+drop view if exists public.tipos_lavados cascade;
+drop table if exists public.tipos_lavados cascade;
+
+-- 5. Bucket de almacenamiento en Supabase Storage para fotos de establecimientos
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values (
+  'lavaderos-fotos',
+  'lavaderos-fotos',
+  true,
+  10485760, -- 10 MB límite por foto
+  array['image/jpeg', 'image/png', 'image/webp']
+)
+on conflict (id) do update
+  set public = true,
+      file_size_limit = 10485760,
+      allowed_mime_types = array['image/jpeg', 'image/png', 'image/webp'];
+
+-- Políticas de Storage para el bucket lavaderos-fotos
+drop policy if exists "lavaderos_fotos_select_publica" on storage.objects;
+drop policy if exists "lavaderos_fotos_insert_autenticado" on storage.objects;
+drop policy if exists "lavaderos_fotos_update_autenticado" on storage.objects;
+drop policy if exists "lavaderos_fotos_delete_autenticado" on storage.objects;
+
+create policy "lavaderos_fotos_select_publica"
+  on storage.objects
+  for select
+  using (bucket_id = 'lavaderos-fotos');
+
+create policy "lavaderos_fotos_insert_autenticado"
+  on storage.objects
+  for insert
+  to authenticated
+  with check (bucket_id = 'lavaderos-fotos');
+
+create policy "lavaderos_fotos_update_autenticado"
+  on storage.objects
+  for update
+  to authenticated
+  using (bucket_id = 'lavaderos-fotos');
+
+create policy "lavaderos_fotos_delete_autenticado"
+  on storage.objects
+  for delete
+  to authenticated
+  using (bucket_id = 'lavaderos-fotos');
+
+commit;

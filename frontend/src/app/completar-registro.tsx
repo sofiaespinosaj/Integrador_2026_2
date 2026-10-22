@@ -1,3 +1,4 @@
+import { router } from 'expo-router';
 import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { mensajeDeError } from '@/core/api/client';
@@ -20,6 +21,11 @@ export default function CompletarRegistro() {
   // No premarcadas (RF-08). Al cambiar de rol cambian los documentos, así que se desmarcan todas.
   const [marcadas, setMarcadas] = useState<ReadonlySet<TipoDocumento>>(new Set());
   const setRol = (nuevo: RolRegistrable) => {
+    if (nuevo === 'lavadero') {
+      // HU20: Redirigir inmediatamente al formulario de registro del establecimiento
+      router.push('/lavadero/registro' as any);
+      return;
+    }
     setRolElegido(nuevo);
     setMarcadas(new Set());
   };

@@ -2,6 +2,10 @@ import { describe, expect, it, vi } from 'vitest';
 import { NotFoundException } from '@nestjs/common';
 import { ObtenerLavaderoPorIdUseCase } from './obtener-lavadero-por-id.use-case.js';
 import { ListarTiposPorLavaderoUseCase } from './listar-tipos-por-lavadero.use-case.js';
+import { CrearLavaderoUseCase } from './crear-lavadero.use-case.js';
+import { ActualizarEstadoLavaderoUseCase } from './actualizar-estado-lavadero.use-case.js';
+import { CrearTipoLavadoUseCase } from './crear-tipo-lavado.use-case.js';
+import { ObtenerMiLavaderoUseCase } from './obtener-mi-lavadero.use-case.js';
 import type { LavaderosRepositorio } from '../domain/lavaderos.gateway.js';
 import type { Lavadero, TipoLavadoEstablecimiento } from '../domain/lavadero.entity.js';
 
@@ -17,6 +21,8 @@ describe('Casos de uso de Lavaderos', () => {
     estado: 'activo',
     fotoUrl: 'https://example.com/foto.jpg',
     visibleEnCatalogo: true,
+    usuarioId: 'user-1',
+    nit: '900123456-1',
     createdAt: new Date(),
   };
 
@@ -28,6 +34,7 @@ describe('Casos de uso de Lavaderos', () => {
       precioBase: 35000,
       duracionMinutos: 40,
       lavaderoId: 'lav-1',
+      activo: true,
     },
   ];
 
@@ -38,7 +45,26 @@ describe('Casos de uso de Lavaderos', () => {
       if (id === 'lav-inactivo') return { ...mockLavadero, id, estado: 'inactivo' };
       return null;
     }),
+    obtenerPorUsuario: vi.fn().mockImplementation(async (_token: string, userId: string) => {
+      if (userId === 'user-1') return mockLavadero;
+      return null;
+    }),
     listarTiposPorLavadero: vi.fn().mockResolvedValue(mockTipos),
+    crear: vi.fn().mockImplementation(async (_token: string, datos: any) => ({
+      ...datos,
+      id: 'nuevo-lav-id',
+      createdAt: new Date(),
+    })),
+    actualizarEstado: vi.fn().mockImplementation(async (_token: string, id: string, estado: any, visible: boolean) => ({
+      ...mockLavadero,
+      id,
+      estado,
+      visibleEnCatalogo: visible,
+    })),
+    crearTipoLavado: vi.fn().mockImplementation(async (_token: string, datos: any) => ({
+      ...datos,
+      id: 'nuevo-tipo-id',
+    })),
   };
 
   describe('ObtenerLavaderoPorIdUseCase', () => {
@@ -71,6 +97,92 @@ describe('Casos de uso de Lavaderos', () => {
 
     it('lanza NotFoundException si el lavadero no existe', async () => {
       await expect(useCase.execute('no-existe', 'fake-token')).rejects.toThrow(NotFoundException);
+    });
+  });
+
+  describe('CrearLavaderoUseCase (HU20)', () => {
+    const useCase = new CrearLavaderoUseCase(repoMock);
+
+    it('crea un lavadero con estado inactivo y no visible en catálogo inicialmente', async () => {
+      const res = await useCase.execute('fake-token', 'user-1', {
+        nombre: 'Nuevo Lavadero ',
+        nit: ' 901234567-8 ',
+        telefono: ' 3110001122 ',
+        horarios: ' 8am - 6pm ',
+        direccion: ' Carrera 22 # 50-10 ',
+        latitud: 5.06,
+        longitud: -75.5,
+        fotoUrl: 'https://storage/foto.jpg',
+      });
+
+      expect(repoMock.crear).toHaveBeenCalledWith('fake-token', expect.objectContaining({
+        nombre: 'Nuevo Lavadero',
+        nit: '901234567-8',
+        telefono: '3110001122',
+        horarios: '8am - 6pm',
+        direccion: 'Carrera 22 # 50-10',
+        estado: 'inactivo',
+        visibleEnCatalogo: false,
+        usuarioId: 'user-1',
+      }));
+      expect(res.id).toBe('nuevo-lav-id');
+    });
+  });
+
+  describe('ActualizarEstadoLavaderoUseCase (HU20)', () => {
+    const useCase = new ActualizarEstadoLavaderoUseCase(repoMock);
+
+    it('actualiza el estado a activo y visible en catálogo', async () => {
+      const res = await useCase.execute('fake-token', 'lav-1', 'activo', true);
+      expect(repoMock.actualizarEstado).toHaveBeenCalledWith('fake-token', 'lav-1', 'activo', true);
+      expect(res.estado).toBe('activo');
+      expect(res.visibleEnCatalogo).toBe(true);
+    });
+
+    it('actualiza el estado a inactivo y oculto del catálogo', async () => {
+      const res = await useCase.execute('fake-token', 'lav-1', 'inactivo', false);
+      expect(repoMock.actualizarEstado).toHaveBeenCalledWith('fake-token', 'lav-1', 'inactivo', false);
+      expect(res.estado).toBe('inactivo');
+      expect(res.visibleEnCatalogo).toBe(false);
+    });
+  });
+
+  describe('CrearTipoLavadoUseCase (HU20)', () => {
+    const useCase = new CrearTipoLavadoUseCase(repoMock);
+
+    it('crea un tipo de lavado vinculado al lavadero especificado', async () => {
+      const res = await useCase.execute('fake-token', 'lav-1', {
+        nombre: 'Lavado Premium',
+        descripcion: 'Detallado con cera',
+        precioBase: 65000,
+        duracionMinutos: 60,
+        activo: true,
+      });
+
+      expect(repoMock.crearTipoLavado).toHaveBeenCalledWith('fake-token', {
+        nombre: 'Lavado Premium',
+        descripcion: 'Detallado con cera',
+        precioBase: 65000,
+        duracionMinutos: 60,
+        lavaderoId: 'lav-1',
+        activo: true,
+      });
+      expect(res.id).toBe('nuevo-tipo-id');
+    });
+  });
+
+  describe('ObtenerMiLavaderoUseCase (HU20)', () => {
+    const useCase = new ObtenerMiLavaderoUseCase(repoMock);
+
+    it('devuelve el lavadero del usuario autenticado', async () => {
+      const res = await useCase.execute('fake-token', 'user-1');
+      expect(res).not.toBeNull();
+      expect(res?.id).toBe('lav-1');
+    });
+
+    it('devuelve null si el usuario no tiene lavadero', async () => {
+      const res = await useCase.execute('fake-token', 'user-sin-lavadero');
+      expect(res).toBeNull();
     });
   });
 });

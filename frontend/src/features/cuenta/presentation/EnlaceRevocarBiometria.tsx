@@ -8,7 +8,7 @@ import { useAuth } from '@/features/auth/application/AuthContext';
 export function EnlaceRevocarBiometria() {
   const router = useRouter();
   const { user } = useAuth();
-  if (!user || user.role === 'admin' || !user.identidadVerificada) return null;
+  if (!user || user.role === 'admin' || user.role === 'lavadero' || !user.identidadVerificada) return null;
 
   return (
     <Pressable

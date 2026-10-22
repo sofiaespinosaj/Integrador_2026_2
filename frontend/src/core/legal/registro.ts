@@ -5,6 +5,7 @@ import type { TipoDocumento } from './documentos';
 export const DOCUMENTOS_REGISTRO: Record<RolRegistrable, readonly TipoDocumento[]> = {
   cliente: ['terminos', 'privacidad'],
   conductor: ['terminos_conductor', 'privacidad', 'antecedentes'],
+  lavadero: ['terminos', 'privacidad'],
 };
 
 // ¿Marcó todas las casillas de su rol?

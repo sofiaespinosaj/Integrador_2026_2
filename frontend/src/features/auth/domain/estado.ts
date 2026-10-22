@@ -24,6 +24,6 @@ export function estadoDe(user: AuthUser): Estado {
   if (user.estadoCuenta === 'desactivada') return 'cuentaDesactivada';
   if (!user.role) return 'sinRol';
   if (user.politicasPendientes.length > 0) return 'politicasPendientes';
-  if (user.role !== 'admin' && !user.identidadVerificada) return 'sinVerificar';
+  if (user.role !== 'admin' && user.role !== 'lavadero' && !user.identidadVerificada) return 'sinVerificar';
   return 'conSesion';
 }

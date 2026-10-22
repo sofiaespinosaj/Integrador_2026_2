@@ -92,7 +92,7 @@ export class SupabaseLavaderosRepositorio extends LavaderosRepositorio {
     const userClient = this.createAuthClient(token);
     const { data, error } = await userClient
       .from('tipos_lavado')
-      .select('id, nombre, descripcion, precio_base, duracion_minutos, lavadero_id')
+      .select('id, nombre, descripcion, precio_base, duracion_minutos, lavadero_id, activo')
       .eq('lavadero_id', lavaderoId)
       .eq('activo', true)
       .order('precio_base', { ascending: true });
@@ -109,6 +109,155 @@ export class SupabaseLavaderosRepositorio extends LavaderosRepositorio {
       precioBase: Number(row.precio_base),
       duracionMinutos: Number(row.duracion_minutos ?? 45),
       lavaderoId: row.lavadero_id,
+      activo: row.activo ?? true,
     }));
   }
+
+  async obtenerPorUsuario(token: string, usuarioId: string): Promise<Lavadero | null> {
+    const userClient = this.createAuthClient(token);
+    const { data, error } = await userClient
+      .from('lavaderos')
+      .select('id, nombre, direccion, latitud, longitud, telefono, horarios, estado, foto_url, visible_en_catalogo, usuario_id, nit, created_at')
+      .eq('usuario_id', usuarioId)
+      .maybeSingle();
+
+    if (error) {
+      this.logger.error(`Error consultando lavadero por usuario ${usuarioId}: ${error.message}`);
+      throw new InternalServerErrorException('Error al consultar el lavadero del usuario.');
+    }
+
+    if (!data) return null;
+
+    return {
+      id: data.id,
+      nombre: data.nombre,
+      direccion: data.direccion,
+      latitud: data.latitud ? Number(data.latitud) : null,
+      longitud: data.longitud ? Number(data.longitud) : null,
+      telefono: data.telefono,
+      horarios: data.horarios,
+      estado: data.estado,
+      fotoUrl: data.foto_url ?? null,
+      visibleEnCatalogo: data.visible_en_catalogo ?? true,
+      usuarioId: data.usuario_id ?? null,
+      nit: data.nit ?? null,
+      createdAt: new Date(data.created_at),
+    };
+  }
+
+  async crear(token: string, datos: Omit<Lavadero, 'id' | 'createdAt'>): Promise<Lavadero> {
+    const userClient = this.createAuthClient(token);
+    const { data, error } = await userClient
+      .from('lavaderos')
+      .insert({
+        nombre: datos.nombre,
+        direccion: datos.direccion,
+        latitud: datos.latitud,
+        longitud: datos.longitud,
+        telefono: datos.telefono,
+        horarios: datos.horarios,
+        estado: datos.estado,
+        foto_url: datos.fotoUrl,
+        visible_en_catalogo: datos.visibleEnCatalogo,
+        usuario_id: datos.usuarioId,
+        nit: datos.nit,
+      })
+      .select('id, nombre, direccion, latitud, longitud, telefono, horarios, estado, foto_url, visible_en_catalogo, usuario_id, nit, created_at')
+      .single();
+
+    if (error) {
+      this.logger.error(`Error registrando lavadero: ${error.message}`);
+      throw new InternalServerErrorException(`No se pudo registrar el lavadero: ${error.message}`);
+    }
+
+    return {
+      id: data.id,
+      nombre: data.nombre,
+      direccion: data.direccion,
+      latitud: data.latitud ? Number(data.latitud) : null,
+      longitud: data.longitud ? Number(data.longitud) : null,
+      telefono: data.telefono,
+      horarios: data.horarios,
+      estado: data.estado,
+      fotoUrl: data.foto_url ?? null,
+      visibleEnCatalogo: data.visible_en_catalogo ?? true,
+      usuarioId: data.usuario_id ?? null,
+      nit: data.nit ?? null,
+      createdAt: new Date(data.created_at),
+    };
+  }
+
+  async actualizarEstado(
+    token: string,
+    id: string,
+    estado: import('../domain/lavadero.entity.js').EstadoLavadero,
+    visibleEnCatalogo: boolean,
+  ): Promise<Lavadero> {
+    const userClient = this.createAuthClient(token);
+    const { data, error } = await userClient
+      .from('lavaderos')
+      .update({
+        estado,
+        visible_en_catalogo: visibleEnCatalogo,
+      })
+      .eq('id', id)
+      .select('id, nombre, direccion, latitud, longitud, telefono, horarios, estado, foto_url, visible_en_catalogo, usuario_id, nit, created_at')
+      .single();
+
+    if (error) {
+      this.logger.error(`Error actualizando estado de lavadero ${id}: ${error.message}`);
+      throw new InternalServerErrorException(`No se pudo actualizar el estado del lavadero: ${error.message}`);
+    }
+
+    return {
+      id: data.id,
+      nombre: data.nombre,
+      direccion: data.direccion,
+      latitud: data.latitud ? Number(data.latitud) : null,
+      longitud: data.longitud ? Number(data.longitud) : null,
+      telefono: data.telefono,
+      horarios: data.horarios,
+      estado: data.estado,
+      fotoUrl: data.foto_url ?? null,
+      visibleEnCatalogo: data.visible_en_catalogo ?? true,
+      usuarioId: data.usuario_id ?? null,
+      nit: data.nit ?? null,
+      createdAt: new Date(data.created_at),
+    };
+  }
+
+  async crearTipoLavado(
+    token: string,
+    datos: Omit<TipoLavadoEstablecimiento, 'id'>,
+  ): Promise<TipoLavadoEstablecimiento> {
+    const userClient = this.createAuthClient(token);
+    const { data, error } = await userClient
+      .from('tipos_lavado')
+      .insert({
+        nombre: datos.nombre,
+        descripcion: datos.descripcion,
+        precio_base: datos.precioBase,
+        duracion_minutos: datos.duracionMinutos,
+        lavadero_id: datos.lavaderoId,
+        activo: datos.activo ?? true,
+      })
+      .select('id, nombre, descripcion, precio_base, duracion_minutos, lavadero_id, activo')
+      .single();
+
+    if (error) {
+      this.logger.error(`Error creando paquete de lavado para lavadero ${datos.lavaderoId}: ${error.message}`);
+      throw new InternalServerErrorException(`No se pudo crear el servicio de lavado: ${error.message}`);
+    }
+
+    return {
+      id: data.id,
+      nombre: data.nombre,
+      descripcion: data.descripcion ?? '',
+      precioBase: Number(data.precio_base),
+      duracionMinutos: Number(data.duracion_minutos ?? 45),
+      lavaderoId: data.lavadero_id,
+      activo: data.activo ?? true,
+    };
+  }
 }
+
