@@ -88,6 +88,7 @@ Medida el 2026-10-21 (T01) sobre la rama `feature/HU18-fotos-finales`, que equiv
 | T29 API y hooks de la app | ✅ | `3637fbf` |
 | T30 parametrización mínima (`ListaAngulos` no se parametriza: `ListaAngulosFinal` nueva) | ✅ | `8f54f64` |
 | T31 componentes nuevos (+ `ListaAngulosFinal`) | ✅ | `6a8a238` |
+| T31b guía de foto inicial conforme al diseño §6 (miniatura ampliable; «Sin foto inicial de este ángulo»; error aparte) | ✅ | el commit de «guía de la foto inicial (T31b)» |
 | T32 pantalla de la inspección final | ✅ | `8cf6d0f` |
 | T33 tarjeta y botón de entrega (falla cerrado) | ✅ | `dcc91fa` |
 | T34 pruebas de fuente y cierre de F4 | ✅ | `3ec30af` |

@@ -69,9 +69,9 @@ Marca en la tabla de la sección 4 el resultado de cada una en cada plataforma. 
 | N.º | Pasos | Resultado esperado |
 |---|---|---|
 | **M-01** | Con el servicio en `en_camino_regreso`, abre la tarjeta del conductor y pulsa «Iniciar inspección final». | Lista de ángulos con los 10 obligatorios exigidos y el contador «Excepciones: 0 de 3». El resumen dice «0 de 10 ángulos listos». |
-| **M-02** | Abre el ángulo de frente: mira la miniatura «Así se recibió» (foto inicial de guía) junto a la cámara, toma la foto y confírmala. | La miniatura se ve; la toma pasa a «confirmada»; sin errores. *(La miniatura no se amplía: ver nota 1.)* |
+| **M-02** | Abre el ángulo de frente: mira la miniatura «Así se recibió» (foto inicial de guía) junto a la cámara, toma la foto y confírmala. | La miniatura se ve; **al tocarla se amplía** a pantalla completa y se cierra con «Cerrar» (o el botón atrás); la toma pasa a «confirmada»; sin errores. |
 | **M-03** | Repite M-02 con el celular en horizontal. | La guía queda en el panel lateral, sin tapar la silueta ni el obturador. |
-| **M-04** | Mira un ángulo opcional **sin foto inicial** (por ejemplo baúl) en la lista y en la cámara si se alcanza. | En la lista: «No se exige en esta inspección», sin poder abrirlo; no ofrece excepción. *(Ver nota 2.)* |
+| **M-04** | Mira un ángulo **sin foto inicial**. Si es **opcional** (por ejemplo baúl): en la lista. Si es **obligatorio** sin foto inicial (por ejemplo, el servicio de M-05): ábrelo y mira la cámara. | Opcional sin foto inicial: en la lista dice «No se exige en esta inspección», no se puede abrir y no ofrece excepción. Obligatorio sin foto inicial: la cámara muestra «Sin foto inicial de este ángulo», **sin error** y se puede tomar la foto. |
 | **M-05** | *(Opcional)* Abre la final de un servicio **sin inspección inicial cerrada**. | Se exigen los 10 obligatorios; ninguna miniatura; sin error. |
 | **M-06** | En un ángulo exigido, en la cámara pulsa «No puedo tomar esta foto» y elige un motivo. | Solo los 5 motivos de la lista, **sin campo de texto**; el ángulo muestra «Con excepción» y su motivo; el contador queda en «Excepciones: 1 de 3». |
 | **M-07** | Registra 3 excepciones y prueba una cuarta. | La cuarta ya no se ofrece o se rechaza con «Llegaste al máximo de excepciones…» (409); el contador queda en «3 de 3». |
@@ -93,8 +93,8 @@ Marca en la tabla de la sección 4 el resultado de cada una en cada plataforma. 
 
 ### Notas de contraste con el diseño (a decidir antes de T40)
 
-1. **Ampliar la miniatura (M-02):** el diseño la describe «ampliable». La implementación (T31) muestra la miniatura **sin ampliarla**. Si quieres ampliarla, es una tarea nueva.
-2. **«Sin foto inicial de este ángulo» (M-04):** el diseño prevé ese texto en la guía. La implementación muestra **nada** en la cámara cuando no hay foto inicial (la guía se oculta) y, en la lista, rotula el ángulo no exigido como «No se exige en esta inspección». Si prefieres el texto del diseño, es un cambio pequeño en `GuiaFotoInicial`.
+1. **Guía (M-02, M-04):** cumple el diseño §6 (T31b): la miniatura se amplía con un toque y, si el ángulo no tiene foto inicial, la cámara dice «Sin foto inicial de este ángulo». Si la app **no pudo saber** si la hay (error de red), dice «No se pudo cargar la foto inicial»: es otro texto a propósito, para no hacerse pasar por «sin foto».
+2. **Opcional no exigido vs. obligatorio sin foto inicial:** el opcional sin foto inicial **no se exige** y no se abre; el obligatorio sin foto inicial **sí se exige** y muestra «Sin foto inicial de este ángulo» en la cámara.
 3. **M-12 a M-14** son ayudas de interfaz: el candado real es el del backend y el de la base (ES425). Por eso M-13 solo es concluyente con la migración C ejecutada.
 
 ## 4. Resultados por plataforma

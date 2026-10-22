@@ -64,7 +64,7 @@ export default function InspeccionFinalScreen() {
 
   const vista = carga.vista;
   const angulo = vista?.angulos.find((a) => a.id === anguloId) ?? null;
-  const guiaUrl = useFotoInicialGuia(id, anguloId, pantalla === 'captura');
+  const guia = useFotoInicialGuia(id, anguloId, pantalla === 'captura');
 
   const volverALista = useCallback(() => {
     subida.reiniciar();
@@ -189,7 +189,7 @@ export default function InspeccionFinalScreen() {
         onReintentar={() => void subida.reintentar()}
         onTomarOtra={() => subida.reiniciar()}
         onVolver={volverALista}
-        guia={<GuiaFotoInicial url={guiaUrl} titulo={tituloAngulo(angulo)} />}
+        guia={<GuiaFotoInicial guia={guia} titulo={tituloAngulo(angulo)} />}
         accionSecundaria={
           puedeExcepcion ? (
             <Pressable

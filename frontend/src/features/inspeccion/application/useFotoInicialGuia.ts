@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react';
-import type { GuiaFotoInicial } from '../domain/tiposFinal';
+import { estadoDeGuia, type EstadoGuia } from '../domain/guiaFoto';
 import { inspeccionFinalApi } from '../infrastructure/inspeccionFinalApi';
 import { msHastaRefrescarGuia } from './casosFinal';
 
-// HU18 · T29 — Foto de la inspección inicial de un ángulo, como guía junto a la cámara. Pide una URL firmada y la renueva antes de que
-// expire. Si no hay foto o la lectura falla, devuelve null: la guía es una ayuda y nunca bloquea la captura.
-export function useFotoInicialGuia(servicioId: string, angulo: string | null, activo: boolean): string | null {
-  const [guardada, setGuardada] = useState<{ servicioId: string; angulo: string; url: string } | null>(null);
+// HU18 · T29, T31b — Foto de la inspección inicial de un ángulo, como guía junto a la cámara. Pide una URL firmada y la renueva antes de que
+// expire. Devuelve «con_foto», «sin_foto» (el ángulo no tiene foto inicial: no es un error) o «error» (no se pudo saber). La guía es una
+// ayuda y nunca bloquea la captura.
+export function useFotoInicialGuia(servicioId: string, angulo: string | null, activo: boolean): EstadoGuia {
+  const [guardada, setGuardada] = useState<{ servicioId: string; angulo: string; estado: EstadoGuia } | null>(null);
 
   useEffect(() => {
     if (!activo || !angulo) return undefined;
@@ -16,18 +17,15 @@ export function useFotoInicialGuia(servicioId: string, angulo: string | null, ac
     const pedir = (): void => {
       inspeccionFinalApi
         .fotoInicial(servicioId, angulo)
-        .then((guia: GuiaFotoInicial) => {
+        .then((respuesta) => {
           if (!vivo) return;
-          if (!guia.disponible) {
-            setGuardada(null);
-            return;
-          }
-          setGuardada({ servicioId, angulo, url: guia.url });
-          const espera = msHastaRefrescarGuia(guia.expiraEnSegundos);
-          if (espera !== null) temporizador = setTimeout(pedir, espera);
+          const estado = estadoDeGuia(respuesta);
+          setGuardada({ servicioId, angulo, estado });
+          const espera = respuesta.disponible ? msHastaRefrescarGuia(respuesta.expiraEnSegundos) : null;
+          if (estado.tipo === 'con_foto' && espera !== null) temporizador = setTimeout(pedir, espera);
         })
         .catch(() => {
-          if (vivo) setGuardada(null);
+          if (vivo) setGuardada({ servicioId, angulo, estado: { tipo: 'error' } });
         });
     };
     pedir();
@@ -38,5 +36,5 @@ export function useFotoInicialGuia(servicioId: string, angulo: string | null, ac
     };
   }, [servicioId, angulo, activo]);
 
-  return activo && guardada?.servicioId === servicioId && guardada.angulo === angulo ? guardada.url : null;
+  return activo && guardada?.servicioId === servicioId && guardada.angulo === angulo ? guardada.estado : { tipo: 'cargando' };
 }

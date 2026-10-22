@@ -27,12 +27,23 @@ describe('todos los componentes de la final', () => {
   });
 });
 
-describe('GuiaFotoInicial', () => {
+describe('GuiaFotoInicial (D7: miniatura ampliable; sin foto inicial se dice, sin error)', () => {
   const c = fuentes.GuiaFotoInicial;
-  it('muestra la foto inicial como guía, con etiqueta accesible y sin intercepciones', () => {
-    expect(c).toMatch(/accessibilityLabel=\{`Foto inicial/);
-    expect(c).toMatch(/<Image/);
-    expect(c).toMatch(/if \(!url\) return null/);
+  it('la miniatura es un botón accesible que se amplía con un toque en un Modal con «Cerrar»', () => {
+    expect(c).toMatch(/<Modal/);
+    expect(c).toMatch(/accessibilityLabel=\{`Ampliar la foto inicial de/);
+    expect(c).toMatch(/accessibilityLabel=\{`Foto inicial de/);
+    expect(c).toMatch(/accessibilityLabel="Cerrar la foto ampliada"/);
+    expect(c).toMatch(/onRequestClose/);
+  });
+  it('sin foto inicial muestra el texto del diseño; si no se pudo saber, otro texto (nunca «sin foto»)', () => {
+    expect(c).toMatch(/TEXTO_SIN_FOTO_INICIAL/);
+    expect(c).toMatch(/TEXTO_GUIA_NO_DISPONIBLE/);
+    expect(c).toMatch(/guia\.tipo === 'sin_foto'/);
+    expect(c).toMatch(/guia\.tipo === 'error'/);
+  });
+  it('mientras carga no muestra nada', () => {
+    expect(c).toMatch(/guia\.tipo === 'cargando'/);
   });
 });
 
