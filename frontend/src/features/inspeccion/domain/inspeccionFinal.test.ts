@@ -9,6 +9,7 @@ import {
   puedeRegistrarExcepcion,
   resumenFinal,
   textoContadorExcepciones,
+  textoExcepcionesCerrada,
   textoMotivo,
 } from './inspeccionFinal';
 import type { AnguloVistaFinal, VistaInspeccionFinal } from './tiposFinal';
@@ -164,5 +165,21 @@ describe('mensajes de error de la inspección final (contrato con el backend)', 
     for (const c of ['ESTADO_SERVICIO_INVALIDO_FINAL', 'EXCEPCION_NO_PERMITIDA', 'TOPE_EXCEPCIONES', 'FALTAN_ANGULOS']) {
       expect(MENSAJES_POR_CODIGO[c]).not.toMatch(/evidencias? del lavado|veh[ií]culo terminado/i);
     }
+  });
+});
+
+// HU18 · en la inspección ya CERRADA el contador «0 de 3» confunde (parece que faltan excepciones): sin excepciones dice «Sin excepciones»; con
+// excepciones conserva «Excepciones: n de máx».
+describe('textoExcepcionesCerrada', () => {
+  it('sin excepciones: «Sin excepciones» (también con datos ilegibles, nunca «0 de 3», NaN ni undefined)', () => {
+    expect(textoExcepcionesCerrada(vista([], { excepcionesActivas: 0, maxExcepciones: 3 }))).toBe('Sin excepciones');
+    expect(textoExcepcionesCerrada(vista([], { excepcionesActivas: Number.NaN, maxExcepciones: 3 }))).toBe('Sin excepciones');
+    expect(textoExcepcionesCerrada(null)).toBe('Sin excepciones');
+    expect(textoExcepcionesCerrada(undefined)).toBe('Sin excepciones');
+  });
+
+  it('con excepciones conserva «Excepciones: n de máx»', () => {
+    expect(textoExcepcionesCerrada(vista([], { excepcionesActivas: 2, maxExcepciones: 3 }))).toBe('Excepciones: 2 de 3');
+    expect(textoExcepcionesCerrada(vista([], { excepcionesActivas: 1, maxExcepciones: 3 }))).toBe('Excepciones: 1 de 3');
   });
 });

@@ -28,6 +28,13 @@ export function textoContadorExcepciones(v: VistaInspeccionFinal | null | undefi
   return esPositivo(v?.maxExcepciones) ? `Excepciones: ${activas} de ${v.maxExcepciones}` : `Excepciones: ${activas}`;
 }
 
+// Con la inspección CERRADA el contador «0 de 3» confunde (parece que faltaran excepciones): si no hubo ninguna dice «Sin excepciones»; si las
+// hubo conserva «Excepciones: n de máx».
+export function textoExcepcionesCerrada(v: VistaInspeccionFinal | null | undefined): string {
+  const activas = typeof v?.excepcionesActivas === 'number' && Number.isFinite(v.excepcionesActivas) ? v.excepcionesActivas : 0;
+  return activas > 0 ? textoContadorExcepciones(v) : 'Sin excepciones';
+}
+
 // El texto de un motivo sale del catálogo que entrega el servidor; un código que no está cae en un texto neutro.
 export function textoMotivo(motivos: readonly MotivoExcepcion[] | null | undefined, codigo: string): string {
   const m = Array.isArray(motivos) ? motivos.find((x) => x.codigo === codigo) : undefined;

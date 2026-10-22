@@ -109,3 +109,10 @@ describe('ResumenInspeccionFinal', () => {
     expect(c).toMatch(/Inspección final cerrada/);
   });
 });
+
+describe('ResumenInspeccionFinal cerrada: contador claro', () => {
+  const c = fuentes.ResumenInspeccionFinal;
+  it('con la final cerrada usa textoExcepcionesCerrada («Sin excepciones» si no hubo) y no el contador «0 de 3»', () => {
+    expect(c).toMatch(/textoExcepcionesCerrada\(vista\)/);
+  });
+});

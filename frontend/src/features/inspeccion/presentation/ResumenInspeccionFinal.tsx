@@ -4,7 +4,7 @@ import { Aviso } from '@/core/ui/Aviso';
 import { Boton } from '@/core/ui/Boton';
 import { colores, radio, tipografia } from '@/core/ui/tema';
 import { ErrorInspeccionApp } from '../domain/errores';
-import { conteoExigidos, resumenFinal, textoContadorExcepciones } from '../domain/inspeccionFinal';
+import { conteoExigidos, resumenFinal, textoContadorExcepciones, textoExcepcionesCerrada } from '../domain/inspeccionFinal';
 import type { VistaInspeccionFinal } from '../domain/tiposFinal';
 
 // HU18 · T31 — Resumen y cierre de la inspección FINAL. El cierre lo ejecuta el padre (onCerrar), que sabe marcar «sin conexión»; aquí solo
@@ -41,7 +41,7 @@ export function ResumenInspeccionFinal({ vista, sinConexion, onCerrar }: Props) 
       <View style={styles.caja}>
         <Text style={styles.titulo}>Inspección final cerrada</Text>
         <Text style={styles.cuerpo}>Las fotos del estado del vehículo al regreso quedaron guardadas. Ya no se pueden cambiar.</Text>
-        <Text style={styles.nota}>{textoContadorExcepciones(vista)}</Text>
+        <Text style={styles.nota}>{textoExcepcionesCerrada(vista)}</Text>
       </View>
     );
   }
