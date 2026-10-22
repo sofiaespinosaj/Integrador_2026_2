@@ -300,6 +300,32 @@ describe('el script principal respeta las reglas de seguridad (contrato de fuent
     expect(sinComentarios).toContain("prueba('jpeg-js se puede cargar");
   });
 
+  it('concurrencia: dos registros de excepción simultáneos con un solo cupo → exactamente un 201 y un 409 TOPE_EXCEPCIONES, y las activas = tope', () => {
+    const paso = sinComentarios.slice(sinComentarios.indexOf('async function escenarioConcurrencia'), sinComentarios.indexOf('async function escenarioEliminacion'));
+    expect(paso).toContain('Promise.all');
+    expect(paso).toMatch(/max\s*-\s*1/);
+    expect(paso).toContain('201');
+    expect(paso).toContain('409');
+    expect(paso).toContain('TOPE_EXCEPCIONES');
+    expect(paso).toMatch(/filter\(\(f\) => f\.estado === 'activa'\)\.length === max/);
+    expect(sinComentarios).toMatch(/await escenarioConcurrencia\(\)/);
+  });
+
+  it('administrador: lee la final con hitos (200) y NO escribe: abrir y registrar excepción → 403, dentro de la sección del administrador', () => {
+    const seccion = sinComentarios.slice(sinComentarios.indexOf("await conAdmin('bypass'"), sinComentarios.indexOf('async function escenarioConcurrencia'));
+    expect(seccion).toMatch(/verFinal\(A\.token, S\)/);
+    expect(seccion).toContain('hitos');
+    expect(seccion).toMatch(/abrirFinal\(A\.token, S\)[\s\S]{0,160}403/);
+    expect(seccion).toMatch(/registrarExcepcion\(A\.token, S,[\s\S]{0,200}403/);
+  });
+
+  it('lo agregado no crea nada fuera del rastro: la concurrencia siembra con servicioEnRegreso/equipoBase (que lo registran para la limpieza)', () => {
+    const paso = sinComentarios.slice(sinComentarios.indexOf('async function escenarioConcurrencia'), sinComentarios.indexOf('async function escenarioEliminacion'));
+    expect(paso).toContain('equipoBase()');
+    expect(paso).toContain('servicioEnRegreso(');
+    expect(paso).not.toMatch(/admin\.from\([^)]*\)\.(insert|delete)/);
+  });
+
   it('el paso de eliminación solo corre con --con-eliminacion; en seco se lista sin ejecutarlo', () => {
     expect(sinComentarios).toMatch(/if \(CON_ELIMINACION\)/);
     expect(sinComentarios).toContain('Paso de eliminación de cuenta');

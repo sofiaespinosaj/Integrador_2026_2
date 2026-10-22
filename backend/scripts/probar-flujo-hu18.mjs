@@ -736,6 +736,14 @@ async function escenarioCandado() {
   prueba('el servicio sigue en «en_camino_regreso»', (await estadoDe(S)) === 'en_camino_regreso');
 
   await conAdmin('bypass', async (A) => {
+    // El administrador LEE la final (con las horas de D19) y NO escribe: abrirla y registrar excepciones son del conductor asignado.
+    const lectura = await verFinal(A.token, S);
+    prueba('el administrador LEE la final → 200 con las horas (hitos)', lectura.status === 200 && typeof lectura.body?.hitos === 'object' && lectura.body.hitos !== null, `HTTP ${lectura.status}`);
+    const abre = await abrirFinal(A.token, S);
+    prueba('el administrador NO abre la final → 403', abre.status === 403, `HTTP ${abre.status}`);
+    const registra = await registrarExcepcion(A.token, S, { angulo: 'frontal', motivo: 'acceso_bloqueado' });
+    prueba('el administrador NO registra excepciones → 403', registra.status === 403, `HTTP ${registra.status}`);
+    prueba('lo que el administrador intentó no creó nada: la final sigue sin abrir', (await inspeccionDe(S, 'final')) === null);
     const sinMotivo = await transicion(A.token, S, { estadoEsperado: 'en_camino_regreso', estadoDestino: 'vehiculo_entregado' });
     prueba('el administrador SIN motivo → 400', sinMotivo.status === 400, `HTTP ${sinMotivo.status}`);
     const corto = await transicion(A.token, S, { estadoEsperado: 'en_camino_regreso', estadoDestino: 'vehiculo_entregado', motivo: 'corto' });
@@ -748,6 +756,38 @@ async function escenarioCandado() {
     const historial = await historialDe(S);
     prueba('el historial guarda el motivo del administrador', historial.some((h) => h.estado === 'vehiculo_entregado' && h.motivo === MOTIVO), JSON.stringify(historial.at(-1)));
   });
+}
+
+// =============================================================================================== ESCENARIO 2b · concurrencia en las excepciones
+// Con UN solo cupo libre, dos registros simultáneos a ángulos distintos: la base serializa con FOR UPDATE (hu18_registrar_excepcion), así que exactamente
+// uno entra (201) y el otro recibe 409 TOPE_EXCEPCIONES; las excepciones activas quedan EN el tope, nunca por encima. Las excepciones no necesitan fotos.
+async function escenarioConcurrencia() {
+  titulo('Concurrencia: dos excepciones a la vez con un solo cupo');
+  const { C, D, vehiculoId } = await equipoBase();
+  const S = await servicioEnRegreso(C, D, vehiculoId, 'concurrencia', { conInicial: false });
+  const abierta = await abrirFinal(D.token, S);
+  const exigidos = (abierta.body?.angulos ?? []).filter((a) => a.exigido).map((a) => a.id);
+  const max = abierta.body?.maxExcepciones;
+  const motivo = abierta.body?.motivos?.[0]?.codigo;
+  if (![200, 201].includes(abierta.status) || !Number.isInteger(max) || max < 1 || exigidos.length < max + 1 || !motivo) {
+    throw new Abortar('La final no abrió como se esperaba para la prueba de concurrencia: se omite el resto de la corrida.');
+  }
+  const final = await inspeccionDe(S, 'final');
+  rastro.inspecciones.push(final.id);
+
+  // Se ocupan todos los cupos menos uno.
+  for (const angulo of exigidos.slice(0, max - 1)) {
+    const r = await registrarExcepcion(D.token, S, { angulo, motivo });
+    if (r.status !== 201) throw new Abortar(`No se pudo preparar el cupo de la prueba de concurrencia (${angulo}): HTTP ${r.status}`);
+  }
+  const [a, b] = exigidos.slice(max - 1, max + 1);
+  const resultados = await Promise.all([registrarExcepcion(D.token, S, { angulo: a, motivo }), registrarExcepcion(D.token, S, { angulo: b, motivo })]);
+  const estados = resultados.map((r) => r.status).sort();
+  prueba('dos registros simultáneos con un solo cupo: exactamente uno entra (201) y el otro se rechaza (409)', estados[0] === 201 && estados[1] === 409, `HTTP ${estados.join('/')}`);
+  const rechazada = resultados.find((r) => r.status === 409);
+  prueba('el rechazado es TOPE_EXCEPCIONES', rechazada?.body?.code === 'TOPE_EXCEPCIONES', JSON.stringify(rechazada?.body));
+  const filas = await excepcionesDe(final.id);
+  prueba('en la base las excepciones activas quedan exactamente en el tope', filas.filter((f) => f.estado === 'activa').length === max, JSON.stringify(filas.map((f) => f.estado)));
 }
 
 // =============================================================================================== ESCENARIO 3 · eliminación de cuenta (--con-eliminacion)
@@ -903,6 +943,7 @@ try {
 
     await escenarioFinal();
     await escenarioCandado();
+    await escenarioConcurrencia();
     if (CON_ELIMINACION) await escenarioEliminacion();
   }
 } catch (e) {

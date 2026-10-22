@@ -121,6 +121,8 @@ PASS: N/N comprobaciones correctas, 1 omitidas (no cuentan como aprobadas)
 
 (El número exacto N no está fijado: lo que importa es **0 `FAIL`** y que lo único omitido sea ES425.)
 
+> **Comprobaciones agregadas después de las corridas del 2026-10-22 (52/52 y 54/54):** la concurrencia de excepciones (3 comprobaciones: un solo cupo, dos registros a la vez → un 201 y un 409 `TOPE_EXCEPCIONES`, activas = tope) y las del administrador de solo lectura (4: lee la final con `hitos` → 200; abrir y registrar excepción → 403; no crea nada). **Aún no se han ejecutado.** La próxima corrida completa con C aplicada y `--con-eliminacion` debería dar **61/61** (54 + 7) con `ES425` en PASS; si el 409 de la concurrencia no sale, es un hallazgo real de HU18 (la base serializa con `FOR UPDATE`).
+
 ### Omitidas esperadas y fallos
 
 | Resultado | Cuándo | Qué hacer |
