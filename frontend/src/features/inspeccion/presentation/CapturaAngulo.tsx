@@ -44,7 +44,11 @@ export function CapturaAngulo({ angulo, estado, onCapturada, onReintentar, onTom
   const { width, height } = useWindowDimensions();
   const horizontal = width > height;
   const anchoPanel = PANEL_LATERAL + insets.right;
-  const anchoSilueta = horizontal ? Math.min(460, (width - anchoPanel) * 0.72) : 260;
+  // En vertical, el encabezado y el pie tapan parte de la cámara: se miden para centrar la silueta en lo que SÍ se ve.
+  const [altoEncabezado, setAltoEncabezado] = useState(0);
+  const [altoPie, setAltoPie] = useState(0);
+  const altoVisible = height - altoEncabezado - altoPie;
+  const anchoSilueta = horizontal ? Math.min(460, (width - anchoPanel) * 0.72) : Math.min(260, Math.max(120, altoVisible * 0.9));
 
   const ocupado = estado.fase === 'preparando' || estado.fase === 'subiendo';
   const mostrandoResultado = estado.fase !== 'inactiva';
@@ -100,6 +104,9 @@ export function CapturaAngulo({ angulo, estado, onCapturada, onReintentar, onTom
   const guiaVisible = !mostrandoResultado && guia;
   const accionVisible = !mostrandoResultado && accionSecundaria;
 
+  // Con guía o acción extra (inspección final) el pie las pone en una fila con el obturador; sin ellas, el obturador va solo.
+  const hayExtras = !mostrandoResultado && Boolean(guia || accionSecundaria);
+
   const botonLinterna = !mostrandoResultado && (
     <Pressable
       onPress={() => setLinterna((encendida) => !encendida)}
@@ -137,7 +144,7 @@ export function CapturaAngulo({ angulo, estado, onCapturada, onReintentar, onTom
         onCameraReady={() => setLista(true)}
       />
 
-      <View style={[styles.guia, horizontal && { right: anchoPanel }]} pointerEvents="none">
+      <View style={[styles.guia, horizontal ? { right: anchoPanel } : { top: altoEncabezado, bottom: altoPie }]} pointerEvents="none">
         <SiluetaAngulo silueta={angulo.silueta} ancho={anchoSilueta} />
       </View>
 
@@ -154,16 +161,22 @@ export function CapturaAngulo({ angulo, estado, onCapturada, onReintentar, onTom
         </View>
       ) : (
         <>
-          <View style={[styles.encabezado, { paddingTop: insets.top + 8 }]}>
+          <View style={[styles.encabezado, { paddingTop: insets.top + 8 }]} onLayout={(e) => setAltoEncabezado(e.nativeEvent.layout.height)}>
             {cabecera}
             {botonLinterna}
           </View>
-          <View style={[styles.pie, { paddingBottom: insets.bottom + 16 }]}>
+          <View style={[styles.pie, { paddingBottom: insets.bottom + 16 }]} onLayout={(e) => setAltoPie(e.nativeEvent.layout.height)}>
             <Text style={styles.instruccion}>{angulo.instruccion}</Text>
             {avisoGiro && <Text style={styles.sugerencia}>{avisoGiro}</Text>}
-            {guiaVisible}
-            {accionVisible}
-            {obturador}
+            {hayExtras ? (
+              <View style={styles.filaAcciones}>
+                <View style={styles.lado}>{guiaVisible}</View>
+                {obturador}
+                <View style={styles.lado}>{accionVisible}</View>
+              </View>
+            ) : (
+              obturador
+            )}
           </View>
         </>
       )}
@@ -215,6 +228,8 @@ const styles = StyleSheet.create({
   pie: { position: 'absolute', left: 0, right: 0, bottom: 0, alignItems: 'center', gap: 10, paddingTop: 14, paddingHorizontal: 20, backgroundColor: colores.texto },
   panel: { position: 'absolute', top: 0, right: 0, bottom: 0, paddingLeft: 16, justifyContent: 'space-between', backgroundColor: colores.texto },
   cabeceraLateral: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  filaAcciones: { alignSelf: 'stretch', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  lado: { width: 112, alignItems: 'center', justifyContent: 'center' },
   obturadorLateral: { alignItems: 'center', gap: 16 },
   linterna: { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 10, paddingVertical: 4, borderRadius: radio.campo },
   linternaEncendida: { backgroundColor: colores.celeste },

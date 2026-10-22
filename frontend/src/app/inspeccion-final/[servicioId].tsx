@@ -295,7 +295,7 @@ const styles = StyleSheet.create({
   pila: { gap: 14 },
   pie: { marginTop: 4 },
   ayuda: { ...tipografia.cuerpo, color: colores.textoSuave },
-  noPuedo: { minHeight: 44, minWidth: 44, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 14, borderRadius: radio.campo, borderWidth: 1.5, borderColor: colores.blanco },
-  noPuedoTexto: { ...tipografia.etiqueta, color: colores.blanco },
+  noPuedo: { minHeight: 44, minWidth: 44, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 8, paddingVertical: 8, borderRadius: radio.campo, borderWidth: 1.5, borderColor: colores.blanco },
+  noPuedoTexto: { ...tipografia.etiqueta, color: colores.blanco, textAlign: 'center' },
   presionado: { opacity: 0.7 },
 });

@@ -1,0 +1,37 @@
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { describe, expect, it } from 'vitest';
+
+const leer = (relativa: string) => readFileSync(fileURLToPath(new URL(relativa, import.meta.url).href), 'utf8');
+
+// HU18 · ajuste de la captura en vertical: la silueta se centra en el área VISIBLE de la cámara (entre el encabezado y el pie) y, cuando hay
+// guía o acción extra (inspección final), el pie las pone en una fila con el obturador. En horizontal y en la inspección inicial no cambia nada.
+describe('CapturaAngulo en vertical', () => {
+  const c = leer('./CapturaAngulo.tsx');
+
+  it('mide el encabezado y el pie, y centra la silueta entre los dos', () => {
+    expect(c).toMatch(/setAltoEncabezado\(/);
+    expect(c).toMatch(/setAltoPie\(/);
+    expect(c).toMatch(/top: altoEncabezado, bottom: altoPie/);
+  });
+
+  it('la silueta no pasa del alto visible', () => {
+    expect(c).toMatch(/altoVisible/);
+  });
+
+  it('con guía o acción extra, el pie las pone en una fila: guía · obturador · acción', () => {
+    expect(c).toMatch(/hayExtras/);
+    expect(c).toMatch(/styles\.filaAcciones/);
+    expect(c).toMatch(/styles\.lado/);
+  });
+
+  it('sin extras (inspección inicial) el obturador va solo, como antes', () => {
+    expect(c).toMatch(/hayExtras \? \(/);
+    expect(c).toMatch(/\) : \(\s*obturador\s*\)/);
+  });
+
+  it('el horizontal conserva el panel lateral', () => {
+    expect(c).toContain('PANEL_LATERAL');
+    expect(c).toContain('anchoPanel');
+  });
+});
