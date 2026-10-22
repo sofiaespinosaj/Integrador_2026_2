@@ -241,7 +241,7 @@ export function NotificacionesLavadoProvider({ children }: { children: ReactNode
                   servicioId: updated.id,
                   tipo: 'lavado_terminado',
                   titulo: '¡Lavado completado!',
-                  texto: 'El lavado de tu vehículo ha finalizado. Revisa las fotografías finales del resultado.',
+                  texto: 'El lavado de tu vehículo ha finalizado. Revisa la evidencia del lavado.',
                   ruta: `/servicios/${encodeURIComponent(updated.id)}`,
                 });
               }
