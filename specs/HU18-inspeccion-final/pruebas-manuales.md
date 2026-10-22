@@ -76,7 +76,7 @@ Marca en la tabla de la sección 4 el resultado de cada una en cada plataforma. 
 | **M-06** | En un ángulo exigido, en la cámara pulsa «No puedo tomar esta foto» y elige un motivo. | Solo los 5 motivos de la lista, **sin campo de texto**; el ángulo muestra «Con excepción» y su motivo; el contador queda en «Excepciones: 1 de 3». |
 | **M-07** | Registra 3 excepciones y prueba una cuarta. | La cuarta ya no se ofrece o se rechaza con «Llegaste al máximo de excepciones…» (409); el contador queda en «3 de 3». |
 | **M-08** | Retira una excepción con «Retirar excepción». | El ángulo vuelve a pendiente; el contador baja. |
-| **M-09** | Registra una excepción en un ángulo y después toma y confirma una foto en el mismo (retirándola antes si hace falta). | El contador baja; se puede registrar otra excepción; al cerrar, la excepción sustituida no aparece como activa. |
+| **M-09** | Registra una excepción en un ángulo (por ejemplo «Excepciones: 1 de 3»). **En la lista, ese ángulo ya no se abre: primero pulsa «Retirar excepción».** Después abre el ángulo, toma la foto y confírmala. | Al retirar, el ángulo vuelve a pendiente y el contador **baja** («Excepciones: 0 de 3»). Con la foto confirmada, el ángulo queda hecho y el contador no sube. Se puede registrar otra excepción en otro ángulo. Al cerrar, la excepción retirada no cuenta como activa (en la base queda `retirada`). |
 | **M-10** | Intenta cerrar con ángulos pendientes y luego con todos cubiertos. | Pendientes: «Cerrar inspección final» deshabilitado y «Faltan n ángulos…»; completos: cierra y aparece «Inspección final cerrada» / «Inspección final completa» en la tarjeta. |
 | **M-11** | Con la final cerrada, intenta repetir una toma, registrar o retirar una excepción. | No hay acciones disponibles (solo lectura); si se fuerza por la API, mensaje de inspección cerrada; nada cambia. |
 | **M-12** | En `en_camino_regreso` con la final **sin cerrar**, mira el botón de entrega en el detalle del servicio. | «Confirmar Entrega del Vehículo» **deshabilitado**, con «Primero cierra la inspección final» y el botón «Ir a la inspección final». |
@@ -90,6 +90,17 @@ Marca en la tabla de la sección 4 el resultado de cada una en cada plataforma. 
 | **M-20** | **No regresión:** haz una inspección **inicial** completa, el reporte, la aceptación del cliente y «Llevar al lavadero». | Todo se comporta exactamente como antes. |
 | **M-21** | Revisa los textos de la final y el aviso del cliente al llegar a `lavado_terminado`. | Nunca «evidencias del lavado» ni «vehículo terminado» en la final; el aviso dice «Revisa la evidencia del lavado». |
 | **M-22** | Con el script: `npm run test:hu18 -- --confirmo --con-eliminacion` (desde `backend/`). | El paso de eliminación elimina un conductor y un cliente desechables sin error y la final cerrada y su excepción permanecen. |
+
+### Después de la última prueba: la consulta de tiempo (criterio 36)
+
+Con la **final real ya cerrada** (la de M-10 o M-13), ejecuta en el SQL Editor, **solo lectura**, [`consultas/01-telemetria.sql`](consultas/01-telemetria.sql):
+
+| Qué mirar | Resultado esperado |
+|---|---|
+| Sección 1: excepciones por inspección | Tu final aparece con sus excepciones activas y retiradas (por ejemplo las de M-06 a M-09). |
+| Sección 2: tiempo entre la entrada a `en_camino_regreso` y el cierre | Tu servicio aparece con `entro_en_camino_regreso`, `cerrada_at` y una `diferencia` positiva. |
+
+Si el servicio lo creó `crear-servicio-prueba-final.sql` (opción A), su historial tiene una sola fila y sin actor: la hora de entrada es la del alta de prueba; es lo esperado. Con la opción B, la hora es la del paso real del administrador. Anota en la tabla de resultados que lo ejecutaste y qué diferencia salió. Con esto queda comprobado el criterio 36.
 
 ### Notas de contraste con el diseño (a decidir antes de T40)
 
@@ -125,6 +136,7 @@ Escribe **ok**, **fallo** (con la causa) o **pendiente**. Pega aquí la tabla al
 | M-20 | | | |
 | M-21 | | | |
 | M-22 | | | |
+| CA-36 (consulta de tiempo) | — | — | |
 
 **Dispositivos usados:** iPhone ______ (iOS ___) · Android ______ (versión ___)
 **Fecha y responsable:** ______________________
