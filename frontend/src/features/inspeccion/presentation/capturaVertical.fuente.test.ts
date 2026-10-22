@@ -52,3 +52,15 @@ describe('CapturaAngulo en horizontal con guía o acción extra', () => {
     expect(c).toMatch(/conExtras \? null : botonLinterna/);
   });
 });
+
+// HU18 · ajuste: en horizontal la acción extra ocupa el mismo ancho compacto que en vertical (112), pegada a la derecha, y el panel no se ensancha de más.
+describe('CapturaAngulo en horizontal: acción compacta', () => {
+  const c = leer('./CapturaAngulo.tsx');
+  it('la columna de acciones tiene el ancho compacto de la guía (112), no se estira', () => {
+    expect(c).toMatch(/columnaAcciones: \{ width: 112,/);
+    expect(c).not.toMatch(/columnaAcciones: \{ flex: 1/);
+  });
+  it('el panel con extras mide 300', () => {
+    expect(c).toMatch(/PANEL_LATERAL_EXTRAS = 300;/);
+  });
+});

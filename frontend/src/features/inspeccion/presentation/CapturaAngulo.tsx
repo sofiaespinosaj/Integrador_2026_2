@@ -30,7 +30,7 @@ const OBTURADOR = 76;
 // Ancho del panel lateral (flecha, título, instrucción y obturador) cuando el celular está en horizontal.
 const PANEL_LATERAL = 230;
 // Con guía o acción extra (inspección final) el panel necesita más ancho para poner guía y acciones en una fila.
-const PANEL_LATERAL_EXTRAS = 330;
+const PANEL_LATERAL_EXTRAS = 300;
 
 export function CapturaAngulo({ angulo, estado, onCapturada, onReintentar, onTomarOtra, onVolver, guia, accionSecundaria }: Props) {
   const [permiso, pedirPermiso] = useCameraPermissions();
@@ -241,7 +241,7 @@ const styles = StyleSheet.create({
   filaAcciones: { alignSelf: 'stretch', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   lado: { width: 112, alignItems: 'center', justifyContent: 'center' },
   filaLateral: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
-  columnaAcciones: { flex: 1, alignItems: 'center', gap: 8 },
+  columnaAcciones: { width: 112, alignItems: 'center', gap: 8 },
   obturadorLateral: { alignItems: 'center', gap: 16 },
   linterna: { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 10, paddingVertical: 4, borderRadius: radio.campo },
   linternaEncendida: { backgroundColor: colores.celeste },
