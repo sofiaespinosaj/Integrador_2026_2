@@ -46,3 +46,17 @@ describe('botón «Confirmar Entrega del Vehículo» (falla cerrado)', () => {
     expect(detalle).toMatch(/avanceFinal\.reintentar\(\)/);
   });
 });
+
+// HU18 · restricción: el avance de la final solo se consulta y se pasa a la tarjeta con el servicio en camino de regreso.
+describe('el avance de la final solo aplica en en_camino_regreso', () => {
+  it('el hook no pide nada (aplica = false) fuera de en_camino_regreso', () => {
+    const hook = leer('../../inspeccion/application/useAvanceInspeccionFinal.ts');
+    expect(hook).toMatch(/const aplica = Boolean\(servicioId\) && estado === 'en_camino_regreso'/);
+    expect(hook).toMatch(/if \(!aplica \|\| !servicioId\) return undefined;/);
+  });
+
+  it('el panel pasa avanceFinal a la tarjeta solo con el servicio en en_camino_regreso', () => {
+    const panel = leer('./PanelConductor.tsx');
+    expect(panel).toMatch(/servicioActivo\?\.estado === 'en_camino_regreso'\s*\?\s*\{ comprobacion: avanceFinal\.comprobacion, avance: avanceFinal\.avance \}\s*:\s*null/);
+  });
+});

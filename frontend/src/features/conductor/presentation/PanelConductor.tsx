@@ -259,7 +259,9 @@ export function PanelConductor() {
             onPressInspeccion={abrirInspeccion}
             onPressInspeccionFinal={abrirInspeccionFinal}
             avanceInspeccion={avanceInspeccion}
-            avanceFinal={{ comprobacion: avanceFinal.comprobacion, avance: avanceFinal.avance }}
+            avanceFinal={
+              servicioActivo?.estado === 'en_camino_regreso' ? { comprobacion: avanceFinal.comprobacion, avance: avanceFinal.avance } : null
+            }
             reporteTarjeta={reporteTarjeta}
             onPressLlevarAlLavadero={() => void llevarAlLavadero.llevar()}
             llevandoAlLavadero={llevarAlLavadero.enviando}
