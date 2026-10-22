@@ -12,6 +12,7 @@
 begin;
 
 -- 1. Columnas usuario_id y nit en lavaderos
+-- NOTA HU33: Si se añade la FK, debe ser estrictamente ON DELETE SET NULL para no bloquear la eliminación de cuentas (iniciar_eliminacion).
 alter table public.lavaderos
   add column if not exists usuario_id uuid references auth.users(id) on delete set null,
   add column if not exists nit text;
