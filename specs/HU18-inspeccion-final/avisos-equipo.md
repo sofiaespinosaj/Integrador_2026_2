@@ -1,9 +1,19 @@
 # HU18 — Avisos al equipo (borradores)
 
-**Estado:** borradores de T02; se pulen en T42. Ninguno se envía hasta que Sofía lo decida. Cada aviso dice **a quién**, **qué objeto compartido cambia**, **qué debe saber esa persona** y **cuándo** se envía. Rama: `feature/HU18-fotos-finales`.
+**Estado (pulido en T42, 2026-10-22):** los avisos ya no son solo borradores: la tabla dice **qué ocurrió y cuándo** con cada objeto compartido. **Los envía Sofía.** La columna «Envío» queda en **pendiente de confirmar** hasta que ella diga cuáles ya mandó (no se da por enviado lo que no se confirmó). Rama: `feature/HU18-fotos-finales`.
 
-| N.º | Para | Objeto compartido | Cuándo se envía |
-|---|---|---|---|
+| N.º | Para | Objeto compartido | Qué ocurrió | Envío |
+|---|---|---|---|---|
+| 1 | Todo el equipo | Migraciones A y B (objetos nuevos, nada existente cambia) | Ejecutadas por Sofía; B el 2026-10-21 (`resultado-migracion-B.md`). | Pendiente de confirmar |
+| 2 | Quien tenga HU09; quien tenga HU15; quien tenga HU08/HU22 | `cambiar_estado_servicio` (migración C, `ES425`) | **Ejecutada el 2026-10-22**: md5 `665474b64b768d8cf14ca31db1d02ed2` → `3f92d5c3a909d5547f0c92fdc49bd372`, matriz de 86 filas con el mismo hash (`resultado-migracion-C.md`). Backend desplegado el mismo día. | Pendiente de confirmar |
+| 3 | Quien tenga HU33; quien tenga HU13 | Trigger nuevo sobre `inspecciones` (D21) | Creado en la migración A. `anonimizar_cuenta` real con una final cerrada pasa (`E60`–`E63` en `true`, 2026-10-22). | Pendiente de confirmar |
+| 4 | Quien tenga HU09 | Archivos de backend: `servicios.module.ts`, `supabase-motor-estados.gateway.ts`, `mensajes-transicion.ts` | Cambios hechos en la rama (2026-10-21); llegan a `develop` con el PR. | Pendiente de confirmar |
+| 5 | Quien tenga HU13, HU25, HU16 y el panel del conductor | Archivos de app y backend de la inspección inicial parametrizados; `PanelConductor.tsx`; `ModuloServiciosAsignados.tsx`; `PantallaDetalleServicioConductor.tsx`; `app/_layout.tsx` | Cambios hechos en la rama (2026-10-21 y 2026-10-22); las pruebas de la inicial pasan sin editarlas; llegan a `develop` con el PR. | Pendiente de confirmar |
+| 6 | Quien tenga HU17 | Texto del aviso de `lavado_terminado` (3 sitios) | Hecho el 2026-10-22 (commit `91c1f08`) con una prueba de fuente nueva; las pruebas de HU17 no se editaron. | Pendiente de confirmar |
+| 7 | Credilondon y la profesora | Cambio de alcance (ver `nota-credilondon.md`) | Nota redactada en T02b. El cambio de la fila HU18 del backlog (T43) sigue **diferido** hasta comunicarlo. | Pendiente de confirmar |
+| 8 | Quien haya hecho `lavaderos` (HU37/HU07) y HU33 | FK `lavaderos.usuario_id` → `auth.users` (se quita) | **Ejecutada por Sofía el 2026-10-21** (`20261021000150_hu33_c_quitar_fk_lavaderos.sql`); `npm run test:hu33` en 107/107 (`resultado-migracion-hu33-lavaderos.md`). | Pendiente de confirmar |
+
+---|---|---|---|
 | 1 | Todo el equipo | Migraciones A y B (objetos nuevos, nada existente cambia) | Antes de T10 (T09) |
 | 2 | Quien tenga HU09; quien tenga HU15; quien tenga HU08/HU22 | `cambiar_estado_servicio` (migración C, `ES425`) | Antes de T27 (con T26) |
 | 3 | Quien tenga HU33; quien tenga HU13 | Trigger nuevo sobre `inspecciones` (D21) | Antes de T10 |
@@ -21,7 +31,7 @@
 
 ## Aviso 2 · Migración C (HU09, `cambiar_estado_servicio`)
 
-> A partir de la migración C, el **rol `conductor`** no puede pasar un servicio a `vehiculo_entregado` sin que exista una **inspección final cerrada** (error `ES425`, hint `inspeccion_final_no_cerrada`). El cambio es un bloque nuevo justo después del bloque `ES424` de HU15; el resto del cuerpo queda literal y hay guardia por md5 (hoy `665474b64b768d8cf14ca31db1d02ed2`). **No cambia la matriz `transiciones_estado`** (86 filas). El **administrador** conserva su transición `en_camino_regreso → vehiculo_entregado` con motivo de al menos 10 caracteres, que queda en `historial_estados`; `sistema` no se afecta. Quien use el motor desde HU08/HU22 no debería notar cambios, salvo que un flujo del conductor entregue sin final cerrada. Se ejecuta **de última**, con el backend ya desplegado y la integración en verde. Trae `C-verificar.sql` y `C-reversa.sql` (restaura el cuerpo de HU15-C).
+> A partir de la migración C, el **rol `conductor`** no puede pasar un servicio a `vehiculo_entregado` sin que exista una **inspección final cerrada** (error `ES425`, hint `inspeccion_final_no_cerrada`). El cambio es un bloque nuevo justo después del bloque `ES424` de HU15; el resto del cuerpo queda literal y hay guardia por md5 (antes `665474b64b768d8cf14ca31db1d02ed2`; **ya aplicada**, ahora `3f92d5c3a909d5547f0c92fdc49bd372`). **No cambia la matriz `transiciones_estado`** (86 filas). El **administrador** conserva su transición `en_camino_regreso → vehiculo_entregado` con motivo de al menos 10 caracteres, que queda en `historial_estados`; `sistema` no se afecta. Quien use el motor desde HU08/HU22 no debería notar cambios, salvo que un flujo del conductor entregue sin final cerrada. Se ejecutó **de última** (2026-10-22), con el backend ya desplegado y la integración en verde. Trae `C-verificar.sql` y `C-reversa.sql` (restaura el cuerpo de HU15-C).
 
 ## Aviso 3 · Trigger sobre `inspecciones` (HU33 y HU13)
 
