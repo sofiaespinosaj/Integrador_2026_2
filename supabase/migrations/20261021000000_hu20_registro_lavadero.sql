@@ -6,8 +6,7 @@
 --    - nit: número de identificación tributaria del establecimiento.
 -- 2. Habilitación de RLS en public.lavaderos con políticas para propietario y catálogo público.
 -- 3. Habilitación de RLS en public.tipos_lavado con políticas de inserción y modificación para el propietario del lavadero.
--- 4. Eliminación de tabla/vista obsoleta public.tipos_lavados.
--- 5. Creación y configuración del bucket público 'lavaderos-fotos' en Supabase Storage con políticas RLS.
+-- 4. Creación y configuración del bucket público 'lavaderos-fotos' en Supabase Storage con políticas RLS.
 -- ============================================================
 
 begin;
@@ -17,7 +16,7 @@ alter table public.lavaderos
   add column if not exists usuario_id uuid references auth.users(id) on delete set null,
   add column if not exists nit text;
 
-create index if not exists lavaderos_usuario_id_idx on public.lavaderos (usuario_id);
+create unique index if not exists lavaderos_usuario_id_unique_idx on public.lavaderos (usuario_id) where usuario_id is not null;
 
 -- 2. Habilitación y políticas RLS en public.lavaderos
 alter table public.lavaderos enable row level security;
@@ -218,7 +217,7 @@ commit;
 -- drop policy if exists "lavaderos_update_propietario" on public.lavaderos;
 -- drop policy if exists "lavaderos_insert_propietario" on public.lavaderos;
 -- drop policy if exists "lavaderos_select_publico" on public.lavaderos;
--- drop index if exists public.lavaderos_usuario_id_idx;
+-- drop index if exists public.lavaderos_usuario_id_unique_idx;
 -- alter table public.lavaderos drop column if exists nit;
 -- alter table public.lavaderos drop column if exists usuario_id;
 -- commit;

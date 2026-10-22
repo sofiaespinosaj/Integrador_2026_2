@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { NotFoundException } from '@nestjs/common';
+import { ConflictException, NotFoundException } from '@nestjs/common';
 import { ObtenerLavaderoPorIdUseCase } from './obtener-lavadero-por-id.use-case.js';
 import { ListarTiposPorLavaderoUseCase } from './listar-tipos-por-lavadero.use-case.js';
 import { CrearLavaderoUseCase } from './crear-lavadero.use-case.js';
@@ -104,7 +104,7 @@ describe('Casos de uso de Lavaderos', () => {
     const useCase = new CrearLavaderoUseCase(repoMock);
 
     it('crea un lavadero con estado inactivo y no visible en catálogo inicialmente', async () => {
-      const res = await useCase.execute('fake-token', 'user-1', {
+      const res = await useCase.execute('fake-token', 'user-nuevo', {
         nombre: 'Nuevo Lavadero ',
         nit: ' 901234567-8 ',
         telefono: ' 3110001122 ',
@@ -123,9 +123,23 @@ describe('Casos de uso de Lavaderos', () => {
         direccion: 'Carrera 22 # 50-10',
         estado: 'inactivo',
         visibleEnCatalogo: false,
-        usuarioId: 'user-1',
+        usuarioId: 'user-nuevo',
       }));
       expect(res.id).toBe('nuevo-lav-id');
+    });
+
+    it('lanza ConflictException si el usuario ya tiene un lavadero registrado', async () => {
+      await expect(
+        useCase.execute('fake-token', 'user-1', {
+          nombre: 'Otro Lavadero',
+          nit: '901234567-8',
+          telefono: '3110001122',
+          horarios: '8am - 6pm',
+          direccion: 'Carrera 22 # 50-10',
+          latitud: 5.06,
+          longitud: -75.5,
+        }),
+      ).rejects.toThrow(ConflictException);
     });
   });
 

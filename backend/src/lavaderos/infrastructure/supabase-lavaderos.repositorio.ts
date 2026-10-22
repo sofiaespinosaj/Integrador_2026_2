@@ -1,4 +1,11 @@
-import { Injectable, InternalServerErrorException, Logger } from '@nestjs/common';
+import {
+  ConflictException,
+  ForbiddenException,
+  Injectable,
+  InternalServerErrorException,
+  Logger,
+  NotFoundException,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { createClient } from '@supabase/supabase-js';
 import type { Lavadero, TipoLavadoEstablecimiento } from '../domain/lavadero.entity.js';
@@ -167,6 +174,9 @@ export class SupabaseLavaderosRepositorio extends LavaderosRepositorio {
 
     if (error) {
       this.logger.error(`Error registrando lavadero: ${error.message}`);
+      if (error.code === '23505') {
+        throw new ConflictException('Ya existe un lavadero registrado para este usuario.');
+      }
       throw new InternalServerErrorException('No se pudo registrar el lavadero.');
     }
 
@@ -206,6 +216,12 @@ export class SupabaseLavaderosRepositorio extends LavaderosRepositorio {
 
     if (error) {
       this.logger.error(`Error actualizando estado de lavadero ${id}: ${error.message}`);
+      if (error.code === 'PGRST116') {
+        throw new NotFoundException('No se encontró el lavadero o no tienes permisos para modificarlo.');
+      }
+      if (error.code === '42501') {
+        throw new ForbiddenException('No tienes permisos para modificar este lavadero.');
+      }
       throw new InternalServerErrorException('No se pudo actualizar el estado del lavadero.');
     }
 
@@ -246,6 +262,12 @@ export class SupabaseLavaderosRepositorio extends LavaderosRepositorio {
 
     if (error) {
       this.logger.error(`Error creando paquete de lavado para lavadero ${datos.lavaderoId}: ${error.message}`);
+      if (error.code === '42501') {
+        throw new ForbiddenException('No tienes permisos para agregar servicios a este lavadero.');
+      }
+      if (error.code === '23503' || error.code === 'PGRST116') {
+        throw new NotFoundException('El lavadero especificado no existe o no tienes permisos.');
+      }
       throw new InternalServerErrorException('No se pudo crear el servicio de lavado.');
     }
 
