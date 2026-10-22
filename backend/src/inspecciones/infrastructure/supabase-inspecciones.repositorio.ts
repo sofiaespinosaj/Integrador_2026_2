@@ -308,21 +308,21 @@ export class SupabaseInspeccionesRepositorio extends InspeccionesRepositorio {
     };
   }
 
+  // D19: el tiempo va de la ÚLTIMA entrada a en_camino_regreso ANTERIOR (o igual) al cierre de la final hasta el cierre. Es el mismo criterio de
+  // specs/HU18-inspeccion-final/consultas/01-telemetria.sql: si el administrador devuelve el servicio a ese estado después del cierre, esa entrada
+  // tardía no cuenta. Con la final todavía abierta no hay cierre y se usa la última entrada.
   async obtenerHitos(servicioId: string): Promise<HitosFinal> {
-    const entrada = await this.admin
-      .from('historial_estados')
-      .select('created_at')
-      .eq('servicio_id', servicioId)
-      .eq('estado', 'en_camino_regreso')
-      .order('created_at', { ascending: false })
-      .limit(1)
-      .maybeSingle();
-    if (entrada.error) this.fallar('obtenerHitos', entrada.error);
     const cierre = await this.admin.from('inspecciones').select('cerrada_at').eq('servicio_id', servicioId).eq('tipo', 'final').maybeSingle();
     if (cierre.error) this.fallar('obtenerHitos', cierre.error);
+    const cerradaAt = esObjeto(cierre.data) ? texto(cierre.data.cerrada_at) : null;
+
+    let consulta = this.admin.from('historial_estados').select('created_at').eq('servicio_id', servicioId).eq('estado', 'en_camino_regreso');
+    if (cerradaAt !== null) consulta = consulta.lte('created_at', cerradaAt);
+    const entrada = await consulta.order('created_at', { ascending: false }).limit(1).maybeSingle();
+    if (entrada.error) this.fallar('obtenerHitos', entrada.error);
     return {
       enCaminoRegresoAt: esObjeto(entrada.data) ? texto(entrada.data.created_at) : null,
-      cerradaAt: esObjeto(cierre.data) ? texto(cierre.data.cerrada_at) : null,
+      cerradaAt,
     };
   }
 }

@@ -715,6 +715,8 @@ select s.id as servicio, h.entro as entro_en_camino_regreso, i.cerrada_at, i.cer
  where i.tipo::text = 'final' and i.estado = 'cerrada';
 ```
 
+**Criterio único de D19 (SQL y backend):** el tiempo va de la **última entrada a `en_camino_regreso` anterior o igual a `cerrada_at`** hasta `cerrada_at`. Si el administrador devuelve el servicio a ese estado *después* del cierre, esa entrada tardía no cuenta. El campo `hitos` de la vista del administrador (`obtenerHitos` en `supabase-inspecciones.repositorio.ts`) aplica el mismo filtro (`created_at <= cerrada_at`). Con la final todavía abierta no hay cierre y se usa la última entrada.
+
 ## 9. Plan de migraciones
 
 Última migración del repo: `20261019000000_hu16_evidencias_lavado_storage.sql`. Las de HU18 usan `20261021…` (posteriores). Archivos en `supabase/migrations/`; verificación y reversa en `specs/HU18-inspeccion-final/sql/`. **Todas con el encabezado «NO EJECUTADA — la ejecuta Sofía»**, LF, md5 sin `\r` (RNF-01).

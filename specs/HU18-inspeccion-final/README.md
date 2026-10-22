@@ -77,7 +77,7 @@ Sin motivo, o con uno corto, responde 400. Es la salida legítima cuando no se p
 
 ## Riesgo aceptado (D19) y cómo se mitiga
 
-No hay geovalla: basta el estado `en_camino_regreso` para capturar. El conductor podría tomar las fotos **antes de llegar** al sitio. **Mitigación:** la administración puede ver, por servicio, la hora de entrada a `en_camino_regreso`, la de cierre de la final y su diferencia (solo lectura, vía API de administrador o SQL). La consulta de tiempo está en [`consultas/01-telemetria.sql`](consultas/01-telemetria.sql) (sección 2); la sección 1 cuenta las excepciones por inspección. No es una métrica en vivo: el repo no tiene sistema de métricas.
+No hay geovalla: basta el estado `en_camino_regreso` para capturar. El conductor podría tomar las fotos **antes de llegar** al sitio. **Mitigación:** la administración puede ver, por servicio, la hora de entrada a `en_camino_regreso`, la de cierre de la final y su diferencia (solo lectura, vía API de administrador o SQL). **Criterio:** el tiempo va de la **última entrada a `en_camino_regreso` anterior o igual al cierre** hasta el cierre; si el administrador devuelve el servicio a ese estado después de cerrar, esa entrada tardía no cuenta (lo mismo hace el campo `hitos` de la vista del administrador). La consulta de tiempo está en [`consultas/01-telemetria.sql`](consultas/01-telemetria.sql) (sección 2); la sección 1 cuenta las excepciones por inspección. No es una métrica en vivo: el repo no tiene sistema de métricas.
 
 ## Hallazgo y corrección: FK `lavaderos.usuario_id` (HU33)
 

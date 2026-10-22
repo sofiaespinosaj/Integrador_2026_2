@@ -200,6 +200,37 @@ describe('obtenerHitos (D19)', () => {
     expect(tiene(i, 'eq', 'tipo', 'final')).toBe(true);
   });
 
+  // La entrada que cuenta es la ÚLTIMA ANTERIOR (o igual) al cierre: igual que consultas/01-telemetria.sql. Si el administrador devuelve el servicio a
+  // en_camino_regreso DESPUÉS del cierre, esa entrada tardía no puede ser el inicio del tiempo (daría una diferencia vacía).
+  it('acota la entrada a en_camino_regreso a la hora de cierre de la final (lte created_at = cerrada_at)', async () => {
+    const { repo, consultas } = crear((c) =>
+      c.tabla === 'historial_estados' ? { data: { created_at: '2026-10-21T10:00:00+00:00' } } : { data: { cerrada_at: '2026-10-21T10:30:00+00:00' } },
+    );
+    await repo.obtenerHitos(SERVICIO);
+    const h = consultas.find((c) => c.tabla === 'historial_estados')!;
+    expect(tiene(h, 'lte', 'created_at', '2026-10-21T10:30:00+00:00')).toBe(true);
+  });
+
+  it('un servicio devuelto a en_camino_regreso DESPUÉS del cierre no desplaza el inicio del tiempo', async () => {
+    const entradas = ['2026-10-21T10:00:00+00:00', '2026-10-21T11:00:00+00:00']; // la 2.ª es posterior al cierre (10:30)
+    const { repo } = crear((c) => {
+      if (c.tabla === 'inspecciones') return { data: { cerrada_at: '2026-10-21T10:30:00+00:00' } };
+      // Simula lo que hace la base con los pasos de la consulta: filtra con lte y toma la última.
+      const lte = c.pasos.find((p) => p[0] === 'lte' && p[1] === 'created_at')?.[2] as string | undefined;
+      const validas = entradas.filter((e) => lte === undefined || e <= lte).sort().reverse();
+      return { data: validas.length > 0 ? { created_at: validas[0] } : null };
+    });
+    const hitos = await repo.obtenerHitos(SERVICIO);
+    expect(hitos).toEqual({ enCaminoRegresoAt: '2026-10-21T10:00:00+00:00', cerradaAt: '2026-10-21T10:30:00+00:00' });
+  });
+
+  it('con la final todavía abierta (sin cierre) no se acota: se usa la última entrada', async () => {
+    const { repo, consultas } = crear((c) => (c.tabla === 'historial_estados' ? { data: { created_at: '2026-10-21T10:00:00+00:00' } } : { data: null }));
+    expect(await repo.obtenerHitos(SERVICIO)).toEqual({ enCaminoRegresoAt: '2026-10-21T10:00:00+00:00', cerradaAt: null });
+    const h = consultas.find((c) => c.tabla === 'historial_estados')!;
+    expect(h.pasos.some((p) => p[0] === 'lte')).toBe(false);
+  });
+
   it('sin datos devuelve nulos; los valores que no son texto se ignoran', async () => {
     const vacio = crear(() => ({ data: null }));
     expect(await vacio.repo.obtenerHitos(SERVICIO)).toEqual({ enCaminoRegresoAt: null, cerradaAt: null });
