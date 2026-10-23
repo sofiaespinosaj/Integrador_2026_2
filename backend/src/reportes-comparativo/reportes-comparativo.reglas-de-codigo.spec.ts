@@ -29,7 +29,8 @@ function archivosTs(carpeta: string): string[] {
 
 // --- Las reglas, como funciones puras (se prueban a sí mismas abajo) ------------------------------------------------------
 export function importaCasosDeUsoDeInspecciones(codigo: string): boolean {
-  return /from\s+['"][^'"]*inspecciones\/(application|presentation)\//.test(sinComentarios(codigo));
+  // El puerto del almacén de fotos (almacen-fotos) es la única pieza de application que se comparte, como hace HU15: no es un caso de uso.
+  return /from\s+['"][^'"]*inspecciones\/(application|presentation)\/(?!almacen-fotos)/.test(sinComentarios(codigo));
 }
 
 export function importaElModuloNuevo(codigo: string): boolean {
@@ -57,6 +58,7 @@ describe('el detector de reglas funciona (si no detectara, las pruebas de abajo 
     expect(importaCasosDeUsoDeInspecciones("import { X } from '../../inspecciones/presentation/inspeccion-final.controller.js';")).toBe(true);
     expect(importaCasosDeUsoDeInspecciones("import { X } from '../../inspecciones/domain/plantilla-angulos.js';")).toBe(false);
     expect(importaCasosDeUsoDeInspecciones("// import { X } from '../../inspecciones/application/x.js';")).toBe(false);
+    expect(importaCasosDeUsoDeInspecciones("import { AlmacenFotos } from '../../inspecciones/application/almacen-fotos.js';")).toBe(false);
   });
 
   it('detecta que un archivo importe el módulo nuevo', () => {
