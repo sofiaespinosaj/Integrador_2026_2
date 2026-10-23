@@ -114,6 +114,10 @@ md5 = lambda x: hashlib.md5(x.replace(chr(13), '').encode('utf-8')).hexdigest()
 
 def cuerpo_funcion(texto):
     m = re.search(r"as \$function\$(.*?)\$function\$;", texto, flags=re.S)
+    if not m:
+        # anonimizar_cuenta (HU33) usa $$ como delimitador: se busca desde su create.
+        i = texto.find('create or replace function public.anonimizar_cuenta')
+        m = re.search(r"as \$\$(.*?)\$\$;", texto[i:], flags=re.S) if i >= 0 else None
     return m.group(1) if m else None
 
 

@@ -1,7 +1,7 @@
 -- ============================================================
 -- HU19 · PRUEBA EJECUTABLE (bloque 19-A) — BEGIN … ROLLBACK, sin datos personales y sin dejar ningún cambio   (NO EJECUTADA — la ejecuta Sofía)
 --
--- Cuándo: después de las migraciones A y B de HU19 (la C, de anonimización, tiene su propia comprobación en C-verificar.sql y en la integración).
+-- Cuándo: después de las migraciones A, B y B2 de HU19 (la C, de anonimización, tiene su propia comprobación en C-verificar.sql y en la integración).
 -- Qué usa: UN servicio SIN ninguna inspección (y, si existe, un SEGUNDO servicio sin inspección para E06/E07), su conductor, otro conductor y su cliente,
 -- que YA existen. Solo lee sus ids dentro de la función y NO los devuelve. Todo lo que crea (inspecciones inicial y final, fotos, excepciones, el reporte
 -- inicial aceptado y el reporte comparativo) corre dentro de UNA transacción que termina en un error centinela (ES998): nada llega a quedar guardado. Y el
@@ -151,6 +151,7 @@ declare
   d_rayon    uuid;
   d_golpe    uuid;
   d_lat      uuid;
+  d_ld       uuid;
   d_mano     uuid;
   v_n        bigint;
   v_b        boolean;
@@ -270,13 +271,16 @@ begin
     y := public.hu19_registrar_angulo(v_rep, 'frontal', '[{"tipo":"rayon","confianza":0.9,"descripcion":"otra"}]'::jsonb, 1, 3000, 'h1');
     perform public.hu19_registrar_angulo(v_rep, 'capo', '[]'::jsonb, 1, 2000, 'h2');
     perform public.hu19_registrar_angulo(v_rep, 'lateral_izquierdo', '[{"tipo":"alteracion_pintura","confianza":0.6,"descripcion":"Cambio de brillo"}]'::jsonb, 1, 2500, 'h3');
+    -- Una diferencia de IA en OTRO ángulo que el conductor luego descarta: el porcentaje crudo (IA) y el final (auditado) deben DIFERIR.
+    perform public.hu19_registrar_angulo(v_rep, 'lateral_derecho', '[{"tipo":"rayon","confianza":0.5,"descripcion":"Marca leve"}]'::jsonb, 1, 1500, 'h4');
     r := r || jsonb_build_object('E10_registrar_angulo_idempotente',
            (x ->> 'diferencias')::int = 2 and not (x ->> 'repetido')::boolean and (y ->> 'repetido')::boolean
-           and (select count(*) from comparativo_diferencias where reporte_id = v_rep and origen = 'ia' and estado = 'propuesta') = 3
-           and (select llamadas = 3 and tokens = 7500 from reportes_comparativos where id = v_rep)
+           and (select count(*) from comparativo_diferencias where reporte_id = v_rep and origen = 'ia' and estado = 'propuesta') = 4
+           and (select llamadas = 4 and tokens = 9000 from reportes_comparativos where id = v_rep)
            and (select a.llamadas = 1 and a.tokens = 3000 and a.hash_respuesta = 'h1' and a.estado_ia = 'analizado' from comparativo_angulos a where a.reporte_id = v_rep and a.angulo = 'frontal'));
 
-    select d.id into d_rayon from comparativo_diferencias d where d.reporte_id = v_rep and d.tipo_ia = 'rayon';
+    select d.id into d_rayon from comparativo_diferencias d where d.reporte_id = v_rep and d.tipo_ia = 'rayon' and d.confianza = 0.8;
+    select d.id into d_ld from comparativo_diferencias d where d.reporte_id = v_rep and d.tipo_ia = 'rayon' and d.confianza = 0.5;
     select d.id into d_golpe from comparativo_diferencias d where d.reporte_id = v_rep and d.tipo_ia = 'golpe';
     select d.id into d_lat from comparativo_diferencias d where d.reporte_id = v_rep and d.tipo_ia = 'alteracion_pintura';
 
@@ -297,11 +301,11 @@ begin
     x := public.hu19_terminar_analisis(v_rep, 'proveedor.simulado', 'modelo-x', 'comparativo-v1', null);
     r := r || jsonb_build_object('E13_terminar_analisis_parcial_y_porcentaje_crudo',
            x ->> 'estado' = 'borrador_ia' and (x ->> 'analisis_parcial')::boolean
-           and (select c.estado = 'borrador_ia' and c.analisis_parcial and c.generado_por = 'ia' and c.porcentaje_ia = 77.8
-                       and c.proveedor = 'proveedor.simulado' and c.modelo = 'modelo-x' and c.version_prompt = 'comparativo-v1' and c.llamadas = 5 and c.tokens = 9000
+           and (select c.estado = 'borrador_ia' and c.analisis_parcial and c.generado_por = 'ia' and c.porcentaje_ia = 66.7
+                       and c.proveedor = 'proveedor.simulado' and c.modelo = 'modelo-x' and c.version_prompt = 'comparativo-v1' and c.llamadas = 6 and c.tokens = 10500
                   from reportes_comparativos c where c.id = v_rep)
-           and (select count(*) from comparativo_angulos where reporte_id = v_rep and resultado = 'comparable' and estado_ia = 'fallido') = 6
-           and (select count(*) from comparativo_angulos where reporte_id = v_rep and resultado = 'comparable' and estado_ia = 'analizado') = 3);
+           and (select count(*) from comparativo_angulos where reporte_id = v_rep and resultado = 'comparable' and estado_ia = 'fallido') = 5
+           and (select count(*) from comparativo_angulos where reporte_id = v_rep and resultado = 'comparable' and estado_ia = 'analizado') = 4);
 
     y := public.hu19_terminar_analisis(v_rep, 'otro', 'otro', 'otro', null);
     r := r || jsonb_build_object('E14_terminar_idempotente',
@@ -380,9 +384,10 @@ begin
     y := public.hu19_auditar_diferencia(d_lat, v_cond_u, 'reabrir', null, null, null);
     v_det := pg_temp.codigo_y_hint(format('select public.hu19_confirmar_reporte(%L, %L)', v_rep, v_cond_u));
     r := r || jsonb_build_object('E22_confirmar_con_pendientes',
-           v_det like 'H1905|%' and v_det like '%angulos_sin_marca%' and v_det like '%"propuestas": 1%'
+           v_det like 'H1905|%' and v_det like '%angulos_sin_marca%' and v_det like '%"propuestas": 2%'
            and (select estado = 'borrador_ia' and confirmado_at is null from reportes_comparativos where id = v_rep));
     perform public.hu19_auditar_diferencia(d_lat, v_cond_u, 'descartar', null, null, null);
+    perform public.hu19_auditar_diferencia(d_ld, v_cond_u, 'descartar', null, null, null);
 
     x := public.hu19_marcar_angulos_sin_diferencias(v_rep, v_cond_u);
     y := public.hu19_confirmar_reporte(v_rep, v_cond_u);
@@ -390,13 +395,27 @@ begin
            (x ->> 'marcados')::int = 7 and y ->> 'estado' = 'confirmado_conductor' and not (y ->> 'repetida')::boolean
            and (y ->> 'exigidos')::int = 11 and (y ->> 'comparables')::int = 9 and (y ->> 'con_cambios')::int = 2
            and (select c.estado = 'confirmado_conductor' and c.confirmado_por = v_cond_u and c.confirmado_at is not null and c.porcentaje_final = 77.8
-                       and c.angulos_exigidos = 11 and c.angulos_comparables = 9 and c.angulos_con_cambios = 2 and c.porcentaje_ia = 77.8
+                       and c.angulos_exigidos = 11 and c.angulos_comparables = 9 and c.angulos_con_cambios = 2
+                       and c.porcentaje_ia = 66.7 and c.porcentaje_ia <> c.porcentaje_final
                   from reportes_comparativos c where c.id = v_rep));
 
-    -- La MISMA tabla de casos de domain/porcentaje.spec.ts: (comparables, ángulos con cambios) → porcentaje; sin comparables no hay porcentaje.
+    -- La función de la BASE (hu19_porcentaje, la que usan confirmar y terminar_analisis) contra la MISMA tabla de casos de domain/porcentaje.spec.ts:
+    -- (comparables, ángulos con cambios, porcentaje esperado). Esa prueba lee la lista de abajo: si cambia aquí, falla allá hasta que se igualen.
     r := r || jsonb_build_object('E24_porcentaje_tabla_de_casos',
-           (select bool_and(coalesce(case when t.c = 0 then null else round(100.0 * (t.c - t.n) / t.c, 1) end, -1) = coalesce(t.esperado, -1))
-              from (values (10, 1, 90.0), (0, 0, null), (4, 0, 100.0), (2, 2, 0.0), (4, 1, 75.0), (2, 0, 100.0), (3, 1, 66.7), (16, 15, 6.3), (8, 0, 100.0)) t(c, n, esperado)));
+           (select bool_and(coalesce(public.hu19_porcentaje(t.c, t.n), -1) = coalesce(t.esperado, -1))
+              from (values
+                    -- CASOS-PORCENTAJE (inicio)
+                    (10, 1, 90.0),
+                    (0, 0, null),
+                    (4, 0, 100.0),
+                    (2, 2, 0.0),
+                    (4, 1, 75.0),
+                    (2, 0, 100.0),
+                    (3, 1, 66.7),
+                    (16, 15, 6.3)
+                    -- CASOS-PORCENTAJE (fin)
+                   ) t(c, n, esperado))
+           and public.hu19_porcentaje(2, 3) is null and public.hu19_porcentaje(2, -1) is null and public.hu19_porcentaje(null, 1) is null);
 
     y := public.hu19_confirmar_reporte(v_rep, v_cond_u);
     r := r || jsonb_build_object('E25_confirmar_idempotente',
@@ -424,7 +443,7 @@ begin
     update comparativo_diferencias set comentario_conductor = null where reporte_id = v_rep;
     r := r || jsonb_build_object('E27b_textos_en_null_y_el_resto_se_conserva',
            (select count(*) from comparativo_diferencias where reporte_id = v_rep and comentario_conductor is not null) = 0
-           and (select count(*) from comparativo_diferencias where reporte_id = v_rep) = 4
+           and (select count(*) from comparativo_diferencias where reporte_id = v_rep) = 5
            and (select tipo_ia = 'rayon' and tipo_final = 'rayon' and categoria = 'preexistente' from comparativo_diferencias where id = d_rayon));
 
     -- ---- E28–E29 · lecturas y permisos -----------------------------------------------------------------------------------------
