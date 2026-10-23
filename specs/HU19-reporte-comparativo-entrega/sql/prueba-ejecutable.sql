@@ -156,6 +156,10 @@ declare
   v_b        boolean;
   v_state    text;
   v_det      text;
+  v_msg      text;
+  v_ctx      text;
+  v_clave    text := 'preparación';
+  v_cli2_u   uuid;
 begin
   begin
     v_todos := pg_temp.obligatorios() || pg_temp.opcionales();
@@ -175,10 +179,13 @@ begin
       raise exception 'omitida: falta conductor, segundo conductor o cliente' using errcode = 'ES997';
     end if;
 
+    select cl.user_id into v_cli2_u from servicios s join clientes cl on cl.id = s.cliente_id where s.id = v_serv2;
+    v_clave := 'armar el servicio principal';
     a := pg_temp.armar(v_serv, v_cond, v_cond_u, v_cli_u);
     v_ini := (a ->> 'ini')::uuid;  v_fin := (a ->> 'fin')::uuid;  v_rep_ini := (a ->> 'rep_ini')::uuid;  v_hall := (a ->> 'hallazgo')::uuid;
 
     -- ---- E01–E05 · creación -------------------------------------------------------------------------------------
+    v_clave := 'E01–E05';
     r := r || jsonb_build_object('E01_servicio_pendiente_de_reporte',
            (select count(*) from public.hu19_pendientes_de_creacion(1000) p where p.servicio_id = v_serv and p.cliente_id = v_cli) = 1);
 
@@ -209,9 +216,10 @@ begin
            and (select ri.estado = 'aceptado' from reportes_estado_inicial ri where ri.id = v_rep_ini));
 
     -- ---- E06–E07 · sin comparación; IA apagada (necesitan un segundo servicio) ----------------------------------------------------
-    if v_serv2 is null then
-      r := r || jsonb_build_object('E06_sin_comparacion_sin_final', 'omitida: no hay un segundo servicio sin inspecciones',
-                                   'E07_ia_apagada_nace_manual', 'omitida: no hay un segundo servicio sin inspecciones');
+    v_clave := 'E06–E07';
+    if v_serv2 is null or v_cli2_u is null then
+      r := r || jsonb_build_object('E06_sin_comparacion_sin_final', 'omitida: no hay un segundo servicio sin inspecciones (con cliente)',
+                                   'E07_ia_apagada_nace_manual', 'omitida: no hay un segundo servicio sin inspecciones (con cliente)');
     else
       update servicios set conductor_id = v_cond, estado = 'lavado_terminado' where id = v_serv2;
       v_n := (select count(*) from reportes_comparativos);
@@ -225,7 +233,8 @@ begin
              and (select count(*) from reportes_comparativos) = v_n
              and (select count(*) from reportes_comparativos where servicio_id = v_serv2) = 0);
 
-      a2 := pg_temp.armar(v_serv2, v_cond, v_cond_u, v_cli_u);
+      v_clave := 'armar el segundo servicio';
+      a2 := pg_temp.armar(v_serv2, v_cond, v_cond_u, v_cli2_u);
       y := public.hu19_crear_reporte(v_serv2, v_todos, false);
       v_rep2 := (y ->> 'id')::uuid;
       r := r || jsonb_build_object('E07_ia_apagada_nace_manual',
@@ -233,9 +242,10 @@ begin
              and (select c.generado_por = 'manual' and c.motivo_manual = 'ia_apagada' and c.porcentaje_ia is null from reportes_comparativos c where c.id = v_rep2)
              and (select bool_and(estado_ia = 'no_aplica') from comparativo_angulos where reporte_id = v_rep2));
     end if;
-    r := r || jsonb_build_object('E06a_fuera_de_en_camino_regreso', coalesce(r -> 'E06a_fuera_de_en_camino_regreso', to_jsonb('omitida: no hay un segundo servicio sin inspecciones'::text)));
+    r := r || jsonb_build_object('E06a_fuera_de_en_camino_regreso', coalesce(r -> 'E06a_fuera_de_en_camino_regreso', to_jsonb('omitida: no hay un segundo servicio sin inspecciones (con cliente)'::text)));
 
     -- ---- E08 · candados de la tabla -------------------------------------------------------------------------------------------
+    v_clave := 'E08';
     r := r || jsonb_build_object('E08_candados_de_la_tabla',
            pg_temp.codigo(format('delete from reportes_comparativos where id = %L', v_rep)) = 'H1902'
            and pg_temp.codigo('truncate table comparativo_diferencias') = 'H1902'
@@ -248,6 +258,7 @@ begin
            and pg_temp.codigo(format('update comparativo_angulos set marca = %L, marcado_por = %L where reporte_id = %L and angulo = %L', 'igual', v_cond_u, v_rep, 'frontal')) = 'H1904');
 
     -- ---- E09–E14 · análisis ---------------------------------------------------------------------------------------------------
+    v_clave := 'E09–E14';
     x := public.hu19_reclamar_reporte(v_rep, 3, 300);
     y := public.hu19_reclamar_reporte(v_rep, 3, 300);
     r := r || jsonb_build_object('E09_reclamo_con_vencimiento',
@@ -299,6 +310,7 @@ begin
            and pg_temp.codigo(format('select public.hu19_registrar_angulo(%L, %L, %L::jsonb, 1, 1, %L)', v_rep, 'trasera', '[]', 'h')) = 'H1903');
 
     -- ---- E15–E21 · auditoría del conductor -------------------------------------------------------------------------------------
+    v_clave := 'E15–E21';
     x := public.hu19_auditar_diferencia(d_rayon, v_cond_u, 'confirmar', null, v_hall, 'es el mismo rayón del reporte inicial');
     r := r || jsonb_build_object('E15_confirmar_enlazando_un_preexistente',
            x ->> 'estado' = 'confirmada' and x ->> 'categoria' = 'preexistente' and x ->> 'marca' = 'con_diferencias'
@@ -364,6 +376,7 @@ begin
            and (select marca = 'pendiente' and marcado_por is null and marcado_at is null from comparativo_angulos where reporte_id = v_rep and angulo = 'trasera'));
 
     -- ---- E22–E26 · confirmar -------------------------------------------------------------------------------------------------
+    v_clave := 'E22–E26';
     y := public.hu19_auditar_diferencia(d_lat, v_cond_u, 'reabrir', null, null, null);
     v_det := pg_temp.codigo_y_hint(format('select public.hu19_confirmar_reporte(%L, %L)', v_rep, v_cond_u));
     r := r || jsonb_build_object('E22_confirmar_con_pendientes',
@@ -401,6 +414,7 @@ begin
            and pg_temp.codigo(format('update comparativo_diferencias set tipo_final = %L where id = %L', 'golpe', d_rayon)) = 'H1904');
 
     -- ---- E27 · anonimización: solo se puede poner en NULL un texto libre, aun con el reporte confirmado -------------------------------------------------------
+    v_clave := 'E27';
     r := r || jsonb_build_object('E27_anonimizacion_de_textos',
            (select count(*) from comparativo_diferencias where reporte_id = v_rep and comentario_conductor is not null) = 2
            and pg_temp.codigo(format('update comparativo_diferencias set comentario_conductor = %L where reporte_id = %L', 'texto nuevo', v_rep)) = 'H1904'
@@ -414,6 +428,7 @@ begin
            and (select tipo_ia = 'rayon' and tipo_final = 'rayon' and categoria = 'preexistente' from comparativo_diferencias where id = d_rayon));
 
     -- ---- E28–E29 · lecturas y permisos -----------------------------------------------------------------------------------------
+    v_clave := 'E28–E29';
     r := r || jsonb_build_object('E28_lecturas_para_el_backend',
            (select count(*) from public.hu19_sugerir_preexistentes(v_rep)) = 1
            and (select s.angulo = 'frontal' and s.hallazgo_id = v_hall and s.tipo = 'rayon' and not s.no_coincide from public.hu19_sugerir_preexistentes(v_rep) s)
@@ -446,9 +461,12 @@ begin
                     and not has_function_privilege('service_role', p.oid, 'execute')));
 
     -- ---- E30 · CASCADA: borrar el servicio (con reporte inicial aceptado, su hallazgo enlazado y el reporte comparativo) borra todo SIN error -------------------------
+    v_clave := 'E30';
     -- Un fallo aquí NO se oculta como «omitida»: si la FK sin acción de borrado o un candado impiden la cascada, el diseño se corrige antes de seguir (design §2.7).
     begin
       delete from servicios where id = v_serv;
+      -- Si las FK hacia HU15 fueran diferibles, la comprobación ocurre al confirmar: se fuerza ahora para que la prueba no la esquive.
+      set constraints all immediate;
       r := r || jsonb_build_object('E30_cascada_desde_servicio',
              not exists (select 1 from reportes_comparativos where servicio_id = v_serv)
              and not exists (select 1 from comparativo_angulos where reporte_id = v_rep)
@@ -463,10 +481,12 @@ begin
 
     raise exception 'resultado' using errcode = 'ES998', detail = r::text;
   exception when others then
-    get stacked diagnostics v_state = returned_sqlstate, v_det = pg_exception_detail;
+    get stacked diagnostics v_state = returned_sqlstate, v_det = pg_exception_detail, v_msg = message_text, v_ctx = pg_exception_context;
     if v_state = 'ES998' then return v_det::jsonb; end if;
-    if v_state = 'ES997' then return jsonb_build_object('omitida', sqlerrm); end if;
-    return jsonb_build_object('error_inesperado', v_state || ': ' || left(sqlerrm, 160), 'parcial', r);
+    if v_state = 'ES997' then return jsonb_build_object('omitida', v_msg); end if;
+    -- Cualquier otra excepción: dónde ocurrió (la clave en curso y la línea de la función), qué fue y lo ya anotado.
+    return jsonb_build_object('error_inesperado', jsonb_build_object('clave_en_curso', v_clave, 'sqlstate', v_state,
+                              'mensaje', left(v_msg, 300), 'contexto', left(v_ctx, 900)), 'parcial', r);
   end;
 end $f$;
 

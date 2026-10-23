@@ -42,7 +42,8 @@ r as (
     'ninguna_fk_a_auth',
       (select count(*) = 0 from fk where destino like 'auth.%'),
     'check_base_un_solo_sentido',
-      (select pg_get_constraintdef(c.oid) ilike '%reporte_inicial_id IS NOT NULL OR sin_base_preexistentes%'
+      -- Postgres guarda la definición normalizada (con paréntesis de más): se compara sin paréntesis ni espacios repetidos.
+      (select regexp_replace(pg_get_constraintdef(c.oid), '[()\s]+', ' ', 'g') ilike '%reporte_inicial_id IS NOT NULL OR sin_base_preexistentes%'
          from pg_constraint c where c.conname = 'reportes_comparativos_base_ck'),
     'unico_por_servicio',
       (select count(*) = 1 from pg_constraint c where c.conname = 'reportes_comparativos_servicio_uq'),
