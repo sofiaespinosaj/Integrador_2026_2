@@ -35,6 +35,13 @@ function aUnDecimal(parte: number, total: number): number {
   return Math.round((parte * 1000) / total) / 10;
 }
 
+// (comparables − con cambios) / comparables × 100 a un decimal; nulo si no hay comparables o los datos no son coherentes. Es la MISMA regla que
+// `public.hu19_porcentaje(c, n)` de la base (migración B2): la prueba SQL y esta usan la misma tabla de casos.
+export function porcentajeDe(comparables: number, conCambios: number): number | null {
+  if (!Number.isInteger(comparables) || !Number.isInteger(conCambios) || comparables <= 0 || conCambios < 0 || conCambios > comparables) return null;
+  return aUnDecimal(comparables - conCambios, comparables);
+}
+
 function contar(angulos: readonly AnguloParaCalculo[], cambia: (a: AnguloParaCalculo) => boolean) {
   const comparables = angulos.filter((a) => a.resultado === 'comparable');
   const noComparables = angulos.filter((a) => a.resultado === 'no_comparable').length;
@@ -51,7 +58,7 @@ export function resumirAuditado(angulos: readonly AnguloParaCalculo[]): ResumenC
     exigidos,
     comparables,
     conCambios,
-    porcentaje: comparables === 0 ? null : aUnDecimal(comparables - conCambios, comparables),
+    porcentaje: porcentajeDe(comparables, conCambios),
     cobertura: exigidos === 0 ? null : comparables / exigidos,
   };
 }
@@ -59,7 +66,7 @@ export function resumirAuditado(angulos: readonly AnguloParaCalculo[]): ResumenC
 // Porcentaje CRUDO de la IA: ángulos comparables con ≥ 1 diferencia propuesta por la IA (cualquier estado, antes de auditar). Solo modo IA.
 export function porcentajeIa(angulos: readonly AnguloParaCalculo[]): number | null {
   const { comparables, conCambios } = contar(angulos, (a) => a.diferencias.some((d) => d.origen === 'ia'));
-  return comparables === 0 ? null : aUnDecimal(comparables - conCambios, comparables);
+  return porcentajeDe(comparables, conCambios);
 }
 
 function formatear(valor: number): string {

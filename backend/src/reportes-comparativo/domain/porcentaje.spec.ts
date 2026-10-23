@@ -1,6 +1,8 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { Categoria, EstadoDiferencia, ResultadoAngulo } from './clasificacion.js';
-import { explicarCobertura, explicarPorcentaje, porcentajeIa, resumirAuditado, type AnguloParaCalculo, type DiferenciaParaCalculo } from './porcentaje.js';
+import { explicarCobertura, explicarPorcentaje, porcentajeDe, porcentajeIa, resumirAuditado, type AnguloParaCalculo, type DiferenciaParaCalculo } from './porcentaje.js';
 
 const dif = (estado: EstadoDiferencia, categoria: Categoria | null, origen: 'ia' | 'conductor' = 'conductor'): DiferenciaParaCalculo => ({ origen, estado, categoria });
 const ang = (resultado: ResultadoAngulo, ...diferencias: DiferenciaParaCalculo[]): AnguloParaCalculo => ({ resultado, diferencias });
@@ -87,5 +89,35 @@ describe('HU19 · frases para el usuario (RH19-23)', () => {
     expect(explicarCobertura(resumirAuditado([...iguales(8), ang('no_comparable'), ang('no_comparable')]))).toBe('Se compararon 8 de 10 ángulos exigidos. 2 ángulos no se pudieron fotografiar.');
     expect(explicarCobertura(resumirAuditado([...iguales(9), ang('no_comparable')]))).toContain('1 ángulo no se pudo fotografiar');
     expect(explicarCobertura(resumirAuditado(iguales(3)))).toBe('Se compararon 3 de 3 ángulos exigidos.');
+  });
+});
+
+// La prueba SQL (E24) llama a public.hu19_porcentaje con una lista de casos (comparables, con cambios, esperado). Aquí se LEE esa lista del archivo y se
+// comprueba con la regla de TypeScript: si alguien cambia una de las dos reglas o la lista, esta prueba falla hasta que vuelvan a coincidir.
+describe('HU19 · la tabla de casos del porcentaje es la misma en TypeScript y en la prueba SQL', () => {
+  const sql = readFileSync(join(import.meta.dirname, '../../../../specs/HU19-reporte-comparativo-entrega/sql/prueba-ejecutable.sql'), 'utf8');
+  const bloque = sql.slice(sql.indexOf('CASOS-PORCENTAJE (inicio)'), sql.indexOf('CASOS-PORCENTAJE (fin)'));
+  const casos = [...bloque.matchAll(/\((\d+), (\d+), (null|[\d.]+)\)/g)].map((m) => ({ c: Number(m[1]), n: Number(m[2]), esperado: m[3] === 'null' ? null : Number(m[3]) }));
+
+  it('la lista existe y tiene los casos del diseño', () => {
+    expect(casos.length).toBeGreaterThanOrEqual(8);
+    expect(casos).toContainEqual({ c: 10, n: 1, esperado: 90 });
+    expect(casos).toContainEqual({ c: 16, n: 15, esperado: 6.3 });
+    expect(casos).toContainEqual({ c: 0, n: 0, esperado: null });
+  });
+
+  it('cada caso da lo mismo con porcentajeDe y con resumirAuditado', () => {
+    for (const { c, n, esperado } of casos) {
+      expect(porcentajeDe(c, n), `${c},${n}`).toBe(esperado);
+      const angulos: AnguloParaCalculo[] = [
+        ...Array.from({ length: c - n }, () => ang('comparable')),
+        ...Array.from({ length: n }, () => ang('comparable', dif('confirmada', 'dano_nuevo'))),
+      ];
+      expect(resumirAuditado(angulos).porcentaje, `${c},${n}`).toBe(esperado);
+    }
+  });
+
+  it('los datos incoherentes no tienen porcentaje (igual que la función de la base)', () => {
+    for (const [c, n] of [[2, 3], [2, -1], [0, 1], [-1, 0], [1.5, 0]]) expect(porcentajeDe(c!, n!)).toBeNull();
   });
 });
