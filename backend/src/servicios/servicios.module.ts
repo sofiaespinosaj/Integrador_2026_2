@@ -56,9 +56,12 @@ import { ListarEvidenciasClienteUseCase } from './application/listar-evidencias-
 // HU15: precondición del candado hacia `en_camino_lavadero` (reporte de estado inicial aceptado por el cliente).
 import { PrecondicionReporteAceptado } from '../reportes-inicial/infrastructure/precondicion-reporte-aceptado.js';
 import { ReportesInicialModule } from '../reportes-inicial/reportes-inicial.module.js';
+// HU18: precondición del candado hacia `vehiculo_entregado` (inspección final cerrada). Mismo patrón que la de HU15.
+import { PrecondicionInspeccionFinalCerrada } from '../inspecciones/infrastructure/precondicion-inspeccion-final-cerrada.js';
+import { InspeccionesModule } from '../inspecciones/inspecciones.module.js';
 
 @Module({
-  imports: [ConfigModule, VerificacionesModule, ReportesInicialModule],
+  imports: [ConfigModule, VerificacionesModule, ReportesInicialModule, InspeccionesModule],
   controllers: [ServiciosController, CancelacionServicioController, TransicionServicioController, AdminTrazabilidadController, AsignacionController],
   providers: [
     {
@@ -91,8 +94,8 @@ import { ReportesInicialModule } from '../reportes-inicial/reportes-inicial.modu
     ListarEvidenciasClienteUseCase,
     {
       provide: PRECONDICIONES_TRANSICION,
-      useFactory: (reporteAceptado: PrecondicionReporteAceptado) => [reporteAceptado],
-      inject: [PrecondicionReporteAceptado],
+      useFactory: (reporteAceptado: PrecondicionReporteAceptado, inspeccionFinal: PrecondicionInspeccionFinalCerrada) => [reporteAceptado, inspeccionFinal],
+      inject: [PrecondicionReporteAceptado, PrecondicionInspeccionFinalCerrada],
     },
     // HU09: trazabilidad del cliente.
     ObtenerTrazabilidadClienteUseCase,

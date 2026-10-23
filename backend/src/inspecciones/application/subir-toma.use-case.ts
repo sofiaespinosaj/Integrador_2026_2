@@ -3,6 +3,7 @@ import { Logger } from '@nestjs/common';
 import { buscarAngulo } from '../domain/plantilla-angulos.js';
 import { ADVERTENCIAS, FALLAS_DURAS } from '../domain/problemas.js';
 import { puedeCapturar, puedeSubirToma } from '../domain/reglas-captura.js';
+import { CONTEXTO_INSPECCION, type TipoInspeccion } from '../domain/tipo-inspeccion.js';
 import { LIMITES_INSPECCION } from '../domain/umbrales-calidad.js';
 import type { LimitadorSubidas } from '../infrastructure/limitador-subidas.js';
 import { cargarServicioAutorizado, exigir, type Actor } from './acceso.js';
@@ -37,6 +38,8 @@ export interface EntradaSubirToma {
   archivo: Buffer | undefined;
   angulo: string;
   claveToma: string;
+  // HU18: tipo de inspección; si falta, la inicial (comportamiento de HU13 sin cambios).
+  tipo?: TipoInspeccion;
 }
 
 export interface ResultadoSubirToma {
@@ -60,6 +63,8 @@ export class SubirTomaUseCase {
 
   async execute(entrada: EntradaSubirToma): Promise<ResultadoSubirToma> {
     const { actor, servicioId, archivo, angulo, claveToma } = entrada;
+    const tipo = entrada.tipo ?? 'inicial';
+    const estadoRequerido = CONTEXTO_INSPECCION[tipo].estadoServicioCaptura;
     const servicio = await cargarServicioAutorizado(this.repositorio, actor, servicioId, true);
 
     const plantilla = buscarAngulo(angulo);
@@ -67,8 +72,8 @@ export class SubirTomaUseCase {
     if (!UUID.test(claveToma)) throw new ErrorInspeccion('CLAVE_TOMA_INVALIDA');
     if (!archivo || archivo.length === 0) throw new ErrorInspeccion('FALTA_ARCHIVO');
 
-    let inspeccion = await this.repositorio.obtenerInspeccion(servicioId);
-    exigir(puedeCapturar(servicio.estado, inspeccion?.estado ?? null));
+    let inspeccion = await this.repositorio.obtenerInspeccion(servicioId, tipo);
+    exigir(puedeCapturar(servicio.estado, inspeccion?.estado ?? null, estadoRequerido), tipo);
 
     const existente = await this.repositorio.buscarTomaPorClave(claveToma);
     if (existente) {
@@ -80,7 +85,7 @@ export class SubirTomaUseCase {
 
     const tomas = inspeccion ? await this.repositorio.listarTomas(inspeccion.id) : [];
     const usadas = tomas.filter((t) => t.angulo === angulo).length;
-    exigir(puedeSubirToma(servicio.estado, inspeccion?.estado ?? null, usadas));
+    exigir(puedeSubirToma(servicio.estado, inspeccion?.estado ?? null, usadas, undefined, estadoRequerido), tipo);
 
     const cupo = this.limitador.intentar(actor.userId);
     if (!cupo.permitido) throw new ErrorInspeccion('DEMASIADAS_SUBIDAS', { esperaSegundos: cupo.esperaSegundos });
@@ -88,10 +93,11 @@ export class SubirTomaUseCase {
     const validacion = await this.analizar(archivo, plantilla.orientacion);
     if (!validacion.guardable || !validacion.limpio) throw fallaDuraAError(validacion.fallaDura ?? FALLAS_DURAS.FOTO_ILEGIBLE);
 
-    const noEsVehiculo = (await this.revisarContenido(validacion.limpio)) === false;
+    // HU18: solo la inspección inicial envía la foto al revisor de visión; la final no usa IA (CA-5).
+    const noEsVehiculo = CONTEXTO_INSPECCION[tipo].revisaContenido && (await this.revisarContenido(validacion.limpio)) === false;
     const problemas = noEsVehiculo ? [ADVERTENCIAS.NO_ES_VEHICULO, ...validacion.problemas] : validacion.problemas;
 
-    inspeccion ??= await this.repositorio.abrirInspeccion(servicioId);
+    inspeccion ??= await this.repositorio.abrirInspeccion(servicioId, tipo);
     const ruta = `${inspeccion.id}/${this.generarId()}.jpg`;
     await this.almacen.subir(ruta, validacion.limpio);
 

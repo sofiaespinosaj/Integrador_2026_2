@@ -16,6 +16,8 @@ import { useAsignaciones } from '../application/useAsignaciones';
 import { AsignacionCard } from './AsignacionCard';
 import { destinoDeInspeccion, MENSAJE_SIN_SERVICIO_PARA_INSPECCIONAR } from '@/features/inspeccion/domain/acceso';
 import { useAvanceInspeccion } from '@/features/inspeccion/application/useAvanceInspeccion';
+import { useAvanceInspeccionFinal } from '@/features/inspeccion/application/useAvanceInspeccionFinal';
+import { destinoDeInspeccionFinal } from '@/features/inspeccion/domain/inspeccionFinal';
 import { useAvisosReporte } from '@/features/reporte-inicial/application/useAvisosReporte';
 import { useNotificacionesReporte } from '@/features/reporte-inicial/application/NotificacionesReporteContext';
 import { useLlevarAlLavadero } from '@/features/reporte-inicial/application/useLlevarAlLavadero';
@@ -48,6 +50,8 @@ export function PanelConductor() {
 
   // HU13 · T53: avance (n/10) de la inspección para la tarjeta; solo se consulta con el servicio en inspeccion_inicial.
   const avanceInspeccion = useAvanceInspeccion(servicioActivo?.id ?? null, servicioActivo?.estado ?? null);
+  // HU18: avance de la inspección final (solo se consulta con el servicio en camino de regreso).
+  const avanceFinal = useAvanceInspeccionFinal(servicioActivo?.id ?? null, servicioActivo?.estado ?? null);
 
   // HU15: estado del reporte de estado inicial para la tarjeta (solo con la inspección cerrada) y avisos de las respuestas del cliente (banner).
   const reporteTarjeta = useReporteTarjeta(servicioActivo?.id ?? null, avanceInspeccion?.cerrada === true);
@@ -69,6 +73,16 @@ export function PanelConductor() {
     const destino = destinoDeInspeccion(servicioActivo);
     if (destino) router.push(destino);
     else abrirModal('Inspección de Vehículo', MENSAJE_SIN_SERVICIO_PARA_INSPECCIONAR);
+  };
+
+  const abrirInspeccionFinal = () => {
+    if (abriendoInspeccion.current) return;
+    abriendoInspeccion.current = true;
+    setTimeout(() => {
+      abriendoInspeccion.current = false;
+    }, BLOQUEO_DOBLE_TOQUE_MS);
+    const destino = destinoDeInspeccionFinal(servicioActivo);
+    if (destino) router.push(destino as unknown as Href);
   };
 
   const {
@@ -243,7 +257,11 @@ export function PanelConductor() {
               }
             }}
             onPressInspeccion={abrirInspeccion}
+            onPressInspeccionFinal={abrirInspeccionFinal}
             avanceInspeccion={avanceInspeccion}
+            avanceFinal={
+              servicioActivo?.estado === 'en_camino_regreso' ? { comprobacion: avanceFinal.comprobacion, avance: avanceFinal.avance } : null
+            }
             reporteTarjeta={reporteTarjeta}
             onPressLlevarAlLavadero={() => void llevarAlLavadero.llevar()}
             llevandoAlLavadero={llevarAlLavadero.enviando}

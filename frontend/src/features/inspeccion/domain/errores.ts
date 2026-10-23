@@ -16,10 +16,17 @@ export const MENSAJES_POR_CODIGO: Readonly<Record<string, string>> = Object.free
   FOTO_YA_CONFIRMADA: 'Esta foto ya está confirmada. Para cambiarla, toma otra foto del mismo ángulo.',
   REQUIERE_ACEPTAR_ADVERTENCIAS: 'La foto tiene avisos. Confirma que quieres usarla de todas formas.',
   FALTAN_OBLIGATORIOS: 'Faltan fotos obligatorias por confirmar.',
+  // HU18 — inspección final y excepciones
+  ESTADO_SERVICIO_INVALIDO_FINAL: 'La inspección final solo se puede hacer cuando el servicio está en camino de regreso.',
+  EXCEPCION_NO_PERMITIDA: 'Este ángulo no admite excepción: no se exige o ya tiene una foto confirmada.',
+  EXCEPCION_YA_REGISTRADA: 'Este ángulo ya tiene una excepción. Retírala antes de registrar otra.',
+  TOPE_EXCEPCIONES: 'Llegaste al máximo de excepciones. Toma las fotos que faltan o avisa a administración.',
+  FALTAN_ANGULOS: 'Faltan ángulos por fotografiar o justificar.',
   // Entrada
   ANGULO_NO_VALIDO: 'El ángulo no es válido. Vuelve a la lista e inténtalo de nuevo.',
   CLAVE_TOMA_INVALIDA: 'No pudimos identificar la toma. Vuelve a tomarla.',
   FALTA_ARCHIVO: 'No se encontró la foto. Vuelve a tomarla.',
+  MOTIVO_NO_VALIDO: 'El motivo no es válido. Elige uno de la lista.',
   // Fallas duras de la foto: no se guardó nada
   FOTO_NO_ES_JPEG: 'El archivo no es una foto válida. Vuelve a tomarla.',
   FOTO_MUY_GRANDE: 'La foto pesa demasiado. Vuelve a tomarla.',

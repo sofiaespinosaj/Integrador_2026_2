@@ -2,7 +2,7 @@ import * as Crypto from 'expo-crypto';
 import { useCallback, useEffect, useReducer, useRef } from 'react';
 import { ErrorInspeccionApp } from '../domain/errores';
 import { ESTADO_INICIAL, reducirSubida, type EstadoSubida } from '../domain/subida';
-import { inspeccionApi } from '../infrastructure/inspeccionApi';
+import { inspeccionApi, type EntradaSubida } from '../infrastructure/inspeccionApi';
 import { prepararFoto } from '../infrastructure/prepararFoto';
 import { subirConReintento } from './subirConReintento';
 
@@ -25,7 +25,10 @@ export interface SubidaDeToma {
   reiniciar: () => void;
 }
 
-export function useSubirToma(servicioId: string): SubidaDeToma {
+// HU18: la inspección final sube por su propia API; por defecto sigue siendo la de la inicial.
+type ApiSubida = { subir: (servicioId: string, entrada: EntradaSubida) => ReturnType<typeof inspeccionApi.subir> };
+
+export function useSubirToma(servicioId: string, api: ApiSubida = inspeccionApi): SubidaDeToma {
   const [estado, despachar] = useReducer(reducirSubida, ESTADO_INICIAL);
   const montado = useRef(true);
   // El ángulo no es parte del estado visible, pero hace falta para reintentar.
@@ -46,7 +49,7 @@ export function useSubirToma(servicioId: string): SubidaDeToma {
         const r = await subirConReintento({
           claveToma,
           cancelado,
-          subir: (clave) => inspeccionApi.subir(servicioId, { uri, angulo: angulo.current, claveToma: clave }),
+          subir: (clave) => api.subir(servicioId, { uri, angulo: angulo.current, claveToma: clave }),
         });
         if (montado.current) despachar({ tipo: 'subida_ok', toma: r.foto, claveToma });
       } catch (e) {
@@ -62,7 +65,7 @@ export function useSubirToma(servicioId: string): SubidaDeToma {
         });
       }
     },
-    [servicioId, cancelado],
+    [api, servicioId, cancelado],
   );
 
   const capturar = useCallback(

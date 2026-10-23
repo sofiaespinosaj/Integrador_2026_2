@@ -27,7 +27,7 @@ export function evaluarTransicionServicio(
       servicioId,
       tipo: 'lavado_terminado',
       titulo: '¡Lavado completado!',
-      texto: 'El lavado de tu vehículo ha finalizado. Revisa las fotografías finales del resultado.',
+      texto: 'El lavado de tu vehículo ha finalizado. Revisa la evidencia del lavado.',
       ruta: `/servicios/${encodeURIComponent(servicioId)}`,
     };
   }
@@ -64,7 +64,7 @@ export function evaluarInicializacionServicios(
           servicioId: s.id,
           tipo: 'lavado_terminado',
           titulo: '¡Lavado completado!',
-          texto: 'El lavado de tu vehículo ha finalizado. Revisa las fotografías finales del resultado.',
+          texto: 'El lavado de tu vehículo ha finalizado. Revisa la evidencia del lavado.',
           ruta: `/servicios/${encodeURIComponent(s.id)}`,
         });
       }
