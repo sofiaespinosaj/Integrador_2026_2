@@ -1,0 +1,33 @@
+# HU19 — Avisos al equipo (borradores)
+
+**Estado (2026-10-23):** borradores preparados en la Fase 2. **Los envía Sofía** y ninguno se ha enviado. Cada aviso dice qué objeto compartido cambia, cuándo y qué se espera de la persona que lo recibe. Numeración de historias vigente: HU19 = esta (incluye el retorno y la validación); HU21 = pago (Natalia, depende de HU19); HU22 = cierre a `servicio_finalizado` (Natalia, depende de HU21).
+
+| N.º | Para | Objeto compartido | Qué ocurre | Cuándo |
+|---|---|---|---|---|
+| 1 | Todo el equipo | Migraciones A y B (tablas y funciones nuevas, nada existente cambia) | Objetos `reportes_comparativos`, `comparativo_angulos`, `comparativo_diferencias` y funciones `hu19_*`. SQLSTATE `H1901`–`H1910`. | Antes de ejecutar A |
+| 2 | HU33 (de Sofía) | `anonimizar_cuenta` (migración C, 19-A) | Se extiende para poner en NULL los comentarios de HU19, con guard de md5 propio y reversa. Es la tercera modificación de la función (HU33-A, HU15-D, HU19-C). | Antes de ejecutar C |
+| 3 | HU09, HU15, HU18, HU22 | `cambiar_estado_servicio` (migración E, 19-B, `ES426`) | Bloque nuevo tras ES425: el conductor no pasa a `vehiculo_entregado` sin reporte comparativo `validado_cliente` o `resuelto_admin`. Matriz de 86 filas sin cambios; el administrador conserva la transición con motivo (≥ 10). Guard por md5 (HU18-C `3f92d5c3a909d5547f0c92fdc49bd372`). HU22 pasa por el motor y no se ve afectada, pero conviene que sepa que ES426 existe. | Antes de ejecutar E (de última, tras desplegar el backend) |
+| 4 | HU09 | Archivos de backend: `servicios.module.ts` (precondición nueva en `PRECONDICIONES_TRANSICION`) y `mensajes-transicion.ts` (mensaje nuevo) | Cambio mínimo, aditivo. | Antes de integrar 19-B |
+| 5 | HU15 | Tabla `notificaciones` (migración D, 19-B): se amplía el CHECK de `tipo` con `comparativo_confirmado`, `comparativo_validado`, `comparativo_desacuerdo`, `comparativo_resuelto`; módulo `reportes-inicial` (se importan piezas puras, no se modifica) | Aditivo; mismo patrón que la migración F de HU15. | Antes de ejecutar D |
+| 6 | HU18 | `hu18_comparativo_final` y `inspeccion_excepciones` (se **leen**, no se modifican); regla de CA-5/CA-25 | HU19 consume la función por primera vez en el backend. No se edita ningún archivo de la inspección final. La tarjeta del conductor extiende la regla «falla cerrado» del botón de entrega. | Antes de integrar 19-B |
+| 7 | Quien tenga el panel del conductor | `PanelConductor.tsx` (modal «Próximamente… (HU19)»), tarjeta del servicio, `app/_layout.tsx` (rutas nuevas) | Cambios mínimos en la app para abrir el reporte comparativo. | Antes de integrar 19-A |
+| 8 | Dueña de HU26 | Columnas de telemetría y `consultas/01-telemetria.sql`; `GET` de lectura del administrador | HU19 guarda confianza, porcentajes, correcciones y desacuerdos y deja la consulta; no construye el panel. El administrador **resuelve** desacuerdos con un `POST` (sin pantalla): HU26 podría ofrecerlo. | Al terminar 19-A |
+| 9 | Todo el equipo | `AppModule` (se registra `ReportesComparativoModule`) y variables de entorno nuevas (`COMPARATIVO_*`, incl. `COMPARATIVO_IA_CLIENTES_PERMITIDOS`: vacía = la IA no se aplica a ningún servicio; `*` = todos, solo tras Kavantic y los textos legales; ver `.env.example`) | Aditivo; IA apagada por defecto. | Antes de integrar 19-A |
+| 10 | **Natalia (HU21, pago)** | **Contrato con HU21** (design §12) | Ver el texto del aviso abajo. | Antes de empezar HU21 |
+| 11 | **Natalia (HU22, cierre)** | Dependencia de HU21 | HU22 no consume HU19 directamente: depende del pago de HU21. Solo se informa que el estado `vehiculo_entregado` lo deja el conductor tras la validación y que ES426 está en el camino. | Antes de empezar HU22 |
+| 12 | Credilondon / Sofía | Proveedor de IA, aviso de privacidad y política de datos | La IA se usa en desarrollo y demostración con el proveedor actual **solo con fotos de prueba y cuentas propias**. La respuesta escrita de Kavantic (retención, entrenamiento, país, contrato) y la mención del proveedor en los textos legales son condición previa de **uso con datos de usuarios reales** (regla de proceso). El párrafo propuesto está en `texto-legal-y-aviso.md` (**[REVISIÓN LEGAL]**, no se edita `legal/`). Punto para la revisión legal: `motivo_resolucion` es texto libre de un administrador y no se anonimiza. La gestiona Sofía. | Antes de usar datos reales |
+| 13 | Quien ejecute migraciones (Sofía) | `anonimizar_cuenta` y `cambiar_estado_servicio` en la base compartida | Otras HU (p. ej. lavaderos, HU20) pueden haberlas modificado: antes de C y E se corre `consultas/00-previas-solo-lectura.sql`, que devuelve el md5 vigente de ambas; los guards se calculan con esa salida. Verificado el 2026-10-23: ninguna rama remota agrega migraciones respecto de `develop`. | Antes de C y de E |
+
+## Aviso 10 · Para Natalia (HU21) — contrato de HU19
+
+> Hola Natalia. La HU19 (reporte comparativo y entrega del vehículo) termina en `vehiculo_entregado` y **no implementa nada de pago**. Para HU21 deja estas señales:
+>
+> 1. **Reporte aprobado:** `reportes_comparativos.estado` ∈ `validado_cliente` (el cliente aprobó, con o sin observaciones) o `resuelto_admin` (el administrador resolvió un desacuerdo con motivo). Son terminales: no cambian.
+> 2. **Vehículo entregado:** `servicios.estado` ∈ `vehiculo_entregado` o `servicio_finalizado`, con su entrada en `historial_estados` (fecha, hora, actor y rol).
+> 3. **El cobro se habilita solo cuando se cumplen 1 y 2 a la vez.**
+>
+> **Cómo consultarlas:** la función `public.hu19_senal_cobro(p_servicio_id uuid)` (solo `service_role`) devuelve `reporte_estado`, `reporte_resuelto_at`, `vehiculo_entregado_at`, `entregado_por_rol`, `entregado_por_bypass` (true si entregó el rol admin con motivo) y `cobro_habilitado` (estricto: reporte aprobado Y vehículo entregado). En el backend, la clase `SenalCobroHu19` del módulo de HU19. Por HTTP, `GET /servicios/:id/reporte-comparativo/estado` (cliente dueño, conductor asignado y administrador).
+>
+> **Casos:** sin reporte (p. ej. el administrador entregó con el bypass), o reporte en borrador/confirmado/con desacuerdo, o vehículo no entregado ⇒ `cobro_habilitado = false`. **Decisión que es tuya:** si el administrador entrega con bypass sin reporte validado (`entregado_por_bypass = true`), `cobro_habilitado` seguirá en `false`. ¿HU21 debe permitir el cobro por otra vía (p. ej. una acción explícita del administrador) o se queda bloqueado? HU19 solo expone el dato `entregado_por_bypass` para que decidas.
+>
+> HU19 no escucha el pago ni escribe nada de HU21/HU22. La transición a `servicio_finalizado` es de HU22.
