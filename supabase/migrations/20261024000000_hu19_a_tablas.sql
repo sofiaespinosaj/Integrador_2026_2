@@ -243,6 +243,11 @@ begin
   if not (v_cambios <@ v_permitidas) then
     raise exception 'Ese cambio no se permite con el reporte en estado %', old.estado using errcode = 'H1903';
   end if;
+  -- Fuera de «generando» (donde el análisis avanza sin cambiar de estado), todo cambio es parte de una transición: así nadie escribe, por ejemplo, el
+  -- comentario del cliente o la confirmación sin pasar de estado.
+  if old.estado <> 'generando' and new.estado is not distinct from old.estado then
+    raise exception 'Ese cambio solo se permite junto con el cambio de estado' using errcode = 'H1903';
+  end if;
   -- Las horas las pone la base.
   if new.estado is distinct from old.estado then
     if new.estado = 'confirmado_conductor' then new.confirmado_at := clock_timestamp(); end if;
