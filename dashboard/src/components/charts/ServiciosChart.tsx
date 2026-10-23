@@ -22,7 +22,7 @@ const ESTADOS_NOMBRES: Record<string, string> = {
 
 export const ServiciosChart: FC<ServiciosChartProps> = ({ serviciosPorEstado }) => {
   const data = Object.entries(serviciosPorEstado)
-    .filter(([_, count]) => count > 0)
+    .filter(([, count]) => count > 0)
     .map(([estado, count]) => ({
       estado: ESTADOS_NOMBRES[estado] || estado.replaceAll('_', ' '),
       estadoOriginal: estado,

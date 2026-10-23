@@ -100,14 +100,20 @@ describe('CORS', () => {
   });
 });
 
-describe('AdminDashboardController es de solo lectura y está protegido', () => {
+describe('AdminDashboardController rutas y protección', () => {
   const proto = AdminDashboardController.prototype as unknown as Record<string, () => unknown>;
   const metodos = Object.getOwnPropertyNames(proto).filter((n) => n !== 'constructor');
 
-  it('todas las rutas son GET', () => {
+  it('las rutas de mutación son solo PATCH controlados y el resto son GET', () => {
     expect(metodos.length).toBeGreaterThan(0);
+    const metodosPatch = ['actualizarEstadoConductor', 'actualizarEstadoCliente'];
     for (const nombre of metodos) {
-      expect(Reflect.getMetadata(METHOD_METADATA, proto[nombre]!), nombre).toBe(RequestMethod.GET);
+      const metodoHttp = Reflect.getMetadata(METHOD_METADATA, proto[nombre]!);
+      if (metodosPatch.includes(nombre)) {
+        expect(metodoHttp, nombre).toBe(RequestMethod.PATCH);
+      } else {
+        expect(metodoHttp, nombre).toBe(RequestMethod.GET);
+      }
     }
   });
 
@@ -115,3 +121,4 @@ describe('AdminDashboardController es de solo lectura y está protegido', () => 
     expect(Reflect.getMetadata(GUARDS_METADATA, AdminDashboardController)).toContain(AdministradorGuard);
   });
 });
+

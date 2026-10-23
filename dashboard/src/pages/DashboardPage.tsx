@@ -17,7 +17,32 @@ export const DashboardPage: FC = () => {
   const [desde, setDesde] = useState<string>('');
   const [hasta, setHasta] = useState<string>('');
 
-  const cargarDatos = async () => {
+  useEffect(() => {
+    let ignore = false;
+    Promise.all([
+      adminApi.getMetricas(),
+      adminApi.getAlertas(),
+    ])
+      .then(([m, a]) => {
+        if (!ignore) {
+          setMetricas(m);
+          setAlertas(a.items.slice(0, 4));
+          setLoading(false);
+          setError(null);
+        }
+      })
+      .catch((err: any) => {
+        if (!ignore) {
+          setError(err.message || 'Error al cargar métricas del panel.');
+          setLoading(false);
+        }
+      });
+    return () => {
+      ignore = true;
+    };
+  }, []);
+
+  const handleFiltrar = async () => {
     setLoading(true);
     setError(null);
     try {
@@ -33,10 +58,6 @@ export const DashboardPage: FC = () => {
       setLoading(false);
     }
   };
-
-  useEffect(() => {
-    cargarDatos();
-  }, []);
 
   const formatCOP = (val: number) =>
     new Intl.NumberFormat('es-CO', { style: 'currency', currency: 'COP', maximumFractionDigits: 0 }).format(val);
@@ -71,7 +92,7 @@ export const DashboardPage: FC = () => {
             onChange={(e) => setHasta(e.target.value)}
           />
           <button
-            onClick={cargarDatos}
+            onClick={handleFiltrar}
             className="btn btn-secondary"
             style={{ padding: '8px 14px', fontSize: '13px', display: 'flex', alignItems: 'center', gap: '6px' }}
           >

@@ -151,8 +151,20 @@ export class AdminDashboardService {
     return c;
   }
 
+  async actualizarEstadoConductor(id: string, estado: string) {
+    const c = await this.repo.actualizarEstadoConductor(id, estado);
+    if (!c) throw new NotFoundException('Conductor no encontrado');
+    return c;
+  }
+
   listarClientes(q: { page?: number; limit?: number }) {
     return this.repo.listarClientes(normalizarPaginacion(q.page, q.limit));
+  }
+
+  async actualizarEstadoCliente(id: string, verificado: boolean) {
+    const cl = await this.repo.actualizarEstadoCliente(id, verificado);
+    if (!cl) throw new NotFoundException('Cliente no encontrado');
+    return cl;
   }
 
   listarVehiculos(q: { page?: number; limit?: number }) {

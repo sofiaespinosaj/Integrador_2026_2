@@ -13,45 +13,40 @@ export const ConductoresPage: FC = () => {
   const [procesandoId, setProcesandoId] = useState<string | null>(null);
   const [mensajeExito, setMensajeExito] = useState<string | null>(null);
 
-  const cargarConductores = async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const res = await adminApi.getConductores({
+  useEffect(() => {
+    let ignore = false;
+    adminApi
+      .getConductores({
         estado: estado || undefined,
         page,
         limit: 15,
+      })
+      .then((res) => {
+        if (!ignore) {
+          setConductores(res.items);
+          setTotal(res.total);
+          setLoading(false);
+          setError(null);
+        }
+      })
+      .catch((err: any) => {
+        if (!ignore) {
+          setError(err.message || 'Error al cargar conductores.');
+          setLoading(false);
+        }
       });
-      setConductores(res.items);
-      setTotal(res.total);
-    } catch (err: any) {
-      setError(err.message || 'Error al cargar conductores.');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    cargarConductores();
+    return () => {
+      ignore = true;
+    };
   }, [page, estado]);
 
-  const handleCambiarEstado = async (id: string, nuevoEstado: 'verificado' | 'aprobado' | 'pendiente') => {
+  const handleCambiarEstado = async (id: string, nuevoEstado: 'verificado' | 'aprobado' | 'pendiente' | 'rechazado') => {
     setProcesandoId(id);
     setError(null);
     setMensajeExito(null);
     try {
-      await adminApi.actualizarEstadoConductor(id, nuevoEstado);
-      setConductores((prev) =>
-        prev.map((c) =>
-          c.id === id
-            ? {
-                ...c,
-                estadoVerificacion: nuevoEstado,
-                estadoDisponibilidad: nuevoEstado === 'verificado' || nuevoEstado === 'aprobado' ? 'disponible' : 'bloqueado',
-              }
-            : c,
-        ),
-      );
+      const updated = await adminApi.actualizarEstadoConductor(id, nuevoEstado);
+      setConductores((prev) => prev.map((c) => (c.id === id ? updated : c)));
       setMensajeExito(`El estado del conductor se actualizó exitosamente a «${nuevoEstado}».`);
       setTimeout(() => setMensajeExito(null), 4000);
     } catch (err: any) {
@@ -79,6 +74,7 @@ export const ConductoresPage: FC = () => {
             style={{ width: 'auto', padding: '8px 14px', fontSize: '13px' }}
             value={estado}
             onChange={(e) => {
+              setLoading(true);
               setEstado(e.target.value);
               setPage(1);
             }}
@@ -87,6 +83,7 @@ export const ConductoresPage: FC = () => {
             <option value="pendiente">Pendientes de Aprobación</option>
             <option value="verificado">Verificados</option>
             <option value="aprobado">Aprobados</option>
+            <option value="rechazado">Rechazados</option>
             <option value="sin_registrar">Sin Registrar</option>
           </select>
         </div>
@@ -168,15 +165,26 @@ export const ConductoresPage: FC = () => {
                       </td>
                       <td>
                         {!esVerificado ? (
-                          <button
-                            onClick={() => handleCambiarEstado(c.id, 'verificado')}
-                            disabled={procesandoId === c.id}
-                            className="btn btn-primary"
-                            style={{ padding: '6px 12px', fontSize: '12px', display: 'inline-flex', alignItems: 'center', gap: '6px' }}
-                          >
-                            <UserCheck size={14} />
-                            <span>{procesandoId === c.id ? 'Guardando...' : 'Aprobar Manualmente'}</span>
-                          </button>
+                          <div style={{ display: 'flex', gap: '6px' }}>
+                            <button
+                              onClick={() => handleCambiarEstado(c.id, 'verificado')}
+                              disabled={procesandoId === c.id}
+                              className="btn btn-primary"
+                              style={{ padding: '6px 12px', fontSize: '12px', display: 'inline-flex', alignItems: 'center', gap: '6px' }}
+                            >
+                              <UserCheck size={14} />
+                              <span>{procesandoId === c.id ? 'Guardando...' : 'Aprobar'}</span>
+                            </button>
+                            <button
+                              onClick={() => handleCambiarEstado(c.id, 'rechazado')}
+                              disabled={procesandoId === c.id || c.estadoVerificacion === 'rechazado'}
+                              className="btn btn-secondary"
+                              style={{ padding: '6px 10px', fontSize: '12px', color: '#f87171' }}
+                              title="Rechazar conductor"
+                            >
+                              Rechazar
+                            </button>
+                          </div>
                         ) : (
                           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                             <span style={{ fontSize: '12px', color: '#10b981', display: 'inline-flex', alignItems: 'center', gap: '4px', fontWeight: 600 }}>
@@ -208,7 +216,10 @@ export const ConductoresPage: FC = () => {
           <div>Total: {total} conductores</div>
           <div style={{ display: 'flex', gap: '8px' }}>
             <button
-              onClick={() => setPage((p) => Math.max(1, p - 1))}
+              onClick={() => {
+                setLoading(true);
+                setPage((p) => Math.max(1, p - 1));
+              }}
               disabled={page === 1 || loading}
               className="btn btn-secondary"
               style={{ padding: '6px 12px', fontSize: '12px', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
@@ -220,7 +231,10 @@ export const ConductoresPage: FC = () => {
               Página {page}
             </span>
             <button
-              onClick={() => setPage((p) => p + 1)}
+              onClick={() => {
+                setLoading(true);
+                setPage((p) => p + 1);
+              }}
               disabled={conductores.length < 15 || loading}
               className="btn btn-secondary"
               style={{ padding: '6px 12px', fontSize: '12px', display: 'inline-flex', alignItems: 'center', gap: '4px' }}

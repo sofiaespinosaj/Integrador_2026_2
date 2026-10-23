@@ -10,22 +10,26 @@ export const LavaderosPage: FC = () => {
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
 
-  const cargarLavaderos = async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const res = await adminApi.getLavaderos(page, 15);
-      setLavaderos(res.items);
-      setTotal(res.total);
-    } catch (err: any) {
-      setError(err.message || 'Error al cargar lavaderos.');
-    } finally {
-      setLoading(false);
-    }
-  };
-
   useEffect(() => {
-    cargarLavaderos();
+    let ignore = false;
+    adminApi
+      .getLavaderos(page, 15)
+      .then((res) => {
+        if (!ignore) {
+          setLavaderos(res.items);
+          setTotal(res.total);
+          setLoading(false);
+        }
+      })
+      .catch((err: any) => {
+        if (!ignore) {
+          setError(err.message || 'Error al cargar lavaderos.');
+          setLoading(false);
+        }
+      });
+    return () => {
+      ignore = true;
+    };
   }, [page]);
 
   return (
@@ -103,7 +107,10 @@ export const LavaderosPage: FC = () => {
           <div>Total: {total} lavaderos</div>
           <div style={{ display: 'flex', gap: '8px' }}>
             <button
-              onClick={() => setPage((p) => Math.max(1, p - 1))}
+              onClick={() => {
+                setLoading(true);
+                setPage((p) => Math.max(1, p - 1));
+              }}
               disabled={page === 1 || loading}
               className="btn btn-secondary"
               style={{ padding: '6px 12px', fontSize: '12px', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
@@ -115,7 +122,10 @@ export const LavaderosPage: FC = () => {
               Página {page}
             </span>
             <button
-              onClick={() => setPage((p) => p + 1)}
+              onClick={() => {
+                setLoading(true);
+                setPage((p) => p + 1);
+              }}
               disabled={lavaderos.length < 15 || loading}
               className="btn btn-secondary"
               style={{ padding: '6px 12px', fontSize: '12px', display: 'inline-flex', alignItems: 'center', gap: '4px' }}

@@ -1,10 +1,12 @@
-import { BadRequestException, Controller, Get, Param, ParseUUIDPipe, Query, UseGuards } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, Param, ParseUUIDPipe, Patch, Query, UseGuards } from '@nestjs/common';
 import { AdminDashboardService } from '../application/admin-dashboard.service.js';
 import { AllowWithoutRole } from '../../auth/presentation/decorators/allow-without-role.decorator.js';
 import { CurrentUser } from '../../auth/presentation/decorators/current-user.decorator.js';
 import type { AuthUser } from '../../auth/domain/auth-user.js';
 import { AdministradorGuard } from './administrador.guard.js';
 import {
+  ActualizarEstadoClienteDto,
+  ActualizarEstadoConductorDto,
   AlertasQueryDto,
   ConductoresQueryDto,
   PaginaQueryDto,
@@ -14,8 +16,8 @@ import {
 
 const idValido = new ParseUUIDPipe({ exceptionFactory: () => new BadRequestException('Identificador no válido') });
 
-// HU26 — Panel de administración. SOLO LECTURA: este controlador no expone POST/PUT/PATCH/DELETE (una prueba lo verifica).
-// La trazabilidad y el chat de disputa ya existen (GET admin/servicios/:id/trazabilidad y /chat) y no se duplican.
+// HU26 — Panel de administración.
+// Supervisión y verificación manual: permite lectura integral y actualización manual de estados de conductores y clientes.
 // Corren todos los guards globales (sesión, estado de la cuenta, rol, políticas); AdministradorGuard exige estar en
 // `administradores` o tener el rol admin en el token. @AllowWithoutRole deja pasar a un admin que solo está en la tabla.
 @Controller('admin')
@@ -71,9 +73,19 @@ export class AdminDashboardController {
     return this.servicio.detalleConductor(id);
   }
 
+  @Patch('conductores/:id/estado')
+  actualizarEstadoConductor(@Param('id', idValido) id: string, @Body() body: ActualizarEstadoConductorDto) {
+    return this.servicio.actualizarEstadoConductor(id, body.estado);
+  }
+
   @Get('clientes')
   clientes(@Query() q: PaginaQueryDto) {
     return this.servicio.listarClientes(q);
+  }
+
+  @Patch('clientes/:id/estado')
+  actualizarEstadoCliente(@Param('id', idValido) id: string, @Body() body: ActualizarEstadoClienteDto) {
+    return this.servicio.actualizarEstadoCliente(id, body.verificado);
   }
 
   @Get('vehiculos')
@@ -86,3 +98,4 @@ export class AdminDashboardController {
     return this.servicio.listarLavaderos(q);
   }
 }
+

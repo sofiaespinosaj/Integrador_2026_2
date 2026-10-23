@@ -13,26 +13,31 @@ export const ServiciosPage: FC = () => {
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
 
-  const cargarServicios = async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const res = await adminApi.getServicios({
+  useEffect(() => {
+    let ignore = false;
+    adminApi
+      .getServicios({
         estado: estado || undefined,
         page,
         limit: 15,
+      })
+      .then((res) => {
+        if (!ignore) {
+          setServicios(res.items);
+          setTotal(res.total);
+          setLoading(false);
+          setError(null);
+        }
+      })
+      .catch((err: any) => {
+        if (!ignore) {
+          setError(err.message || 'Error al cargar servicios.');
+          setLoading(false);
+        }
       });
-      setServicios(res.items);
-      setTotal(res.total);
-    } catch (err: any) {
-      setError(err.message || 'Error al cargar servicios.');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    cargarServicios();
+    return () => {
+      ignore = true;
+    };
   }, [page, estado]);
 
   const formatCOP = (val: number) =>
@@ -56,6 +61,7 @@ export const ServiciosPage: FC = () => {
             style={{ width: 'auto', padding: '8px 14px', fontSize: '13px' }}
             value={estado}
             onChange={(e) => {
+              setLoading(true);
               setEstado(e.target.value);
               setPage(1);
             }}
@@ -161,7 +167,10 @@ export const ServiciosPage: FC = () => {
           <div>Total: {total} servicios registrados</div>
           <div style={{ display: 'flex', gap: '8px' }}>
             <button
-              onClick={() => setPage((p) => Math.max(1, p - 1))}
+              onClick={() => {
+                setLoading(true);
+                setPage((p) => Math.max(1, p - 1));
+              }}
               disabled={page === 1 || loading}
               className="btn btn-secondary"
               style={{ padding: '6px 12px', fontSize: '12px', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
@@ -173,7 +182,10 @@ export const ServiciosPage: FC = () => {
               Página {page}
             </span>
             <button
-              onClick={() => setPage((p) => p + 1)}
+              onClick={() => {
+                setLoading(true);
+                setPage((p) => p + 1);
+              }}
               disabled={servicios.length < 15 || loading}
               className="btn btn-secondary"
               style={{ padding: '6px 12px', fontSize: '12px', display: 'inline-flex', alignItems: 'center', gap: '4px' }}

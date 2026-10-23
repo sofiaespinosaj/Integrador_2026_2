@@ -9,7 +9,7 @@ async function bootstrap() {
   if (origenes.length > 0) {
     app.enableCors({
       origin: origenes,
-      methods: ['GET', 'HEAD', 'OPTIONS'],
+      methods: ['GET', 'HEAD', 'PATCH', 'OPTIONS'],
       allowedHeaders: ['Authorization', 'Content-Type'],
       maxAge: 600,
     });

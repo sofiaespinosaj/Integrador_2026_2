@@ -443,6 +443,18 @@ export class SupabaseAdminDashboardRepositorio extends AdminDashboardRepositorio
     return data ? this.aConductor(data as unknown as Fila) : null;
   }
 
+  async actualizarEstadoConductor(id: string, estado: string): Promise<ConductorListado | null> {
+    const disponibilidad = estado === 'verificado' || estado === 'aprobado' ? 'disponible' : 'inactivo';
+    const { data, error } = await this.db
+      .from('conductores')
+      .update({ estado_verificacion: estado, estado_disponibilidad: disponibilidad })
+      .eq('id', id)
+      .select(SupabaseAdminDashboardRepositorio.COLUMNAS_CONDUCTOR)
+      .maybeSingle();
+    if (error) this.fallo('actualizar conductor', error);
+    return data ? this.aConductor(data as unknown as Fila) : null;
+  }
+
   async listarClientes(pag: Paginacion): Promise<PaginaDto<ClienteListado>> {
     const desde = (pag.page - 1) * pag.limit;
     const { data, error, count } = await this.db
@@ -463,6 +475,25 @@ export class SupabaseAdminDashboardRepositorio extends AdminDashboardRepositorio
       page: pag.page,
       limit: pag.limit,
       total: count ?? filas.length,
+    };
+  }
+
+  async actualizarEstadoCliente(id: string, verificado: boolean): Promise<ClienteListado | null> {
+    const { data, error } = await this.db
+      .from('clientes')
+      .update({ rostro_verificado: verificado })
+      .eq('id', id)
+      .select('id, nombre, apellido, correo, cedula, rostro_verificado')
+      .maybeSingle();
+    if (error) this.fallo('actualizar cliente', error);
+    if (!data) return null;
+    const f = data as Fila;
+    return {
+      id: String(f.id),
+      nombre: nombreCompleto(f),
+      correo: texto(f.correo),
+      cedula: enmascarar(texto(f.cedula)),
+      rostroVerificado: Boolean(f.rostro_verificado),
     };
   }
 

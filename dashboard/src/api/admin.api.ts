@@ -1,5 +1,4 @@
 import { apiFetch } from '../lib/apiClient';
-import { supabase } from '../lib/supabase';
 import type {
   AlertaDto,
   ClienteListado,
@@ -78,48 +77,21 @@ export const adminApi = {
   getConductorDetalle: (id: string) =>
     apiFetch<ConductorListado>(`/admin/conductores/${id}`),
 
-  actualizarEstadoConductor: async (id: string, nuevoEstado: 'verificado' | 'aprobado' | 'pendiente') => {
-    try {
-      return await apiFetch(`/admin/conductores/${id}/estado`, {
-        method: 'PATCH',
-        body: JSON.stringify({ estado: nuevoEstado }),
-      });
-    } catch {
-      const { data, error } = await supabase
-        .from('conductores')
-        .update({
-          estado_verificacion: nuevoEstado,
-          estado_disponibilidad: nuevoEstado === 'verificado' || nuevoEstado === 'aprobado' ? 'disponible' : 'bloqueado',
-        })
-        .eq('id', id)
-        .select()
-        .single();
-      if (error) throw new Error(error.message);
-      return data;
-    }
-  },
+  actualizarEstadoConductor: (id: string, nuevoEstado: 'verificado' | 'aprobado' | 'pendiente' | 'rechazado') =>
+    apiFetch<ConductorListado>(`/admin/conductores/${id}/estado`, {
+      method: 'PATCH',
+      body: JSON.stringify({ estado: nuevoEstado }),
+    }),
 
   // Clientes
   getClientes: (page = 1, limit = 20) =>
     apiFetch<PaginaDto<ClienteListado>>(`/admin/clientes?page=${page}&limit=${limit}`),
 
-  actualizarEstadoCliente: async (id: string, verificado: boolean) => {
-    try {
-      return await apiFetch(`/admin/clientes/${id}/estado`, {
-        method: 'PATCH',
-        body: JSON.stringify({ verificado }),
-      });
-    } catch {
-      const { data, error } = await supabase
-        .from('clientes')
-        .update({ rostro_verificado: verificado })
-        .eq('id', id)
-        .select()
-        .single();
-      if (error) throw new Error(error.message);
-      return data;
-    }
-  },
+  actualizarEstadoCliente: (id: string, verificado: boolean) =>
+    apiFetch<ClienteListado>(`/admin/clientes/${id}/estado`, {
+      method: 'PATCH',
+      body: JSON.stringify({ verificado }),
+    }),
 
   // Vehículos
   getVehiculos: (page = 1, limit = 20) =>

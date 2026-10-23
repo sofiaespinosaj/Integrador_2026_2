@@ -1,5 +1,5 @@
 import { Type } from 'class-transformer';
-import { IsIn, IsInt, IsISO8601, IsOptional, IsString, Max, MaxLength, Min } from 'class-validator';
+import { IsBoolean, IsIn, IsInt, IsISO8601, IsOptional, IsString, Max, MaxLength, Min } from 'class-validator';
 import { ESTADOS_SERVICIO } from '../../../servicios/domain/matriz-transiciones.js';
 import { PAGINA_LIMITE_MAXIMO, type TipoAlerta } from '../../domain/admin-dashboard.js';
 
@@ -55,4 +55,19 @@ export class AlertasQueryDto {
   @IsOptional()
   @IsIn(TIPOS, { message: 'tipo de alerta no válido' })
   tipo?: TipoAlerta;
+}
+
+export const ESTADOS_CONDUCTOR_MUTABLES = ['verificado', 'aprobado', 'pendiente', 'rechazado'] as const;
+export type EstadoConductorMutable = (typeof ESTADOS_CONDUCTOR_MUTABLES)[number];
+
+export class ActualizarEstadoConductorDto {
+  @IsIn([...ESTADOS_CONDUCTOR_MUTABLES], {
+    message: 'estado debe ser verificado, aprobado, pendiente o rechazado',
+  })
+  estado!: EstadoConductorMutable;
+}
+
+export class ActualizarEstadoClienteDto {
+  @IsBoolean({ message: 'verificado debe ser un booleano' })
+  verificado!: boolean;
 }

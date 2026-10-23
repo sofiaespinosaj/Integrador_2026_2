@@ -127,7 +127,13 @@ export abstract class AdminDashboardRepositorio {
 
   abstract listarConductores(estado: string | undefined, pag: Paginacion): Promise<PaginaDto<ConductorListado>>;
   abstract obtenerConductor(id: string): Promise<ConductorListado | null>;
+  abstract actualizarEstadoConductor(id: string, estado: string): Promise<ConductorListado | null>;
+
   abstract listarClientes(pag: Paginacion): Promise<PaginaDto<ClienteListado>>;
+  abstract actualizarEstadoCliente(id: string, verificado: boolean): Promise<ClienteListado | null>;
+
+
   abstract listarVehiculos(pag: Paginacion): Promise<PaginaDto<VehiculoListado>>;
   abstract listarLavaderos(pag: Paginacion): Promise<PaginaDto<LavaderoListado>>;
 }
+

@@ -12,46 +12,43 @@ export const ClientesPage: FC = () => {
   const [procesandoId, setProcesandoId] = useState<string | null>(null);
   const [mensajeExito, setMensajeExito] = useState<string | null>(null);
 
-  const cargarClientes = async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const res = await adminApi.getClientes(page, 15);
-      setClientes(res.items);
-      setTotal(res.total);
-    } catch (err: any) {
-      setError(err.message || 'Error al cargar clientes.');
-    } finally {
-      setLoading(false);
-    }
-  };
-
   useEffect(() => {
-    cargarClientes();
+    let ignore = false;
+    adminApi
+      .getClientes(page, 15)
+      .then((res) => {
+        if (!ignore) {
+          setClientes(res.items);
+          setTotal(res.total);
+          setLoading(false);
+          setError(null);
+        }
+      })
+      .catch((err: any) => {
+        if (!ignore) {
+          setError(err.message || 'Error al cargar clientes.');
+          setLoading(false);
+        }
+      });
+    return () => {
+      ignore = true;
+    };
   }, [page]);
 
   const handleCambiarVerificacion = async (id: string, verificado: boolean) => {
     setProcesandoId(id);
     setError(null);
     setMensajeExito(null);
-    // Actualización optimista inmediata
-    setClientes((prev) =>
-      prev.map((c) => (c.id === id ? { ...c, rostroVerificado: verificado } : c)),
-    );
     try {
-      await adminApi.actualizarEstadoCliente(id, verificado);
+      const updated = await adminApi.actualizarEstadoCliente(id, verificado);
+      setClientes((prev) => prev.map((c) => (c.id === id ? updated : c)));
       setMensajeExito(
         verificado
           ? 'El cliente ha sido marcado como verificado exitosamente.'
           : 'Se ha revocado la verificación del cliente.',
       );
       setTimeout(() => setMensajeExito(null), 4000);
-      cargarClientes();
     } catch (err: any) {
-      // Revertir en caso de error
-      setClientes((prev) =>
-        prev.map((c) => (c.id === id ? { ...c, rostroVerificado: !verificado } : c)),
-      );
       setError(err.message || 'No se pudo actualizar el estado de verificación del cliente.');
     } finally {
       setProcesandoId(null);
@@ -201,7 +198,10 @@ export const ClientesPage: FC = () => {
           <div>Total: {total} clientes</div>
           <div style={{ display: 'flex', gap: '8px' }}>
             <button
-              onClick={() => setPage((p) => Math.max(1, p - 1))}
+              onClick={() => {
+                setLoading(true);
+                setPage((p) => Math.max(1, p - 1));
+              }}
               disabled={page === 1 || loading}
               className="btn btn-secondary"
               style={{ padding: '6px 12px', fontSize: '12px', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
@@ -213,7 +213,10 @@ export const ClientesPage: FC = () => {
               Página {page}
             </span>
             <button
-              onClick={() => setPage((p) => p + 1)}
+              onClick={() => {
+                setLoading(true);
+                setPage((p) => p + 1);
+              }}
               disabled={clientes.length < 15 || loading}
               className="btn btn-secondary"
               style={{ padding: '6px 12px', fontSize: '12px', display: 'inline-flex', alignItems: 'center', gap: '4px' }}

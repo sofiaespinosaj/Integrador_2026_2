@@ -10,21 +10,26 @@ export const AlertasPage: FC = () => {
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
 
-  const cargarAlertas = async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const res = await adminApi.getAlertas(tipo || undefined);
-      setAlertas(res.items);
-    } catch (err: any) {
-      setError(err.message || 'Error al obtener alertas.');
-    } finally {
-      setLoading(false);
-    }
-  };
-
   useEffect(() => {
-    cargarAlertas();
+    let ignore = false;
+    adminApi
+      .getAlertas(tipo || undefined)
+      .then((res) => {
+        if (!ignore) {
+          setAlertas(res.items);
+          setLoading(false);
+          setError(null);
+        }
+      })
+      .catch((err: any) => {
+        if (!ignore) {
+          setError(err.message || 'Error al obtener alertas.');
+          setLoading(false);
+        }
+      });
+    return () => {
+      ignore = true;
+    };
   }, [tipo]);
 
   return (
@@ -44,7 +49,10 @@ export const AlertasPage: FC = () => {
             className="input-field"
             style={{ width: 'auto', padding: '8px 14px', fontSize: '13px' }}
             value={tipo}
-            onChange={(e) => setTipo(e.target.value as TipoAlerta | '')}
+            onChange={(e) => {
+              setLoading(true);
+              setTipo(e.target.value as TipoAlerta | '');
+            }}
           >
             <option value="">Todas las alertas</option>
             <option value="reporte_escalado">Reportes Escalados (Discrepancia)</option>

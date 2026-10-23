@@ -1,5 +1,5 @@
 import type { FC } from 'react';
-import { useAuth } from '../../auth/AuthContext';
+import { useAuth } from '../../auth/useAuth';
 import { ShieldCheck, LogOut } from 'lucide-react';
 
 export const Topbar: FC = () => {

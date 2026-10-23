@@ -1,7 +1,7 @@
 import { useState, type FC, type FormEvent } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { Shield, Lock, LogIn, AlertCircle } from 'lucide-react';
-import { useAuth } from '../auth/AuthContext';
+import { useAuth } from '../auth/useAuth';
 
 export const LoginPage: FC = () => {
   const [email, setEmail] = useState('');
