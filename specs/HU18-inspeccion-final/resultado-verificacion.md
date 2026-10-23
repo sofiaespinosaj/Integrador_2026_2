@@ -116,7 +116,13 @@ Resultados que reportó Sofía el 2026-10-22: `test:hu13` 56/59 y `test:hu15` 26
 
 Coincide con lo calculado a mano a partir de `historial_estados` (el servicio entró a `en_camino_regreso` varias veces por el armado de la prueba; la consulta toma la **última entrada anterior al cierre**, igual que el campo `hitos` del backend). La diferencia es larga porque es un servicio de prueba, no una entrega real. **Criterio 36 comprobado.**
 
-## 4. Qué sigue
+## 4. Pruebas de cierre repetidas con el entorno alineado — reportadas por Sofía (2026-10-22)
+
+Tras alinear el entorno del backend (contenedor recreado con `DANOS_IA_ACTIVA=false`), Sofía reportó que **pasan todas**: `test:hu15` pasa completo, `test:hu13` pasa completo (la corrida previa había dado 61/62 con la única falla de 3 cuentas `hu13-` de una corrida anterior cortada, no registradas en el registro local) y `test:hu18` pasa 61/61. Con esto se confirma lo analizado en la sección 2: los fallos de `test:hu13` (56/59) y `test:hu15` (26/52) eran de entorno (backend sin responder en esa corrida y contenedor con la IA encendida), no de código de la rama.
+
+Nota para quien limpie cuentas de prueba a mano: en `auth.users` los metadatos del rol y de la marca están en `raw_app_meta_data` (por ejemplo `u.raw_app_meta_data->>'hu13_prueba'`), no en `app_metadata` (ese nombre es del cliente de JS).
+
+## 5. Qué sigue
 1. Alinear el entorno del backend (recrear el contenedor, o reiniciar `start:dev`) y confirmar `DANOS_IA_ACTIVA=false`.
 2. Limpiar con `--limpiar --confirmo` de `test:hu13` y `test:hu15`.
 3. Repetir `test:hu13` y `test:hu15` con el backend estable y sin tocar `backend/src` mientras corren.
