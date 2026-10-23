@@ -6,7 +6,7 @@ import { SupabaseAdminDashboardRepositorio } from './infrastructure/supabase-adm
 import { AdminDashboardController } from './presentation/admin-dashboard.controller.js';
 import { AdministradorGuard } from './presentation/administrador.guard.js';
 
-// HU26: panel web de administración (solo lectura).
+// HU26: panel web de administración. Supervisión integral y verificación manual (PATCH de estados de verificación).
 @Module({
   imports: [ConfigModule],
   controllers: [AdminDashboardController],
@@ -15,5 +15,6 @@ import { AdministradorGuard } from './presentation/administrador.guard.js';
     AdministradorGuard,
     { provide: AdminDashboardRepositorio, useClass: SupabaseAdminDashboardRepositorio },
   ],
+  exports: [AdminDashboardService, AdministradorGuard],
 })
 export class AdminDashboardModule {}

@@ -4,8 +4,10 @@ import {
   Get,
   Param,
   ParseUUIDPipe,
+  UseGuards,
 } from '@nestjs/common';
-import { Roles } from '../../auth/presentation/decorators/roles.decorator.js';
+import { AllowWithoutRole } from '../../auth/presentation/decorators/allow-without-role.decorator.js';
+import { AdministradorGuard } from '../../admin-dashboard/presentation/administrador.guard.js';
 import { ObtenerHistorialAdminUseCase } from '../application/admin-chat.use-case.js';
 
 const idValido = new ParseUUIDPipe({
@@ -13,7 +15,8 @@ const idValido = new ParseUUIDPipe({
 });
 
 @Controller('admin/servicios/:id/chat')
-@Roles('admin')
+@AllowWithoutRole()
+@UseGuards(AdministradorGuard)
 export class AdminChatController {
   constructor(private readonly obtenerAdmin: ObtenerHistorialAdminUseCase) {}
 

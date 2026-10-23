@@ -59,9 +59,10 @@ import { ReportesInicialModule } from '../reportes-inicial/reportes-inicial.modu
 // HU18: precondición del candado hacia `vehiculo_entregado` (inspección final cerrada). Mismo patrón que la de HU15.
 import { PrecondicionInspeccionFinalCerrada } from '../inspecciones/infrastructure/precondicion-inspeccion-final-cerrada.js';
 import { InspeccionesModule } from '../inspecciones/inspecciones.module.js';
+import { AdminDashboardModule } from '../admin-dashboard/admin-dashboard.module.js';
 
 @Module({
-  imports: [ConfigModule, VerificacionesModule, ReportesInicialModule, InspeccionesModule],
+  imports: [ConfigModule, VerificacionesModule, ReportesInicialModule, InspeccionesModule, AdminDashboardModule],
   controllers: [ServiciosController, CancelacionServicioController, TransicionServicioController, AdminTrazabilidadController, AsignacionController],
   providers: [
     {

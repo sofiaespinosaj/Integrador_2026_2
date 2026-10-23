@@ -20,6 +20,10 @@ export const ServicioDetallePage: FC = () => {
   const [chat, setChat] = useState<HistorialChatAdminRespuesta | null>(null);
   const [telemetria, setTelemetria] = useState<TelemetriaServicioDto | null>(null);
 
+  const [errorTrazabilidad, setErrorTrazabilidad] = useState<string | null>(null);
+  const [errorTelemetria, setErrorTelemetria] = useState<string | null>(null);
+  const [errorChat, setErrorChat] = useState<string | null>(null);
+
   const [activeTab, setActiveTab] = useState<'timeline' | 'telemetria' | 'chat'>('timeline');
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
@@ -30,17 +34,35 @@ export const ServicioDetallePage: FC = () => {
     const cargarDetalle = async () => {
       setLoading(true);
       setError(null);
+      setErrorTrazabilidad(null);
+      setErrorTelemetria(null);
+      setErrorChat(null);
       try {
-        const [det, traza, tel, ch] = await Promise.all([
+        const [det, trazaResult, telResult, chResult] = await Promise.all([
           adminApi.getServicioDetalle(id),
-          adminApi.getServicioTrazabilidad(id).catch(() => null),
-          adminApi.getServicioTelemetria(id).catch(() => null),
-          adminApi.getServicioChat(id).catch(() => null),
+          adminApi.getServicioTrazabilidad(id).then(
+            (data) => ({ ok: true as const, data }),
+            (err) => ({ ok: false as const, error: err?.message || 'Error al cargar trazabilidad' }),
+          ),
+          adminApi.getServicioTelemetria(id).then(
+            (data) => ({ ok: true as const, data }),
+            (err) => ({ ok: false as const, error: err?.message || 'Error al cargar telemetría' }),
+          ),
+          adminApi.getServicioChat(id).then(
+            (data) => ({ ok: true as const, data }),
+            (err) => ({ ok: false as const, error: err?.message || 'Error al cargar chat' }),
+          ),
         ]);
         setServicio(det);
-        setTrazabilidad(traza);
-        setTelemetria(tel);
-        setChat(ch);
+
+        if (trazaResult.ok) setTrazabilidad(trazaResult.data);
+        else setErrorTrazabilidad(trazaResult.error);
+
+        if (telResult.ok) setTelemetria(telResult.data);
+        else setErrorTelemetria(telResult.error);
+
+        if (chResult.ok) setChat(chResult.data);
+        else setErrorChat(chResult.error);
       } catch (err: any) {
         setError(err.message || 'Error al cargar detalles del servicio.');
       } finally {
@@ -184,7 +206,12 @@ export const ServicioDetallePage: FC = () => {
         {activeTab === 'timeline' && (
           <div>
             <h3 className="card-title">Secuencia de Transiciones del Servicio</h3>
-            {trazabilidad ? (
+            {errorTrazabilidad ? (
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', color: '#f87171', padding: '12px 0' }}>
+                <AlertTriangle size={16} />
+                <span>{errorTrazabilidad}</span>
+              </div>
+            ) : trazabilidad ? (
               <LineaTiempo trazabilidad={trazabilidad} />
             ) : (
               <p style={{ color: 'var(--text-sub)', fontSize: '13px' }}>
@@ -196,7 +223,12 @@ export const ServicioDetallePage: FC = () => {
 
         {activeTab === 'telemetria' && (
           <div>
-            {telemetria ? (
+            {errorTelemetria ? (
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', color: '#f87171', padding: '12px 0' }}>
+                <AlertTriangle size={16} />
+                <span>{errorTelemetria}</span>
+              </div>
+            ) : telemetria ? (
               <TelemetriaIA telemetria={telemetria} />
             ) : (
               <p style={{ color: 'var(--text-sub)', fontSize: '13px' }}>
@@ -209,7 +241,12 @@ export const ServicioDetallePage: FC = () => {
         {activeTab === 'chat' && (
           <div>
             <h3 className="card-title">Auditoría del Chat Cliente - Conductor</h3>
-            {chat ? (
+            {errorChat ? (
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', color: '#f87171', padding: '12px 0' }}>
+                <AlertTriangle size={16} />
+                <span>{errorChat}</span>
+              </div>
+            ) : chat ? (
               <ChatDisputa chat={chat} />
             ) : (
               <p style={{ color: 'var(--text-sub)', fontSize: '13px' }}>

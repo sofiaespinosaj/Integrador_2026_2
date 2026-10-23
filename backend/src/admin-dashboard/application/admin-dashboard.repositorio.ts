@@ -1,6 +1,6 @@
 import type { AlertaDto, FilaEvento, PaginaDto, Paginacion } from '../domain/admin-dashboard.js';
 
-// HU26 — Puerto de lectura del panel. Solo consultas (SELECT): ningún método escribe.
+// HU26 — Puerto del panel. Supervisión integral y verificación manual (PATCH de estados de verificación).
 
 export interface FilaServicioResumen {
   id: string;

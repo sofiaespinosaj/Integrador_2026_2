@@ -16,7 +16,7 @@ import {
 import { esEstadoServicio } from '../../servicios/domain/matriz-transiciones.js';
 import { AdminDashboardRepositorio } from './admin-dashboard.repositorio.js';
 
-// HU26 — Casos de uso de lectura del panel. No escribe nada.
+// HU26 — Casos de uso del panel. Supervisión integral y verificación manual (PATCH de estados de verificación).
 @Injectable()
 export class AdminDashboardService {
   constructor(private readonly repo: AdminDashboardRepositorio) {}
