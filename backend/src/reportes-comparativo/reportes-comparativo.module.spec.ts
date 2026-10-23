@@ -16,7 +16,7 @@ const BASE = { SUPABASE_URL: 'https://proyecto.invalido.test', SUPABASE_SERVICE_
 
 async function compilar(entorno: Record<string, string>) {
   return Test.createTestingModule({
-    imports: [ConfigModule.forRoot({ isGlobal: true, ignoreEnvFile: true, ignoreProcessEnv: true, load: [() => ({ ...BASE, ...entorno })] }), ReportesComparativoModule],
+    imports: [ConfigModule.forRoot({ isGlobal: true, ignoreEnvFile: true, load: [() => ({ ...BASE, ...entorno })] }), ReportesComparativoModule],
   }).compile();
 }
 
