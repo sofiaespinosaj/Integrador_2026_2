@@ -79,7 +79,7 @@ Ocho avisos en [`avisos-equipo.md`](avisos-equipo.md) (A y B; C; trigger D21; ar
 | `prueba-ejecutable.sql` con C | `ok = true`; 56 claves; sin faltantes, fallos ni omitidas |
 | `test:hu18` en seco | PASS 27/27 |
 | `test:hu18` completa antes de C | PASS 52/52 y 1 omitida (`ES425`, esperada) |
-| `test:hu18` completa después de C | PASS 54/54; `ES425` en PASS; limpieza en 0 |
+| `test:hu18` completa después de C | PASS 54/54 y, con la concurrencia y el administrador agregados, **PASS 61/61**; `ES425` en PASS; limpieza en 0 |
 | `test:hu33` | 107/107 |
 
 Detalle en [`resultado-migracion-B.md`](resultado-migracion-B.md), [`resultado-migracion-C.md`](resultado-migracion-C.md) y [`resultado-integracion.md`](resultado-integracion.md).
@@ -95,7 +95,7 @@ Detalle en [`resultado-migracion-B.md`](resultado-migracion-B.md), [`resultado-m
 - **Push:** la rama remota se actualiza con cada entrega; subir lo último antes de abrir el PR.
 - **Quitar el cast `as unknown as Href`:** cuando se regeneren los tipos de rutas.
 - **Auditoría previa al PR (2026-10-22, sobre `be5b12c`): sin bloqueantes; ya corregido en esta rama:** el tiempo de D19 del backend usa el mismo criterio que la consulta SQL (última entrada anterior al cierre); el criterio 5 se corrigió (la final ya no llama al revisor de visión) y quedó protegido con pruebas de lectura de código, igual que el 25 («fotos finales» solo en la inspección final); se quitaron `TIPOS_INSPECCION` y `esTipoInspeccion`; `test:hu18` agregó la prueba de concurrencia de excepciones y las comprobaciones de solo lectura del administrador; `M-09` se ajustó a la interfaz real.
-- **Pendiente tras la auditoría:** ejecutar `test:hu18` con lo agregado (las 7 comprobaciones nuevas **no se han ejecutado**; esperado 61/61 con C y eliminación); criterio 29 (backlog, T43) diferido; se dejaron a propósito la duplicación de `inspeccionFinalApi.ts` y el ternario de `RevisionToma.tsx`.
+- **Pendiente tras la auditoría:** criterio 29 (backlog, T43) diferido; se dejaron a propósito la duplicación de `inspeccionFinalApi.ts` y el ternario de `RevisionToma.tsx`. Ya quedó ejecutado y en verde: `test:hu18` con las comprobaciones nuevas (**61/61**, incluidas la concurrencia de excepciones y las de solo lectura del administrador) y la consulta de tiempo del criterio 36 (02:45:11 en el servicio real).
 
 ## Checklist antes de fusionar
 
@@ -104,7 +104,7 @@ Detalle en [`resultado-migracion-B.md`](resultado-migracion-B.md), [`resultado-m
 - [ ] T40: tabla de pruebas manuales completa.
 - [ ] T45: suites contra la línea base.
 - [ ] Rama subida al remoto con los últimos commits (sin push desde `be5b12c`).
-- [ ] `test:hu18` ejecutado con las comprobaciones nuevas (concurrencia y administrador).
+- [x] `test:hu18` ejecutado con las comprobaciones nuevas: 61/61 (2026-10-22).
 - [ ] Revisión de HU09, HU13, HU15, HU16 y HU17 sobre los archivos tocados.
 - [ ] M-20 (no regresión: inspección inicial completa) probado.
 - [ ] Rama de HU20 con la migración renombrada confirmada (`20261022000000_…`).
