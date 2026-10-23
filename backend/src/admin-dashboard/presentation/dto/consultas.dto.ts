@@ -1,0 +1,58 @@
+import { Type } from 'class-transformer';
+import { IsIn, IsInt, IsISO8601, IsOptional, IsString, Max, MaxLength, Min } from 'class-validator';
+import { ESTADOS_SERVICIO } from '../../../servicios/domain/matriz-transiciones.js';
+import { PAGINA_LIMITE_MAXIMO, type TipoAlerta } from '../../domain/admin-dashboard.js';
+
+export class PaginaQueryDto {
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt({ message: 'page debe ser un entero' })
+  @Min(1, { message: 'page debe ser mayor o igual a 1' })
+  page?: number;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt({ message: 'limit debe ser un entero' })
+  @Min(1, { message: 'limit debe ser mayor o igual a 1' })
+  @Max(PAGINA_LIMITE_MAXIMO, { message: `limit no puede superar ${PAGINA_LIMITE_MAXIMO}` })
+  limit?: number;
+}
+
+export class RangoQueryDto {
+  @IsOptional()
+  @IsISO8601({}, { message: 'desde debe ser una fecha ISO (YYYY-MM-DD)' })
+  desde?: string;
+
+  @IsOptional()
+  @IsISO8601({}, { message: 'hasta debe ser una fecha ISO (YYYY-MM-DD)' })
+  hasta?: string;
+}
+
+export class ServiciosQueryDto extends PaginaQueryDto {
+  @IsOptional()
+  @IsIn([...ESTADOS_SERVICIO], { message: 'estado no válido' })
+  estado?: string;
+
+  @IsOptional()
+  @IsISO8601({}, { message: 'desde debe ser una fecha ISO (YYYY-MM-DD)' })
+  desde?: string;
+
+  @IsOptional()
+  @IsISO8601({}, { message: 'hasta debe ser una fecha ISO (YYYY-MM-DD)' })
+  hasta?: string;
+}
+
+export class ConductoresQueryDto extends PaginaQueryDto {
+  @IsOptional()
+  @IsString()
+  @MaxLength(30)
+  estado?: string;
+}
+
+const TIPOS: TipoAlerta[] = ['reporte_escalado', 'ia_baja_confianza', 'rostro_fallido', 'conductor_pendiente'];
+
+export class AlertasQueryDto {
+  @IsOptional()
+  @IsIn(TIPOS, { message: 'tipo de alerta no válido' })
+  tipo?: TipoAlerta;
+}

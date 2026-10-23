@@ -1,0 +1,88 @@
+import { BadRequestException, Controller, Get, Param, ParseUUIDPipe, Query, UseGuards } from '@nestjs/common';
+import { AdminDashboardService } from '../application/admin-dashboard.service.js';
+import { AllowWithoutRole } from '../../auth/presentation/decorators/allow-without-role.decorator.js';
+import { CurrentUser } from '../../auth/presentation/decorators/current-user.decorator.js';
+import type { AuthUser } from '../../auth/domain/auth-user.js';
+import { AdministradorGuard } from './administrador.guard.js';
+import {
+  AlertasQueryDto,
+  ConductoresQueryDto,
+  PaginaQueryDto,
+  RangoQueryDto,
+  ServiciosQueryDto,
+} from './dto/consultas.dto.js';
+
+const idValido = new ParseUUIDPipe({ exceptionFactory: () => new BadRequestException('Identificador no válido') });
+
+// HU26 — Panel de administración. SOLO LECTURA: este controlador no expone POST/PUT/PATCH/DELETE (una prueba lo verifica).
+// La trazabilidad y el chat de disputa ya existen (GET admin/servicios/:id/trazabilidad y /chat) y no se duplican.
+// Corren todos los guards globales (sesión, estado de la cuenta, rol, políticas); AdministradorGuard exige estar en
+// `administradores` o tener el rol admin en el token. @AllowWithoutRole deja pasar a un admin que solo está en la tabla.
+@Controller('admin')
+@AllowWithoutRole()
+@UseGuards(AdministradorGuard)
+export class AdminDashboardController {
+  constructor(private readonly servicio: AdminDashboardService) {}
+
+  // El panel lo usa para confirmar que quien inició sesión es administrador.
+  @Get('dashboard/sesion')
+  sesion(@CurrentUser() user: AuthUser) {
+    return { id: user.id, email: user.email, administrador: true };
+  }
+
+  @Get('dashboard/metricas')
+  metricas(@Query() q: RangoQueryDto) {
+    return this.servicio.metricas(q.desde, q.hasta);
+  }
+
+  @Get('dashboard/alertas')
+  async alertas(@Query() q: AlertasQueryDto) {
+    const items = await this.servicio.alertas(q.tipo);
+    return { items, total: items.length };
+  }
+
+  @Get('servicios')
+  servicios(@Query() q: ServiciosQueryDto) {
+    return this.servicio.listarServicios(q);
+  }
+
+  @Get('servicios/:id')
+  servicioDetalle(@Param('id', idValido) id: string) {
+    return this.servicio.detalleServicio(id);
+  }
+
+  @Get('servicios/:id/reportes')
+  reportes(@Param('id', idValido) id: string) {
+    return this.servicio.reportes(id);
+  }
+
+  @Get('servicios/:id/telemetria')
+  telemetria(@Param('id', idValido) id: string) {
+    return this.servicio.telemetria(id);
+  }
+
+  @Get('conductores')
+  conductores(@Query() q: ConductoresQueryDto) {
+    return this.servicio.listarConductores(q);
+  }
+
+  @Get('conductores/:id')
+  conductorDetalle(@Param('id', idValido) id: string) {
+    return this.servicio.detalleConductor(id);
+  }
+
+  @Get('clientes')
+  clientes(@Query() q: PaginaQueryDto) {
+    return this.servicio.listarClientes(q);
+  }
+
+  @Get('vehiculos')
+  vehiculos(@Query() q: PaginaQueryDto) {
+    return this.servicio.listarVehiculos(q);
+  }
+
+  @Get('lavaderos')
+  lavaderos(@Query() q: PaginaQueryDto) {
+    return this.servicio.listarLavaderos(q);
+  }
+}
