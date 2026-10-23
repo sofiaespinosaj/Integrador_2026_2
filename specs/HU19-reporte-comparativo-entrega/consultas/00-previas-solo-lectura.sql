@@ -45,10 +45,11 @@ select jsonb_pretty(jsonb_build_object(
         and not exists (select 1 from public.inspecciones i
                          where i.servicio_id = s.id and i.tipo::text = 'final' and i.estado = 'cerrada')),
   'servicios_en_camino_regreso_sin_reporte_comparativo',
+    -- Se evalúa por SQL dinámico: la tabla puede no existir todavía y una referencia directa fallaría al planificar la consulta.
     (case when to_regclass('public.reportes_comparativos') is null then 0
-          else (select count(*) from public.servicios s
-                 where s.estado::text = 'en_camino_regreso'
-                   and not exists (select 1 from public.reportes_comparativos r where r.servicio_id = s.id)) end),
+          else (xpath('/row/n/text()', query_to_xml(
+                  'select count(*) as n from public.servicios s where s.estado::text = ''en_camino_regreso'' and not exists (select 1 from public.reportes_comparativos r where r.servicio_id = s.id)',
+                  false, true, '')))[1]::text::int end),
   'tablas', jsonb_build_object(
     'inspecciones', (to_regclass('public.inspecciones') is not null),
     'inspeccion_fotos', (to_regclass('public.inspeccion_fotos') is not null),
