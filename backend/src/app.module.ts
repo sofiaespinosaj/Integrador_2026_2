@@ -20,6 +20,7 @@ import { ReportesInicialModule } from './reportes-inicial/reportes-inicial.modul
 import { LavaderosModule } from './lavaderos/lavaderos.module.js';
 import { VerificacionesModule } from './verificaciones/verificaciones.module.js';
 import { ChatModule } from './chat/chat.module.js';
+import { AdminDashboardModule } from './admin-dashboard/admin-dashboard.module.js';
 import { JwtAuthGuard } from './auth/presentation/guards/jwt-auth.guard.js';
 import { RolesGuard } from './auth/presentation/guards/roles.guard.js';
 import { HttpExceptionFilter } from './common/http-exception.filter.js';
@@ -61,6 +62,8 @@ import { validateEnv } from './config/env.validation.js';
     LavaderosModule,
     VerificacionesModule,
     ChatModule,
+    // HU26: panel web de administración (solo lectura).
+    AdminDashboardModule,
     // HU33: estado de la cuenta (lo lee el guard global) y eliminación de cuenta.
     EstadoCuentaModule,
     CuentaModule,

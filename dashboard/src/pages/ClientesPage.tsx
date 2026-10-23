@@ -1,0 +1,232 @@
+import { useState, useEffect, type FC } from 'react';
+import { adminApi } from '../api/admin.api';
+import type { ClienteListado } from '../api/tipos';
+import { CheckCircle2, AlertTriangle, ChevronLeft, ChevronRight, UserCheck, RotateCcw } from 'lucide-react';
+
+export const ClientesPage: FC = () => {
+  const [clientes, setClientes] = useState<ClienteListado[]>([]);
+  const [total, setTotal] = useState<number>(0);
+  const [page, setPage] = useState<number>(1);
+  const [loading, setLoading] = useState<boolean>(true);
+  const [error, setError] = useState<string | null>(null);
+  const [procesandoId, setProcesandoId] = useState<string | null>(null);
+  const [mensajeExito, setMensajeExito] = useState<string | null>(null);
+
+  useEffect(() => {
+    let ignore = false;
+    adminApi
+      .getClientes(page, 15)
+      .then((res) => {
+        if (!ignore) {
+          setClientes(res.items);
+          setTotal(res.total);
+          setLoading(false);
+          setError(null);
+        }
+      })
+      .catch((err: any) => {
+        if (!ignore) {
+          setError(err.message || 'Error al cargar clientes.');
+          setLoading(false);
+        }
+      });
+    return () => {
+      ignore = true;
+    };
+  }, [page]);
+
+  const handleCambiarVerificacion = async (id: string, verificado: boolean) => {
+    setProcesandoId(id);
+    setError(null);
+    setMensajeExito(null);
+    try {
+      const updated = await adminApi.actualizarEstadoCliente(id, verificado);
+      setClientes((prev) => prev.map((c) => (c.id === id ? updated : c)));
+      setMensajeExito(
+        verificado
+          ? 'El cliente ha sido marcado como verificado exitosamente.'
+          : 'Se ha revocado la verificación del cliente.',
+      );
+      setTimeout(() => setMensajeExito(null), 4000);
+    } catch (err: any) {
+      setError(err.message || 'No se pudo actualizar el estado de verificación del cliente.');
+    } finally {
+      setProcesandoId(null);
+    }
+  };
+
+  return (
+    <div>
+      <div style={{ marginBottom: '24px' }}>
+        <h2 style={{ fontSize: '24px', fontWeight: 800, letterSpacing: '-0.5px' }}>
+          Clientes Registrados
+        </h2>
+        <p style={{ fontSize: '13px', color: 'var(--text-sub)', marginTop: '2px' }}>
+          Supervisión de usuarios y gestión de verificación en la plataforma
+        </p>
+      </div>
+
+      {error && (
+        <div style={{ padding: '14px', background: 'rgba(239, 68, 68, 0.1)', border: '1px solid rgba(239, 68, 68, 0.3)', color: '#f87171', borderRadius: '12px', marginBottom: '20px', display: 'flex', alignItems: 'center', gap: '8px' }}>
+          <AlertTriangle size={18} />
+          <span>{error}</span>
+        </div>
+      )}
+
+      {mensajeExito && (
+        <div style={{ padding: '14px', background: 'rgba(16, 185, 129, 0.12)', border: '1px solid rgba(16, 185, 129, 0.3)', color: '#34d399', borderRadius: '12px', marginBottom: '20px', display: 'flex', alignItems: 'center', gap: '8px' }}>
+          <CheckCircle2 size={18} />
+          <span>{mensajeExito}</span>
+        </div>
+      )}
+
+      <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
+        <div className="table-wrapper" style={{ border: 'none', borderRadius: 0 }}>
+          <table className="data-table">
+            <thead>
+              <tr>
+                <th>Nombre Completo</th>
+                <th>Correo Electrónico</th>
+                <th>Cédula</th>
+                <th>Estado</th>
+                <th>Acción</th>
+              </tr>
+            </thead>
+            <tbody>
+              {loading && clientes.length === 0 ? (
+                <tr>
+                  <td colSpan={5} style={{ textAlign: 'center', padding: '40px', color: 'var(--text-sub)' }}>
+                    Cargando listado de clientes...
+                  </td>
+                </tr>
+              ) : clientes.length === 0 ? (
+                <tr>
+                  <td colSpan={5} style={{ textAlign: 'center', padding: '40px', color: 'var(--text-sub)' }}>
+                    No hay clientes registrados en la plataforma.
+                  </td>
+                </tr>
+              ) : (
+                clientes.map((c) => {
+                  const estaVerificado = Boolean(c.rostroVerificado);
+                  return (
+                    <tr key={c.id}>
+                      <td style={{ fontWeight: 600 }}>{c.nombre || 'Sin nombre'}</td>
+                      <td>{c.correo || 'N/A'}</td>
+                      <td>
+                        <code>{c.cedula || 'N/A'}</code>
+                      </td>
+                      <td>
+                        {estaVerificado ? (
+                          <span
+                            className="badge"
+                            style={{
+                              backgroundColor: 'rgba(16, 185, 129, 0.12)',
+                              color: '#34d399',
+                              border: '1px solid rgba(16, 185, 129, 0.3)',
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: '5px',
+                            }}
+                          >
+                            <CheckCircle2 size={12} />
+                            <span>Verificado</span>
+                          </span>
+                        ) : (
+                          <span
+                            className="badge"
+                            style={{
+                              backgroundColor: 'rgba(148, 163, 184, 0.12)',
+                              color: '#94a3b8',
+                              border: '1px solid rgba(148, 163, 184, 0.25)',
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: '5px',
+                            }}
+                          >
+                            <span>Sin verificar</span>
+                          </span>
+                        )}
+                      </td>
+                      <td>
+                        {estaVerificado ? (
+                          <button
+                            onClick={() => handleCambiarVerificacion(c.id, false)}
+                            disabled={procesandoId === c.id}
+                            className="btn btn-secondary"
+                            style={{
+                              padding: '6px 12px',
+                              fontSize: '12px',
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: '6px',
+                              color: '#f87171',
+                            }}
+                            title="Revocar verificación del cliente"
+                          >
+                            <RotateCcw size={13} />
+                            <span>{procesandoId === c.id ? 'Guardando...' : 'Revocar'}</span>
+                          </button>
+                        ) : (
+                          <button
+                            onClick={() => handleCambiarVerificacion(c.id, true)}
+                            disabled={procesandoId === c.id}
+                            className="btn btn-secondary"
+                            style={{
+                              padding: '6px 12px',
+                              fontSize: '12px',
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: '6px',
+                              color: '#34d399',
+                            }}
+                          >
+                            <UserCheck size={14} />
+                            <span>{procesandoId === c.id ? 'Guardando...' : 'Aprobar Manual'}</span>
+                          </button>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
+            </tbody>
+          </table>
+        </div>
+
+        {/* Paginación */}
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '16px 20px', borderTop: '1px solid var(--border-color)', fontSize: '13px', color: 'var(--text-sub)' }}>
+          <div>Total: {total} clientes</div>
+          <div style={{ display: 'flex', gap: '8px' }}>
+            <button
+              onClick={() => {
+                setLoading(true);
+                setPage((p) => Math.max(1, p - 1));
+              }}
+              disabled={page === 1 || loading}
+              className="btn btn-secondary"
+              style={{ padding: '6px 12px', fontSize: '12px', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
+            >
+              <ChevronLeft size={14} />
+              <span>Anterior</span>
+            </button>
+            <span style={{ padding: '6px 10px', fontWeight: 600, color: 'var(--text-main)' }}>
+              Página {page}
+            </span>
+            <button
+              onClick={() => {
+                setLoading(true);
+                setPage((p) => p + 1);
+              }}
+              disabled={clientes.length < 15 || loading}
+              className="btn btn-secondary"
+              style={{ padding: '6px 12px', fontSize: '12px', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
+            >
+              <span>Siguiente</span>
+              <ChevronRight size={14} />
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};
