@@ -30,6 +30,7 @@ function admin(programa: Programa = {}) {
       for (const m of ['select', 'eq', 'order', 'limit']) q[m] = (...a: unknown[]) => (registro.filtros.push(`${m}:${a.join(',')}`), q);
       q.or = (f: string) => (registro.filtros.push(`or:${f}`), q);
       q.maybeSingle = async () => ({ data: resultado().data ?? null, error: resultado().error ?? null });
+      // oxlint-disable-next-line unicorn/no-thenable -- PostgREST devuelve un constructor de consultas que se puede esperar con await
       q.then = (res: (v: unknown) => unknown) => res({ data: resultado().data ?? null, error: resultado().error ?? null });
       return q;
     },
