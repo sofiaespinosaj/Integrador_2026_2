@@ -59,6 +59,15 @@ Se vuelve a verificar al empezar 19-B (T47).
 
 Pendiente para cerrar T45: anotar el resultado de T44 (pruebas manuales).
 
+## T47 · Baseline de 19-B (2026-10-24)
+
+Misma rama, con `origin/develop` `7d64c8d` integrada (merge `e4cee44`): backend 214 archivos / 4 827 pruebas, app 136 / 2 262, `tsc` 0 y lint limpio en ambos (ver T45). `git fetch --all --prune` y revisión de las migraciones de todas las ramas remotas:
+
+- Última marca en develop: `20261022000000_hu20_registro_lavadero.sql`; en esta rama, `20261024000200_hu19_c_anonimizar.sql`.
+- **`feature/HU40-datos-bancarios`** agrega `20261024000000_hu40_datos_bancarios.sql`: mismo prefijo que nuestra A, nombre distinto; no toca `anonimizar_cuenta` ni `cambiar_estado_servicio` (aviso 15).
+- Nombres fijados para 19-B: D `20261026000000_hu19_d_validacion_y_cobro.sql`, E `20261026000100_hu19_e_candado_es426.sql`.
+- Los md5 vigentes de `anonimizar_cuenta` (`fc42536a…`, tras C) y de `cambiar_estado_servicio` (`3f92d5c3…`, tras HU18-C) están en T04 y T42; Sofía debe repetir `consultas/00-previas-solo-lectura.sql` antes de ejecutar E (T62) por si otra HU los cambió.
+
 ## T42 · Integración de 19-A (👤 Sofía, 2026-10-24)
 
 Con A, B, B2 y C aplicadas y el backend con la HU19 desplegado, IA del comparativo apagada y sin `*`:

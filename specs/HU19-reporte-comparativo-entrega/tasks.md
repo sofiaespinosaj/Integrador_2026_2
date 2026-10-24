@@ -155,13 +155,13 @@ Objetivo: poder **activar la IA pronto** en desarrollo y demostración. Todo con
 
 # BLOQUE 19-B — Consulta y validación del cliente, GPS de regreso y entrega
 
-Se trabaja en `feature/HU19-b-validacion-entrega`, derivada de `develop` **después** de mergear 19-A. Las suites se corren de nuevo solas al crear la rama (nuevo baseline en `linea-base.md`).
+**Cambio de plan (2026-10-24):** Sofía decidió abrir **un solo PR** cuando la HU esté completamente terminada, así que 19-B se trabaja en **esta misma rama** (`feature/HU19-reporte-comparativo-entrega`, ya subida a GitHub, sin PR) y no en una rama derivada. Las suites se corrieron solas tras traer `origin/develop` (nuevo baseline en `linea-base.md`).
 
 ## F10 · Base de datos 19-B
 
 | ID | Tarea | Pruebas primero | Hecha cuando | Cubre | Dep. | Esf. |
 |---|---|---|---|---|---|---|
-| **T47** 🤖 | **Rama y baseline de 19-B:** crear la rama; correr las suites **solas**; repetir `00-previas-solo-lectura.sql` (👤 si cambió algo) y `git fetch` para revalidar las marcas. | — | `linea-base.md` actualizado. | RNF-04 | T46 | S |
+| ✅ **T47** 🤖 | **Rama y baseline de 19-B:** crear la rama; correr las suites **solas**; repetir `00-previas-solo-lectura.sql` (👤 si cambió algo) y `git fetch` para revalidar las marcas. | — | `linea-base.md` actualizado. | RNF-04 | T46 | S |
 | **T48** 🤖 | **Migración D** `20261026000000_hu19_d_validacion_y_cobro.sql` (+ verificar y reversa): `hu19_responder_reporte`, `hu19_resolver_desacuerdo`, **`hu19_senal_cobro` con `entregado_por_bypass`**, `hu19_metricas_servicio`, y ampliación del CHECK de `notificaciones.tipo` (cuatro tipos nuevos). | Validación estática; `D-verificar`. | Archivos listos. | RH19-45 a 49, 54, CA 28 a 31, 37 | T47 | L |
 | **T49** 🤖 | **Migración E** `20261026000100_hu19_e_candado_es426.sql` (+ verificar y reversa): bloque `ES426` tras ES425; resto de `cambiar_estado_servicio` **literal** (diff contra el cuerpo vigente); guard por md5 con la salida de T04/T47; reversa que restaura el cuerpo de HU18-C. | Validación estática; diff literal; `E-verificar` informa el md5 nuevo y que la matriz sigue en 86 filas. | Archivos listos. | RH19-52, 53, 55, CA 34 | T48 | M |
 | **T50** 🤖 | **`prueba-ejecutable.sql` de 19-B:** responder (validar / con observaciones / desacuerdo sin comentario H1906 / otra decisión H1910 / idempotencia), resolver (motivo corto H1906, no admin H1910, idempotente), vista de estados terminales inmutables, `hu19_senal_cobro` en todos los casos (sin reporte, borrador, validado+entregado, resuelto+entregado, bypass del administrador ⇒ `entregado_por_bypass=true` y `cobro_habilitado=false`), anonimización con textos en estado terminal, **E-cascada repetida con `validado_cliente` y con `resuelto_admin`**, y ES426 (conductor sin reporte ⇒ ES426; con reporte validado o resuelto pasa; administrador con motivo pasa; matriz 86 filas). | Lista de claves esperadas. | Archivo listo. | CA 20, 28 a 31, 34, 37, 41 | T48, T49 | L |
