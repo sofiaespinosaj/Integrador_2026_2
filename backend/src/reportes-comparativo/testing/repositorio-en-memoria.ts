@@ -9,6 +9,7 @@ import {
   type DiferenciaRegistro,
   type MarcaAngulo,
   type MarcaCliente,
+  type MetricasAdmin,
   type ParDeFotos,
   type PreexistenteSugerido,
   type ReporteRegistro,
@@ -514,6 +515,30 @@ export class RepositorioComparativosEnMemoria extends ComparativosRepositorio {
       entregadoPorRol: entrega ? entrega.rol : null,
       entregadoPorBypass: entrega ? entrega.rol === 'admin' && entrega.conMotivo : null,
       cobroHabilitado: r !== undefined && (r.estado === 'validado_cliente' || r.estado === 'resuelto_admin') && entregado && entrega !== undefined,
+    };
+  }
+
+  // Replica hu19_metricas_servicio (migración D).
+  async metricasServicio(servicioId: string): Promise<MetricasAdmin | null> {
+    const r = [...this.reportes.values()].find((x) => x.servicioId === servicioId);
+    if (!r) return null;
+    const difs = [...this.diferencias.values()].filter((d) => d.reporteId === r.id);
+    const cuenta = (f: (d: (typeof difs)[number]) => boolean) => difs.filter(f).length;
+    const segundos = (a: Date | null, b: Date | null) => (a !== null && b !== null ? Math.round((a.getTime() - b.getTime()) / 1000) : null);
+    return {
+      segundosHastaRespuesta: segundos(r.respondidoAt, r.confirmadoAt),
+      segundosHastaResolucion: segundos(r.resueltoAt, r.escaladoAt),
+      diferencias: {
+        propuestasIa: cuenta((d) => d.origen === 'ia'),
+        confirmadas: cuenta((d) => d.estado === 'confirmada'),
+        corregidas: cuenta((d) => d.estado === 'corregida'),
+        descartadas: cuenta((d) => d.estado === 'descartada'),
+        agregadasAMano: cuenta((d) => d.estado === 'agregada_a_mano'),
+        preexistentes: cuenta((d) => d.categoria === 'preexistente'),
+        danosNuevos: cuenta((d) => d.categoria === 'dano_nuevo'),
+        alteracionesPintura: cuenta((d) => d.categoria === 'alteracion_pintura'),
+        marcadasPorCliente: cuenta((d) => d.marcaCliente),
+      },
     };
   }
 

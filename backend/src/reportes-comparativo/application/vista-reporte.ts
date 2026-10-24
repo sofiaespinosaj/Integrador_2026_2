@@ -5,7 +5,7 @@ import { ETIQUETAS_CATEGORIA, esVigente, type Categoria } from '../domain/clasif
 import { puedeVerElCliente } from '../domain/estados.js';
 import { plazoSinRespuestaVencido, LIMITES_COMPARATIVO } from '../domain/limites.js';
 import { explicarCobertura, explicarPorcentaje, resumirAuditado, type AnguloParaCalculo, type ResumenComparativo } from '../domain/porcentaje.js';
-import type { AnguloRegistro, DiferenciaRegistro, PreexistenteSugerido, ReporteRegistro } from './comparativos.repositorio.js';
+import type { AnguloRegistro, DiferenciaRegistro, MetricasAdmin, PreexistenteSugerido, ReporteRegistro } from './comparativos.repositorio.js';
 
 // HU19 · T33 — Las vistas del reporte comparativo POR ROL (design §5.1). Una sola función pura; el controlador no devuelve nunca una fila de la base.
 //  · CONDUCTOR: todo lo que audita, con la confianza solo como BANDA («baja/media/alta», provisional), nunca el número.
@@ -96,6 +96,8 @@ export interface VistaReporte {
   versionPrompt?: string | null;
   llamadas?: number;
   tokens?: number;
+  // Tiempos y conteos de la auditoría (hu19_metricas_servicio). Lo agrega el caso de uso de lectura; nunca el cliente ni el conductor.
+  metricas?: MetricasAdmin;
 }
 
 const iso = (d: Date | null): string | null => (d === null ? null : d.toISOString());

@@ -166,6 +166,25 @@ export interface SenalCobro {
   cobroHabilitado: boolean;
 }
 
+// Lo que el administrador ve ADEMÁS de la vista completa (hu19_metricas_servicio): tiempos y conteos, sin datos personales ni texto libre.
+export interface MetricasAdmin {
+  // Desde que el conductor confirmó hasta que el cliente respondió; nulo si aún no ocurre.
+  segundosHastaRespuesta: number | null;
+  // Desde que el reporte pasó a administración hasta que se resolvió; nulo si aún no ocurre.
+  segundosHastaResolucion: number | null;
+  diferencias: {
+    propuestasIa: number;
+    confirmadas: number;
+    corregidas: number;
+    descartadas: number;
+    agregadasAMano: number;
+    preexistentes: number;
+    danosNuevos: number;
+    alteracionesPintura: number;
+    marcadasPorCliente: number;
+  };
+}
+
 export interface DatosFinAnalisis {
   proveedor: string;
   modelo: string;
@@ -224,4 +243,6 @@ export abstract class ComparativosRepositorio {
   abstract resolverDesacuerdo(reporteId: string, adminId: string, motivo: string): Promise<ResultadoResolucion>;
   // La señal de cobro de un servicio (una fila siempre: sin reporte ⇒ «sin_reporte» y cobro deshabilitado).
   abstract obtenerSenalCobro(servicioId: string): Promise<SenalCobro>;
+  // Métricas del servicio para el administrador; nulo si no hay reporte.
+  abstract metricasServicio(servicioId: string): Promise<MetricasAdmin | null>;
 }

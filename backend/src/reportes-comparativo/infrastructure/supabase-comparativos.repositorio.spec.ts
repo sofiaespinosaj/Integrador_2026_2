@@ -180,6 +180,25 @@ describe('escrituras por funciones de la base', () => {
     expect(await codigo(falla('H1909').responderReporte(UUID_A, 'u', 'validar', null, []))).toBe('ANGULO_NO_CORRESPONDE');
   });
 
+  it('las métricas del administrador: hu19_metricas_servicio mapeada a camelCase; sin reporte, nulo; forma rara, 503', async () => {
+    const data = {
+      reporte_id: UUID_A, estado: 'resuelto_admin', segundos_hasta_respuesta: 600, segundos_hasta_resolucion: null,
+      diferencias: { propuestas_ia: 3, confirmadas: 1, corregidas: 1, descartadas: 1, agregadas_a_mano: 2, preexistentes: 1, danos_nuevos: 2, alteraciones_pintura: 1, marcadas_por_cliente: 1 },
+    };
+    const { r, llamadasRpc } = repo({ rpc: { hu19_metricas_servicio: { data } } });
+    expect(await r.metricasServicio(UUID_B)).toEqual({
+      segundosHastaRespuesta: 600,
+      segundosHastaResolucion: null,
+      diferencias: { propuestasIa: 3, confirmadas: 1, corregidas: 1, descartadas: 1, agregadasAMano: 2, preexistentes: 1, danosNuevos: 2, alteracionesPintura: 1, marcadasPorCliente: 1 },
+    });
+    expect(llamadasRpc[0]).toEqual({ funcion: 'hu19_metricas_servicio', parametros: { p_servicio_id: UUID_B } });
+    expect(await repo({ rpc: { hu19_metricas_servicio: { data: { reporte_id: null } } } }).r.metricasServicio(UUID_B)).toBeNull();
+    for (const mala of [null, 'x', { reporte_id: UUID_A }]) {
+      const e = await repo({ rpc: { hu19_metricas_servicio: { data: mala } } }).r.metricasServicio(UUID_B).catch((x: unknown) => x);
+      expect((e as ErrorComparativo).code).toBe('NO_DISPONIBLE');
+    }
+  });
+
   it('la señal de cobro: una fila de hu19_senal_cobro, con fechas como Date; sin reporte, «sin_reporte»', async () => {
     const fila = { servicio_id: UUID_A, reporte_estado: 'resuelto_admin', reporte_resuelto_at: '2026-10-26T10:00:00Z', vehiculo_entregado_at: '2026-10-26T11:00:00Z', entregado_por_rol: 'admin', entregado_por_bypass: true, cobro_habilitado: true };
     const { r, llamadasRpc } = repo({ rpc: { hu19_senal_cobro: { data: [fila] } } });

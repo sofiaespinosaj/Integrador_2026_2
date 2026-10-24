@@ -6,6 +6,8 @@
 --   1. Por reporte: modo (ia | manual) y motivo, porcentaje CRUDO de la IA vs. FINAL auditado, diferencias por estado, tasa de correcciones del conductor.
 --   2. Por día: reportes, % en modo manual, correcciones del conductor, confianza baja, desacuerdos (19-B) y tiempos de respuesta y de resolución (19-B).
 --   3. Cola de desacuerdos pendientes de resolver (19-B): cuánto llevan esperando (riesgo operativo R2: el conductor espera al administrador).
+--   4. Reportes confirmados que el cliente aún no responde (19-B): cuántas horas llevan sin respuesta (el silencio nunca valida; a las 24 h se avisa «sin respuesta»).
+--   5. Cómo responden los clientes (19-B): validan, validan con observaciones o no están de acuerdo, y cuántas diferencias señalan.
 -- «Tasa de correcciones del conductor» = diferencias de IA que el conductor corrigió, descartó o a las que agregó otra a mano, sobre las de IA.
 -- ============================================================
 
@@ -62,3 +64,23 @@ select r.id as reporte_id, r.servicio_id, r.escalado_at,
   from public.reportes_comparativos r
  where r.estado = 'con_desacuerdo'
  order by r.escalado_at;
+
+-- 4. Reportes confirmados que el cliente aún no responde (19-B) ----------------------------------------------------------------------------
+select r.id as reporte_id, r.servicio_id, r.confirmado_at,
+       round(extract(epoch from (now() - r.confirmado_at)) / 3600.0, 1) as horas_sin_respuesta,
+       (now() - r.confirmado_at) > interval '24 hours'                  as ya_sin_respuesta
+  from public.reportes_comparativos r
+ where r.estado = 'confirmado_conductor'
+ order by r.confirmado_at;
+
+-- 5. Cómo responden los clientes (19-B) ------------------------------------------------------------------------------------------------------
+select date_trunc('day', r.respondido_at)::date                                       as dia,
+       count(*) filter (where r.estado = 'validado_cliente' and not r.con_observaciones) as validan_sin_observaciones,
+       count(*) filter (where r.estado = 'validado_cliente' and r.con_observaciones)     as validan_con_observaciones,
+       count(*) filter (where r.estado in ('con_desacuerdo', 'resuelto_admin'))          as desacuerdos,
+       coalesce(sum((select count(*) from public.comparativo_diferencias d where d.reporte_id = r.id and d.marca_cliente)), 0) as diferencias_senaladas
+  from public.reportes_comparativos r
+ where r.respondido_at is not null
+ group by 1
+ order by 1 desc
+ limit 60;

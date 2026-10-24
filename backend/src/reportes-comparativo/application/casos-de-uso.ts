@@ -82,7 +82,13 @@ export class ObtenerReporteUseCase {
     const rol = actor.rol as RolVista;
     if (!reporteVisibleParaElRol(rol, reporte)) throw new ErrorComparativo('REPORTE_NO_ENCONTRADO');
     if (reporte.estado === 'generando' && rol !== 'cliente') this.cola.encolar(reporte.id);
-    return this.armarVista(rol, reporte);
+    const vista = await this.armarVista(rol, reporte);
+    // RH19-90: solo el administrador recibe las métricas del servicio (tiempos de respuesta y de resolución, y lo que hizo el conductor con lo que propuso la IA).
+    if (rol === 'admin') {
+      const metricas = await this.repositorio.metricasServicio(servicioId);
+      if (metricas !== null) vista.metricas = metricas;
+    }
+    return vista;
   }
 
   private async armarVista(rol: RolVista, reporte: ReporteRegistro): Promise<VistaReporte> {

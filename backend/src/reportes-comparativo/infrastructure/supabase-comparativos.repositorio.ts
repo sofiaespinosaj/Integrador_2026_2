@@ -13,6 +13,7 @@ import {
   type EstadoIaAngulo,
   type MarcaAngulo,
   type MarcaCliente,
+  type MetricasAdmin,
   type MotivoManual,
   type ParDeFotos,
   type PreexistenteSugerido,
@@ -436,6 +437,30 @@ export class SupabaseComparativosRepositorio extends ComparativosRepositorio {
       entregadoPorRol: textoONulo(fila.entregado_por_rol),
       entregadoPorBypass: typeof fila.entregado_por_bypass === 'boolean' ? fila.entregado_por_bypass : null,
       cobroHabilitado: fila.cobro_habilitado,
+    };
+  }
+
+  // hu19_metricas_servicio: un JSON; sin reporte trae `reporte_id: null`.
+  async metricasServicio(servicioId: string): Promise<MetricasAdmin | null> {
+    const data = await this.rpc('metricasServicio', 'hu19_metricas_servicio', { p_servicio_id: servicioId });
+    if (!esObjeto(data)) throw roto();
+    if (data.reporte_id === null) return null;
+    const d = data.diferencias;
+    if (!esObjeto(d)) throw roto();
+    return {
+      segundosHastaRespuesta: numeroONulo(data.segundos_hasta_respuesta),
+      segundosHastaResolucion: numeroONulo(data.segundos_hasta_resolucion),
+      diferencias: {
+        propuestasIa: numero(d.propuestas_ia),
+        confirmadas: numero(d.confirmadas),
+        corregidas: numero(d.corregidas),
+        descartadas: numero(d.descartadas),
+        agregadasAMano: numero(d.agregadas_a_mano),
+        preexistentes: numero(d.preexistentes),
+        danosNuevos: numero(d.danos_nuevos),
+        alteracionesPintura: numero(d.alteraciones_pintura),
+        marcadasPorCliente: numero(d.marcadas_por_cliente),
+      },
     };
   }
 
