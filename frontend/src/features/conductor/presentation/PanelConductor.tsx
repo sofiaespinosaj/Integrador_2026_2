@@ -75,6 +75,11 @@ export function PanelConductor() {
     else abrirModal('Inspección de Vehículo', MENSAJE_SIN_SERVICIO_PARA_INSPECCIONAR);
   };
 
+  // HU19: el reporte comparativo del servicio (con la inspección final cerrada).
+  const abrirReporteComparativo = () => {
+    if (servicioActivo) router.push(`/reporte-comparativo/${encodeURIComponent(servicioActivo.id)}` as Href);
+  };
+
   const abrirInspeccionFinal = () => {
     if (abriendoInspeccion.current) return;
     abriendoInspeccion.current = true;
@@ -258,6 +263,7 @@ export function PanelConductor() {
             }}
             onPressInspeccion={abrirInspeccion}
             onPressInspeccionFinal={abrirInspeccionFinal}
+            onPressReporteComparativo={abrirReporteComparativo}
             avanceInspeccion={avanceInspeccion}
             avanceFinal={
               servicioActivo?.estado === 'en_camino_regreso' ? { comprobacion: avanceFinal.comprobacion, avance: avanceFinal.avance } : null
@@ -280,12 +286,10 @@ export function PanelConductor() {
           {/* Módulo de Inspección & Reportes de IA */}
           <ModuloInspeccionIA
             onPressInspeccion={abrirInspeccion}
-            onPressReportes={() =>
-              abrirModal(
-                'Reportes de IA',
-                'Próximamente se implementará: Consulta de reportes comparativos y detección de daños por IA (HU19).',
-              )
-            }
+            onPressReportes={() => {
+              if (servicioActivo?.estado === 'en_camino_regreso' && avanceFinal.avance?.cerrada === true) abrirReporteComparativo();
+              else abrirModal('Reporte comparativo', 'El reporte comparativo (antes y después) está disponible cuando cierras la inspección final del servicio.');
+            }}
           />
         </View>
       </ScrollView>

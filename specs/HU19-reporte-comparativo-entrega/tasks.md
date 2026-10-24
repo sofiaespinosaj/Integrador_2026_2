@@ -127,7 +127,7 @@ Objetivo: poder **activar la IA pronto** en desarrollo y demostración. Todo con
 |---|---|---|---|---|---|---|
 | ✅ **T37** 🤖 | **Dominio, API y hooks** de `features/reporte-comparativo/` (tipos, errores, sondeo mientras `generando`, reglas puras de qué acciones permite cada estado). | Reglas puras por estado; mapeo de errores; el hook no sondea fuera de `generando`. | Verde. | §9, CA 24 | T34 | M |
 | ✅ **T38** 🤖 | **Pantalla del conductor** `app/reporte-comparativo/[servicioId].tsx` + componentes (par de fotos ampliables, diferencias con banda, confirmar/corregir/descartar/agregar/«igual», «Confirmar los N sin diferencias», advertencias, porcentaje provisional, avisos de T14). | Componentes por estado; textos sin `NaN/undefined/null`; táctiles ≥ 44 dp; ~320 dp y texto grande. | Verde; sin lint nuevo. | RH19-28, 35, 36, 39, CA 24 | T37, T14 | L |
-| **T39** 🤖 | **Entrada desde el panel y la tarjeta:** reemplazar el modal «Próximamente… (HU19)» de `PanelConductor.tsx:286` y abrir el reporte tras cerrar la final (cambio mínimo; **aviso 7**). Registrar la ruta en `app/_layout.tsx`. | Pruebas de las reglas de la tarjeta; la prueba existente del panel sigue verde **sin editarla** o se ajusta solo el mínimo y se documenta. | Verde. | §9 | T38 | M |
+| ✅ **T39** 🤖 | **Entrada desde el panel y la tarjeta:** reemplazar el modal «Próximamente… (HU19)» de `PanelConductor.tsx:286` y abrir el reporte tras cerrar la final (cambio mínimo; **aviso 7**). Registrar la ruta en `app/_layout.tsx`. | Pruebas de las reglas de la tarjeta; la prueba existente del panel sigue verde **sin editarla** o se ajusta solo el mínimo y se documenta. | Verde. | §9 | T38 | M |
 
 ## F7 · Integración 19-A (no la ejecuta Claude)
 

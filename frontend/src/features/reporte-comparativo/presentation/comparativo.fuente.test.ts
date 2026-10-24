@@ -67,3 +67,21 @@ describe('pantalla del conductor', () => {
     expect(codigo).toMatch(/vista\.modo === 'ia'[^]{0,80}AVISO_IA_CONDUCTOR/);
   });
 });
+
+describe('T39: entrada desde el panel del conductor', () => {
+  const panel = sinComentarios(leer('../../conductor/presentation/PanelConductor.tsx'));
+  const tarjeta = sinComentarios(leer('../../conductor/presentation/ModuloServiciosAsignados.tsx'));
+  const layout = sinComentarios(leer('../../../app/_layout.tsx'));
+
+  it('ya no queda el modal «Próximamente… (HU19)»; el botón abre el reporte solo con la inspección final cerrada', () => {
+    expect(panel).not.toMatch(/\(HU19\)/);
+    expect(panel).toContain('/reporte-comparativo/${encodeURIComponent(servicioActivo.id)}');
+    expect(panel).toMatch(/en_camino_regreso' && avanceFinal\.avance\?\.cerrada === true/);
+  });
+
+  it('la tarjeta lleva al reporte comparativo con su propio destino, y la ruta está registrada', () => {
+    expect(tarjeta).toContain("accion.destino === 'reporte_comparativo'");
+    expect(tarjeta).toContain('onPressReporteComparativo');
+    expect(layout).toContain('reporte-comparativo/[servicioId]');
+  });
+});
