@@ -6,6 +6,7 @@ import { CrearReporteUseCase, ObtenerReporteUseCase } from './application/casos-
 import { ResolverDesacuerdoUseCase, ResponderReporteUseCase } from './application/casos-de-uso-validacion.js';
 import { DecisionIaPorServicio } from './application/decision-ia-por-servicio.js';
 import { NotificadorComparativo } from './application/notificador-comparativo.js';
+import { ObtenerEstadoReporteUseCase, SenalCobroHu19, SenalCobroSql } from './application/senal-cobro.js';
 import { ColaComparativos, ProcesadorComparativos } from './application/procesador-comparativos.service.js';
 import { BarridoComparativos } from './infrastructure/barrido-comparativos.js';
 import { ComparadorCompatibleOpenAi } from './infrastructure/comparador.compatible-openai.js';
@@ -31,6 +32,8 @@ describe('HU19 · el módulo se arma (inyección de dependencias)', () => {
     expect(m.get(ObtenerReporteUseCase)).toBeInstanceOf(ObtenerReporteUseCase);
     expect(m.get(BarridoComparativos)).toBeInstanceOf(BarridoComparativos);
     expect(m.get(ResponderReporteUseCase)).toBeInstanceOf(ResponderReporteUseCase);
+    expect(m.get(SenalCobroHu19)).toBeInstanceOf(SenalCobroSql);
+    expect(m.get(ObtenerEstadoReporteUseCase)).toBeInstanceOf(ObtenerEstadoReporteUseCase);
     expect(m.get(ResolverDesacuerdoUseCase)).toBeInstanceOf(ResolverDesacuerdoUseCase);
     expect(m.get(NotificadorComparativo)).toBeInstanceOf(SupabaseNotificadorComparativo);
     expect(m.get(ColaComparativos)).toBe(m.get(ProcesadorComparativos));

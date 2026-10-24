@@ -15,6 +15,7 @@ import {
   type ResultadoAuditoria,
   type ResultadoConfirmacion,
   type ResultadoCreacion,
+  type SenalCobro,
   type ResultadoRespuesta,
   type ResultadoResolucion,
   type ResultadoReclamo,
@@ -72,6 +73,8 @@ export class RepositorioComparativosEnMemoria extends ComparativosRepositorio {
   private secuencia = 0;
   // Usuarios que existen en la tabla de administradores (para hu19_resolver_desacuerdo).
   private readonly administradores = new Set<string>();
+  // Última entrada a «vehiculo_entregado» del historial de cada servicio (rol y si llevó motivo).
+  private readonly entregas = new Map<string, { rol: string | null; conMotivo: boolean; at: Date }>();
   // Para comprobar que ninguna operación de lectura creó nada (la lectura no crea el reporte).
   readonly llamadasDeCreacion: string[] = [];
 
@@ -108,6 +111,12 @@ export class RepositorioComparativosEnMemoria extends ComparativosRepositorio {
 
   sembrarAdministrador(userId: string): void {
     this.administradores.add(userId);
+  }
+
+  // El servicio pasa a «vehiculo_entregado» y queda su entrada en el historial (como lo hace el motor de estados de HU09).
+  registrarEntrega(servicioId: string, quien: { rol: string | null; conMotivo?: boolean }): void {
+    this.moverServicio(servicioId, 'vehiculo_entregado');
+    this.entregas.set(servicioId, { rol: quien.rol, conMotivo: quien.conMotivo === true, at: this.ahora() });
   }
 
   // Cambia el estado del servicio de prueba (p. ej. a vehiculo_entregado).
@@ -489,6 +498,23 @@ export class RepositorioComparativosEnMemoria extends ComparativosRepositorio {
     r.respondidoAt = this.ahora();
     if (decision === 'desacuerdo') r.escaladoAt = r.respondidoAt;
     return { estado: r.estado, repetida: false, conObservaciones: r.conObservaciones, marcas: destino.length };
+  }
+
+  // Replica hu19_senal_cobro (migración D).
+  async obtenerSenalCobro(servicioId: string): Promise<SenalCobro> {
+    const r = [...this.reportes.values()].find((x) => x.servicioId === servicioId);
+    const servicio = this.servicios.get(servicioId);
+    const entrega = this.entregas.get(servicioId);
+    const entregado = servicio !== undefined && (servicio.semilla.estado === 'vehiculo_entregado' || servicio.semilla.estado === 'servicio_finalizado');
+    return {
+      servicioId,
+      reporteEstado: r ? r.estado : 'sin_reporte',
+      reporteResueltoAt: r ? (r.estado === 'validado_cliente' ? r.respondidoAt : r.estado === 'resuelto_admin' ? r.resueltoAt : null) : null,
+      vehiculoEntregadoAt: entrega ? entrega.at : null,
+      entregadoPorRol: entrega ? entrega.rol : null,
+      entregadoPorBypass: entrega ? entrega.rol === 'admin' && entrega.conMotivo : null,
+      cobroHabilitado: r !== undefined && (r.estado === 'validado_cliente' || r.estado === 'resuelto_admin') && entregado && entrega !== undefined,
+    };
   }
 
   // Replica hu19_resolver_desacuerdo (migración D).

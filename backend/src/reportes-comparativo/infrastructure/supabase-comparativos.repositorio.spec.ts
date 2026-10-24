@@ -180,6 +180,27 @@ describe('escrituras por funciones de la base', () => {
     expect(await codigo(falla('H1909').responderReporte(UUID_A, 'u', 'validar', null, []))).toBe('ANGULO_NO_CORRESPONDE');
   });
 
+  it('la señal de cobro: una fila de hu19_senal_cobro, con fechas como Date; sin reporte, «sin_reporte»', async () => {
+    const fila = { servicio_id: UUID_A, reporte_estado: 'resuelto_admin', reporte_resuelto_at: '2026-10-26T10:00:00Z', vehiculo_entregado_at: '2026-10-26T11:00:00Z', entregado_por_rol: 'admin', entregado_por_bypass: true, cobro_habilitado: true };
+    const { r, llamadasRpc } = repo({ rpc: { hu19_senal_cobro: { data: [fila] } } });
+    expect(await r.obtenerSenalCobro(UUID_A)).toEqual({
+      servicioId: UUID_A, reporteEstado: 'resuelto_admin', reporteResueltoAt: new Date('2026-10-26T10:00:00Z'), vehiculoEntregadoAt: new Date('2026-10-26T11:00:00Z'),
+      entregadoPorRol: 'admin', entregadoPorBypass: true, cobroHabilitado: true,
+    });
+    expect(llamadasRpc[0]).toEqual({ funcion: 'hu19_senal_cobro', parametros: { p_servicio_id: UUID_A } });
+    const sin = repo({ rpc: { hu19_senal_cobro: { data: [{ servicio_id: UUID_A, reporte_estado: 'sin_reporte', reporte_resuelto_at: null, vehiculo_entregado_at: null, entregado_por_rol: null, entregado_por_bypass: null, cobro_habilitado: false }] } } }).r;
+    expect(await sin.obtenerSenalCobro(UUID_A)).toEqual({
+      servicioId: UUID_A, reporteEstado: 'sin_reporte', reporteResueltoAt: null, vehiculoEntregadoAt: null, entregadoPorRol: null, entregadoPorBypass: null, cobroHabilitado: false,
+    });
+  });
+
+  it('una señal con forma rara (sin filas, estado inventado, cobro no booleano) es 503', async () => {
+    for (const data of [[], null, [{ reporte_estado: 'inventado', cobro_habilitado: false }], [{ reporte_estado: 'sin_reporte', cobro_habilitado: 'sí' }]]) {
+      const e = await repo({ rpc: { hu19_senal_cobro: { data } } }).r.obtenerSenalCobro(UUID_A).catch((x: unknown) => x);
+      expect((e as ErrorComparativo).code).toBe('NO_DISPONIBLE');
+    }
+  });
+
   it('una confirmación repetida no trae el detalle', async () => {
     const { r } = repo({ rpc: { hu19_confirmar_reporte: { data: { estado: 'confirmado_conductor', repetida: true, porcentaje: 90 } } } });
     expect(await r.confirmarReporte(UUID_A, 'u1')).toEqual({ repetida: true, porcentaje: 90 });

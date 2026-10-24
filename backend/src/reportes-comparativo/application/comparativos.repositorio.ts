@@ -151,6 +151,21 @@ export interface ResultadoResolucion {
   repetida: boolean;
 }
 
+// La fila de `hu19_senal_cobro` (contrato con HU21, design §12).
+export interface SenalCobro {
+  servicioId: string;
+  reporteEstado: EstadoComparativo | 'sin_reporte';
+  // validado → cuándo respondió el cliente; resuelto → cuándo resolvió el administrador; nulo si no aplica.
+  reporteResueltoAt: Date | null;
+  // Última entrada a «vehiculo_entregado» en el historial; nulo si no hay.
+  vehiculoEntregadoAt: Date | null;
+  entregadoPorRol: string | null;
+  // true si entregó el administrador con motivo (bypass del candado); nulo si no hay entrega.
+  entregadoPorBypass: boolean | null;
+  // ESTRICTO: reporte validado o resuelto Y vehículo entregado.
+  cobroHabilitado: boolean;
+}
+
 export interface DatosFinAnalisis {
   proveedor: string;
   modelo: string;
@@ -207,4 +222,6 @@ export abstract class ComparativosRepositorio {
     marcas: readonly MarcaCliente[],
   ): Promise<ResultadoRespuesta>;
   abstract resolverDesacuerdo(reporteId: string, adminId: string, motivo: string): Promise<ResultadoResolucion>;
+  // La señal de cobro de un servicio (una fila siempre: sin reporte ⇒ «sin_reporte» y cobro deshabilitado).
+  abstract obtenerSenalCobro(servicioId: string): Promise<SenalCobro>;
 }

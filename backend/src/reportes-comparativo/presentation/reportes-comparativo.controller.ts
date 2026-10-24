@@ -16,6 +16,7 @@ import {
   ObtenerUrlFotoUseCase,
 } from '../application/casos-de-uso.js';
 import { ResolverDesacuerdoUseCase, ResponderReporteUseCase } from '../application/casos-de-uso-validacion.js';
+import { ObtenerEstadoReporteUseCase } from '../application/senal-cobro.js';
 import { LimitadorComparativos } from '../infrastructure/limitador-comparativos.js';
 import { AgregarDiferenciaDto } from './dto/agregar-diferencia.dto.js';
 import { AuditarDiferenciaDto } from './dto/auditar-diferencia.dto.js';
@@ -52,6 +53,7 @@ export class ReportesComparativoController {
     private readonly obtenerUrlFoto: ObtenerUrlFotoUseCase,
     private readonly responderReporte: ResponderReporteUseCase,
     private readonly resolverDesacuerdo: ResolverDesacuerdoUseCase,
+    private readonly obtenerEstado: ObtenerEstadoReporteUseCase,
     private readonly limitador: LimitadorComparativos,
   ) {}
 
@@ -72,6 +74,14 @@ export class ReportesComparativoController {
   obtener(@CurrentUser() user: AuthUser, @Param('id', idValido) id: string) {
     this.limitador.exigir(user.id, 'lectura');
     return this.obtenerReporte.execute(actorDe(user), id);
+  }
+
+  // Lo justo para pintar pantallas y para el contrato con HU21: { estado, cobroHabilitado, entregadoPorBypass, validadoAt }. Sin datos del reporte; nunca lo crea.
+  @Get('estado')
+  @Roles(...TODOS)
+  estado(@CurrentUser() user: AuthUser, @Param('id', idValido) id: string) {
+    this.limitador.exigir(user.id, 'lectura');
+    return this.obtenerEstado.execute(actorDe(user), id);
   }
 
   @Patch('diferencias/:diferenciaId')

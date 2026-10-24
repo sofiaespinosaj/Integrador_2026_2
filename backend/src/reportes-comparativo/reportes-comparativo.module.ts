@@ -20,6 +20,7 @@ import { ComparativosRepositorio } from './application/comparativos.repositorio.
 import { DecisionIaPorServicio } from './application/decision-ia-por-servicio.js';
 import { NotificadorComparativo } from './application/notificador-comparativo.js';
 import { ColaComparativos, ProcesadorComparativos } from './application/procesador-comparativos.service.js';
+import { ObtenerEstadoReporteUseCase, SenalCobroHu19, SenalCobroSql } from './application/senal-cobro.js';
 import { VERSION_PROMPT_COMPARATIVO } from './domain/prompt-comparativo.js';
 import { BarridoComparativos } from './infrastructure/barrido-comparativos.js';
 import { ConfiguracionComparativoToken, VARIABLES_COMPARATIVO, crearConfiguracionComparativo } from './infrastructure/configuracion-comparativo.js';
@@ -80,9 +81,12 @@ import { ReportesComparativoController } from './presentation/reportes-comparati
     { provide: MarcarSinDiferenciasUseCase, useFactory: (repo: ComparativosRepositorio) => new MarcarSinDiferenciasUseCase(repo), inject: [ComparativosRepositorio] },
     { provide: ConfirmarReporteUseCase, useFactory: (repo: ComparativosRepositorio, n: NotificadorComparativo) => new ConfirmarReporteUseCase(repo, n), inject: [ComparativosRepositorio, NotificadorComparativo] },
     { provide: ResponderReporteUseCase, useFactory: (repo: ComparativosRepositorio, n: NotificadorComparativo) => new ResponderReporteUseCase(repo, n), inject: [ComparativosRepositorio, NotificadorComparativo] },
+    { provide: ObtenerEstadoReporteUseCase, useFactory: (repo: ComparativosRepositorio) => new ObtenerEstadoReporteUseCase(repo), inject: [ComparativosRepositorio] },
+    // Contrato con HU21 (pago): la señal de cobro, para que Natalia la inyecte sin importar el repositorio.
+    { provide: SenalCobroHu19, useFactory: (repo: ComparativosRepositorio) => new SenalCobroSql(repo), inject: [ComparativosRepositorio] },
     { provide: ResolverDesacuerdoUseCase, useFactory: (repo: ComparativosRepositorio, n: NotificadorComparativo) => new ResolverDesacuerdoUseCase(repo, n), inject: [ComparativosRepositorio, NotificadorComparativo] },
   ],
-  // 19-B exportará la precondición del candado de entrega y la señal de cobro para HU21.
-  exports: [],
+  // 19-B exporta la señal de cobro para HU21 (la precondición del candado de entrega se agrega en T55).
+  exports: [SenalCobroHu19],
 })
 export class ReportesComparativoModule {}

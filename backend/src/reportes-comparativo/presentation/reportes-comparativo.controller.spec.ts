@@ -20,11 +20,12 @@ function armar(creado: boolean) {
     url: { execute: vi.fn().mockResolvedValue('f') },
     responder: { execute: vi.fn().mockResolvedValue('g') },
     resolver: { execute: vi.fn().mockResolvedValue('h') },
+    estado: { execute: vi.fn().mockResolvedValue('i') },
   };
   const limitador = { exigir: vi.fn() };
   const c = new ReportesComparativoController(
     casos.crear as never, casos.obtener as never, casos.auditar as never, casos.agregar as never, casos.marcar as never,
-    casos.sinDif as never, casos.confirmar as never, casos.url as never, casos.responder as never, casos.resolver as never, limitador as unknown as LimitadorComparativos,
+    casos.sinDif as never, casos.confirmar as never, casos.url as never, casos.responder as never, casos.resolver as never, casos.estado as never, limitador as unknown as LimitadorComparativos,
   );
   const res = { status: vi.fn() };
   return { c, casos, limitador, res };
@@ -67,9 +68,10 @@ describe('HU19 · controlador del reporte comparativo', () => {
     await c.url(user, 's1', 'f1');
     await c.responder(user, 's1', { decision: 'validar' });
     await c.resolver(user, 's1', { motivo: 'motivo suficiente' });
+    await c.estado(user, 's1');
     expect(orden).toEqual([
       'limite:lectura', 'caso', 'limite:escritura', 'caso', 'limite:escritura', 'caso', 'limite:escritura', 'caso',
-      'limite:escritura', 'caso', 'limite:escritura', 'caso', 'limite:fotos', 'caso', 'limite:escritura', 'caso', 'limite:escritura', 'caso',
+      'limite:escritura', 'caso', 'limite:escritura', 'caso', 'limite:fotos', 'caso', 'limite:escritura', 'caso', 'limite:escritura', 'caso', 'limite:lectura', 'caso',
     ]);
   });
 
@@ -80,6 +82,13 @@ describe('HU19 · controlador del reporte comparativo', () => {
     });
     await expect(async () => c.confirmar(user, 's1')).rejects.toThrow('429');
     expect(casos.confirmar.execute).not.toHaveBeenCalled();
+  });
+
+  it('GET /estado pasa el actor del token y el servicio, y NUNCA crea el reporte', async () => {
+    const { c, casos } = armar(true);
+    await c.estado({ id: 'u9', role: 'cliente' } as AuthUser, 's1');
+    expect(casos.estado.execute).toHaveBeenCalledWith({ rol: 'cliente', userId: 'u9' }, 's1');
+    expect(casos.crear.execute).not.toHaveBeenCalled();
   });
 
   it('responder y resolver pasan el actor del token, el servicio de la ruta y el cuerpo tal cual (los valida el caso de uso)', async () => {
@@ -102,8 +111,8 @@ describe('HU19 · el controlador cumple las reglas de seguridad (lectura de cód
   const codigo = fuente.replace(/\/\/.*$/gm, '');
   const rutas = codigo.split(/\n  @(?=Get\(|Post\(|Patch\()/).slice(1);
 
-  it('hay diez rutas', () => {
-    expect(rutas).toHaveLength(10);
+  it('hay once rutas', () => {
+    expect(rutas).toHaveLength(11);
   });
 
   it('todas aceptan los tres roles (el caso de uso decide 404/403/409) y pasan por el límite', () => {

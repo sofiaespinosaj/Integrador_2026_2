@@ -20,6 +20,7 @@ import {
   type ResultadoAuditoria,
   type ResultadoConfirmacion,
   type ResultadoCreacion,
+  type SenalCobro,
   type ResultadoRespuesta,
   type ResultadoResolucion,
   type ResultadoReclamo,
@@ -417,6 +418,24 @@ export class SupabaseComparativosRepositorio extends ComparativosRepositorio {
       repetida: data.repetida,
       conObservaciones: typeof data.con_observaciones === 'boolean' ? data.con_observaciones : null,
       marcas: data.repetida ? 0 : numero(data.marcas),
+    };
+  }
+
+  // hu19_senal_cobro: la función devuelve UNA fila (una tabla de una fila). Sin reporte o con un servicio inexistente, «sin_reporte».
+  async obtenerSenalCobro(servicioId: string): Promise<SenalCobro> {
+    const data = await this.rpc('obtenerSenalCobro', 'hu19_senal_cobro', { p_servicio_id: servicioId });
+    const fila: unknown = Array.isArray(data) ? data[0] : data;
+    if (!esObjeto(fila) || typeof fila.cobro_habilitado !== 'boolean') throw roto();
+    const estado = fila.reporte_estado;
+    if (estado !== 'sin_reporte' && !esEstadoComparativo(estado)) throw roto();
+    return {
+      servicioId,
+      reporteEstado: estado,
+      reporteResueltoAt: fechaONula(fila.reporte_resuelto_at),
+      vehiculoEntregadoAt: fechaONula(fila.vehiculo_entregado_at),
+      entregadoPorRol: textoONulo(fila.entregado_por_rol),
+      entregadoPorBypass: typeof fila.entregado_por_bypass === 'boolean' ? fila.entregado_por_bypass : null,
+      cobroHabilitado: fila.cobro_habilitado,
     };
   }
 
