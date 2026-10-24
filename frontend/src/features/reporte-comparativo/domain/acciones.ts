@@ -29,7 +29,7 @@ export const MENSAJE_RESUELTO = 'Administración resolvió el caso.';
 export const MENSAJE_ANALISIS_PARCIAL = 'El análisis automático quedó incompleto: revisa también los ángulos que no se analizaron.';
 
 const TEXTO_MODO_MANUAL: Readonly<Record<MotivoManual, string>> = Object.freeze({
-  ia_apagada: 'Esta comparación se hace a mano, sin análisis automático.',
+  ia_apagada: 'Reporte manual. El análisis automático no está disponible para este servicio. Marca cada ángulo como «igual» o registra la diferencia que veas.',
   fallo_proveedor: 'El análisis automático no estuvo disponible: compara las fotos a mano.',
   tiempo_agotado: 'El análisis automático tardó demasiado: compara las fotos a mano.',
   tope_excedido: 'Se alcanzó el límite del análisis automático: compara las fotos a mano.',

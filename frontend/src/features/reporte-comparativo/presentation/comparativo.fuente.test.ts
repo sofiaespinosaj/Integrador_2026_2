@@ -1,0 +1,69 @@
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+
+// HU19 · T38 · RH19-28. Contrato de fuente de la pantalla del conductor: usa el tema, los botones son táctiles (≥ 44 dp), el texto accesible empieza por el visible y
+// nada técnico ni del teléfono llega a la vista. No hay librería de pruebas de componentes: se lee el código.
+const leer = (relativa: string) => readFileSync(new URL(relativa, import.meta.url), 'utf8');
+const sinComentarios = (codigo: string) => codigo.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\{\/\*[\s\S]*?\*\/\}/g, '').replace(/^\s*\/\/.*$/gm, '').replace(/\s\/\/.*$/gm, '');
+
+const ARCHIVOS = [
+  ['FotoDelPar', './FotoDelPar.tsx'],
+  ['FilaDiferencia', './FilaDiferencia.tsx'],
+  ['FormularioDiferencia', './FormularioDiferencia.tsx'],
+  ['TarjetaAngulo', './TarjetaAngulo.tsx'],
+  ['pantalla', '../../../app/reporte-comparativo/[servicioId].tsx'],
+] as const;
+
+describe.each(ARCHIVOS)('%s', (_nombre, ruta) => {
+  const codigo = sinComentarios(leer(ruta));
+
+  it('usa el tema: sin colores ni tamaños de letra sueltos', () => {
+    expect(codigo).not.toMatch(/#[0-9a-fA-F]{3,8}\b|fontSize\s*:|rgba?\(/);
+  });
+
+  it('no usa el reloj del teléfono, la consola ni guarda nada en el teléfono', () => {
+    expect(codigo).not.toMatch(/Date\.now\s*\(|new\s+Date\s*\(|console\.(log|warn|error|info)\s*\(|AsyncStorage|SecureStore|localStorage/);
+  });
+
+  it('no muestra valores técnicos', () => {
+    expect(codigo).not.toMatch(/JSON\.stringify|\.stack\b|\.confianza\b/);
+  });
+
+  it('no dice «fotos finales» fuera de la inspección final (CA-25)', () => {
+    expect(codigo).not.toMatch(/fotos finales/i);
+  });
+});
+
+describe('FilaDiferencia', () => {
+  const codigo = sinComentarios(leer('./FilaDiferencia.tsx'));
+  it('botones de al menos 44 dp con etiqueta accesible, y la etiqueta del bloque de texto viene del dominio', () => {
+    expect(codigo).toMatch(/boton:\s*\{[^}]*minHeight:\s*44/);
+    expect(codigo).toContain('accessibilityRole="button"');
+    expect(codigo).toContain('etiquetaAccesibleDiferencia(');
+  });
+  it('la banda baja se distingue con ícono y texto, y solo se pinta la banda (nunca la confianza)', () => {
+    expect(codigo).toContain('alert-circle-outline');
+    expect(codigo).toContain('d.textoBanda');
+  });
+});
+
+describe('FotoDelPar', () => {
+  const codigo = sinComentarios(leer('./FotoDelPar.tsx'));
+  it('pide la URL firmada por id y ofrece verla en grande', () => {
+    expect(codigo).toContain('useUrlFotoComparativo(');
+    expect(codigo).toContain('VisorFoto');
+    expect(codigo).toMatch(/accessibilityLabel=\{`Ver en grande/);
+  });
+});
+
+describe('pantalla del conductor', () => {
+  const codigo = sinComentarios(leer('../../../app/reporte-comparativo/[servicioId].tsx'));
+  it('decide los botones con el dominio y confirma antes de lo irreversible', () => {
+    expect(codigo).toContain('accionesComparativo(vista)');
+    expect(codigo).toMatch(/Alert\.alert\('Confirmar el reporte'/);
+    expect(codigo).toContain('textoPorcentaje(');
+  });
+  it('el aviso de la IA solo sale cuando el modo es IA', () => {
+    expect(codigo).toMatch(/vista\.modo === 'ia'[^]{0,80}AVISO_IA_CONDUCTOR/);
+  });
+});
