@@ -15,15 +15,19 @@ Se registra **antes de tocar código** (T01, T02, T05) y se actualiza al empezar
 
 Coincide con el diagnóstico (§14). Nota: corridas en paralelo dieron timeouts falsos de 5 s; por eso la regla S.
 
-## T02 · Baseline de integración (👤 Sofía) — pendiente
+## T02 · Baseline de integración (👤 Sofía, 2026-10-23, con A, B, B2 y C de HU19 ya aplicadas)
 
-| Suite | Resultado | Fecha |
-|---|---|---|
-| Variables del contenedor (`printenv DANOS_IA_ACTIVA VISION_ACTIVA COMPARATIVO_IA_ACTIVA`) | _pendiente_ | |
-| `npm run test:hu13` | _pendiente_ | |
-| `npm run test:hu15` | _pendiente_ | |
-| `npm run test:hu18` | _pendiente_ (referencia: 61/61, commit `fabc21b`) | |
-| `npm run test:hu33` | _pendiente_ (referencia: 107/107) | |
+| Suite | Resultado |
+|---|---|
+| `npm run test:hu13 -- --prueba-en-seco` | PASS 25/25 |
+| `npm run test:hu13 -- --confirmo` | **PASS 62/62** |
+| `npm run test:hu15 -- --prueba-en-seco` | PASS 26/26 |
+| `npm run test:hu15 -- --confirmo --con-eliminacion` | **PASS 53/53**, 1 omitida (no cuenta como aprobada) |
+| `npm run test:hu18 -- --prueba-en-seco` | PASS 27/27 |
+| `npm run test:hu18 -- --confirmo` | **PASS 56/56** (sin `--con-eliminacion`; la referencia anterior de 61/61 incluía la eliminación de cuentas) |
+| `npm run test:hu33` | **PASS 107/107** |
+
+Lectura: HU13, HU15, HU18 y HU33 siguen en verde con las tablas y funciones de HU19 presentes y con `anonimizar_cuenta` ya en su versión de la migración C (md5 `fc42536a878f76cf4f600656282f1131`): la eliminación de cuentas de HU15 y HU33 sigue funcionando. Pendiente de anotar: la salida de `printenv DANOS_IA_ACTIVA VISION_ACTIVA COMPARATIVO_IA_ACTIVA` dentro del contenedor, y qué comprobación omitió HU15.
 
 ## T05 · Marcas de tiempo de las migraciones (2026-10-23)
 
