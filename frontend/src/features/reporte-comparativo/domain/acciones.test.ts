@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { accionesComparativo, angulosSinDiferencias, intervaloDeConsultaMs, textoPorcentaje } from './acciones';
+import { accionesComparativo, angulosSinDiferencias, botonDeMarca, intervaloDeConsultaMs, textoPorcentaje } from './acciones';
 import type { VistaAnguloComparativo, VistaComparativo, VistaDiferenciaComparativa } from './tipos';
 
 // HU19 · T37 · RH19-28, RH19-35, RH19-36, CA 24. Qué permite la pantalla del conductor según el estado: reglas puras (el servidor sigue siendo la autoridad;
@@ -101,6 +101,27 @@ describe('angulosSinDiferencias', () => {
   it('cuenta solo comparables pendientes sin diferencias vigentes ni propuestas', () => {
     const angulos = [ang('pendiente'), ang('pendiente', [dif('confirmada')], 'comparable', 'a2'), ang('pendiente', [dif('propuesta')], 'comparable', 'a3'), ang('igual', [], 'comparable', 'a4'), ang('pendiente', [], 'no_comparable', 'a5')];
     expect(angulosSinDiferencias(angulos)).toBe(1);
+  });
+});
+
+describe('botonDeMarca: qué botón de marca muestra un ángulo comparable', () => {
+  it('«igual» → «quitar»; el botón NO desaparece tras quitarlo: pendiente sin diferencias abiertas → «marcar»', () => {
+    expect(botonDeMarca(ang('igual'))).toBe('quitar');
+    expect(botonDeMarca(ang('pendiente'))).toBe('marcar');
+  });
+
+  it('pendiente con solo diferencias descartadas → «marcar»; con una abierta o vigente → ninguno', () => {
+    expect(botonDeMarca(ang('pendiente', [dif('descartada')]))).toBe('marcar');
+    for (const estado of ['propuesta', 'confirmada', 'corregida', 'agregada_a_mano'] as const) expect(botonDeMarca(ang('pendiente', [dif(estado)]))).toBeNull();
+  });
+
+  it('«con diferencias» no se marca ni se quita a mano → ninguno; un ángulo no comparable tampoco tiene botón', () => {
+    expect(botonDeMarca(ang('con_diferencias', [dif('confirmada')]))).toBeNull();
+    expect(botonDeMarca(ang('pendiente', [], 'no_comparable'))).toBeNull();
+  });
+
+  it('pasar por cada marca nunca deja a un ángulo comparable sin diferencias sin botón', () => {
+    for (const marca of ['pendiente', 'igual'] as const) expect(botonDeMarca(ang(marca))).not.toBeNull();
   });
 });
 

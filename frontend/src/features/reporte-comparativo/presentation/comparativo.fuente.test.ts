@@ -71,6 +71,12 @@ describe('el «ocupado» es por objetivo (no un solo estado para toda la pantall
     expect(tarjeta).not.toMatch(/ocupado[^A-Za-z]/);
   });
 
+  it('los botones de marca llevan su propia key y salen de botonDeMarca (el botón no puede desaparecer al alternar)', () => {
+    expect(tarjeta).toContain('botonDeMarca(angulo)');
+    expect(tarjeta).toContain('key="quitar-marca"');
+    expect(tarjeta).toContain('key="poner-marca"');
+  });
+
   it('en la fila, solo el botón tocado se anuncia «ocupado» y los táctiles siguen siendo de 44 dp', () => {
     expect(fila).toContain('busy: enCurso');
     expect(fila).toContain('enCurso={cargando(');

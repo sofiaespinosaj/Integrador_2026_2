@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { Boton } from '@/core/ui/Boton';
 import { colores, radio, tipografia } from '@/core/ui/tema';
+import { botonDeMarca } from '../domain/acciones';
 import { textoDelAngulo, textoMarca } from '../domain/textos';
 import type { EntradaAuditoria, PreexistenteSugerido, VistaAnguloComparativo } from '../domain/tipos';
 import { FilaDiferencia } from './FilaDiferencia';
@@ -29,7 +30,7 @@ export function TarjetaAngulo({ servicioId, angulo, auditable, ocupadoAngulo, oc
   const [marcando, setMarcando] = useState(false);
   const motivo = textoDelAngulo(angulo);
   const hayPar = angulo.fotoInicialId !== undefined && angulo.fotoFinalId !== undefined;
-  const sinAbiertas = !angulo.diferencias.some((d) => d.estado !== 'descartada');
+  const botonMarca = botonDeMarca(angulo);
   const preexistentes: readonly PreexistenteSugerido[] = angulo.preexistentesSugeridos;
 
   return (
@@ -63,10 +64,11 @@ export function TarjetaAngulo({ servicioId, angulo, auditable, ocupadoAngulo, oc
 
       {motivo === null && auditable ? (
         <View style={styles.acciones}>
-          {angulo.marca === 'igual' ? (
-            <Boton texto="Quitar «sin diferencias»" variante="secundario" icono="undo" onPress={() => { setMarcando(true); onMarcar('pendiente'); }} deshabilitado={ocupadoAngulo} cargando={ocupadoAngulo && marcando} />
-          ) : angulo.marca === 'pendiente' && sinAbiertas ? (
-            <Boton texto="Sin diferencias en este ángulo" icono="check" onPress={() => { setMarcando(true); onMarcar('igual'); }} deshabilitado={ocupadoAngulo} cargando={ocupadoAngulo && marcando} />
+          {/* Cada botón lleva su propia key: al pasar de uno a otro React monta un botón NUEVO (en Android el mismo botón cambiando de estilo llegó a quedarse invisible). */}
+          {botonMarca === 'quitar' ? (
+            <Boton key="quitar-marca" texto="Quitar «sin diferencias»" variante="secundario" icono="undo" onPress={() => { setMarcando(true); onMarcar('pendiente'); }} deshabilitado={ocupadoAngulo} cargando={ocupadoAngulo && marcando} />
+          ) : botonMarca === 'marcar' ? (
+            <Boton key="poner-marca" texto="Sin diferencias en este ángulo" icono="check" onPress={() => { setMarcando(true); onMarcar('igual'); }} deshabilitado={ocupadoAngulo} cargando={ocupadoAngulo && marcando} />
           ) : null}
           <Boton texto="Agregar diferencia" variante="secundario" icono="plus-circle-outline" onPress={() => { setMarcando(false); onAgregar(); }} deshabilitado={ocupadoAngulo} />
         </View>

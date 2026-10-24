@@ -88,6 +88,15 @@ export function accionesComparativo(v: VistaComparativo): AccionesComparativo {
   }
 }
 
+// Qué botón de marca lleva un ángulo: «quitar» (estaba «igual»), «marcar» (pendiente y sin diferencias abiertas ni vigentes) o ninguno. Igual que la base: «con
+// diferencias» se quita descartando sus diferencias, y un ángulo no comparable no se marca.
+export function botonDeMarca(a: VistaAnguloComparativo): 'quitar' | 'marcar' | null {
+  if (a.resultado !== 'comparable') return null;
+  if (a.marca === 'igual') return 'quitar';
+  if (a.marca === 'pendiente' && !a.diferencias.some((d) => ABIERTAS.includes(d.estado))) return 'marcar';
+  return null;
+}
+
 export const SIN_PORCENTAJE = 'Sin porcentaje';
 
 // «66,7 %» con coma decimal; «(provisional)» mientras el reporte es borrador. Nunca 0 % ni NaN cuando no hay porcentaje.
