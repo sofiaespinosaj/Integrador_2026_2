@@ -31,6 +31,9 @@ import {
 import { PantallaDetalleServicioConductor } from '@/features/conductor/presentation/PantallaDetalleServicioConductor';
 import { usePendientesReporte } from '@/features/reporte-inicial/application/usePendientesReporte';
 import { BannerReportePendiente } from '@/features/reporte-inicial/presentation/BannerReportePendiente';
+// HU19: aviso del reporte comparativo que espera la respuesta del cliente.
+import { useEstadoReporteComparativo } from '@/features/reporte-comparativo/application/useEstadoReporteComparativo';
+import { BannerReporteFinal } from '@/features/reporte-comparativo/presentation/BannerReporteFinal';
 import { SeccionAvanceLavado } from '@/features/servicios/presentation/SeccionAvanceLavado';
 import {
   tieneEvidenciasVisibles,
@@ -63,6 +66,8 @@ export default function DetalleServicioScreen() {
   // HU15: el reporte del estado del vehículo que espera la respuesta del cliente en ESTE servicio (banner).
   const { pendientes } = usePendientesReporte(!esConductor);
   const pendienteDeEste = pendientes.find((p) => p.servicioId === String(id)) ?? null;
+  // HU19: el reporte comparativo (antes y después) que espera la respuesta del cliente en ESTE servicio.
+  const { estado: estadoComparativo } = useEstadoReporteComparativo(String(id), !esConductor);
 
   const volverALista = useCallback(() => {
     if (esConductor) {
@@ -216,6 +221,7 @@ export default function DetalleServicioScreen() {
             <Aviso tipo="info" texto="No pudimos actualizar el detalle. Revisa tu conexión; te mostramos lo último que conocíamos" />
           ) : null}
           <BannerReportePendiente pendiente={pendienteDeEste} onAbrir={() => router.push(`/servicios/${encodeURIComponent(String(id))}/reporte` as Href)} />
+          <BannerReporteFinal estado={estadoComparativo} onAbrir={() => router.push(`/servicios/${encodeURIComponent(String(id))}/reporte-final` as Href)} />
           <ResumenSolicitud filas={filasDetalle(servicio)} />
           <BotonAccesoChat
             servicioId={String(id)}

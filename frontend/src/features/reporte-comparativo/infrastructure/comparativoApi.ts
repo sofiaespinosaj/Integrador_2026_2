@@ -1,17 +1,22 @@
 import { isAxiosError } from 'axios';
 import { api } from '@/core/api/client';
 import { ErrorComparativoApp, MENSAJE_GENERICO, mensajeParaCodigo, type Faltantes } from '../domain/errores';
-import { RespuestaNoValida, normalizarVista } from '../domain/normalizar';
+import { RespuestaNoValida, normalizarVista, normalizarVistaCliente } from '../domain/normalizar';
+import { ESTADOS_COMPARATIVO } from '../domain/tipos';
 import type {
   Categoria,
   EntradaAuditoria,
   EntradaDiferencia,
+  EntradaRespuestaCliente,
   EstadoDiferencia,
+  EstadoParaPantalla,
   MarcaAngulo,
   ResultadoAuditoriaApp,
   ResultadoConfirmacionApp,
+  ResultadoRespuestaApp,
   UrlFirmada,
   VistaComparativo,
+  VistaComparativoCliente,
 } from '../domain/tipos';
 
 export { ErrorComparativoApp };
@@ -156,6 +161,35 @@ export const comparativoApi = {
       if (!esObjeto(data) || typeof data.repetida !== 'boolean') return invalida();
       const p = data.porcentaje;
       return { repetida: data.repetida, ...(typeof p === 'number' && Number.isFinite(p) && p >= 0 && p <= 100 ? { porcentaje: p } : {}) };
+    }),
+
+  // CLIENTE: la vista recortada (solo lo que el conductor confirmó). Antes de la confirmación el servidor responde 404 (para él no existe todavía).
+  obtenerComoCliente: (servicioId: string): Promise<VistaComparativoCliente> => conTraduccion(async () => normalizarVistaCliente((await api.get<unknown>(base(servicioId))).data)),
+
+  // CLIENTE: valida (con o sin observaciones) o registra su desacuerdo. Una sola respuesta: repetir la misma es idempotente; otra distinta, 409.
+  responder: (servicioId: string, entrada: EntradaRespuestaCliente): Promise<ResultadoRespuestaApp> =>
+    conTraduccion(async () => {
+      const { data } = await api.post<unknown>(`${base(servicioId)}/responder`, {
+        decision: entrada.decision,
+        ...(entrada.comentario ? { comentario: entrada.comentario } : {}),
+        ...(entrada.marcas && entrada.marcas.length > 0 ? { marcas: entrada.marcas.map((m) => ({ diferenciaId: m.diferenciaId, ...(m.comentario ? { comentario: m.comentario } : {}) })) } : {}),
+      });
+      if (!esObjeto(data) || typeof data.repetida !== 'boolean' || typeof data.conObservaciones !== 'boolean' || !(ESTADOS_COMPARATIVO as readonly unknown[]).includes(data.estado)) return invalida();
+      return { estado: data.estado as ResultadoRespuestaApp['estado'], repetida: data.repetida, conObservaciones: data.conObservaciones };
+    }),
+
+  // Conductor, cliente o administrador: lo justo para pintar el botón de entrega y el aviso del cliente (sin datos del reporte).
+  estado: (servicioId: string): Promise<EstadoParaPantalla> =>
+    conTraduccion(async () => {
+      const { data } = await api.get<unknown>(`${base(servicioId)}/estado`);
+      const conocido = (v: unknown) => v === 'sin_reporte' || (ESTADOS_COMPARATIVO as readonly unknown[]).includes(v);
+      if (!esObjeto(data) || !conocido(data.estado) || typeof data.cobroHabilitado !== 'boolean') return invalida();
+      return {
+        estado: data.estado as EstadoParaPantalla['estado'],
+        cobroHabilitado: data.cobroHabilitado,
+        entregadoPorBypass: typeof data.entregadoPorBypass === 'boolean' ? data.entregadoPorBypass : null,
+        validadoAt: esTexto(data.validadoAt) ? data.validadoAt : null,
+      };
     }),
 
   // URL firmada de vida corta (180 s) de una foto del reporte. No se guarda ni se muestra.

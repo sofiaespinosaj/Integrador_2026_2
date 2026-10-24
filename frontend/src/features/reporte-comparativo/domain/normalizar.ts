@@ -1,8 +1,10 @@
 import {
   ESTADOS_COMPARATIVO,
   TIPOS_DANO,
+  type AnguloCliente,
   type BandaConfianza,
   type Categoria,
+  type DiferenciaCliente,
   type EstadoDiferencia,
   type MarcaAngulo,
   type MotivoManual,
@@ -10,6 +12,7 @@ import {
   type ResultadoAngulo,
   type VistaAnguloComparativo,
   type VistaComparativo,
+  type VistaComparativoCliente,
   type VistaDiferenciaComparativa,
 } from './tipos';
 
@@ -114,5 +117,70 @@ export function normalizarVista(bruta: unknown): VistaComparativo {
     ...opcional('confirmadoAt', esTexto(bruta.confirmadoAt) ? bruta.confirmadoAt : null),
     sinRespuesta: bruta.sinRespuesta === true,
     angulos: bruta.angulos.map(normalizarAngulo).filter((a): a is VistaAnguloComparativo => a !== null),
+  };
+}
+
+// ---------------------------------------------------------------------------------------------------------------------------------------------------
+// HU19 · T57 — La vista del CLIENTE. Mismas reglas: lo que no tiene la forma esperada se descarta o se rechaza; los opcionales ausentes quedan AUSENTES. Solo se copian las
+// claves conocidas, así que ni la IA, ni la confianza, ni un borrador llegan a la pantalla aunque el servidor los mandara por error.
+const ESTADOS_QUE_VE_EL_CLIENTE = ['confirmado_conductor', 'validado_cliente', 'con_desacuerdo', 'resuelto_admin'] as const;
+
+function normalizarDiferenciaCliente(d: unknown): DiferenciaCliente | null {
+  if (!esObjeto(d) || !esTexto(d.id)) return null;
+  const tipo = enLista(TIPOS_DANO, d.tipo) ? d.tipo : null;
+  const categoria = enLista(CATEGORIAS, d.categoria) ? d.categoria : null;
+  return {
+    id: d.id,
+    ...opcional('tipo', tipo),
+    ...(tipo ? { tipoEtiqueta: etiquetaTipo(d.tipoEtiqueta) } : {}),
+    ...opcional('categoria', categoria),
+    ...(categoria && esTexto(d.categoriaEtiqueta) ? { categoriaEtiqueta: d.categoriaEtiqueta } : {}),
+    ...opcional('comentario', esTexto(d.comentario) ? d.comentario : null),
+    clienteTeniaObservaciones: d.clienteTeniaObservaciones === true,
+    marcaCliente: d.marcaCliente === true,
+    ...opcional('comentarioCliente', esTexto(d.comentarioCliente) ? d.comentarioCliente : null),
+  };
+}
+
+function normalizarAnguloCliente(a: unknown): AnguloCliente | null {
+  if (!esObjeto(a) || !esTexto(a.angulo) || !enLista(RESULTADOS, a.resultado)) return null;
+  const conPar = a.resultado === 'comparable' && esTexto(a.fotoInicialId) && esTexto(a.fotoFinalId);
+  return {
+    angulo: a.angulo,
+    etiqueta: esTexto(a.etiqueta) ? a.etiqueta : a.angulo,
+    resultado: a.resultado,
+    ...opcional('textoExcepcion', esTexto(a.textoExcepcion) ? a.textoExcepcion : null),
+    ...(conPar ? { fotoInicialId: a.fotoInicialId as string, fotoFinalId: a.fotoFinalId as string } : {}),
+    diferencias: Array.isArray(a.diferencias) ? a.diferencias.map(normalizarDiferenciaCliente).filter((d): d is DiferenciaCliente => d !== null) : [],
+  };
+}
+
+export function normalizarVistaCliente(bruta: unknown): VistaComparativoCliente {
+  if (!esObjeto(bruta) || !enLista(ESTADOS_QUE_VE_EL_CLIENTE, bruta.estado) || !enLista(MODOS, bruta.modo) || !Array.isArray(bruta.angulos)) throw new RespuestaNoValida();
+  const cobertura = typeof bruta.cobertura === 'number' && Number.isFinite(bruta.cobertura) && bruta.cobertura >= 0 && bruta.cobertura <= 1 ? bruta.cobertura : null;
+  const texto = (v: unknown): string | null => (esTexto(v) ? v : null);
+  return {
+    estado: bruta.estado,
+    modo: bruta.modo,
+    textoModo: esTexto(bruta.textoModo) ? bruta.textoModo : '',
+    sinBasePreexistentes: bruta.sinBasePreexistentes === true,
+    reporteInicialDisponible: bruta.reporteInicialDisponible === true,
+    advertencias: Array.isArray(bruta.advertencias) ? bruta.advertencias.filter(esTexto) : [],
+    ...opcional('porcentaje', porcentajeValido(bruta.porcentaje)),
+    porcentajeProvisional: bruta.porcentajeProvisional === true,
+    ...opcional('cobertura', cobertura),
+    explicacionPorcentaje: esTexto(bruta.explicacionPorcentaje) ? bruta.explicacionPorcentaje : '',
+    explicacionCobertura: esTexto(bruta.explicacionCobertura) ? bruta.explicacionCobertura : '',
+    angulosExigidos: entero(bruta.angulosExigidos),
+    angulosComparables: entero(bruta.angulosComparables),
+    ...opcional('confirmadoAt', texto(bruta.confirmadoAt)),
+    ...opcional('respondidoAt', texto(bruta.respondidoAt)),
+    ...(typeof bruta.conObservaciones === 'boolean' ? { conObservaciones: bruta.conObservaciones } : {}),
+    ...opcional('comentarioCliente', texto(bruta.comentarioCliente)),
+    ...opcional('escaladoAt', texto(bruta.escaladoAt)),
+    ...opcional('resueltoAt', texto(bruta.resueltoAt)),
+    ...opcional('motivoResolucion', texto(bruta.motivoResolucion)),
+    sinRespuesta: bruta.sinRespuesta === true,
+    angulos: bruta.angulos.map(normalizarAnguloCliente).filter((a): a is AnguloCliente => a !== null),
   };
 }

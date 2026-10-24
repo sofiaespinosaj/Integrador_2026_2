@@ -105,3 +105,84 @@ export interface UrlFirmada {
   url: string;
   expiraEnSegundos: number;
 }
+
+// ---------------------------------------------------------------------------------------------------------------------------------------------------
+// HU19 · T57 — La vista del CLIENTE (la que el backend arma para ese rol). No trae IA, confianza, banda, borradores ni diferencias descartadas: solo lo que el conductor
+// CONFIRMÓ. Las diferencias no traen `origen` ni `estado`.
+export interface DiferenciaCliente {
+  id: string;
+  tipo?: TipoDano;
+  tipoEtiqueta?: string;
+  categoria?: Categoria;
+  categoriaEtiqueta?: string;
+  // Lo que escribió el conductor.
+  comentario?: string;
+  // El cliente ya había marcado «no coincide» sobre este mismo daño en el reporte inicial.
+  clienteTeniaObservaciones: boolean;
+  // Lo que el cliente señaló al responder (cuando ya respondió).
+  marcaCliente: boolean;
+  comentarioCliente?: string;
+}
+
+export interface AnguloCliente {
+  angulo: string;
+  etiqueta: string;
+  resultado: ResultadoAngulo;
+  textoExcepcion?: string;
+  fotoInicialId?: string;
+  fotoFinalId?: string;
+  diferencias: DiferenciaCliente[];
+}
+
+export interface VistaComparativoCliente {
+  // Desde que el conductor confirma: confirmado_conductor, validado_cliente, con_desacuerdo o resuelto_admin.
+  estado: EstadoComparativo;
+  modo: Modo;
+  textoModo: string;
+  sinBasePreexistentes: boolean;
+  // Hay un reporte inicial aceptado al que enlazar (solo el indicador).
+  reporteInicialDisponible: boolean;
+  advertencias: string[];
+  porcentaje?: number;
+  porcentajeProvisional: boolean;
+  cobertura?: number;
+  explicacionPorcentaje: string;
+  explicacionCobertura: string;
+  angulosExigidos: number;
+  angulosComparables: number;
+  confirmadoAt?: string;
+  respondidoAt?: string;
+  conObservaciones?: boolean;
+  comentarioCliente?: string;
+  escaladoAt?: string;
+  resueltoAt?: string;
+  motivoResolucion?: string;
+  // Lo calcula el servidor al leer (más de 24 h desde la confirmación sin respuesta); el silencio nunca valida.
+  sinRespuesta: boolean;
+  angulos: AnguloCliente[];
+}
+
+export interface MarcaRespuesta {
+  diferenciaId: string;
+  comentario?: string;
+}
+
+export interface EntradaRespuestaCliente {
+  decision: 'validar' | 'desacuerdo';
+  comentario?: string;
+  marcas?: MarcaRespuesta[];
+}
+
+export interface ResultadoRespuestaApp {
+  estado: EstadoComparativo;
+  repetida: boolean;
+  conObservaciones: boolean;
+}
+
+// GET …/estado: lo justo para pintar el botón de entrega del conductor y el aviso del cliente.
+export interface EstadoParaPantalla {
+  estado: EstadoComparativo | 'sin_reporte';
+  cobroHabilitado: boolean;
+  entregadoPorBypass: boolean | null;
+  validadoAt: string | null;
+}
