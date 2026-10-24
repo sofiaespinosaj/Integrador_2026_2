@@ -56,11 +56,11 @@ Catorce avisos en [`avisos-equipo.md`](avisos-equipo.md). **Los envía Sofía; n
 | Integración | `npm run test:hu19 -- --prueba-en-seco`, luego `-- --confirmo` y `-- --confirmo --con-eliminacion`, **sin `*`** en `COMPARATIVO_IA_CLIENTES_PERMITIDOS`. |
 | Manual | [`pruebas-manuales.md`](pruebas-manuales.md): M-01 a M-06. M-03 (IA encendida) espera el veredicto de la calibración. |
 
-## Resultados (2026-10-24)
+## Resultados (2026-10-24, rama al día con develop)
 
 | Suite | Resultado |
 |---|---|
-| Backend | 210 archivos, **4 801 pruebas**, `tsc` 0, lint 0 |
+| Backend (con develop `7d64c8d` ya integrada) | 214 archivos, **4 827 pruebas**, `tsc` 0, lint 0 |
 | App | 136 archivos, **2 262 pruebas**, `tsc` 0, lint sin avisos |
 | `prueba-ejecutable.sql` | **32/32** |
 | `test:hu19` | **32/32** en seco · **55/55** · **61/61** con eliminación; limpieza en 0 |

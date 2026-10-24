@@ -55,6 +55,8 @@ Se vuelve a verificar al empezar 19-B (T47).
 | Matriz de 86 filas de `cambiar_estado_servicio` | **No aplica a 19-A**: ninguna migración de 19-A toca esa función (la migración C solo reemplaza `anonimizar_cuenta`). Se verifica con la migración E, en 19-B (T49/T50) |
 | `git status` | solo los archivos ajenos de siempre (`.gitignore`, `tsconfig.json`, `.agents/`, `skills-lock.json`), sin commitear |
 
+**Tras traer `origin/develop` (`7d64c8d`, HU26, merge `e4cee44`, sin conflictos y sin migraciones nuevas):** backend 214 archivos / **4 827 pruebas**, `tsc` 0, lint 0; app 136 archivos / **2 262 pruebas**, `tsc` 0, lint sin avisos. La rama queda 0 commits detrás de develop.
+
 Pendiente para cerrar T45: anotar el resultado de T44 (pruebas manuales).
 
 ## T42 · Integración de 19-A (👤 Sofía, 2026-10-24)
