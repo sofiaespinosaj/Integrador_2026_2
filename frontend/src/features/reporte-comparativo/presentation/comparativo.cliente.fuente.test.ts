@@ -35,12 +35,12 @@ describe.each(ARCHIVOS)('%s', (_nombre, ruta) => {
 
 describe('BannerReporteFinal', () => {
   const codigo = sinComentarios(leer('./BannerReporteFinal.tsx'));
-  it('es un botón de al menos 56 dp con etiqueta accesible que EMPIEZA por el texto visible, y no pinta nada si no hay nada por revisar', () => {
+  it('es un botón de al menos 56 dp con etiqueta accesible que EMPIEZA por el texto visible; sale en todos los estados que el cliente ve (no solo el pendiente) y no pinta nada sin reporte', () => {
     expect(codigo).toContain('accessibilityRole="button"');
-    expect(codigo).toContain('accessibilityLabel={`${texto} Toca para revisarlo.`}');
+    expect(codigo).toContain('accessibilityLabel={`${texto} Toca para verlo.`}');
     expect(codigo).toMatch(/aviso:\s*\{[^}]*minHeight:\s*(44|48|56)/);
-    expect(codigo).toContain("estado?.estado !== 'confirmado_conductor'");
-    expect(codigo).toContain('return null');
+    expect(codigo).toContain('textoBannerCliente(estado?.estado)');
+    expect(codigo).toContain('if (texto === null) return null');
   });
 });
 

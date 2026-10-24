@@ -75,6 +75,23 @@ export const AVISO_CLIENTE_MANUAL =
 
 export const textoDeLaVista = (v: Pick<VistaComparativoCliente, 'modo'>): string => (v.modo === 'ia' ? AVISO_CLIENTE_IA : AVISO_CLIENTE_MANUAL);
 
+// El aviso del detalle del servicio: sale en TODOS los estados que el cliente ve, para que siempre pueda volver a abrir el reporte (antes de responder, para revisarlo; después,
+// para consultarlo). Nulo sin reporte, en generación o en borrador: para él todavía no existe.
+export function textoBannerCliente(estado: unknown): string | null {
+  switch (estado) {
+    case 'confirmado_conductor':
+      return 'Tienes el reporte comparativo de tu vehículo por revisar.';
+    case 'validado_cliente':
+      return 'Validaste el reporte comparativo de tu vehículo.';
+    case 'con_desacuerdo':
+      return 'Tu desacuerdo con el reporte comparativo está en revisión.';
+    case 'resuelto_admin':
+      return 'Administración resolvió tu desacuerdo con el reporte comparativo.';
+    default:
+      return null;
+  }
+}
+
 export const TEXTO_SIN_RESPUESTA =
   'Aún no respondes este reporte. Mientras no lo valides o registres tu desacuerdo, el conductor no puede entregarte el vehículo.';
 

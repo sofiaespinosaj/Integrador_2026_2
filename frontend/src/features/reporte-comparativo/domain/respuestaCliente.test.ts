@@ -7,6 +7,7 @@ import {
   accionesCliente,
   construirEntradaRespuesta,
   etiquetaAccesibleDiferenciaCliente,
+  textoBannerCliente,
   textoDeLaVista,
   textoEstadoCliente,
   validarRespuesta,
@@ -95,6 +96,23 @@ describe('accionesCliente', () => {
 
   it('un estado desconocido o un borrador (que el servidor no manda) falla cerrado', () => {
     for (const estado of ['borrador_ia', 'generando', 'inventado']) expect(accionesCliente(vista(estado))).toMatchObject({ fase: 'desconocida', puedeResponder: false });
+  });
+});
+
+describe('textoBannerCliente: el cliente SIEMPRE puede volver a abrir el reporte', () => {
+  it('pendiente: invita a revisarlo; después de responder o resolver: dice en qué quedó (y deja abrirlo)', () => {
+    expect(textoBannerCliente('confirmado_conductor')).toBe('Tienes el reporte comparativo de tu vehículo por revisar.');
+    expect(textoBannerCliente('validado_cliente')).toMatch(/Validaste/);
+    expect(textoBannerCliente('con_desacuerdo')).toMatch(/revisión/);
+    expect(textoBannerCliente('resuelto_admin')).toMatch(/resolvió/i);
+  });
+
+  it('sin reporte, en generación o en borrador (que el cliente no ve), un estado desconocido o ninguno: nada', () => {
+    for (const e of ['sin_reporte', 'generando', 'borrador_ia', 'borrador_manual', 'inventado', '', null, undefined]) expect(textoBannerCliente(e)).toBeNull();
+  });
+
+  it('nunca «null», «undefined» ni «NaN»', () => {
+    for (const e of ['confirmado_conductor', 'validado_cliente', 'con_desacuerdo', 'resuelto_admin']) expect(textoBannerCliente(e)).not.toMatch(/undefined|null|NaN/);
   });
 });
 
