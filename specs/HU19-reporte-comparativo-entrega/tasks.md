@@ -2,7 +2,7 @@
 
 **Versión:** 3 (2026-10-23). Aprobada con ajustes (T22 deja de ser puerta; alcance de la IA por cuenta; M-16 eliminada; tabla de esfuerzo corregida). v3: se marca el avance de la Fase 4 (✅ = hecha y verificada) y se anotan las migraciones y cambios que surgieron en el camino. Cubre [requirements.md](requirements.md) v2 (`RH19-xx`, `RNF-xx`, 41 criterios de aceptación, D1–D17) y [design.md](design.md) v2 (§). Ramas: **19-A** en `feature/HU19-reporte-comparativo-entrega`; **19-B** en `feature/HU19-b-validacion-entrega`, derivada de `develop` cuando 19-A esté mergeado.
 
-**Estado:** Fase 4 en curso: **19-A con el SQL cerrado (A, B, B2 y C aplicadas y verificadas) y el backend completo (T28–T36)**; faltan la app del conductor, la integración y las pruebas manuales de 19-A. 19-B no ha empezado.
+**Estado:** Fase 4 en curso: **19-A con el código completo** (SQL A, B, B2 y C aplicadas y verificadas, backend, app del conductor, `test:hu19` 61/61); **faltan las pruebas manuales M-01 a M-06 (T44, de Sofía)** y el punto de control T46. 19-B no ha empezado.
 
 ## Avance de la Fase 4 (actualizado 2026-10-23)
 
@@ -16,9 +16,9 @@
 | F3 Calibración | T15–T17 ✅ · T18–T22 **pendientes de Sofía**, en paralelo | scripts y guía listos; la calibración real no bloquea nada |
 | F4 Base de datos 19-A | T23–T27 | ✅ A, B, **B2** (`hu19_porcentaje`) y C aplicadas y verificadas por Sofía; prueba ejecutable 32/32 (E30 cascada incluida). La migración **A2** (FK diferibles) quedó escrita como contingencia y **no hizo falta**. |
 | F5 Backend 19-A | T28–T36 | ✅ todas, con prueba de inyección de dependencias del módulo |
-| F6 App 19-A | T37–T39 | ⏳ siguiente |
-| F7 Integración 19-A | T40–T42 | ⏳ (T42 la ejecuta Sofía) |
-| F8–F9 Manuales y cierre 19-A | T43–T46 | ⏳ |
+| F6 App 19-A | T37–T39 | ✅ (más dos ajustes de UX tras la prueba en Android: el «ocupado» por objetivo y el botón «Sin diferencias») |
+| F7 Integración 19-A | T40–T42 | ✅ `test:hu19`: 32/32 en seco, 55/55, 61/61 con eliminación |
+| F8–F9 Manuales y cierre 19-A | T43–T46 | T43 ✅ · T44 pendiente de Sofía (iPhone espera la subida a la SDK 58) · T45 hecha salvo anotar T44 · T46 punto de control |
 | 19-B | T47–T65 | no iniciado (rama derivada tras mergear 19-A) |
 
 **Cambios y hallazgos del camino (no estaban en el plan original):**

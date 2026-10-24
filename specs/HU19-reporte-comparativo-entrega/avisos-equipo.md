@@ -1,6 +1,6 @@
 # HU19 — Avisos al equipo (borradores)
 
-**Estado (2026-10-23):** borradores preparados en la Fase 2. **Los envía Sofía** y ninguno se ha enviado. Cada aviso dice qué objeto compartido cambia, cuándo y qué se espera de la persona que lo recibe. Numeración de historias vigente: HU19 = esta (incluye el retorno y la validación); HU21 = pago (Natalia, depende de HU19); HU22 = cierre a `servicio_finalizado` (Natalia, depende de HU21).
+**Estado (2026-10-24):** borradores preparados en la Fase 2. **Los envía Sofía** y ninguno se ha enviado. **Antes de fusionar 19-A deben haberse enviado los avisos 1, 2, 6, 7, 9, 12, 13 y 14** (los que tocan lo que 19-A ya cambia: tablas y funciones, `anonimizar_cuenta`, la tarjeta y el panel del conductor, `AppModule`, las variables de entorno y el script de HU15); los avisos 3, 4, 5, 8, 10 y 11 corresponden a 19-B. En el aviso 7, además del panel y `_layout.tsx`, 19-A ajustó una prueba de HU18 (`accionesTarjeta.final.test.ts`: con la final cerrada la tarjeta ya no queda sin botón principal, ahora ofrece «Ver reporte comparativo»). Cada aviso dice qué objeto compartido cambia, cuándo y qué se espera de la persona que lo recibe. Numeración de historias vigente: HU19 = esta (incluye el retorno y la validación); HU21 = pago (Natalia, depende de HU19); HU22 = cierre a `servicio_finalizado` (Natalia, depende de HU21).
 
 | N.º | Para | Objeto compartido | Qué ocurre | Cuándo |
 |---|---|---|---|---|

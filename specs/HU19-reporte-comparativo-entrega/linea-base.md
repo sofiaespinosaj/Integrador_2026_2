@@ -43,6 +43,20 @@ Lectura: HU13, HU15, HU18 y HU33 siguen en verde con las tablas y funciones de H
 
 Se vuelve a verificar al empezar 19-B (T47).
 
+## T45 · Verificación final de 19-A (2026-10-24, rama `feature/HU19-reporte-comparativo-entrega`)
+
+| Suite | Resultado |
+|---|---|
+| Backend `vitest run` (sola) | **210 archivos, 4 801 pruebas, 0 fallos** (línea base T01: 182 / 4 401) |
+| Backend `tsc --noEmit` / `oxlint src/ test/` | 0 errores / 0 hallazgos |
+| App `vitest run` (sola) | **136 archivos, 2 262 pruebas, 0 fallos** (línea base T01: 127 / 2 110) |
+| App `tsc --noEmit` / `expo lint` | 0 errores / sin avisos |
+| CA-5 y CA-25 | `reportes-comparativo.reglas-de-codigo.spec.ts` en verde dentro de la suite del backend |
+| Matriz de 86 filas de `cambiar_estado_servicio` | **No aplica a 19-A**: ninguna migración de 19-A toca esa función (la migración C solo reemplaza `anonimizar_cuenta`). Se verifica con la migración E, en 19-B (T49/T50) |
+| `git status` | solo los archivos ajenos de siempre (`.gitignore`, `tsconfig.json`, `.agents/`, `skills-lock.json`), sin commitear |
+
+Pendiente para cerrar T45: anotar el resultado de T44 (pruebas manuales).
+
 ## T42 · Integración de 19-A (👤 Sofía, 2026-10-24)
 
 Con A, B, B2 y C aplicadas y el backend con la HU19 desplegado, IA del comparativo apagada y sin `*`:
