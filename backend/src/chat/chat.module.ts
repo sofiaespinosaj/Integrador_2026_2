@@ -11,9 +11,10 @@ import { SupabaseChatRepositorio } from './infrastructure/supabase-chat.reposito
 import { AdminChatController } from './presentation/admin-chat.controller.js';
 import { ChatController } from './presentation/chat.controller.js';
 import { NotificacionesChatController } from './presentation/notificaciones-chat.controller.js';
+import { AdminDashboardModule } from '../admin-dashboard/admin-dashboard.module.js';
 
 @Module({
-  imports: [ConfigModule],
+  imports: [ConfigModule, AdminDashboardModule],
   controllers: [ChatController, AdminChatController, NotificacionesChatController],
   providers: [
     {

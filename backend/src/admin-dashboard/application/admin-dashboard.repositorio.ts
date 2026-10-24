@@ -1,0 +1,139 @@
+import type { AlertaDto, FilaEvento, PaginaDto, Paginacion } from '../domain/admin-dashboard.js';
+
+// HU26 — Puerto del panel. Supervisión integral y verificación manual (PATCH de estados de verificación).
+
+export interface FilaServicioResumen {
+  id: string;
+  estado: string;
+  precio: number;
+  montoCobroDesplazamiento: number;
+  createdAt: string;
+}
+
+export interface FiltroServicios {
+  estado?: string;
+  desde: Date;
+  hasta: Date;
+}
+
+export interface ServicioListado {
+  id: string;
+  estado: string;
+  precio: number;
+  creadoAt: string;
+  fechaHoraRecogida: string | null;
+  direccion: string | null;
+  tipoLavado: string | null;
+  vehiculo: { placa: string; marca: string; linea: string } | null;
+  cliente: { id: string; nombre: string } | null;
+  conductor: { id: string; nombre: string } | null;
+}
+
+export interface ServicioDetalleAdmin extends ServicioListado {
+  lavadero: { id: string; nombre: string; direccion: string | null } | null;
+  indicacionesAcceso: string | null;
+  montoCobroDesplazamiento: number;
+}
+
+export interface HallazgoTelemetria {
+  id: string;
+  tipo: string;
+  confianza: number | null;
+  origen: string;
+  estado: string;
+  noCoincide: boolean;
+}
+
+export interface ReporteTelemetria {
+  id: string;
+  version: number;
+  estado: string;
+  generadoPor: string;
+  motivoManual: string | null;
+  proveedor: string | null;
+  modelo: string | null;
+  ronda: number;
+  escaladoAt: string | null;
+  enviadoAt: string | null;
+  respondidoAt: string | null;
+  comentarioCliente: string | null;
+  createdAt: string;
+  hallazgos: HallazgoTelemetria[];
+}
+
+export interface VerificacionRostro {
+  id: string;
+  persona: 'cliente' | 'conductor';
+  intento: number | null;
+  coincidencia: number | null;
+  pruebaVida: boolean | null;
+  resultado: string | null;
+}
+
+export interface ConductorListado {
+  id: string;
+  nombre: string;
+  cedula: string | null;
+  estadoVerificacion: string | null;
+  estadoDisponibilidad: string | null;
+  rostroVerificado: boolean;
+  vencimientoLicencia: string | null;
+}
+
+export interface ClienteListado {
+  id: string;
+  nombre: string;
+  correo: string | null;
+  cedula: string | null;
+  rostroVerificado: boolean;
+}
+
+export interface VehiculoListado {
+  id: string;
+  placa: string;
+  marca: string | null;
+  linea: string | null;
+  modelo: number | null;
+  color: string | null;
+}
+
+export interface LavaderoListado {
+  id: string;
+  nombre: string;
+  direccion: string | null;
+  telefono: string | null;
+  estado: string | null;
+  horarios: string | null;
+  visibleEnCatalogo: boolean | null;
+}
+
+export abstract class AdminDashboardRepositorio {
+  abstract esAdministrador(userId: string): Promise<boolean>;
+
+  abstract serviciosEnRango(desde: Date, hasta: Date): Promise<FilaServicioResumen[]>;
+  abstract ingresosAcumulados(): Promise<number>;
+  abstract eventosDeServicios(servicioIds: string[]): Promise<FilaEvento[]>;
+  abstract estadosVerificacionConductores(): Promise<(string | null)[]>;
+
+  abstract alertasReportesEscalados(): Promise<AlertaDto[]>;
+  abstract alertasBajaConfianza(): Promise<AlertaDto[]>;
+  abstract alertasRostroFallido(): Promise<AlertaDto[]>;
+  abstract alertasConductoresPendientes(): Promise<AlertaDto[]>;
+
+  abstract listarServicios(filtro: FiltroServicios, pag: Paginacion): Promise<PaginaDto<ServicioListado>>;
+  abstract obtenerServicio(id: string): Promise<ServicioDetalleAdmin | null>;
+  abstract reportesDeServicio(servicioId: string): Promise<ReporteTelemetria[]>;
+  abstract rostrosDeServicio(servicioId: string): Promise<VerificacionRostro[]>;
+
+  abstract listarConductores(estado: string | undefined, pag: Paginacion): Promise<PaginaDto<ConductorListado>>;
+  abstract obtenerConductor(id: string): Promise<ConductorListado | null>;
+  abstract actualizarEstadoConductor(id: string, estado: string): Promise<ConductorListado | null>;
+
+  abstract listarClientes(pag: Paginacion): Promise<PaginaDto<ClienteListado>>;
+  abstract actualizarEstadoCliente(id: string, verificado: boolean): Promise<ClienteListado | null>;
+
+
+  abstract listarVehiculos(pag: Paginacion): Promise<PaginaDto<VehiculoListado>>;
+  abstract listarLavaderos(pag: Paginacion): Promise<PaginaDto<LavaderoListado>>;
+}
+

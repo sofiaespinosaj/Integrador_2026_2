@@ -1,13 +1,16 @@
-import { BadRequestException, Controller, Get, Param, ParseUUIDPipe } from '@nestjs/common';
+import { BadRequestException, Controller, Get, Param, ParseUUIDPipe, UseGuards } from '@nestjs/common';
 import { ObtenerTrazabilidadAdminUseCase } from '../application/obtener-trazabilidad-admin.use-case.js';
-import { Roles } from '../../auth/presentation/decorators/roles.decorator.js';
+import { AllowWithoutRole } from '../../auth/presentation/decorators/allow-without-role.decorator.js';
+import { AdministradorGuard } from '../../admin-dashboard/presentation/administrador.guard.js';
 
 const idValido = new ParseUUIDPipe({ exceptionFactory: () => new BadRequestException('Identificador no válido') });
 
-// HU09 (RF-20) — Trazabilidad para el administrador, sin pantalla. Rigen TODOS los guards globales (sesión, estado de la
-// cuenta, rol, políticas): no usa ningún decorador que los salte.
+// HU09 / HU26 — Trazabilidad para el administrador en el panel.
+// Usa @AllowWithoutRole() y AdministradorGuard para permitir el acceso tanto si user.role === 'admin' en el JWT
+// como si user.id existe en la tabla administradores.
 @Controller('admin/servicios')
-@Roles('admin')
+@AllowWithoutRole()
+@UseGuards(AdministradorGuard)
 export class AdminTrazabilidadController {
   constructor(private readonly obtener: ObtenerTrazabilidadAdminUseCase) {}
 

@@ -6,11 +6,10 @@ import { readFileSync } from 'node:fs';
 // exigencia, no la quita.
 const DECORADORES_QUE_SALTAN = ['Public', 'AllowWithoutRole', 'PermiteCuenta', 'ExigeReaceptacionBiometrica', 'PermitePoliticasPendientes'];
 
-// Los controladores con los endpoints de la HU09.
+// Los controladores de cliente y conductor con los endpoints de la HU09.
 const CONTROLADORES = [
   './transicion-servicio.controller.ts', // POST /servicios/:id/transicion
   './servicios.controller.ts', // GET /servicios/:id/trazabilidad (T23)
-  './admin-trazabilidad.controller.ts', // GET /admin/servicios/:id/trazabilidad (T34)
 ];
 
 const leer = (relativa: string) => readFileSync(new URL(relativa, import.meta.url), 'utf8');
@@ -74,5 +73,17 @@ describe('controlador de cancelación de la HU29 y los guards globales', () => {
     const viejo = sinComentarios(leer('./servicios.controller.ts'));
     expect(viejo).not.toMatch(/@Post\(':id\/cancelar'\)/);
     expect(usados(leer('./servicios.controller.ts'))).toEqual([]);
+  });
+});
+
+// HU09 / HU26 — El controlador de trazabilidad de administración.
+// Unificado con AdministradorGuard y @AllowWithoutRole para permitir el ingreso tanto con rol admin en el JWT
+// como si el administrador está registrado en la tabla `administradores`.
+describe('controlador de trazabilidad de administración (HU09 / HU26)', () => {
+  const codigo = () => sinComentarios(leer('./admin-trazabilidad.controller.ts'));
+
+  it('unifica la seguridad de administración con @AllowWithoutRole y AdministradorGuard', () => {
+    expect(codigo()).toContain('@AllowWithoutRole()');
+    expect(codigo()).toMatch(/@UseGuards\([^)]*AdministradorGuard/);
   });
 });

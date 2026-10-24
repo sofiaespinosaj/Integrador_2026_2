@@ -1,0 +1,220 @@
+export type EstadoServicio =
+  | 'solicitado'
+  | 'conductor_asignado'
+  | 'en_camino_recogida'
+  | 'inspeccion_inicial'
+  | 'en_camino_lavadero'
+  | 'en_lavadero'
+  | 'lavado_en_proceso'
+  | 'lavado_terminado'
+  | 'en_camino_regreso'
+  | 'vehiculo_entregado'
+  | 'servicio_finalizado'
+  | 'cancelado';
+
+export type TipoAlerta =
+  | 'reporte_escalado'
+  | 'ia_baja_confianza'
+  | 'rostro_fallido'
+  | 'conductor_pendiente';
+
+export type SeveridadAlerta = 'alta' | 'media';
+
+export type DestinoAlerta =
+  | 'detalle_servicio'
+  | 'HU27_verificacion_conductor'
+  | 'HU31_fallo_rostro'
+  | 'HU30_pqrs';
+
+export interface AlertaDto {
+  tipo: TipoAlerta;
+  severidad: SeveridadAlerta;
+  motivo: string;
+  detectadaAt: string | null;
+  servicioId: string | null;
+  conductorId: string | null;
+  destino: DestinoAlerta;
+}
+
+export interface EtapaPromedio {
+  desde: EstadoServicio;
+  hasta: EstadoServicio;
+  minutos: number;
+  muestras: number;
+}
+
+export interface MetricasDashboardDto {
+  generadoAt: string;
+  rango: { desde: string; hasta: string };
+  serviciosPorEstado: Record<EstadoServicio, number>;
+  totalServicios: number;
+  completados: number;
+  cancelados: number;
+  tiempoPromedioPorEtapa: EtapaPromedio[];
+  ingresos: {
+    acumulado: number;
+    periodo: number;
+    cobrosPorCancelacion: number;
+    moneda: 'COP';
+  };
+  conductores: {
+    activos: number;
+    pendientesAprobacion: number;
+    otros: number;
+    total: number;
+  };
+  pqrs: {
+    abiertas: number | null;
+    disponible: false;
+    mensaje: string;
+  };
+  alertas: {
+    total: number;
+    porTipo: Record<TipoAlerta, number>;
+  };
+}
+
+export interface PaginaDto<T> {
+  items: T[];
+  page: number;
+  limit: number;
+  total: number;
+}
+
+export interface ServicioListado {
+  id: string;
+  estado: EstadoServicio;
+  precio: number;
+  creadoAt: string;
+  fechaHoraRecogida: string | null;
+  direccion: string | null;
+  tipoLavado: string | null;
+  vehiculo: { placa: string; marca: string; linea: string } | null;
+  cliente: { id: string; nombre: string } | null;
+  conductor: { id: string; nombre: string } | null;
+}
+
+export interface ServicioDetalleAdmin extends ServicioListado {
+  lavadero: { id: string; nombre: string; direccion: string | null } | null;
+  indicacionesAcceso: string | null;
+  montoCobroDesplazamiento: number;
+}
+
+export interface EventoTrazabilidadAdmin {
+  estado: EstadoServicio;
+  fechaHora: string;
+  actor: { id: string; rol: string | null } | null;
+  motivo: string | null;
+}
+
+export interface TrazabilidadAdminRespuesta {
+  servicioId: string;
+  estado: EstadoServicio;
+  generadoAt: string;
+  eventos: EventoTrazabilidadAdmin[];
+}
+
+export interface MensajeChat {
+  id: string;
+  servicioId: string;
+  remitenteId: string;
+  remitenteNombre: string;
+  remitenteRol: 'cliente' | 'conductor' | 'admin';
+  contenido: string;
+  leidoAt: string | null;
+  createdAt: string;
+}
+
+export interface HistorialChatAdminRespuesta {
+  servicioId: string;
+  estadoServicio: string;
+  cliente: { id: string; nombre: string; cedula?: string };
+  conductor: { id: string; nombre: string; cedula?: string } | null;
+  mensajes: MensajeChat[];
+}
+
+export interface HallazgoTelemetria {
+  id: string;
+  tipo: string;
+  confianza: number | null;
+  banda: 'baja' | 'media' | 'alta' | null;
+  origen: string;
+  estado: string;
+  noCoincide: boolean;
+  alerta: boolean;
+}
+
+export interface TelemetriaServicioDto {
+  servicioId: string;
+  ocr: {
+    disponible: boolean;
+    mensaje: string;
+  };
+  rostro: Array<{
+    id: string;
+    persona: 'cliente' | 'conductor';
+    intento: number | null;
+    coincidencia: number | null;
+    pruebaVida: boolean | null;
+    resultado: string | null;
+    alerta: boolean;
+  }>;
+  danos: {
+    reporteId: string | null;
+    version: number | null;
+    estado: string | null;
+    generadoPor: string | null;
+    modelo: string | null;
+    umbralesProvisionales: boolean;
+    confianzaMinima: number | null;
+    banda: 'baja' | 'media' | 'alta' | null;
+    alerta: boolean;
+    hallazgos: HallazgoTelemetria[];
+  };
+  comparativo: {
+    hayDiscrepancia: boolean;
+    hallazgosNoCoinciden: number;
+    estadoReporte: string | null;
+    ronda: number;
+    escaladoAt: string | null;
+    comentarioCliente: string | null;
+    alerta: boolean;
+  };
+}
+
+export interface ConductorListado {
+  id: string;
+  nombre: string;
+  cedula: string | null;
+  estadoVerificacion: string | null;
+  estadoDisponibilidad: string | null;
+  rostroVerificado: boolean;
+  vencimientoLicencia: string | null;
+}
+
+export interface ClienteListado {
+  id: string;
+  nombre: string;
+  correo: string | null;
+  cedula: string | null;
+  rostroVerificado?: boolean;
+}
+
+export interface VehiculoListado {
+  id: string;
+  placa: string;
+  marca: string | null;
+  linea: string | null;
+  modelo: number | null;
+  color: string | null;
+}
+
+export interface LavaderoListado {
+  id: string;
+  nombre: string;
+  direccion: string | null;
+  telefono: string | null;
+  estado: string | null;
+  horarios: string | null;
+  visibleEnCatalogo: boolean | null;
+}

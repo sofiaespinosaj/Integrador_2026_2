@@ -1,0 +1,149 @@
+import { describe, expect, it, vi } from 'vitest';
+import { NotFoundException } from '@nestjs/common';
+import { AdminDashboardService } from './admin-dashboard.service.js';
+import type { AdminDashboardRepositorio } from './admin-dashboard.repositorio.js';
+
+const mockRepo = (parcial: Partial<AdminDashboardRepositorio> = {}): AdminDashboardRepositorio =>
+  ({
+    esAdministrador: vi.fn(async () => true),
+    serviciosEnRango: vi.fn(async () => []),
+    ingresosAcumulados: vi.fn(async () => 150000),
+    eventosDeServicios: vi.fn(async () => []),
+    estadosVerificacionConductores: vi.fn(async () => ['aprobado', 'pendiente', 'inactivo']),
+    alertasReportesEscalados: vi.fn(async () => []),
+    alertasBajaConfianza: vi.fn(async () => []),
+    alertasRostroFallido: vi.fn(async () => []),
+    alertasConductoresPendientes: vi.fn(async () => []),
+    listarServicios: vi.fn(async () => ({ items: [], page: 1, limit: 20, total: 0 })),
+    obtenerServicio: vi.fn(async (id: string) => (id === 's1' ? ({ id: 's1', estado: 'servicio_finalizado' } as any) : null)),
+    reportesDeServicio: vi.fn(async () => []),
+    rostrosDeServicio: vi.fn(async () => []),
+    listarConductores: vi.fn(async () => ({ items: [], page: 1, limit: 20, total: 0 })),
+    obtenerConductor: vi.fn(async (id: string) => (id === 'c1' ? ({ id: 'c1', nombre: 'Carlos Gomez' } as any) : null)),
+    actualizarEstadoConductor: vi.fn(async (id: string, estado: string) =>
+      id === 'c1' ? ({ id: 'c1', nombre: 'Carlos Gomez', estadoVerificacion: estado } as any) : null,
+    ),
+    listarClientes: vi.fn(async () => ({ items: [], page: 1, limit: 20, total: 0 })),
+    actualizarEstadoCliente: vi.fn(async (id: string, verificado: boolean) =>
+      id === 'cl1' ? ({ id: 'cl1', nombre: 'Ana Diaz', rostroVerificado: verificado } as any) : null,
+    ),
+    listarVehiculos: vi.fn(async () => ({ items: [], page: 1, limit: 20, total: 0 })),
+    listarLavaderos: vi.fn(async () => ({ items: [], page: 1, limit: 20, total: 0 })),
+    ...parcial,
+  }) as unknown as AdminDashboardRepositorio;
+
+describe('AdminDashboardService', () => {
+  it('delega esAdministrador al repositorio', async () => {
+    const repo = mockRepo();
+    const service = new AdminDashboardService(repo);
+    expect(await service.esAdministrador('u1')).toBe(true);
+    expect(repo.esAdministrador).toHaveBeenCalledWith('u1');
+  });
+
+  describe('detalleServicio y detalleConductor (404)', () => {
+    it('lanza NotFoundException si el servicio no existe', async () => {
+      const service = new AdminDashboardService(mockRepo());
+      await expect(service.detalleServicio('inexistente')).rejects.toThrow(NotFoundException);
+    });
+
+    it('devuelve el servicio si existe', async () => {
+      const service = new AdminDashboardService(mockRepo());
+      const s = await service.detalleServicio('s1');
+      expect(s).toMatchObject({ id: 's1' });
+    });
+
+    it('lanza NotFoundException si el conductor no existe', async () => {
+      const service = new AdminDashboardService(mockRepo());
+      await expect(service.detalleConductor('c999')).rejects.toThrow(NotFoundException);
+    });
+
+    it('devuelve el conductor si existe', async () => {
+      const service = new AdminDashboardService(mockRepo());
+      const c = await service.detalleConductor('c1');
+      expect(c).toMatchObject({ id: 'c1' });
+    });
+  });
+
+  describe('actualización manual de estados', () => {
+    it('actualiza el estado de verificación del conductor', async () => {
+      const repo = mockRepo();
+      const service = new AdminDashboardService(repo);
+      const res = await service.actualizarEstadoConductor('c1', 'verificado');
+      expect(res).toMatchObject({ id: 'c1', estadoVerificacion: 'verificado' });
+      expect(repo.actualizarEstadoConductor).toHaveBeenCalledWith('c1', 'verificado');
+    });
+
+    it('lanza NotFoundException al actualizar conductor inexistente', async () => {
+      const service = new AdminDashboardService(mockRepo());
+      await expect(service.actualizarEstadoConductor('no-existe', 'verificado')).rejects.toThrow(NotFoundException);
+    });
+
+    it('actualiza el estado de verificación del cliente', async () => {
+      const repo = mockRepo();
+      const service = new AdminDashboardService(repo);
+      const res = await service.actualizarEstadoCliente('cl1', true);
+      expect(res).toMatchObject({ id: 'cl1', rostroVerificado: true });
+      expect(repo.actualizarEstadoCliente).toHaveBeenCalledWith('cl1', true);
+    });
+
+    it('lanza NotFoundException al actualizar cliente inexistente', async () => {
+      const service = new AdminDashboardService(mockRepo());
+      await expect(service.actualizarEstadoCliente('no-existe', true)).rejects.toThrow(NotFoundException);
+    });
+  });
+
+  describe('metricas', () => {
+    it('consolida los indicadores de servicios, ingresos y conductores', async () => {
+      const repo = mockRepo({
+        serviciosEnRango: vi.fn(async () => [
+          { id: 's1', estado: 'servicio_finalizado', precio: 50000, montoCobroDesplazamiento: 0, createdAt: '2026-10-01' },
+          { id: 's2', estado: 'cancelado', precio: 40000, montoCobroDesplazamiento: 10000, createdAt: '2026-10-02' },
+        ]),
+      });
+      const service = new AdminDashboardService(repo);
+      const metricas = await service.metricas();
+
+      expect(metricas.totalServicios).toBe(2);
+      expect(metricas.completados).toBe(1);
+      expect(metricas.cancelados).toBe(1);
+      expect(metricas.ingresos.periodo).toBe(50000);
+      expect(metricas.ingresos.cobrosPorCancelacion).toBe(10000);
+      expect(metricas.conductores).toEqual({
+        activos: 1,
+        pendientesAprobacion: 1,
+        otros: 1,
+        total: 3,
+      });
+      expect(metricas.pqrs.disponible).toBe(false);
+    });
+  });
+
+  describe('telemetria', () => {
+    it('evalúa correctamente reportes de daños y biometría', async () => {
+      const repo = mockRepo({
+        reportesDeServicio: vi.fn(async () => [
+          {
+            id: 'r1',
+            version: 1,
+            estado: 'con_discrepancia',
+            generadoPor: 'ia',
+            modelo: 'vit-car-v2',
+            ronda: 1,
+            escaladoAt: '2026-10-01T12:00:00Z',
+            hallazgos: [{ id: 'h1', tipo: 'rayon', confianza: 0.35, origen: 'ia', estado: 'confirmado', noCoincide: true }],
+          } as any,
+        ]),
+        rostrosDeServicio: vi.fn(async () => [
+          { id: 'v1', persona: 'conductor' as const, intento: 1, coincidencia: 95, pruebaVida: true, resultado: 'aprobado' },
+        ]),
+      });
+      const service = new AdminDashboardService(repo);
+      const telemetria = await service.telemetria('s1');
+
+      expect(telemetria.danos.alerta).toBe(true);
+      expect(telemetria.danos.banda).toBe('baja');
+      expect(telemetria.comparativo.hayDiscrepancia).toBe(true);
+      expect(telemetria.rostro[0]?.alerta).toBe(false);
+    });
+  });
+});

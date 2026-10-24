@@ -1,0 +1,548 @@
+import { Injectable } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import { UMBRAL_BAJA } from '../../reportes-inicial/domain/bandas-confianza.js';
+import { esEstadoServicio } from '../../servicios/domain/matriz-transiciones.js';
+import {
+  AdminDashboardRepositorio,
+  type ClienteListado,
+  type ConductorListado,
+  type FiltroServicios,
+  type FilaServicioResumen,
+  type LavaderoListado,
+  type ReporteTelemetria,
+  type ServicioDetalleAdmin,
+  type ServicioListado,
+  type VehiculoListado,
+  type VerificacionRostro,
+} from '../application/admin-dashboard.repositorio.js';
+import { enmascarar, type AlertaDto, type FilaEvento, type PaginaDto, type Paginacion } from '../domain/admin-dashboard.js';
+
+const TAMANO_LOTE = 1000;
+const TOPE_FILAS = 20_000; // Defensa: un agregado nunca lee más que esto.
+const TOPE_ALERTAS = 100;
+const COLUMNA_INEXISTENTE = '42703';
+
+type Fila = Record<string, unknown>;
+
+const uno = <T>(relacion: T | T[] | null | undefined): T | null =>
+  Array.isArray(relacion) ? (relacion[0] ?? null) : (relacion ?? null);
+const texto = (v: unknown): string | null => (typeof v === 'string' && v !== '' ? v : null);
+const num = (v: unknown): number | null => {
+  if (v === null || v === undefined) return null;
+  const n = Number(v);
+  return Number.isFinite(n) ? n : null;
+};
+const nombreCompleto = (f: Fila | null | undefined): string =>
+  f ? [texto(f.nombre), texto(f.apellido)].filter(Boolean).join(' ') : '';
+
+// Solo SELECT con la llave de servicio (las tablas de IA no tienen políticas para otros). Los errores llevan solo el
+// código de la base: nunca la fila ni datos personales.
+@Injectable()
+export class SupabaseAdminDashboardRepositorio extends AdminDashboardRepositorio {
+  private readonly db: SupabaseClient;
+
+  constructor(config: ConfigService) {
+    super();
+    this.db = createClient(config.getOrThrow<string>('SUPABASE_URL'), config.getOrThrow<string>('SUPABASE_SERVICE_ROLE_KEY'), {
+      auth: { persistSession: false, autoRefreshToken: false },
+    });
+  }
+
+  private fallo(contexto: string, error: { code?: string } | null): never {
+    throw new Error(`No se pudo leer ${contexto} (${error?.code ?? 'desconocido'})`);
+  }
+
+  // Lee en lotes hasta TOPE_FILAS. `construir` arma la consulta con su rango.
+  private async leerTodo(
+    contexto: string,
+    construir: (desde: number, hasta: number) => PromiseLike<{ data: unknown; error: { code?: string } | null }>,
+  ): Promise<Fila[]> {
+    const filas: Fila[] = [];
+    for (let desde = 0; desde < TOPE_FILAS; desde += TAMANO_LOTE) {
+      const { data, error } = await construir(desde, desde + TAMANO_LOTE - 1);
+      if (error) this.fallo(contexto, error);
+      const lote = (data ?? []) as Fila[];
+      filas.push(...lote);
+      if (lote.length < TAMANO_LOTE) break;
+    }
+    return filas;
+  }
+
+  async esAdministrador(userId: string): Promise<boolean> {
+    const { data, error } = await this.db.from('administradores').select('user_id').eq('user_id', userId).maybeSingle();
+    if (error) this.fallo('administradores', error);
+    return data !== null;
+  }
+
+  async serviciosEnRango(desde: Date, hasta: Date): Promise<FilaServicioResumen[]> {
+    const leer = (columnas: string) =>
+      this.leerTodo('servicios', (a, b) =>
+        this.db
+          .from('servicios')
+          .select(columnas)
+          .gte('created_at', desde.toISOString())
+          .lte('created_at', hasta.toISOString())
+          .order('created_at', { ascending: true })
+          .range(a, b),
+      );
+    let filas: Fila[];
+    try {
+      filas = await leer('id, estado, precio, monto_cobro_desplazamiento, created_at');
+    } catch (e) {
+      // Si la columna de HU29 no está en esa base, el panel sigue funcionando sin cobros por cancelación.
+      if (!(e instanceof Error) || !e.message.includes(COLUMNA_INEXISTENTE)) throw e;
+      filas = await leer('id, estado, precio, created_at');
+    }
+    return filas.map((f) => ({
+      id: String(f.id),
+      estado: String(f.estado),
+      precio: num(f.precio) ?? 0,
+      montoCobroDesplazamiento: num(f.monto_cobro_desplazamiento) ?? 0,
+      createdAt: String(f.created_at),
+    }));
+  }
+
+  async ingresosAcumulados(): Promise<number> {
+    const filas = await this.leerTodo('ingresos', (a, b) =>
+      this.db.from('servicios').select('precio').eq('estado', 'servicio_finalizado').order('id').range(a, b),
+    );
+    return filas.reduce((acc, f) => acc + (num(f.precio) ?? 0), 0);
+  }
+
+  async eventosDeServicios(servicioIds: string[]): Promise<FilaEvento[]> {
+    const eventos: FilaEvento[] = [];
+    for (let i = 0; i < servicioIds.length; i += 200) {
+      const lote = servicioIds.slice(i, i + 200);
+      const filas = await this.leerTodo('historial_estados', (a, b) =>
+        this.db.from('historial_estados').select('id, servicio_id, estado, created_at').in('servicio_id', lote).order('id').range(a, b),
+      );
+      for (const f of filas) {
+        if (esEstadoServicio(f.estado)) {
+          eventos.push({ id: String(f.id), servicioId: String(f.servicio_id), estado: f.estado, createdAt: String(f.created_at) });
+        }
+      }
+    }
+    return eventos;
+  }
+
+  async estadosVerificacionConductores(): Promise<(string | null)[]> {
+    const filas = await this.leerTodo('conductores', (a, b) =>
+      this.db.from('conductores').select('estado_verificacion').order('id').range(a, b),
+    );
+    return filas.map((f) => texto(f.estado_verificacion));
+  }
+
+  // ---- Alertas -----------------------------------------------------------------------------------------------
+
+  // Casos que la HU15 escaló al administrador (tras el rechazo máximo del cliente).
+  async alertasReportesEscalados(): Promise<AlertaDto[]> {
+    const { data, error } = await this.db
+      .from('reportes_estado_inicial')
+      .select('id, servicio_id, estado, ronda, escalado_at')
+      .not('escalado_at', 'is', null)
+      .eq('estado', 'con_discrepancia')
+      .order('escalado_at', { ascending: false })
+      .limit(TOPE_ALERTAS);
+    if (error) this.fallo('reportes escalados', error);
+    return ((data ?? []) as Fila[]).map((f) => ({
+      tipo: 'reporte_escalado',
+      severidad: 'alta',
+      motivo: `El cliente rechazó el reporte del vehículo (ronda ${String(f.ronda ?? '?')}) y el caso fue escalado al administrador`,
+      detectadaAt: texto(f.escalado_at),
+      servicioId: String(f.servicio_id),
+      conductorId: null,
+      destino: 'detalle_servicio',
+    }));
+  }
+
+  // Hallazgos de IA con banda «baja» en reportes todavía vigentes y sin aceptar.
+  async alertasBajaConfianza(): Promise<AlertaDto[]> {
+    const { data, error } = await this.db
+      .from('reporte_hallazgos')
+      .select('reporte_id, confianza, tipo, created_at, reportes_estado_inicial(servicio_id, estado)')
+      .eq('origen', 'ia')
+      .lt('confianza', UMBRAL_BAJA)
+      .in('estado', ['propuesto', 'confirmado'])
+      .order('created_at', { ascending: false })
+      .limit(TOPE_ALERTAS * 3);
+    if (error) this.fallo('hallazgos de IA', error);
+    const porServicio = new Map<string, { min: number; n: number; at: string | null }>();
+    for (const f of (data ?? []) as Fila[]) {
+      const reporte = uno(f.reportes_estado_inicial as Fila | Fila[] | null);
+      const estado = texto(reporte?.estado);
+      const servicioId = texto(reporte?.servicio_id);
+      if (!servicioId || !estado || estado === 'reemplazado' || estado === 'aceptado') continue;
+      const c = num(f.confianza);
+      if (c === null) continue;
+      const previo = porServicio.get(servicioId);
+      porServicio.set(servicioId, {
+        min: Math.min(previo?.min ?? c, c),
+        n: (previo?.n ?? 0) + 1,
+        at: previo?.at ?? texto(f.created_at),
+      });
+    }
+    return [...porServicio.entries()].slice(0, TOPE_ALERTAS).map(([servicioId, v]) => ({
+      tipo: 'ia_baja_confianza',
+      severidad: 'media',
+      motivo: `${v.n} hallazgo(s) de la IA con confianza baja (mínima ${(v.min * 100).toFixed(0)} %)`,
+      detectadaAt: v.at,
+      servicioId,
+      conductorId: null,
+      destino: 'detalle_servicio',
+    }));
+  }
+
+  // Intentos de reconocimiento facial fallidos de conductores que siguen sin rostro verificado.
+  async alertasRostroFallido(): Promise<AlertaDto[]> {
+    const { data, error } = await this.db
+      .from('verificaciones_rostro')
+      .select('user_id, resultado')
+      .neq('resultado', 'aprobado')
+      .limit(TOPE_ALERTAS * 3);
+    if (error) this.fallo('verificaciones de rostro', error);
+    const intentos = new Map<string, number>();
+    for (const f of (data ?? []) as Fila[]) {
+      const u = texto(f.user_id);
+      if (u) intentos.set(u, (intentos.get(u) ?? 0) + 1);
+    }
+    if (intentos.size === 0) return [];
+    const conductores = await this.db
+      .from('conductores')
+      .select('id, user_id, rostro_verificado')
+      .in('user_id', [...intentos.keys()].slice(0, TOPE_ALERTAS))
+      .eq('rostro_verificado', false);
+    if (conductores.error) this.fallo('conductores', conductores.error);
+    return ((conductores.data ?? []) as Fila[]).map((c) => ({
+      tipo: 'rostro_fallido',
+      severidad: 'alta',
+      motivo: `${intentos.get(String(c.user_id)) ?? 1} intento(s) de reconocimiento facial fallidos y el rostro sigue sin verificarse`,
+      detectadaAt: null,
+      servicioId: null,
+      conductorId: String(c.id),
+      destino: 'HU31_fallo_rostro',
+    }));
+  }
+
+  async alertasConductoresPendientes(): Promise<AlertaDto[]> {
+    const { data, error } = await this.db
+      .from('conductores')
+      .select('id, nombre, apellido')
+      .eq('estado_verificacion', 'pendiente')
+      .limit(TOPE_ALERTAS);
+    if (error) this.fallo('conductores pendientes', error);
+    return ((data ?? []) as Fila[]).map((c) => ({
+      tipo: 'conductor_pendiente',
+      severidad: 'media',
+      motivo: `${nombreCompleto(c) || 'Conductor'} espera aprobación manual`,
+      detectadaAt: null,
+      servicioId: null,
+      conductorId: String(c.id),
+      destino: 'HU27_verificacion_conductor',
+    }));
+  }
+
+  // ---- Servicios ---------------------------------------------------------------------------------------------
+
+  private async nombres(tabla: 'clientes' | 'conductores', ids: string[]): Promise<Map<string, string>> {
+    const mapa = new Map<string, string>();
+    const unicos = [...new Set(ids.filter(Boolean))];
+    if (unicos.length === 0) return mapa;
+    const { data, error } = await this.db.from(tabla).select('id, nombre, apellido').in('id', unicos);
+    if (error) this.fallo(tabla, error);
+    for (const f of (data ?? []) as Fila[]) mapa.set(String(f.id), nombreCompleto(f));
+    return mapa;
+  }
+
+  private aListado(f: Fila, clientes: Map<string, string>, conductores: Map<string, string>): ServicioListado {
+    const tipo = uno(f.tipos_lavado as Fila | Fila[] | null);
+    const veh = uno(f.vehiculos as Fila | Fila[] | null);
+    const clienteId = texto(f.cliente_id);
+    const conductorId = texto(f.conductor_id);
+    return {
+      id: String(f.id),
+      estado: String(f.estado),
+      precio: num(f.precio) ?? 0,
+      creadoAt: String(f.created_at),
+      fechaHoraRecogida: texto(f.fecha_hora_recogida),
+      direccion: texto(f.direccion_recogida),
+      tipoLavado: texto(tipo?.nombre),
+      vehiculo: veh ? { placa: texto(veh.placa) ?? '', marca: texto(veh.marca) ?? '', linea: texto(veh.linea) ?? '' } : null,
+      cliente: clienteId ? { id: clienteId, nombre: clientes.get(clienteId) ?? '' } : null,
+      conductor: conductorId ? { id: conductorId, nombre: conductores.get(conductorId) ?? '' } : null,
+    };
+  }
+
+  private static readonly COLUMNAS_LISTA =
+    'id, estado, cliente_id, conductor_id, precio, created_at, fecha_hora_recogida, direccion_recogida, ' +
+    'tipos_lavado(nombre), vehiculos(placa, marca, linea)';
+
+  async listarServicios(filtro: FiltroServicios, pag: Paginacion): Promise<PaginaDto<ServicioListado>> {
+    let consulta = this.db
+      .from('servicios')
+      .select(SupabaseAdminDashboardRepositorio.COLUMNAS_LISTA, { count: 'exact' })
+      .gte('created_at', filtro.desde.toISOString())
+      .lte('created_at', filtro.hasta.toISOString());
+    if (filtro.estado) consulta = consulta.eq('estado', filtro.estado);
+    const desde = (pag.page - 1) * pag.limit;
+    const { data, error, count } = await consulta.order('created_at', { ascending: false }).range(desde, desde + pag.limit - 1);
+    if (error) this.fallo('servicios', error);
+    const filas = (data ?? []) as unknown as Fila[];
+    const clientes = await this.nombres('clientes', filas.map((f) => String(f.cliente_id ?? '')));
+    const conductores = await this.nombres('conductores', filas.map((f) => String(f.conductor_id ?? '')));
+    return { items: filas.map((f) => this.aListado(f, clientes, conductores)), page: pag.page, limit: pag.limit, total: count ?? filas.length };
+  }
+
+  async obtenerServicio(id: string): Promise<ServicioDetalleAdmin | null> {
+    const { data, error } = await this.db
+      .from('servicios')
+      .select(`${SupabaseAdminDashboardRepositorio.COLUMNAS_LISTA}, lavadero_id, indicaciones_acceso`)
+      .eq('id', id)
+      .maybeSingle();
+    if (error) this.fallo('servicio', error);
+    if (!data) return null;
+    const f = data as unknown as Fila;
+    const clientes = await this.nombres('clientes', [String(f.cliente_id ?? '')]);
+    const conductores = await this.nombres('conductores', [String(f.conductor_id ?? '')]);
+    let lavadero: ServicioDetalleAdmin['lavadero'] = null;
+    const lavaderoId = texto(f.lavadero_id);
+    if (lavaderoId) {
+      const l = await this.db.from('lavaderos').select('id, nombre, direccion').eq('id', lavaderoId).maybeSingle();
+      if (l.error) this.fallo('lavadero', l.error);
+      if (l.data) lavadero = { id: String(l.data.id), nombre: String(l.data.nombre ?? ''), direccion: texto(l.data.direccion) };
+    }
+    // Cobro por desplazamiento (HU29): opcional, no rompe el detalle si la columna aún no existe.
+    let monto = 0;
+    const extra = await this.db.from('servicios').select('monto_cobro_desplazamiento').eq('id', id).maybeSingle();
+    if (!extra.error) monto = num((extra.data as Fila | null)?.monto_cobro_desplazamiento) ?? 0;
+    return {
+      ...this.aListado(f, clientes, conductores),
+      lavadero,
+      indicacionesAcceso: texto(f.indicaciones_acceso),
+      montoCobroDesplazamiento: monto,
+    };
+  }
+
+  async reportesDeServicio(servicioId: string): Promise<ReporteTelemetria[]> {
+    const { data, error } = await this.db
+      .from('reportes_estado_inicial')
+      .select(
+        'id, version, estado, generado_por, motivo_manual, proveedor, modelo, ronda, escalado_at, enviado_at, respondido_at, comentario_cliente, created_at',
+      )
+      .eq('servicio_id', servicioId)
+      .order('version', { ascending: false });
+    if (error) this.fallo('reportes', error);
+    const reportes = (data ?? []) as Fila[];
+    if (reportes.length === 0) return [];
+    const hallazgos = await this.db
+      .from('reporte_hallazgos')
+      .select('id, reporte_id, tipo, confianza, origen, estado, no_coincide')
+      .in('reporte_id', reportes.map((r) => String(r.id)));
+    if (hallazgos.error) this.fallo('hallazgos', hallazgos.error);
+    const porReporte = new Map<string, ReporteTelemetria['hallazgos']>();
+    for (const h of (hallazgos.data ?? []) as Fila[]) {
+      const lista = porReporte.get(String(h.reporte_id)) ?? [];
+      lista.push({
+        id: String(h.id),
+        tipo: String(h.tipo),
+        confianza: num(h.confianza),
+        origen: String(h.origen),
+        estado: String(h.estado),
+        noCoincide: h.no_coincide === true,
+      });
+      porReporte.set(String(h.reporte_id), lista);
+    }
+    return reportes.map((r) => ({
+      id: String(r.id),
+      version: Number(r.version),
+      estado: String(r.estado),
+      generadoPor: String(r.generado_por),
+      motivoManual: texto(r.motivo_manual),
+      proveedor: texto(r.proveedor),
+      modelo: texto(r.modelo),
+      ronda: Number(r.ronda ?? 0),
+      escaladoAt: texto(r.escalado_at),
+      enviadoAt: texto(r.enviado_at),
+      respondidoAt: texto(r.respondido_at),
+      comentarioCliente: texto(r.comentario_cliente),
+      createdAt: String(r.created_at),
+      hallazgos: porReporte.get(String(r.id)) ?? [],
+    }));
+  }
+
+  async rostrosDeServicio(servicioId: string): Promise<VerificacionRostro[]> {
+    const s = await this.db.from('servicios').select('cliente_id, conductor_id').eq('id', servicioId).maybeSingle();
+    if (s.error) this.fallo('servicio', s.error);
+    if (!s.data) return [];
+    const personas = new Map<string, 'cliente' | 'conductor'>();
+    const clienteId = texto((s.data as Fila).cliente_id);
+    const conductorId = texto((s.data as Fila).conductor_id);
+    if (clienteId) {
+      const c = await this.db.from('clientes').select('user_id').eq('id', clienteId).maybeSingle();
+      if (c.error) this.fallo('cliente', c.error);
+      const u = texto((c.data as Fila | null)?.user_id);
+      if (u) personas.set(u, 'cliente');
+    }
+    if (conductorId) {
+      const c = await this.db.from('conductores').select('user_id').eq('id', conductorId).maybeSingle();
+      if (c.error) this.fallo('conductor', c.error);
+      const u = texto((c.data as Fila | null)?.user_id);
+      if (u) personas.set(u, 'conductor');
+    }
+    if (personas.size === 0) return [];
+    const { data, error } = await this.db
+      .from('verificaciones_rostro')
+      .select('id, user_id, intento, coincidencia, prueba_vida, resultado')
+      .in('user_id', [...personas.keys()])
+      .order('id');
+    if (error) this.fallo('verificaciones de rostro', error);
+    return ((data ?? []) as Fila[]).map((v) => ({
+      id: String(v.id),
+      persona: personas.get(String(v.user_id)) ?? 'cliente',
+      intento: num(v.intento),
+      coincidencia: num(v.coincidencia),
+      pruebaVida: typeof v.prueba_vida === 'boolean' ? v.prueba_vida : null,
+      resultado: texto(v.resultado),
+    }));
+  }
+
+  // ---- Entidades de solo lectura -----------------------------------------------------------------------------
+
+  private aConductor(f: Fila): ConductorListado {
+    return {
+      id: String(f.id),
+      nombre: nombreCompleto(f),
+      cedula: enmascarar(texto(f.cedula)),
+      estadoVerificacion: texto(f.estado_verificacion),
+      estadoDisponibilidad: texto(f.estado_disponibilidad),
+      rostroVerificado: f.rostro_verificado === true,
+      vencimientoLicencia: texto(f.vencimiento_licencia),
+    };
+  }
+
+  private static readonly COLUMNAS_CONDUCTOR =
+    'id, nombre, apellido, cedula, estado_verificacion, estado_disponibilidad, rostro_verificado, vencimiento_licencia';
+
+  async listarConductores(estado: string | undefined, pag: Paginacion): Promise<PaginaDto<ConductorListado>> {
+    let consulta = this.db.from('conductores').select(SupabaseAdminDashboardRepositorio.COLUMNAS_CONDUCTOR, { count: 'exact' });
+    if (estado) consulta = consulta.eq('estado_verificacion', estado);
+    const desde = (pag.page - 1) * pag.limit;
+    const { data, error, count } = await consulta.order('id').range(desde, desde + pag.limit - 1);
+    if (error) this.fallo('conductores', error);
+    const filas = (data ?? []) as unknown as Fila[];
+    return { items: filas.map((f) => this.aConductor(f)), page: pag.page, limit: pag.limit, total: count ?? filas.length };
+  }
+
+  async obtenerConductor(id: string): Promise<ConductorListado | null> {
+    const { data, error } = await this.db
+      .from('conductores')
+      .select(SupabaseAdminDashboardRepositorio.COLUMNAS_CONDUCTOR)
+      .eq('id', id)
+      .maybeSingle();
+    if (error) this.fallo('conductor', error);
+    return data ? this.aConductor(data as unknown as Fila) : null;
+  }
+
+  async actualizarEstadoConductor(id: string, estado: string): Promise<ConductorListado | null> {
+    const disponibilidad = estado === 'verificado' || estado === 'aprobado' ? 'disponible' : 'inactivo';
+    const { data, error } = await this.db
+      .from('conductores')
+      .update({ estado_verificacion: estado, estado_disponibilidad: disponibilidad })
+      .eq('id', id)
+      .select(SupabaseAdminDashboardRepositorio.COLUMNAS_CONDUCTOR)
+      .maybeSingle();
+    if (error) this.fallo('actualizar conductor', error);
+    return data ? this.aConductor(data as unknown as Fila) : null;
+  }
+
+  async listarClientes(pag: Paginacion): Promise<PaginaDto<ClienteListado>> {
+    const desde = (pag.page - 1) * pag.limit;
+    const { data, error, count } = await this.db
+      .from('clientes')
+      .select('id, nombre, apellido, correo, cedula, rostro_verificado', { count: 'exact' })
+      .order('id')
+      .range(desde, desde + pag.limit - 1);
+    if (error) this.fallo('clientes', error);
+    const filas = (data ?? []) as Fila[];
+    return {
+      items: filas.map((f) => ({
+        id: String(f.id),
+        nombre: nombreCompleto(f),
+        correo: texto(f.correo),
+        cedula: enmascarar(texto(f.cedula)),
+        rostroVerificado: Boolean(f.rostro_verificado),
+      })),
+      page: pag.page,
+      limit: pag.limit,
+      total: count ?? filas.length,
+    };
+  }
+
+  async actualizarEstadoCliente(id: string, verificado: boolean): Promise<ClienteListado | null> {
+    const { data, error } = await this.db
+      .from('clientes')
+      .update({ rostro_verificado: verificado })
+      .eq('id', id)
+      .select('id, nombre, apellido, correo, cedula, rostro_verificado')
+      .maybeSingle();
+    if (error) this.fallo('actualizar cliente', error);
+    if (!data) return null;
+    const f = data as Fila;
+    return {
+      id: String(f.id),
+      nombre: nombreCompleto(f),
+      correo: texto(f.correo),
+      cedula: enmascarar(texto(f.cedula)),
+      rostroVerificado: Boolean(f.rostro_verificado),
+    };
+  }
+
+  async listarVehiculos(pag: Paginacion): Promise<PaginaDto<VehiculoListado>> {
+    const desde = (pag.page - 1) * pag.limit;
+    const { data, error, count } = await this.db
+      .from('vehiculos')
+      .select('id, placa, marca, linea, modelo, color', { count: 'exact' })
+      .order('id')
+      .range(desde, desde + pag.limit - 1);
+    if (error) this.fallo('vehículos', error);
+    const filas = (data ?? []) as Fila[];
+    return {
+      items: filas.map((f) => ({
+        id: String(f.id),
+        placa: texto(f.placa) ?? '',
+        marca: texto(f.marca),
+        linea: texto(f.linea),
+        modelo: num(f.modelo),
+        color: texto(f.color),
+      })),
+      page: pag.page,
+      limit: pag.limit,
+      total: count ?? filas.length,
+    };
+  }
+
+  async listarLavaderos(pag: Paginacion): Promise<PaginaDto<LavaderoListado>> {
+    const desde = (pag.page - 1) * pag.limit;
+    const { data, error, count } = await this.db
+      .from('lavaderos')
+      .select('id, nombre, direccion, telefono, estado, horarios, visible_en_catalogo', { count: 'exact' })
+      .order('nombre')
+      .range(desde, desde + pag.limit - 1);
+    if (error) this.fallo('lavaderos', error);
+    const filas = (data ?? []) as Fila[];
+    return {
+      items: filas.map((f) => ({
+        id: String(f.id),
+        nombre: texto(f.nombre) ?? '',
+        direccion: texto(f.direccion),
+        telefono: texto(f.telefono),
+        estado: texto(f.estado),
+        horarios: texto(f.horarios),
+        visibleEnCatalogo: typeof f.visible_en_catalogo === 'boolean' ? f.visible_en_catalogo : null,
+      })),
+      page: pag.page,
+      limit: pag.limit,
+      total: count ?? filas.length,
+    };
+  }
+}
