@@ -1,6 +1,14 @@
 // HU15 · D13 · RH15-81 — Notificaciones del reporte guardadas en la base (tabla «notificaciones», migración E). Llegan por la API (camelCase) y en tiempo real
 // (la fila de la tabla, snake_case). PURO. Se leen con desconfianza: lo raro se descarta y la ruta solo puede ser una de las dos pantallas del reporte.
-export type TipoNotificacionReporte = 'reporte_enviado' | 'reporte_no_aceptado' | 'reporte_aceptado';
+// HU19 agrega cuatro tipos del reporte comparativo (comparativo_*).
+export type TipoNotificacionReporte =
+  | 'reporte_enviado'
+  | 'reporte_no_aceptado'
+  | 'reporte_aceptado'
+  | 'comparativo_confirmado'
+  | 'comparativo_validado'
+  | 'comparativo_desacuerdo'
+  | 'comparativo_resuelto';
 
 export interface NotificacionReporte {
   id: string;
@@ -13,9 +21,15 @@ export interface NotificacionReporte {
   creadaAt: string;
 }
 
-const TIPOS: readonly string[] = ['reporte_enviado', 'reporte_no_aceptado', 'reporte_aceptado'];
+const TIPOS: readonly string[] = ['reporte_enviado', 'reporte_no_aceptado', 'reporte_aceptado', 'comparativo_confirmado', 'comparativo_validado', 'comparativo_desacuerdo', 'comparativo_resuelto'];
 const SEGMENTO = '[A-Za-z0-9%_-]+';
-const RUTAS = [new RegExp(`^/servicios/${SEGMENTO}/reporte$`), new RegExp(`^/reporte-inicial/${SEGMENTO}$`)];
+// Las pantallas del reporte inicial (HU15) y las del reporte comparativo (HU19: la del cliente y la del conductor).
+const RUTAS = [
+  new RegExp(`^/servicios/${SEGMENTO}/reporte$`),
+  new RegExp(`^/reporte-inicial/${SEGMENTO}$`),
+  new RegExp(`^/servicios/${SEGMENTO}/reporte-final$`),
+  new RegExp(`^/reporte-comparativo/${SEGMENTO}$`),
+];
 
 export const rutaPermitida = (ruta: unknown): boolean => typeof ruta === 'string' && RUTAS.some((r) => r.test(ruta));
 
