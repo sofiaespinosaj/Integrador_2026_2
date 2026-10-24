@@ -200,7 +200,7 @@ as $function$
          case r.estado when 'validado_cliente' then r.respondido_at when 'resuelto_admin' then r.resuelto_at end,
          h.created_at,
          h.rol,
-         case when h.created_at is null then null else (h.rol = 'admin' and h.motivo is not null) end,
+         case when h.created_at is null then null else coalesce(h.rol = 'admin' and h.motivo is not null, false) end,
          coalesce(r.estado in ('validado_cliente', 'resuelto_admin'), false)
            and coalesce(s.estado in ('vehiculo_entregado', 'servicio_finalizado'), false)
            and h.created_at is not null

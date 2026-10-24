@@ -92,21 +92,25 @@ for ruta in ARCHIVOS:
         if 'hu19_d_' in rel and re.search(r'create (or replace )?function public\.(cambiar_estado_servicio|anonimizar_cuenta)', top):
             errores.append(f'{nombre}: la migración D no debe tocar cambiar_estado_servicio ni anonimizar_cuenta')
 
-# Claves de la prueba ejecutable: las asignadas y las declaradas coinciden.
-prueba = SPEC / 'sql/prueba-ejecutable.sql'
+# Claves de las pruebas ejecutables (19-A: E; 19-B: F): las asignadas y las declaradas coinciden.
 declaradas = set()
-if prueba.exists():
+for archivo, letra in (('prueba-ejecutable.sql', 'E'), ('prueba-ejecutable-19b.sql', 'F')):
+    prueba = SPEC / 'sql' / archivo
+    if not prueba.exists():
+        continue
     p = prueba.read_text(encoding='utf-8')
     if 'with e as (' not in p:
-        errores.append('prueba-ejecutable.sql: falta la lista «with e as (»')
-    else:
-        cuerpo_p, lista = p.split('with e as (', 1)
-        asignadas = set(re.findall(r"jsonb_build_object\('(E\d+\w*)'", cuerpo_p))
-        declaradas = set(re.findall(r"'(E\d+\w*)',?\s*$", lista, flags=re.M))
-        for k in sorted(declaradas - asignadas):
-            errores.append(f'prueba-ejecutable.sql: la clave {k} está en la lista pero no se asigna')
-        for k in sorted(asignadas - declaradas):
-            errores.append(f'prueba-ejecutable.sql: la clave {k} se asigna pero no está en la lista')
+        errores.append(f'{archivo}: falta la lista «with e as (»')
+        continue
+    cuerpo_p, lista = p.split('with e as (', 1)
+    # Las claves se asignan con jsonb_build_object('Xnn_…', …) o como pares 'Xnn_…', 'omitida: …' dentro de un mismo jsonb_build_object.
+    asignadas = set(re.findall(rf"(?:jsonb_build_object\(|,\s*)'({letra}\d+\w*)'\s*,", cuerpo_p))
+    declaradas_aqui = set(re.findall(rf"'({letra}\d+\w*)',?\s*$", lista, flags=re.M))
+    declaradas |= declaradas_aqui
+    for k in sorted(declaradas_aqui - asignadas):
+        errores.append(f'{archivo}: la clave {k} está en la lista pero no se asigna')
+    for k in sorted(asignadas - declaradas_aqui):
+        errores.append(f'{archivo}: la clave {k} se asigna pero no está en la lista')
 
 # Migraciones con guard de md5 (C y E): el md5 del cuerpo nuevo aparece en su verificar y en su reversa se restaura el anterior.
 md5 = lambda x: hashlib.md5(x.replace(chr(13), '').encode('utf-8')).hexdigest()

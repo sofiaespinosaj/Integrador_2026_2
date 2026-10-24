@@ -79,3 +79,11 @@ Con A, B, B2 y C aplicadas y el backend con la HU19 desplegado, IA del comparati
 | `npm run test:hu19 -- --confirmo --con-eliminacion` | **PASS 61/61** |
 
 `printenv` del contenedor (T02): `DANOS_IA_ACTIVA=false`, `VISION_ACTIVA=false`; `COMPARATIVO_IA_ACTIVA` sin definir (la IA del comparativo queda apagada por defecto).
+
+## T48–T50 · SQL de 19-B escrito y validado (2026-10-24, sin ejecutar)
+
+Archivos: migraciones D y E, `D-verificar`/`D-reversa`, `E-verificar`/`E-reversa` y `prueba-ejecutable-19b.sql` (32 claves; las de ES426 salen «omitidas» hasta ejecutar la E). Validación sin base de datos:
+
+- `validar-sql-estatico.py`: correcta (25 archivos, 64 claves de prueba coherentes entre lista y asignaciones; guard por md5 de la E; la reversa de la E no contiene ES426).
+- **Análisis sintáctico real de PostgreSQL con `pglast` 8.7** (`sql/parsear-con-pglast.py`, entorno virtual fuera del repo): **todo OK**, incluidas las migraciones D y E, sus verificaciones y reversas, y las dos pruebas ejecutables. No valida nombres de tablas ni de columnas: eso lo comprueba la base al ejecutar (T51).
+- E: el diff contra el cuerpo de HU18-C son exactamente las 9 líneas del bloque nuevo; md5 de HU18-C `3f92d5c3a909d5547f0c92fdc49bd372` → md5 de la E `71d0e921a83cc5483a44b6212035aa7a`.
