@@ -22,12 +22,12 @@ Coincide con el diagnóstico (§14). Nota: corridas en paralelo dieron timeouts 
 | `npm run test:hu13 -- --prueba-en-seco` | PASS 25/25 |
 | `npm run test:hu13 -- --confirmo` | **PASS 62/62** |
 | `npm run test:hu15 -- --prueba-en-seco` | PASS 26/26 |
-| `npm run test:hu15 -- --confirmo --con-eliminacion` | **PASS 53/53**, 1 omitida (no cuenta como aprobada) |
+| `npm run test:hu15 -- --confirmo --con-eliminacion` | **PASS 53/53**, 1 omitida (no cuenta como aprobada) → repetida con `HU15_MD5_ANONIMIZAR=fc42536a…`: **PASS 67/67**, 0 omitidas (incluye la eliminación de cuentas y los comentarios en NULL) |
 | `npm run test:hu18 -- --prueba-en-seco` | PASS 27/27 |
 | `npm run test:hu18 -- --confirmo` | **PASS 56/56** (sin `--con-eliminacion`; la referencia anterior de 61/61 incluía la eliminación de cuentas) |
 | `npm run test:hu33` | **PASS 107/107** |
 
-Lectura: HU13, HU15, HU18 y HU33 siguen en verde con las tablas y funciones de HU19 presentes y con `anonimizar_cuenta` ya en su versión de la migración C (md5 `fc42536a878f76cf4f600656282f1131`): la eliminación de cuentas de HU15 y HU33 sigue funcionando. La comprobación omitida de HU15 es el paso de eliminación de cuenta («md5 desconocido»): el script solo conocía el md5 de HU15-D y no el de la migración C de HU19; se corrigió en `hu15-seguridad.mjs` (aviso 14) y hay que repetir `HU15_MD5_ANONIMIZAR=fc42536a878f76cf4f600656282f1131` con `npm run test:hu15 -- --confirmo --con-eliminacion`. Pendiente de anotar: la salida de `printenv DANOS_IA_ACTIVA VISION_ACTIVA COMPARATIVO_IA_ACTIVA` dentro del contenedor.
+Lectura: HU13, HU15, HU18 y HU33 siguen en verde con las tablas y funciones de HU19 presentes y con `anonimizar_cuenta` ya en su versión de la migración C (md5 `fc42536a878f76cf4f600656282f1131`): la eliminación de cuentas de HU15 y HU33 sigue funcionando. La comprobación omitida de HU15 es el paso de eliminación de cuenta («md5 desconocido»): el script solo conocía el md5 de HU15-D y no el de la migración C de HU19; se corrigió en `hu15-seguridad.mjs` (aviso 14) y se repitió con `HU15_MD5_ANONIMIZAR=fc42536a878f76cf4f600656282f1131`: **67/67 sin omitidas**, con la limpieza en 0 (cuentas, admins desechables y storage). Pendiente de anotar: la salida de `printenv DANOS_IA_ACTIVA VISION_ACTIVA COMPARATIVO_IA_ACTIVA` dentro del contenedor.
 
 ## T05 · Marcas de tiempo de las migraciones (2026-10-23)
 
