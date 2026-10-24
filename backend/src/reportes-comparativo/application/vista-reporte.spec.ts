@@ -155,3 +155,19 @@ describe('HU19 · visibilidad por rol', () => {
     }
   });
 });
+
+describe('HU19 · T52 · enlace al reporte inicial', () => {
+  it('con un reporte inicial aceptado, el cliente y el conductor saben que pueden abrirlo; sin él, no (y la advertencia lo dice)', async () => {
+    for (const rol of ['cliente', 'conductor', 'admin'] as const) {
+      expect((await vista(rol)).reporteInicialDisponible, rol).toBe(true);
+      const sin = await vista(rol, true, { sinBase: true });
+      expect(sin.reporteInicialDisponible, rol).toBe(false);
+      expect(sin.sinBasePreexistentes, rol).toBe(true);
+    }
+  });
+
+  it('solo es un indicador: nunca trae el id del reporte inicial', async () => {
+    const texto = JSON.stringify(await vista('cliente'));
+    expect(texto).not.toMatch(/reporteInicialId|reporte_inicial/);
+  });
+});

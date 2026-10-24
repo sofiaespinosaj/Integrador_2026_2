@@ -69,6 +69,8 @@ export interface VistaReporte {
   motivoManual?: string | null;
   analisisParcial?: boolean;
   sinBasePreexistentes: boolean;
+  // Hay un reporte inicial aceptado al que enlazar desde la pantalla (solo el indicador: nunca el id).
+  reporteInicialDisponible: boolean;
   advertencias: string[];
   // Provisional mientras es borrador (conductor/admin); definitivo desde la confirmación.
   porcentaje: number | null;
@@ -209,6 +211,7 @@ export function construirVista({ rol, reporte, angulos, diferencias, preexistent
     modo: reporte.generadoPor,
     textoModo: reporte.generadoPor === 'ia' ? 'Comparación con apoyo de análisis automático, revisada por tu conductor' : 'Revisado por tu conductor, sin análisis automático',
     sinBasePreexistentes: reporte.sinBasePreexistentes,
+    reporteInicialDisponible: reporte.reporteInicialId !== null,
     advertencias,
     porcentaje: resumen.porcentaje,
     porcentajeProvisional: provisional,
