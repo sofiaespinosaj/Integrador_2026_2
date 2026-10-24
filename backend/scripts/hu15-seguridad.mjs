@@ -179,9 +179,12 @@ export function evaluarArgumentos(argv) {
 // md5 (sin \r) del cuerpo de anonimizar_cuenta: el de la HU33 («viejo») y el de la migración D de la HU15 («nuevo»).
 export const MD5_ANONIMIZAR_HU33 = '37b2d1cf778a4222445e05f3a69840a8';
 export const MD5_ANONIMIZAR_HU15 = '3c000832dcf552bcc03964e0c754a449';
+// HU19 (migración C) extiende anonimizar_cuenta SIN quitar nada de la migración D de HU15: su cuerpo es el de HU15-D más los UPDATE de HU19. Si la base ya tiene
+// la de HU19, la migración D de HU15 sigue aplicada (el paso de eliminación de este script puede correr).
+export const MD5_ANONIMIZAR_HU19 = 'fc42536a878f76cf4f600656282f1131';
 
 export function estadoDeMigracionD(md5) {
-  if (md5 === MD5_ANONIMIZAR_HU15) return 'aplicada';
+  if (md5 === MD5_ANONIMIZAR_HU15 || md5 === MD5_ANONIMIZAR_HU19) return 'aplicada';
   if (md5 === MD5_ANONIMIZAR_HU33) return 'sin_aplicar';
   return 'desconocida';
 }

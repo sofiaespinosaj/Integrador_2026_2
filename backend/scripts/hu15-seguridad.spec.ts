@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import {
   ErrorSeguridad,
   MD5_ANONIMIZAR_HU15,
+  MD5_ANONIMIZAR_HU19,
   MD5_ANONIMIZAR_HU33,
   MARCA,
   adminsDesechablesRestantes,
@@ -277,6 +278,12 @@ describe('exigirMigracionD: el paso de eliminación solo corre con la migración
     expect(exigirMigracionD(MD5_ANONIMIZAR_HU15)).toBe(true);
     expect(exigirMigracionD(`  ${MD5_ANONIMIZAR_HU15.toUpperCase()} `)).toBe(true);
     expect(estadoDeMigracionD(MD5_ANONIMIZAR_HU15)).toBe('aplicada');
+  });
+
+  it('con el md5 de la migración C de HU19 (que conserva todo lo de D) → D sigue aplicada', () => {
+    expect(MD5_ANONIMIZAR_HU19).toBe('fc42536a878f76cf4f600656282f1131');
+    expect(exigirMigracionD(MD5_ANONIMIZAR_HU19)).toBe(true);
+    expect(estadoDeMigracionD(MD5_ANONIMIZAR_HU19)).toBe('aplicada');
   });
 
   it('con el md5 de la HU33 (D sin aplicar) → se niega', () => {
