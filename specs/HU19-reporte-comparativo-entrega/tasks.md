@@ -135,13 +135,13 @@ Objetivo: poder **activar la IA pronto** en desarrollo y demostración. Todo con
 |---|---|---|---|---|---|---|
 | ✅ **T40** 🤖 | **`probar-flujo-hu19.mjs` + `hu19-seguridad.mjs` (+ `.d.mts` y `.spec.ts`)** (patrón de `probar-flujo-hu18.mjs`): `--prueba-en-seco` (no escribe), `--confirmo`, `--limpiar`; registro persistente en `%TEMP%` anotado **antes** de crear cada cuenta; cuentas `hu19-<corrida>-<n>@example.com` con marca `hu19_prueba`; fotos **sintéticas**; **IA apagada** (comparador simulado vía entorno); se niega a correr sin `--confirmo`, contra una base distinta de la esperada o con cuentas no desechables. Cubre 19-A: creación (barrido/POST), modo manual completo, auditoría, confirmación, matriz de seguridad de 19-A, limpieza por cascada. | Spec del módulo de seguridad (guardias, registro, huérfanos); `--prueba-en-seco` sin escrituras. | Verde en unitarias; la ejecución es T42. | D15, CA 1, 12, 17, 18 | T35 | L |
 | ✅ **T41** 🤖 | **`guia-integracion.md`** (19-A): requisitos, orden (`--prueba-en-seco` → `--confirmo` → `--limpiar`), qué esperar, errores comunes. **`test:hu19` se corre SIN `COMPARATIVO_IA_CLIENTES_PERMITIDOS=*`** (la guía lo advierte y el script se niega a correr con `*` en el entorno). | — | Guía revisada. | D15 | T40 | S |
-| **T42** 👤 | **Ejecutar** `npm run test:hu19 -- --prueba-en-seco` y luego `-- --confirmo`; pasarme los números. | — | PASS en seco y completo; la limpieza deja 0 huérfanos. | CA 1, 12, 17, 18 | T27, T41 | M |
+| ✅ **T42** 👤 | **Ejecutar** `npm run test:hu19 -- --prueba-en-seco` y luego `-- --confirmo`; pasarme los números. | — | PASS en seco y completo; la limpieza deja 0 huérfanos. | CA 1, 12, 17, 18 | T27, T41 | M |
 
 ## F8 · Pruebas manuales 19-A (las ejecuta Sofía)
 
 | ID | Tarea | Hecha cuando | Dep. | Esf. |
 |---|---|---|---|---|
-| **T43** 🤖 | **`pruebas-manuales.md`** (19-A): M-01 a M-06 (lista abajo), cómo preparar el servicio de prueba (camino A/B de HU18), qué observar. | Archivo revisado. | T38 | M |
+| ✅ **T43** 🤖 | **`pruebas-manuales.md`** (19-A): M-01 a M-06 (lista abajo), cómo preparar el servicio de prueba (camino A/B de HU18), qué observar. | Archivo revisado. | T38 | M |
 | **T44** 👤 | **Ejecutar M-01 a M-06** en iPhone y Android con cuentas y servicio propios; tabla de resultados. **M-03 requiere T22** (veredicto apto y tu cliente de prueba en `COMPARATIVO_IA_CLIENTES_PERMITIDOS`); si T22 sigue pendiente, M-03 queda pendiente y el resto se ejecuta. | Tabla completa. | T42, T43 | L |
 
 ## F9 · Cierre de 19-A y punto de control

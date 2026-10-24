@@ -42,3 +42,15 @@ Lectura: HU13, HU15, HU18 y HU33 siguen en verde con las tablas y funciones de H
 | 19-B | E | `20261026000100_hu19_e_candado_es426.sql` |
 
 Se vuelve a verificar al empezar 19-B (T47).
+
+## T42 · Integración de 19-A (👤 Sofía, 2026-10-24)
+
+Con A, B, B2 y C aplicadas y el backend con la HU19 desplegado, IA del comparativo apagada y sin `*`:
+
+| Comando | Resultado |
+|---|---|
+| `npm run test:hu19 -- --prueba-en-seco` | **PASS 32/32** |
+| `npm run test:hu19 -- --confirmo` | **PASS 55/55** |
+| `npm run test:hu19 -- --confirmo --con-eliminacion` | **PASS 61/61** |
+
+`printenv` del contenedor (T02): `DANOS_IA_ACTIVA=false`, `VISION_ACTIVA=false`; `COMPARATIVO_IA_ACTIVA` sin definir (la IA del comparativo queda apagada por defecto).
