@@ -15,10 +15,13 @@ import {
   ObtenerReporteUseCase,
   ObtenerUrlFotoUseCase,
 } from '../application/casos-de-uso.js';
+import { ResolverDesacuerdoUseCase, ResponderReporteUseCase } from '../application/casos-de-uso-validacion.js';
 import { LimitadorComparativos } from '../infrastructure/limitador-comparativos.js';
 import { AgregarDiferenciaDto } from './dto/agregar-diferencia.dto.js';
 import { AuditarDiferenciaDto } from './dto/auditar-diferencia.dto.js';
 import { MarcarAnguloDto } from './dto/marcar-angulo.dto.js';
+import { ResolverDesacuerdoDto } from './dto/resolver-desacuerdo.dto.js';
+import { ResponderReporteDto } from './dto/responder-reporte.dto.js';
 import { FiltroErroresComparativo } from './filtro-errores-comparativo.js';
 
 const idValido = new ParseUUIDPipe({ exceptionFactory: () => new BadRequestException('Identificador no válido') });
@@ -47,6 +50,8 @@ export class ReportesComparativoController {
     private readonly marcarSinDiferencias: MarcarSinDiferenciasUseCase,
     private readonly confirmarReporte: ConfirmarReporteUseCase,
     private readonly obtenerUrlFoto: ObtenerUrlFotoUseCase,
+    private readonly responderReporte: ResponderReporteUseCase,
+    private readonly resolverDesacuerdo: ResolverDesacuerdoUseCase,
     private readonly limitador: LimitadorComparativos,
   ) {}
 
@@ -112,6 +117,24 @@ export class ReportesComparativoController {
   confirmar(@CurrentUser() user: AuthUser, @Param('id', idValido) id: string) {
     this.limitador.exigir(user.id, 'escritura');
     return this.confirmarReporte.execute(actorDe(user), id);
+  }
+
+  // El CLIENTE dueño valida el reporte (con o sin observaciones) o registra su desacuerdo. Una sola respuesta: repetir la misma es idempotente; otra, 409.
+  @Post('responder')
+  @Roles(...TODOS)
+  @HttpCode(HttpStatus.OK)
+  responder(@CurrentUser() user: AuthUser, @Param('id', idValido) id: string, @Body() cuerpo: ResponderReporteDto) {
+    this.limitador.exigir(user.id, 'escritura');
+    return this.responderReporte.execute(actorDe(user), id, cuerpo);
+  }
+
+  // El ADMINISTRADOR resuelve un desacuerdo con un motivo de 10 a 500 caracteres (sin pantalla: va por API).
+  @Post('resolver')
+  @Roles(...TODOS)
+  @HttpCode(HttpStatus.OK)
+  resolver(@CurrentUser() user: AuthUser, @Param('id', idValido) id: string, @Body() cuerpo: ResolverDesacuerdoDto) {
+    this.limitador.exigir(user.id, 'escritura');
+    return this.resolverDesacuerdo.execute(actorDe(user), id, cuerpo);
   }
 
   // URL firmada de 180 s. La respuesta no se guarda ni se registra.

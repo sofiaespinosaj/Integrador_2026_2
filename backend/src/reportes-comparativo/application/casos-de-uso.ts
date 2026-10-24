@@ -7,6 +7,8 @@ import { puedeVerElCliente } from '../domain/estados.js';
 import { cargarReporteDelServicio, cargarServicioAutorizado, type Actor } from './acceso.js';
 import { DecisionIaPorServicio } from './decision-ia-por-servicio.js';
 import { ErrorComparativo } from './errores-comparativo.js';
+import { notificacionComparativoConfirmado } from '../domain/notificaciones.js';
+import { NotificadorComparativo, NotificadorComparativoNulo, notificarSinFallar } from './notificador-comparativo.js';
 import { ColaComparativos } from './procesador-comparativos.service.js';
 import { ComparativosRepositorio, type AccionAuditoria, type ReporteRegistro, type ResultadoAuditoria, type ResultadoConfirmacion, type ServicioParaComparativo } from './comparativos.repositorio.js';
 import { construirVista, reporteVisibleParaElRol, type RolVista, type VistaReporte } from './vista-reporte.js';
@@ -196,7 +198,10 @@ export class MarcarSinDiferenciasUseCase extends CasoDelConductor {
 
 // Confirma el reporte: desde ese momento lo ve el cliente. Idempotente: repetir devuelve el mismo resultado aunque el servicio ya haya avanzado.
 export class ConfirmarReporteUseCase {
-  constructor(private readonly repositorio: ComparativosRepositorio) {}
+  constructor(
+    private readonly repositorio: ComparativosRepositorio,
+    private readonly notificador: NotificadorComparativo = new NotificadorComparativoNulo(),
+  ) {}
 
   async execute(actor: Actor, servicioId: string): Promise<ResultadoConfirmacion> {
     const servicio = await cargarServicioAutorizado(this.repositorio, actor, servicioId, 'conductor');
@@ -205,6 +210,11 @@ export class ConfirmarReporteUseCase {
     exigirEnCaminoDeRegreso(servicio);
     if (reporte.estado === 'generando') throw new ErrorComparativo('REPORTE_GENERANDO');
     if (reporte.estado !== 'borrador_ia' && reporte.estado !== 'borrador_manual') throw new ErrorComparativo('REPORTE_NO_ADMITE_CAMBIOS');
-    return this.repositorio.confirmarReporte(reporte.id, actor.userId);
+    const resultado = await this.repositorio.confirmarReporte(reporte.id, actor.userId);
+    // RH19-44: desde aquí el cliente puede ver el reporte; se le avisa (sin hacer fallar la confirmación, que ya quedó hecha).
+    if (!resultado.repetida && servicio.clienteUserId) {
+      await notificarSinFallar(this.notificador, { ...notificacionComparativoConfirmado(servicioId), userId: servicio.clienteUserId, servicioId });
+    }
+    return resultado;
   }
 }

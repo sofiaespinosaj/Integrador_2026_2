@@ -130,6 +130,27 @@ export interface ResultadoConfirmacion {
   conCambios?: number;
 }
 
+export type DecisionCliente = 'validar' | 'desacuerdo';
+
+// Una diferencia que el cliente señala al responder (con un comentario opcional de hasta 280 caracteres).
+export interface MarcaCliente {
+  diferenciaId: string;
+  comentario: string | null;
+}
+
+export interface ResultadoRespuesta {
+  estado: EstadoComparativo;
+  repetida: boolean;
+  conObservaciones: boolean | null;
+  // Cuántas diferencias se marcaron en esta respuesta (0 si fue una repetición).
+  marcas: number;
+}
+
+export interface ResultadoResolucion {
+  estado: EstadoComparativo;
+  repetida: boolean;
+}
+
 export interface DatosFinAnalisis {
   proveedor: string;
   modelo: string;
@@ -176,4 +197,14 @@ export abstract class ComparativosRepositorio {
   abstract marcarAngulo(reporteId: string, angulo: string, usuarioId: string, marca: 'igual' | 'pendiente'): Promise<{ marca: MarcaAngulo; repetida: boolean }>;
   abstract marcarAngulosSinDiferencias(reporteId: string, usuarioId: string): Promise<{ marcados: number }>;
   abstract confirmarReporte(reporteId: string, usuarioId: string): Promise<ResultadoConfirmacion>;
+
+  // --- 19-B: el cliente responde y el administrador resuelve ---
+  abstract responderReporte(
+    reporteId: string,
+    usuarioId: string,
+    decision: DecisionCliente,
+    comentario: string | null,
+    marcas: readonly MarcaCliente[],
+  ): Promise<ResultadoRespuesta>;
+  abstract resolverDesacuerdo(reporteId: string, adminId: string, motivo: string): Promise<ResultadoResolucion>;
 }

@@ -15,14 +15,17 @@ import {
   ObtenerReporteUseCase,
   ObtenerUrlFotoUseCase,
 } from './application/casos-de-uso.js';
+import { ResolverDesacuerdoUseCase, ResponderReporteUseCase } from './application/casos-de-uso-validacion.js';
 import { ComparativosRepositorio } from './application/comparativos.repositorio.js';
 import { DecisionIaPorServicio } from './application/decision-ia-por-servicio.js';
+import { NotificadorComparativo } from './application/notificador-comparativo.js';
 import { ColaComparativos, ProcesadorComparativos } from './application/procesador-comparativos.service.js';
 import { VERSION_PROMPT_COMPARATIVO } from './domain/prompt-comparativo.js';
 import { BarridoComparativos } from './infrastructure/barrido-comparativos.js';
 import { ConfiguracionComparativoToken, VARIABLES_COMPARATIVO, crearConfiguracionComparativo } from './infrastructure/configuracion-comparativo.js';
 import { LimitadorComparativos } from './infrastructure/limitador-comparativos.js';
 import { SupabaseComparativosRepositorio, crearClienteAdmin } from './infrastructure/supabase-comparativos.repositorio.js';
+import { SupabaseNotificadorComparativo } from './infrastructure/supabase-notificador-comparativo.js';
 import { ReportesComparativoController } from './presentation/reportes-comparativo.controller.js';
 
 // HU19 — Reporte comparativo inicial vs. final. Registrar este módulo en AppModule es el aviso 9 (cambio mínimo).
@@ -36,6 +39,8 @@ import { ReportesComparativoController } from './presentation/reportes-comparati
   providers: [
     { provide: ComparativosRepositorio, useFactory: (config: ConfigService) => new SupabaseComparativosRepositorio(crearClienteAdmin(config)), inject: [ConfigService] },
     { provide: AlmacenFotos, useClass: SupabaseAlmacenFotos },
+    // Avisos del reporte en la tabla «notificaciones» de HU15 (guardarlos nunca hace fallar la operación).
+    { provide: NotificadorComparativo, useFactory: (config: ConfigService) => new SupabaseNotificadorComparativo(crearClienteAdmin(config)), inject: [ConfigService] },
     // Comparador y límites según el entorno: apagado salvo que estén TODAS las condiciones de RH19-31. Se calcula una vez.
     {
       provide: ConfiguracionComparativoToken,
@@ -73,7 +78,9 @@ import { ReportesComparativoController } from './presentation/reportes-comparati
     { provide: AgregarDiferenciaUseCase, useFactory: (repo: ComparativosRepositorio) => new AgregarDiferenciaUseCase(repo), inject: [ComparativosRepositorio] },
     { provide: MarcarAnguloUseCase, useFactory: (repo: ComparativosRepositorio) => new MarcarAnguloUseCase(repo), inject: [ComparativosRepositorio] },
     { provide: MarcarSinDiferenciasUseCase, useFactory: (repo: ComparativosRepositorio) => new MarcarSinDiferenciasUseCase(repo), inject: [ComparativosRepositorio] },
-    { provide: ConfirmarReporteUseCase, useFactory: (repo: ComparativosRepositorio) => new ConfirmarReporteUseCase(repo), inject: [ComparativosRepositorio] },
+    { provide: ConfirmarReporteUseCase, useFactory: (repo: ComparativosRepositorio, n: NotificadorComparativo) => new ConfirmarReporteUseCase(repo, n), inject: [ComparativosRepositorio, NotificadorComparativo] },
+    { provide: ResponderReporteUseCase, useFactory: (repo: ComparativosRepositorio, n: NotificadorComparativo) => new ResponderReporteUseCase(repo, n), inject: [ComparativosRepositorio, NotificadorComparativo] },
+    { provide: ResolverDesacuerdoUseCase, useFactory: (repo: ComparativosRepositorio, n: NotificadorComparativo) => new ResolverDesacuerdoUseCase(repo, n), inject: [ComparativosRepositorio, NotificadorComparativo] },
   ],
   // 19-B exportará la precondición del candado de entrega y la señal de cobro para HU21.
   exports: [],

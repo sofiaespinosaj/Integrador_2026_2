@@ -3,10 +3,13 @@ import { Test } from '@nestjs/testing';
 import { describe, expect, it } from 'vitest';
 import { ComparadorEstadoVehiculo } from './application/comparador-estado-vehiculo.js';
 import { CrearReporteUseCase, ObtenerReporteUseCase } from './application/casos-de-uso.js';
+import { ResolverDesacuerdoUseCase, ResponderReporteUseCase } from './application/casos-de-uso-validacion.js';
 import { DecisionIaPorServicio } from './application/decision-ia-por-servicio.js';
+import { NotificadorComparativo } from './application/notificador-comparativo.js';
 import { ColaComparativos, ProcesadorComparativos } from './application/procesador-comparativos.service.js';
 import { BarridoComparativos } from './infrastructure/barrido-comparativos.js';
 import { ComparadorCompatibleOpenAi } from './infrastructure/comparador.compatible-openai.js';
+import { SupabaseNotificadorComparativo } from './infrastructure/supabase-notificador-comparativo.js';
 import { ReportesComparativoController } from './presentation/reportes-comparativo.controller.js';
 import { ReportesComparativoModule } from './reportes-comparativo.module.js';
 
@@ -27,6 +30,9 @@ describe('HU19 · el módulo se arma (inyección de dependencias)', () => {
     expect(m.get(CrearReporteUseCase)).toBeInstanceOf(CrearReporteUseCase);
     expect(m.get(ObtenerReporteUseCase)).toBeInstanceOf(ObtenerReporteUseCase);
     expect(m.get(BarridoComparativos)).toBeInstanceOf(BarridoComparativos);
+    expect(m.get(ResponderReporteUseCase)).toBeInstanceOf(ResponderReporteUseCase);
+    expect(m.get(ResolverDesacuerdoUseCase)).toBeInstanceOf(ResolverDesacuerdoUseCase);
+    expect(m.get(NotificadorComparativo)).toBeInstanceOf(SupabaseNotificadorComparativo);
     expect(m.get(ColaComparativos)).toBe(m.get(ProcesadorComparativos));
     expect(m.get(ComparadorEstadoVehiculo).activo).toBe(false);
     expect(m.get(DecisionIaPorServicio).decidir({ clienteId: '11111111-1111-4111-8111-111111111111' })).toBe(false);

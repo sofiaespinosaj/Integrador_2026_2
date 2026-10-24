@@ -7,10 +7,12 @@ import {
   type AnguloRegistro,
   type Consumo,
   type DatosFinAnalisis,
+  type DecisionCliente,
   type DiferenciaIaNueva,
   type DiferenciaRegistro,
   type EstadoIaAngulo,
   type MarcaAngulo,
+  type MarcaCliente,
   type MotivoManual,
   type ParDeFotos,
   type PreexistenteSugerido,
@@ -18,6 +20,8 @@ import {
   type ResultadoAuditoria,
   type ResultadoConfirmacion,
   type ResultadoCreacion,
+  type ResultadoRespuesta,
+  type ResultadoResolucion,
   type ResultadoReclamo,
   type ServicioParaComparativo,
 } from '../application/comparativos.repositorio.js';
@@ -396,6 +400,31 @@ export class SupabaseComparativosRepositorio extends ComparativosRepositorio {
       resultado.conCambios = numero(data.con_cambios);
     }
     return resultado;
+  }
+
+  // hu19_responder_reporte: el cliente dueño valida o registra su desacuerdo. Las marcas viajan como [{ diferencia_id, comentario }].
+  async responderReporte(reporteId: string, usuarioId: string, decision: DecisionCliente, comentario: string | null, marcas: readonly MarcaCliente[]): Promise<ResultadoRespuesta> {
+    const data = await this.rpc('responderReporte', 'hu19_responder_reporte', {
+      p_reporte_id: reporteId,
+      p_usuario: usuarioId,
+      p_decision: decision,
+      p_comentario: comentario,
+      p_marcas: marcas.map((m) => ({ diferencia_id: m.diferenciaId, comentario: m.comentario })),
+    });
+    if (!esObjeto(data) || typeof data.repetida !== 'boolean' || !esEstadoComparativo(data.estado)) throw roto();
+    return {
+      estado: data.estado,
+      repetida: data.repetida,
+      conObservaciones: typeof data.con_observaciones === 'boolean' ? data.con_observaciones : null,
+      marcas: data.repetida ? 0 : numero(data.marcas),
+    };
+  }
+
+  // hu19_resolver_desacuerdo: el administrador resuelve con un motivo (10 a 500 caracteres).
+  async resolverDesacuerdo(reporteId: string, adminId: string, motivo: string): Promise<ResultadoResolucion> {
+    const data = await this.rpc('resolverDesacuerdo', 'hu19_resolver_desacuerdo', { p_reporte_id: reporteId, p_admin: adminId, p_motivo: motivo });
+    if (!esObjeto(data) || typeof data.repetida !== 'boolean' || !esEstadoComparativo(data.estado)) throw roto();
+    return { estado: data.estado, repetida: data.repetida };
   }
 }
 

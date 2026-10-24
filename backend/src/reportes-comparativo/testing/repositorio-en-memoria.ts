@@ -4,15 +4,19 @@ import {
   type AnguloRegistro,
   type Consumo,
   type DatosFinAnalisis,
+  type DecisionCliente,
   type DiferenciaIaNueva,
   type DiferenciaRegistro,
   type MarcaAngulo,
+  type MarcaCliente,
   type ParDeFotos,
   type PreexistenteSugerido,
   type ReporteRegistro,
   type ResultadoAuditoria,
   type ResultadoConfirmacion,
   type ResultadoCreacion,
+  type ResultadoRespuesta,
+  type ResultadoResolucion,
   type ResultadoReclamo,
   type ServicioParaComparativo,
 } from '../application/comparativos.repositorio.js';
@@ -66,6 +70,8 @@ export class RepositorioComparativosEnMemoria extends ComparativosRepositorio {
   private readonly angulos = new Map<string, AnguloRegistro & { marcadoPor: string | null }>();
   private readonly diferencias = new Map<string, DiferenciaRegistro>();
   private secuencia = 0;
+  // Usuarios que existen en la tabla de administradores (para hu19_resolver_desacuerdo).
+  private readonly administradores = new Set<string>();
   // Para comprobar que ninguna operación de lectura creó nada (la lectura no crea el reporte).
   readonly llamadasDeCreacion: string[] = [];
 
@@ -76,6 +82,12 @@ export class RepositorioComparativosEnMemoria extends ComparativosRepositorio {
   private id(prefijo: string): string {
     this.secuencia += 1;
     return `${prefijo}-${String(this.secuencia).padStart(4, '0')}`;
+  }
+
+  // Las diferencias de la base tienen id UUID (los casos de uso del cliente lo exigen en las marcas): se imita su forma.
+  private uuid(): string {
+    this.secuencia += 1;
+    return `00000000-0000-4000-8000-${String(this.secuencia).padStart(12, '0')}`;
   }
 
   sembrar(s: SemillaServicio): void {
@@ -92,6 +104,10 @@ export class RepositorioComparativosEnMemoria extends ComparativosRepositorio {
         hallazgosIniciales: s.hallazgosIniciales ?? [],
       },
     });
+  }
+
+  sembrarAdministrador(userId: string): void {
+    this.administradores.add(userId);
   }
 
   // Cambia el estado del servicio de prueba (p. ej. a vehiculo_entregado).
@@ -239,7 +255,7 @@ export class RepositorioComparativosEnMemoria extends ComparativosRepositorio {
     const a = this.anguloComparable(reporteId, angulo);
     if (a.estadoIa === 'analizado') return { repetido: true };
     for (const d of diferencias) {
-      const id = this.id('dif');
+      const id = this.uuid();
       this.diferencias.set(id, {
         id, reporteId, anguloId: a.id, origen: 'ia', tipoIa: d.tipo, confianza: d.confianza, descripcionIa: d.descripcion, estado: 'propuesta', tipoFinal: null,
         hallazgoInicialId: null, categoria: null, comentarioConductor: null, corregidoAt: null, marcaCliente: false, comentarioCliente: null,
@@ -382,7 +398,7 @@ export class RepositorioComparativosEnMemoria extends ComparativosRepositorio {
     const enlace = entrada.hallazgoInicialId ?? null;
     if (enlace !== null && !this.enlazable(r, angulo, enlace)) throw H1909();
     const categoria = categoriaDe({ hallazgoInicialId: enlace, tipoFinal: entrada.tipo })!;
-    const id = this.id('dif');
+    const id = this.uuid();
     this.diferencias.set(id, {
       id, reporteId, anguloId: a.id, origen: 'conductor', tipoIa: null, confianza: null, descripcionIa: null, estado: 'agregada_a_mano', tipoFinal: entrada.tipo,
       hallazgoInicialId: enlace, categoria, comentarioConductor: entrada.comentario?.trim() ? entrada.comentario.trim() : null, corregidoAt: this.ahora(), marcaCliente: false,
@@ -439,5 +455,54 @@ export class RepositorioComparativosEnMemoria extends ComparativosRepositorio {
     r.porcentajeFinal = porcentajeDe(comparables.length, conCambios);
     r.confirmadoAt = this.ahora();
     return { repetida: false, porcentaje: r.porcentajeFinal, exigidos, comparables: comparables.length, conCambios };
+  }
+
+  // Replica hu19_responder_reporte (migración D).
+  async responderReporte(reporteId: string, usuarioId: string, decision: DecisionCliente, comentario: string | null, marcas: readonly MarcaCliente[]): Promise<ResultadoRespuesta> {
+    const r = this.reportes.get(reporteId);
+    const servicio = r ? this.servicios.get(r.servicioId) : undefined;
+    if (!r || !servicio || !usuarioId || servicio.semilla.clienteUserId !== usuarioId) throw H1908();
+    if (decision !== 'validar' && decision !== 'desacuerdo') throw H1903();
+    // El cliente no ve borradores ni reportes en generación: para él no existen todavía.
+    if (r.estado === 'generando' || esBorrador(r.estado)) throw H1908();
+    const previa = r.estado === 'validado_cliente' ? 'validar' : r.estado === 'con_desacuerdo' || r.estado === 'resuelto_admin' ? 'desacuerdo' : null;
+    if (previa !== null) {
+      if (previa === decision) return { estado: r.estado, repetida: true, conObservaciones: r.conObservaciones, marcas: 0 };
+      throw new ErrorComparativo('DECISION_YA_REGISTRADA');
+    }
+    if (r.estado !== 'confirmado_conductor') throw H1903();
+    const texto = (comentario ?? '').trim() === '' ? null : (comentario ?? '').trim();
+    if (decision === 'desacuerdo' && texto === null) throw new ErrorComparativo('DESACUERDO_SIN_COMENTARIO');
+    // Todas las marcas se validan antes de escribir (en la base, un fallo revierte la función entera).
+    const destino = marcas.map((m) => {
+      const d = this.diferencias.get(m.diferenciaId);
+      if (!d || d.reporteId !== reporteId || !esVigente(d.estado)) throw H1909();
+      return { d, comentario: (m.comentario ?? '').trim() === '' ? null : (m.comentario ?? '').trim() };
+    });
+    for (const { d, comentario: c } of destino) {
+      d.marcaCliente = true;
+      d.comentarioCliente = c;
+    }
+    r.estado = decision === 'validar' ? 'validado_cliente' : 'con_desacuerdo';
+    r.conObservaciones = decision === 'desacuerdo' || texto !== null || destino.length > 0;
+    r.comentarioCliente = texto;
+    r.respondidoAt = this.ahora();
+    if (decision === 'desacuerdo') r.escaladoAt = r.respondidoAt;
+    return { estado: r.estado, repetida: false, conObservaciones: r.conObservaciones, marcas: destino.length };
+  }
+
+  // Replica hu19_resolver_desacuerdo (migración D).
+  async resolverDesacuerdo(reporteId: string, adminId: string, motivo: string): Promise<ResultadoResolucion> {
+    if (!adminId || !this.administradores.has(adminId)) throw new ErrorComparativo('DECISION_YA_REGISTRADA');
+    const r = this.reportes.get(reporteId);
+    if (!r) throw H1908();
+    if (r.estado === 'resuelto_admin') return { estado: r.estado, repetida: true };
+    if (r.estado !== 'con_desacuerdo') throw H1903();
+    const texto = motivo.trim();
+    if (texto.length < 10 || texto.length > 500) throw new ErrorComparativo('MOTIVO_CORTO');
+    r.estado = 'resuelto_admin';
+    r.motivoResolucion = texto;
+    r.resueltoAt = this.ahora();
+    return { estado: r.estado, repetida: false };
   }
 }

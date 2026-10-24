@@ -142,6 +142,44 @@ describe('escrituras por funciones de la base', () => {
     expect(por.hu19_confirmar_reporte).toEqual({ p_reporte_id: UUID_A, p_usuario: 'u1' });
   });
 
+  it('responder y resolver llaman a hu19_responder_reporte y hu19_resolver_desacuerdo con sus parámetros exactos', async () => {
+    const { r, llamadasRpc } = repo({
+      rpc: {
+        hu19_responder_reporte: { data: { estado: 'validado_cliente', repetida: false, con_observaciones: true, marcas: 2 } },
+        hu19_resolver_desacuerdo: { data: { estado: 'resuelto_admin', repetida: false } },
+      },
+    });
+    expect(await r.responderReporte(UUID_A, 'u-cli', 'validar', 'Observación', [{ diferenciaId: UUID_B, comentario: 'no coincide' }, { diferenciaId: UUID_A, comentario: null }]))
+      .toEqual({ estado: 'validado_cliente', repetida: false, conObservaciones: true, marcas: 2 });
+    expect(await r.resolverDesacuerdo(UUID_A, 'u-adm', 'Motivo suficiente')).toEqual({ estado: 'resuelto_admin', repetida: false });
+    const por = Object.fromEntries(llamadasRpc.map((l) => [l.funcion, l.parametros]));
+    expect(por.hu19_responder_reporte).toEqual({
+      p_reporte_id: UUID_A, p_usuario: 'u-cli', p_decision: 'validar', p_comentario: 'Observación',
+      p_marcas: [{ diferencia_id: UUID_B, comentario: 'no coincide' }, { diferencia_id: UUID_A, comentario: null }],
+    });
+    expect(por.hu19_resolver_desacuerdo).toEqual({ p_reporte_id: UUID_A, p_admin: 'u-adm', p_motivo: 'Motivo suficiente' });
+  });
+
+  it('una respuesta repetida no cuenta marcas; una respuesta con forma rara es 503', async () => {
+    const { r } = repo({ rpc: { hu19_responder_reporte: { data: { estado: 'con_desacuerdo', repetida: true, con_observaciones: true } } } });
+    expect(await r.responderReporte(UUID_A, 'u', 'desacuerdo', 'x', [])).toEqual({ estado: 'con_desacuerdo', repetida: true, conObservaciones: true, marcas: 0 });
+    for (const data of [null, { repetida: 'sí' }, { estado: 'inventado', repetida: false }]) {
+      const e = await repo({ rpc: { hu19_responder_reporte: { data }, hu19_resolver_desacuerdo: { data } } }).r.responderReporte(UUID_A, 'u', 'validar', null, []).catch((x: unknown) => x);
+      expect(e).toBeInstanceOf(ErrorComparativo);
+      expect((e as ErrorComparativo).code).toBe('NO_DISPONIBLE');
+    }
+  });
+
+  it('los errores de la base se traducen: H1906 con hint «comentario» o «motivo», H1910 y H1908', async () => {
+    const falla = (code: string, hint?: string) => repo({ rpc: { hu19_responder_reporte: { error: { code, hint, message: 'texto crudo de la base' } }, hu19_resolver_desacuerdo: { error: { code, hint, message: 'texto crudo de la base' } } } }).r;
+    const codigo = async (p: Promise<unknown>) => ((await p.catch((x: unknown) => x)) as ErrorComparativo).code;
+    expect(await codigo(falla('H1906', 'comentario').responderReporte(UUID_A, 'u', 'desacuerdo', null, []))).toBe('DESACUERDO_SIN_COMENTARIO');
+    expect(await codigo(falla('H1906', 'motivo').resolverDesacuerdo(UUID_A, 'a', 'corto'))).toBe('MOTIVO_CORTO');
+    expect(await codigo(falla('H1910').responderReporte(UUID_A, 'u', 'validar', null, []))).toBe('DECISION_YA_REGISTRADA');
+    expect(await codigo(falla('H1908').responderReporte(UUID_A, 'u', 'validar', null, []))).toBe('REPORTE_NO_ENCONTRADO');
+    expect(await codigo(falla('H1909').responderReporte(UUID_A, 'u', 'validar', null, []))).toBe('ANGULO_NO_CORRESPONDE');
+  });
+
   it('una confirmación repetida no trae el detalle', async () => {
     const { r } = repo({ rpc: { hu19_confirmar_reporte: { data: { estado: 'confirmado_conductor', repetida: true, porcentaje: 90 } } } });
     expect(await r.confirmarReporte(UUID_A, 'u1')).toEqual({ repetida: true, porcentaje: 90 });

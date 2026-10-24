@@ -18,11 +18,13 @@ function armar(creado: boolean) {
     sinDif: { execute: vi.fn().mockResolvedValue('d') },
     confirmar: { execute: vi.fn().mockResolvedValue('e') },
     url: { execute: vi.fn().mockResolvedValue('f') },
+    responder: { execute: vi.fn().mockResolvedValue('g') },
+    resolver: { execute: vi.fn().mockResolvedValue('h') },
   };
   const limitador = { exigir: vi.fn() };
   const c = new ReportesComparativoController(
     casos.crear as never, casos.obtener as never, casos.auditar as never, casos.agregar as never, casos.marcar as never,
-    casos.sinDif as never, casos.confirmar as never, casos.url as never, limitador as unknown as LimitadorComparativos,
+    casos.sinDif as never, casos.confirmar as never, casos.url as never, casos.responder as never, casos.resolver as never, limitador as unknown as LimitadorComparativos,
   );
   const res = { status: vi.fn() };
   return { c, casos, limitador, res };
@@ -63,9 +65,11 @@ describe('HU19 · controlador del reporte comparativo', () => {
     await c.marcar(user, 's1', 'capo', { marca: 'igual' });
     await c.confirmar(user, 's1');
     await c.url(user, 's1', 'f1');
+    await c.responder(user, 's1', { decision: 'validar' });
+    await c.resolver(user, 's1', { motivo: 'motivo suficiente' });
     expect(orden).toEqual([
       'limite:lectura', 'caso', 'limite:escritura', 'caso', 'limite:escritura', 'caso', 'limite:escritura', 'caso',
-      'limite:escritura', 'caso', 'limite:escritura', 'caso', 'limite:fotos', 'caso',
+      'limite:escritura', 'caso', 'limite:escritura', 'caso', 'limite:fotos', 'caso', 'limite:escritura', 'caso', 'limite:escritura', 'caso',
     ]);
   });
 
@@ -76,6 +80,15 @@ describe('HU19 · controlador del reporte comparativo', () => {
     });
     await expect(async () => c.confirmar(user, 's1')).rejects.toThrow('429');
     expect(casos.confirmar.execute).not.toHaveBeenCalled();
+  });
+
+  it('responder y resolver pasan el actor del token, el servicio de la ruta y el cuerpo tal cual (los valida el caso de uso)', async () => {
+    const { c, casos } = armar(true);
+    const cuerpo = { decision: 'desacuerdo', comentario: 'no', marcas: [{ diferenciaId: 'd1' }] };
+    await c.responder({ id: 'u9', role: 'cliente' } as AuthUser, 's1', cuerpo);
+    expect(casos.responder.execute).toHaveBeenCalledWith({ rol: 'cliente', userId: 'u9' }, 's1', cuerpo);
+    await c.resolver({ id: 'a1', role: 'admin' } as AuthUser, 's1', { motivo: 'motivo suficiente' });
+    expect(casos.resolver.execute).toHaveBeenCalledWith({ rol: 'admin', userId: 'a1' }, 's1', { motivo: 'motivo suficiente' });
   });
 
   it('marcar manda la marca del cuerpo y el ángulo de la ruta', async () => {
@@ -89,8 +102,8 @@ describe('HU19 · el controlador cumple las reglas de seguridad (lectura de cód
   const codigo = fuente.replace(/\/\/.*$/gm, '');
   const rutas = codigo.split(/\n  @(?=Get\(|Post\(|Patch\()/).slice(1);
 
-  it('hay ocho rutas', () => {
-    expect(rutas).toHaveLength(8);
+  it('hay diez rutas', () => {
+    expect(rutas).toHaveLength(10);
   });
 
   it('todas aceptan los tres roles (el caso de uso decide 404/403/409) y pasan por el límite', () => {
@@ -105,6 +118,16 @@ describe('HU19 · el controlador cumple las reglas de seguridad (lectura de cód
     expect(codigo).toContain('@UseFilters(FiltroErroresComparativo)');
     expect(codigo).not.toMatch(/@Param\('(id|diferenciaId|fotoId)'\)/);
     expect(codigo).toContain("@Controller('servicios/:id/reporte-comparativo')");
+  });
+
+  it('responder y resolver son POST con código 200 y cuerpo tipado por un DTO con lista blanca', () => {
+    for (const nombre of ['responder', 'resolver']) {
+      const r = rutas.find((x) => x.startsWith(`Post('${nombre}')`))!;
+      expect(r, nombre).toContain('@HttpCode(HttpStatus.OK)');
+      expect(r, nombre).toContain('@Body()');
+    }
+    expect(codigo).toContain('ResponderReporteDto');
+    expect(codigo).toContain('ResolverDesacuerdoDto');
   });
 
   it('la ruta fija «angulos/confirmar-sin-diferencias» va antes que «angulos/:angulo»', () => {
