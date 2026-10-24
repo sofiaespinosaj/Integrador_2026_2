@@ -392,7 +392,7 @@ const LAVADERO_FALLBACK = {
 };
 
 export function MapaSeguimientoCliente({ servicioId, estadoActual }: MapaSeguimientoClienteProps) {
-  const webViewRef = useRef<WebView>(null);
+  const webViewRef = useRef<WebView<object>>(null);
   const [mapaListo, setMapaListo] = useState(false);
   const [trackingData, setTrackingData] = useState<ServicioTrackingResponse | null>(null);
   const [rutaInfo, setRutaInfo] = useState<RutaDirections | null>(null);
@@ -790,7 +790,7 @@ export function MapaSeguimientoCliente({ servicioId, estadoActual }: MapaSeguimi
             onLoad={() => setMapaListo(true)}
           />
         ) : (
-          <WebView
+          <WebView<object>
             ref={webViewRef}
             source={{ html }}
             style={styles.webView}

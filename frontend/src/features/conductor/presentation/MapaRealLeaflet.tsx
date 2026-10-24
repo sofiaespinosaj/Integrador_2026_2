@@ -207,7 +207,7 @@ function generarHtmlLeaflet(
 
 export const MapaRealLeaflet = forwardRef<MapaRealLeafletRef, MapaRealLeafletProps>(
   function MapaRealLeaflet({ latitud, longitud, precision = 20, destino = null, activo = true }, ref) {
-    const webViewRef = useRef<WebView>(null);
+    const webViewRef = useRef<WebView<object>>(null);
 
     useImperativeHandle(ref, () => ({
       centrarUbicacion: () => {
@@ -255,7 +255,7 @@ export const MapaRealLeaflet = forwardRef<MapaRealLeafletRef, MapaRealLeafletPro
 
     return (
       <View style={styles.contenedor}>
-        <WebView
+        <WebView<object>
           ref={webViewRef}
           originWhitelist={['*']}
           source={{ html: htmlContent }}

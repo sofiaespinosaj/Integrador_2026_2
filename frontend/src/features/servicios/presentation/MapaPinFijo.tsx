@@ -227,7 +227,7 @@ function generarHtmlMapbox(latInicial: number, lngInicial: number, token: string
 
 export const MapaPinFijo = forwardRef<MapaPinFijoRef, MapaPinFijoProps>(
   function MapaPinFijo({ onCoordenadas, latitudInicial = 5.0689, longitudInicial = -75.5173 }, ref) {
-    const webViewRef = useRef<WebView>(null);
+    const webViewRef = useRef<WebView<object>>(null);
     const coordsMontajeRef = useRef({
       lat: latitudInicial ?? 5.0689,
       lng: longitudInicial ?? -75.5173,
@@ -288,7 +288,7 @@ export const MapaPinFijo = forwardRef<MapaPinFijoRef, MapaPinFijoProps>(
 
     return (
       <View style={styles.contenedor}>
-        <WebView
+        <WebView<object>
           ref={webViewRef}
           originWhitelist={['*']}
           source={{ html: htmlContent }}

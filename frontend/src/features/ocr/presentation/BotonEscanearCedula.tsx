@@ -170,7 +170,7 @@ export function BotonEscanearCedula({ onDatosExtraidos }: Props) {
         presentationStyle="fullScreen"
         onRequestClose={cerrarCamara}
       >
-        <StatusBar barStyle="light-content" backgroundColor={colores.azulProfundo} />
+        <StatusBar barStyle="light-content" />
         <View style={styles.modalContenedor}>
           {/* Cabecera del modal protegida de notch e isla dinámica en iOS */}
           <View style={[styles.modalHeader, { paddingTop: topInset }]}>
