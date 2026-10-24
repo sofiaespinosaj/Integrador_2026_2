@@ -1,70 +1,28 @@
-import { useCallback, useRef, useState } from 'react';
-import { ErrorComparativoApp, MENSAJE_GENERICO } from '../domain/errores';
-import type { EntradaAuditoria, EntradaDiferencia, VistaComparativo } from '../domain/tipos';
+import { useCallback, useMemo, useState } from 'react';
+import { estaOcupado as ocupadoEn, hayAlgoEnCurso } from '../domain/ocupacion';
+import type { VistaComparativo } from '../domain/tipos';
 import { comparativoApi } from '../infrastructure/comparativoApi';
+import { crearControladorAcciones, type ControladorAcciones, type EstadoAcciones } from './controladorAcciones';
 
-// HU19 · T37 · RH19-28, RH19-35, RH19-36 — Las acciones del CONDUCTOR sobre el reporte comparativo: confirmar, corregir, descartar o reabrir una diferencia,
-// agregar una a mano, marcar un ángulo «igual», «Confirmar los N sin diferencias» y confirmar el reporte. Todas:
-//  · se protegen del doble toque con una referencia (responde en el mismo instante; el estado tarda un ciclo);
-//  · al terminar, vuelven a leer el reporte del servidor y entregan la vista nueva (la pantalla nunca inventa el estado);
-//  · ante un error muestran el mensaje en español; si el servidor dice que el reporte cambió (409), también releen para mostrar la verdad.
-export interface AccionesDelComparativo {
-  // Hay una acción en curso (deshabilita los botones).
+// HU19 · T38 — Las acciones del CONDUCTOR sobre el reporte comparativo, para la pantalla. Toda la lógica vive en controladorAcciones.ts (sin React, probada aparte):
+// aquí solo se guarda su estado para pintar. El «en curso» es POR OBJETIVO (ángulo o id de diferencia, ver domain/ocupacion.ts): `estaOcupado(clave)` dice si ese
+// objetivo (o todo, si corre una acción masiva) está ocupado; `ocupado` dice que hay ALGO en curso (para deshabilitar las acciones masivas).
+export interface AccionesDelComparativo extends ControladorAcciones {
   ocupado: boolean;
-  // Diferencia o ángulo sobre el que se está actuando.
-  ocupadoId: string | null;
+  estaOcupado: (clave: string) => boolean;
+  // ¿Corre EXACTAMENTE esta acción? (para el indicador de la acción masiva que se tocó; estaOcupado también es true con otra masiva).
+  enCurso: (clave: string) => boolean;
   error: string | null;
-  limpiarError: () => void;
-  auditar: (diferenciaId: string, entrada: EntradaAuditoria) => Promise<boolean>;
-  // true si se agregó (para cerrar el formulario).
-  agregar: (entrada: EntradaDiferencia) => Promise<boolean>;
-  marcarAngulo: (angulo: string, marca: 'igual' | 'pendiente') => Promise<boolean>;
-  confirmarSinDiferencias: () => Promise<boolean>;
-  confirmarReporte: () => Promise<boolean>;
 }
 
+const INICIAL: EstadoAcciones = { ocupadas: new Set<string>(), error: null };
+
 export function useAccionesComparativo(servicioId: string, alActualizar: (vista: VistaComparativo) => void): AccionesDelComparativo {
-  const [ocupado, setOcupado] = useState(false);
-  const [ocupadoId, setOcupadoId] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const enCurso = useRef(false);
+  const [estado, setEstado] = useState<EstadoAcciones>(INICIAL);
+  const controlador = useMemo(() => crearControladorAcciones({ servicioId, api: comparativoApi, alActualizar, alCambiar: setEstado }), [servicioId, alActualizar]);
+  const estaOcupado = useCallback((clave: string) => ocupadoEn(estado.ocupadas, clave), [estado.ocupadas]);
 
-  const refrescar = useCallback(async () => {
-    alActualizar(await comparativoApi.obtener(servicioId));
-  }, [servicioId, alActualizar]);
+  const enCurso = useCallback((clave: string) => estado.ocupadas.has(clave), [estado.ocupadas]);
 
-  // Ejecuta una acción con la guarda del doble toque. Devuelve true si salió bien.
-  const ejecutar = useCallback(
-    async (accion: () => Promise<unknown>, id: string | null = null): Promise<boolean> => {
-      if (enCurso.current) return false;
-      enCurso.current = true;
-      setOcupado(true);
-      setOcupadoId(id);
-      setError(null);
-      try {
-        await accion();
-        await refrescar();
-        return true;
-      } catch (e) {
-        setError(e instanceof ErrorComparativoApp ? e.message : MENSAJE_GENERICO);
-        // El reporte cambió por otro lado (por ejemplo, ya se confirmó): se relee para mostrar lo que hay de verdad.
-        if (e instanceof ErrorComparativoApp && e.status === 409) await refrescar().catch(() => undefined);
-        return false;
-      } finally {
-        enCurso.current = false;
-        setOcupado(false);
-        setOcupadoId(null);
-      }
-    },
-    [refrescar],
-  );
-
-  const limpiarError = useCallback(() => setError(null), []);
-  const auditar = useCallback((diferenciaId: string, entrada: EntradaAuditoria) => ejecutar(() => comparativoApi.auditar(servicioId, diferenciaId, entrada), diferenciaId), [servicioId, ejecutar]);
-  const agregar = useCallback((entrada: EntradaDiferencia) => ejecutar(() => comparativoApi.agregar(servicioId, entrada), entrada.angulo), [servicioId, ejecutar]);
-  const marcarAngulo = useCallback((angulo: string, marca: 'igual' | 'pendiente') => ejecutar(() => comparativoApi.marcarAngulo(servicioId, angulo, marca), angulo), [servicioId, ejecutar]);
-  const confirmarSinDiferencias = useCallback(() => ejecutar(() => comparativoApi.confirmarSinDiferencias(servicioId)), [servicioId, ejecutar]);
-  const confirmarReporte = useCallback(() => ejecutar(() => comparativoApi.confirmar(servicioId)), [servicioId, ejecutar]);
-
-  return { ocupado, ocupadoId, error, limpiarError, auditar, agregar, marcarAngulo, confirmarSinDiferencias, confirmarReporte };
+  return { ...controlador, ocupado: hayAlgoEnCurso(estado.ocupadas), estaOcupado, enCurso, error: estado.error };
 }

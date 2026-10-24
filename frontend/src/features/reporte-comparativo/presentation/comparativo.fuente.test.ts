@@ -47,6 +47,38 @@ describe('FilaDiferencia', () => {
   });
 });
 
+describe('el «ocupado» es por objetivo (no un solo estado para toda la pantalla)', () => {
+  const pantalla = sinComentarios(leer('../../../app/reporte-comparativo/[servicioId].tsx'));
+  const tarjeta = sinComentarios(leer('./TarjetaAngulo.tsx'));
+  const fila = sinComentarios(leer('./FilaDiferencia.tsx'));
+
+  it('la pantalla pasa a cada tarjeta SOLO el estado de su ángulo y de sus diferencias, nunca el booleano global', () => {
+    expect(pantalla).toContain('ocupadoAngulo={acciones.estaOcupado(claveAngulo(ang.angulo))}');
+    expect(pantalla).toContain('ocupadoDiferencia={(diferenciaId) => acciones.estaOcupado(claveDiferencia(diferenciaId))}');
+    expect(pantalla).not.toMatch(/ocupado=\{acciones\.ocupado\}/);
+    expect(pantalla).toContain('guardando={acciones.estaOcupado(claveAngulo(ang.angulo))}');
+  });
+
+  it('las acciones masivas se bloquean con cualquier acción en curso y solo la tocada muestra el indicador', () => {
+    expect(pantalla).toContain('deshabilitado={acciones.ocupado}');
+    expect(pantalla).toContain('acciones.enCurso(CLAVE_MASIVA_SIN_DIFERENCIAS)');
+    expect(pantalla).toContain('acciones.enCurso(CLAVE_MASIVA_CONFIRMAR)');
+  });
+
+  it('en la tarjeta, la marca desactiva solo su ángulo y el indicador va solo en el botón de marca tocado', () => {
+    expect(tarjeta).toContain('ocupadoDiferencia(d.id)');
+    expect(tarjeta).toContain('cargando={ocupadoAngulo && marcando}');
+    expect(tarjeta).not.toMatch(/ocupado[^A-Za-z]/);
+  });
+
+  it('en la fila, solo el botón tocado se anuncia «ocupado» y los táctiles siguen siendo de 44 dp', () => {
+    expect(fila).toContain('busy: enCurso');
+    expect(fila).toContain('enCurso={cargando(');
+    expect(fila).toContain('ActivityIndicator');
+    expect(fila).toMatch(/boton:\s*\{[^}]*minHeight:\s*44/);
+  });
+});
+
 describe('FotoDelPar', () => {
   const codigo = sinComentarios(leer('./FotoDelPar.tsx'));
   it('pide la URL firmada por id y ofrece verla en grande', () => {

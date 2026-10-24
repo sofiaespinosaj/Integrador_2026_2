@@ -9,6 +9,7 @@ import { colores, radio, tipografia } from '@/core/ui/tema';
 import { useAccionesComparativo } from '@/features/reporte-comparativo/application/useAccionesComparativo';
 import { useReporteComparativo } from '@/features/reporte-comparativo/application/useReporteComparativo';
 import { accionesComparativo, textoPorcentaje } from '@/features/reporte-comparativo/domain/acciones';
+import { CLAVE_MASIVA_CONFIRMAR, CLAVE_MASIVA_SIN_DIFERENCIAS, claveAngulo, claveDiferencia } from '@/features/reporte-comparativo/domain/ocupacion';
 import { AVISO_IA_CONDUCTOR } from '@/features/reporte-comparativo/domain/textos';
 import { FormularioDiferencia } from '@/features/reporte-comparativo/presentation/FormularioDiferencia';
 import { TarjetaAngulo } from '@/features/reporte-comparativo/presentation/TarjetaAngulo';
@@ -101,7 +102,7 @@ export default function ReporteComparativoScreen() {
         ) : null}
 
         {a.sinDiferencias.visible && auditable ? (
-          <Boton texto={`Confirmar los ${a.sinDiferencias.cantidad} sin diferencias`} variante="secundario" icono="check-all" onPress={confirmarSinDiferencias} deshabilitado={acciones.ocupado} />
+          <Boton texto={`Confirmar los ${a.sinDiferencias.cantidad} sin diferencias`} variante="secundario" icono="check-all" onPress={confirmarSinDiferencias} deshabilitado={acciones.ocupado} cargando={acciones.enCurso(CLAVE_MASIVA_SIN_DIFERENCIAS)} />
         ) : null}
 
         {a.fase !== 'generando' && vista.angulos.length === 0 ? <Text style={styles.ayuda}>Este reporte no tiene ángulos para comparar.</Text> : null}
@@ -113,7 +114,8 @@ export default function ReporteComparativoScreen() {
                   servicioId={id}
                   angulo={ang}
                   auditable={auditable}
-                  ocupado={acciones.ocupado}
+                  ocupadoAngulo={acciones.estaOcupado(claveAngulo(ang.angulo))}
+                  ocupadoDiferencia={(diferenciaId) => acciones.estaOcupado(claveDiferencia(diferenciaId))}
                   onAuditar={(diferenciaId, entrada) => void acciones.auditar(diferenciaId, entrada)}
                   onMarcar={(marca) => void acciones.marcarAngulo(ang.angulo, marca)}
                   onAgregar={() => {
@@ -124,7 +126,7 @@ export default function ReporteComparativoScreen() {
                 {angulo !== null && angulo.angulo === ang.angulo && a.puedeAgregar && puedeEditar ? (
                   <FormularioDiferencia
                     angulo={angulo}
-                    guardando={acciones.ocupado}
+                    guardando={acciones.estaOcupado(claveAngulo(ang.angulo))}
                     error={acciones.error}
                     onGuardar={(entrada) => {
                       void acciones.agregar(entrada).then((agregada) => {
@@ -140,7 +142,7 @@ export default function ReporteComparativoScreen() {
 
         {a.confirmar.visible && puedeEditar ? (
           <View style={styles.bloque}>
-            <Boton texto="Confirmar reporte" icono="send" onPress={confirmarReporte} deshabilitado={!a.confirmar.habilitado} cargando={acciones.ocupado} />
+            <Boton texto="Confirmar reporte" icono="send" onPress={confirmarReporte} deshabilitado={!a.confirmar.habilitado || acciones.ocupado} cargando={acciones.enCurso(CLAVE_MASIVA_CONFIRMAR)} />
             {a.confirmar.motivo ? <Text style={styles.ayuda}>{a.confirmar.motivo}</Text> : null}
           </View>
         ) : null}

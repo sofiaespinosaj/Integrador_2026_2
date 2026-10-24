@@ -9,6 +9,8 @@ const sinComentarios = (codigo: string) => codigo.replace(/\/\*[\s\S]*?\*\//g, '
 const ARCHIVOS = [
   ['useReporteComparativo', './useReporteComparativo.ts'],
   ['useAccionesComparativo', './useAccionesComparativo.ts'],
+  ['controladorAcciones', './controladorAcciones.ts'],
+  ['ocupacion', '../domain/ocupacion.ts'],
   ['useUrlFotoComparativo', './useUrlFotoComparativo.ts'],
   ['comparativoApi', '../infrastructure/comparativoApi.ts'],
   ['normalizar', '../domain/normalizar.ts'],
@@ -49,12 +51,20 @@ describe('useReporteComparativo', () => {
   });
 });
 
-describe('useAccionesComparativo', () => {
-  const codigo = sinComentarios(leer('./useAccionesComparativo.ts'));
-  it('se protege del doble toque y relee el reporte del servidor al terminar o ante un 409', () => {
-    expect(codigo).toMatch(/enCurso\.current/);
-    expect(codigo).toContain('comparativoApi.obtener');
-    expect(codigo).toContain('409');
+describe('controladorAcciones y useAccionesComparativo', () => {
+  const controlador = sinComentarios(leer('./controladorAcciones.ts'));
+  const hook = sinComentarios(leer('./useAccionesComparativo.ts'));
+  it('se protege del doble toque POR OBJETIVO y relee el reporte del servidor al terminar o ante un 409', () => {
+    expect(controlador).toContain('reservar(ocupadas, clave)');
+    expect(controlador).toContain('api.obtener');
+    expect(controlador).toContain('409');
+    expect(controlador).toContain('claveDiferencia(');
+    expect(controlador).toContain('claveAngulo(');
+  });
+  it('el hook no vuelve a tener un booleano único de «ocupado» para todo: delega en el controlador y expone el estado por objetivo', () => {
+    expect(hook).toContain('crearControladorAcciones');
+    expect(hook).toContain('estaOcupado');
+    expect(hook).not.toMatch(/useState\(false\)/);
   });
 });
 

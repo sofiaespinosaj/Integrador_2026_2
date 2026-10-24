@@ -1,6 +1,6 @@
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Boton } from '@/core/ui/Boton';
 import { colores, radio, tipografia } from '@/core/ui/tema';
 import { SelectorDesplegable } from '@/features/reporte-inicial/presentation/SelectorDesplegable';
@@ -17,8 +17,9 @@ interface Props {
   numero: number;
   anguloEtiqueta: string;
   preexistentes: readonly PreexistenteSugerido[];
-  // true = el conductor puede auditar (reporte en borrador y sin otra acción en curso).
+  // true = el conductor puede auditar (reporte en borrador).
   auditable: boolean;
+  // Hay una acción en curso sobre ESTA diferencia (o una acción masiva): sus botones quedan desactivados. Las demás diferencias no se ven afectadas.
   ocupado: boolean;
   onAuditar: (entrada: EntradaAuditoria) => void;
 }
@@ -31,11 +32,15 @@ export function FilaDiferencia({ diferencia: d, numero, anguloEtiqueta, preexist
   const [corrigiendo, setCorrigiendo] = useState(false);
   const [tipo, setTipo] = useState<string | null>(d.tipo ?? null);
   const [enlace, setEnlace] = useState<string | null>(d.hallazgoInicialId ?? null);
+  // Qué botón tocó la persona: solo ese muestra el estado ocupado; los demás de la fila quedan desactivados sin indicador.
+  const [pulsada, setPulsada] = useState<AccionPulsada | null>(null);
   const bloqueado = ocupado || (revisada && !cambiando);
+  const cargando = (cual: AccionPulsada) => ocupado && pulsada === cual;
 
-  const actuar = (entrada: EntradaAuditoria) => {
+  const actuar = (entrada: EntradaAuditoria, cual: AccionPulsada) => {
     setCambiando(false);
     setCorrigiendo(false);
+    setPulsada(cual);
     onAuditar(entrada);
   };
 
@@ -58,12 +63,12 @@ export function FilaDiferencia({ diferencia: d, numero, anguloEtiqueta, preexist
 
       {auditable ? (
         <View style={styles.botones}>
-          {deIa ? <Accion texto="Confirmar" icono="check-circle-outline" etiqueta={`Confirmar diferencia ${numero}`} activa={d.estado === 'confirmada'} bloqueado={bloqueado} onPress={() => actuar({ accion: 'confirmar' })} /> : null}
-          <Accion texto="Corregir" icono="pencil-outline" etiqueta={`Corregir diferencia ${numero}`} activa={d.estado === 'corregida'} bloqueado={ocupado} onPress={() => setCorrigiendo((v) => !v)} />
+          {deIa ? <Accion texto="Confirmar" icono="check-circle-outline" etiqueta={`Confirmar diferencia ${numero}`} activa={d.estado === 'confirmada'} bloqueado={bloqueado} enCurso={cargando('confirmar')} onPress={() => actuar({ accion: 'confirmar' }, 'confirmar')} /> : null}
+          <Accion texto="Corregir" icono="pencil-outline" etiqueta={`Corregir diferencia ${numero}`} activa={d.estado === 'corregida'} bloqueado={ocupado} enCurso={cargando('corregir')} onPress={() => setCorrigiendo((v) => !v)} />
           {!deIa && d.estado === 'descartada' ? (
-            <Accion texto="Reabrir" icono="restore" etiqueta={`Reabrir diferencia ${numero}`} activa={false} bloqueado={ocupado} onPress={() => actuar({ accion: 'reabrir' })} />
+            <Accion texto="Reabrir" icono="restore" etiqueta={`Reabrir diferencia ${numero}`} activa={false} bloqueado={ocupado} enCurso={cargando('reabrir')} onPress={() => actuar({ accion: 'reabrir' }, 'reabrir')} />
           ) : (
-            <Accion texto="Descartar" icono="close-circle-outline" etiqueta={`Descartar diferencia ${numero}`} activa={d.estado === 'descartada'} bloqueado={bloqueado} onPress={() => actuar({ accion: 'descartar' })} />
+            <Accion texto="Descartar" icono="close-circle-outline" etiqueta={`Descartar diferencia ${numero}`} activa={d.estado === 'descartada'} bloqueado={bloqueado} enCurso={cargando('descartar')} onPress={() => actuar({ accion: 'descartar' }, 'descartar')} />
           )}
           {deIa && revisada && !cambiando ? (
             <Pressable
@@ -101,12 +106,14 @@ export function FilaDiferencia({ diferencia: d, numero, anguloEtiqueta, preexist
               onElegir={setEnlace}
             />
           ) : null}
-          <Boton texto="Aplicar corrección" icono="check" deshabilitado={tipo === null} cargando={ocupado} onPress={() => tipo !== null && actuar(construirCorreccion(tipo as TipoDano, enlace))} />
+          <Boton texto="Aplicar corrección" icono="check" deshabilitado={tipo === null} cargando={cargando('corregir')} onPress={() => tipo !== null && actuar(construirCorreccion(tipo as TipoDano, enlace), 'corregir')} />
         </View>
       ) : null}
     </View>
   );
 }
+
+type AccionPulsada = 'confirmar' | 'corregir' | 'descartar' | 'reabrir';
 
 interface AccionProps {
   texto: string;
@@ -114,20 +121,22 @@ interface AccionProps {
   etiqueta: string;
   activa: boolean;
   bloqueado: boolean;
+  // Este botón es el que está ejecutando su acción: muestra el indicador y se anuncia como «ocupado».
+  enCurso: boolean;
   onPress: () => void;
 }
 
-function Accion({ texto, icono, etiqueta, activa, bloqueado, onPress }: AccionProps) {
+function Accion({ texto, icono, etiqueta, activa, bloqueado, enCurso, onPress }: AccionProps) {
   return (
     <Pressable
       onPress={onPress}
       disabled={bloqueado}
       accessibilityRole="button"
       accessibilityLabel={etiqueta}
-      accessibilityState={{ disabled: bloqueado, selected: activa }}
+      accessibilityState={{ disabled: bloqueado || enCurso, selected: activa, busy: enCurso }}
       style={({ pressed }) => [styles.boton, activa && styles.botonActivo, bloqueado && styles.botonInactivo, pressed && styles.presionado]}
     >
-      <MaterialCommunityIcons name={icono} size={20} color={activa ? colores.blanco : colores.azul} />
+      {enCurso ? <ActivityIndicator size="small" color={activa ? colores.blanco : colores.azul} /> : <MaterialCommunityIcons name={icono} size={20} color={activa ? colores.blanco : colores.azul} />}
       <Text style={[styles.botonTexto, activa && styles.botonTextoActivo]}>{texto}</Text>
     </Pressable>
   );

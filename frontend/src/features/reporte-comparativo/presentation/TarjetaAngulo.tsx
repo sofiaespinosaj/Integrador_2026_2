@@ -1,4 +1,5 @@
 import { MaterialCommunityIcons } from '@expo/vector-icons';
+import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { Boton } from '@/core/ui/Boton';
 import { colores, radio, tipografia } from '@/core/ui/tema';
@@ -14,13 +15,18 @@ interface Props {
   servicioId: string;
   angulo: VistaAnguloComparativo;
   auditable: boolean;
-  ocupado: boolean;
+  // Hay una acción en curso sobre ESTE ángulo (o una acción masiva). Los otros ángulos no se ven afectados.
+  ocupadoAngulo: boolean;
+  // ¿Hay una acción en curso sobre esta diferencia (o una acción masiva)?
+  ocupadoDiferencia: (diferenciaId: string) => boolean;
   onAuditar: (diferenciaId: string, entrada: EntradaAuditoria) => void;
   onMarcar: (marca: 'igual' | 'pendiente') => void;
   onAgregar: () => void;
 }
 
-export function TarjetaAngulo({ servicioId, angulo, auditable, ocupado, onAuditar, onMarcar, onAgregar }: Props) {
+export function TarjetaAngulo({ servicioId, angulo, auditable, ocupadoAngulo, ocupadoDiferencia, onAuditar, onMarcar, onAgregar }: Props) {
+  // El indicador de ocupado va solo en el botón de marca que se tocó (no en «Agregar diferencia» ni mientras se guarda el formulario).
+  const [marcando, setMarcando] = useState(false);
   const motivo = textoDelAngulo(angulo);
   const hayPar = angulo.fotoInicialId !== undefined && angulo.fotoFinalId !== undefined;
   const sinAbiertas = !angulo.diferencias.some((d) => d.estado !== 'descartada');
@@ -50,7 +56,7 @@ export function TarjetaAngulo({ servicioId, angulo, auditable, ocupado, onAudita
       ) : null}
 
       {angulo.diferencias.map((d, i) => (
-        <FilaDiferencia key={d.id} diferencia={d} numero={i + 1} anguloEtiqueta={angulo.etiqueta} preexistentes={preexistentes} auditable={auditable} ocupado={ocupado} onAuditar={(entrada) => onAuditar(d.id, entrada)} />
+        <FilaDiferencia key={d.id} diferencia={d} numero={i + 1} anguloEtiqueta={angulo.etiqueta} preexistentes={preexistentes} auditable={auditable} ocupado={ocupadoDiferencia(d.id)} onAuditar={(entrada) => onAuditar(d.id, entrada)} />
       ))}
 
       {motivo === null && angulo.diferencias.length === 0 ? <Text style={styles.detalle}>No se propuso ninguna diferencia en este ángulo.</Text> : null}
@@ -58,11 +64,11 @@ export function TarjetaAngulo({ servicioId, angulo, auditable, ocupado, onAudita
       {motivo === null && auditable ? (
         <View style={styles.acciones}>
           {angulo.marca === 'igual' ? (
-            <Boton texto="Quitar «sin diferencias»" variante="secundario" icono="undo" onPress={() => onMarcar('pendiente')} deshabilitado={ocupado} />
+            <Boton texto="Quitar «sin diferencias»" variante="secundario" icono="undo" onPress={() => { setMarcando(true); onMarcar('pendiente'); }} deshabilitado={ocupadoAngulo} cargando={ocupadoAngulo && marcando} />
           ) : angulo.marca === 'pendiente' && sinAbiertas ? (
-            <Boton texto="Sin diferencias en este ángulo" icono="check" onPress={() => onMarcar('igual')} deshabilitado={ocupado} />
+            <Boton texto="Sin diferencias en este ángulo" icono="check" onPress={() => { setMarcando(true); onMarcar('igual'); }} deshabilitado={ocupadoAngulo} cargando={ocupadoAngulo && marcando} />
           ) : null}
-          <Boton texto="Agregar diferencia" variante="secundario" icono="plus-circle-outline" onPress={onAgregar} deshabilitado={ocupado} />
+          <Boton texto="Agregar diferencia" variante="secundario" icono="plus-circle-outline" onPress={() => { setMarcando(false); onAgregar(); }} deshabilitado={ocupadoAngulo} />
         </View>
       ) : null}
     </View>
