@@ -56,7 +56,11 @@ export default function AppLayout() {
             title: pestana.titulo,
             href: undefined,
             tabBarIcon: ({ color, focused }) => (
-              <MaterialCommunityIcons name={focused ? pestana.iconoActivo : pestana.icono} size={24} color={color} />
+              <MaterialCommunityIcons
+                name={focused ? pestana.iconoActivo : pestana.icono}
+                size={24}
+                color={color as string}
+              />
             ),
           }}
           listeners={
@@ -74,7 +78,6 @@ export default function AppLayout() {
       ))}
 
       <Tabs.Screen name="reservar-lavado" options={{ href: null }} />
-      <Tabs.Screen name="datos-bancarios" options={{ href: null }} />
     </Tabs>
   );
 }

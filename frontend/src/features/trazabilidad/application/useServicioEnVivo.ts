@@ -34,7 +34,7 @@ export function useServicioEnVivo(
         fabrica,
         intervaloRespaldoMs,
         alCambiarConexion: setConexion,
-        estadoApp: () => AppState.currentState,
+        estadoApp: () => AppState.currentState ?? 'unknown',
         escucharEstadoApp: (callback) => {
           const suscripcion = AppState.addEventListener('change', callback);
           return () => suscripcion.remove();

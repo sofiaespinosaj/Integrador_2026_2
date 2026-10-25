@@ -1,3 +1,4 @@
+import Constants from 'expo-constants';
 import * as AuthSession from 'expo-auth-session';
 import * as WebBrowser from 'expo-web-browser';
 import type { Sesion } from '@/features/auth/domain/tipos';
@@ -13,18 +14,43 @@ export const MSG_GOOGLE_REQUIERE_TUNEL =
 // avisa antes de abrir Google (L-06). Con --tunnel la dirección tiene nombre de host.
 const IP_NO_LOCAL = /^(?!127\.)\d{1,3}(\.\d{1,3}){3}$/;
 
+WebBrowser.maybeCompleteAuthSession();
+
+export function resolverRedirectUri(): string {
+  const uri = AuthSession.makeRedirectUri();
+
+  // En Expo SDK 58, los túneles usan el nuevo dominio *.on.expo.app.
+  // expo-linking no tiene aún on.expo.app en su regex interno y cae por error en
+  // el esquema personalizado ('lavacarti://'). En Expo Go, Android no tiene registrado
+  // 'lavacarti://' (solo 'exp://'/'exps://'). Por tanto, forzamos el host de Expo Go.
+  if (uri.startsWith('lavacarti://') || uri.startsWith('lavacarti:')) {
+    const hostUri = Constants.expoConfig?.hostUri;
+    if (hostUri) {
+      return `exp://${hostUri}`;
+    }
+    if (Constants.linkingUri && (Constants.linkingUri.startsWith('exp://') || Constants.linkingUri.startsWith('exps://'))) {
+      return Constants.linkingUri.replace(/\/--($|\/.*$)/, '');
+    }
+  }
+
+  return uri;
+}
+
 // Flujo OAuth web con PKCE (RF-25, RF-26, design.md §5.4). Devuelve null si la persona
 // cancela o cierra la pantalla de Google (RF-28). No se llama a supabase.auth.signOut():
 // revocaría la sesión recién obtenida (D-13).
 export async function iniciarSesionConGoogle(): Promise<Sesion | null> {
   const supabase = obtenerSupabase();
-  // Con --tunnel: exp://<id>.exp.direct (autorizado en Supabase con el comodín exp://**).
-  const redirectTo = AuthSession.makeRedirectUri();
+  const redirectTo = resolverRedirectUri();
+
   if (IP_NO_LOCAL.test(new URL(redirectTo).hostname)) throw new Error(MSG_GOOGLE_REQUIERE_TUNEL);
 
   const { data, error } = await supabase.auth.signInWithOAuth({
     provider: 'google',
-    options: { redirectTo, skipBrowserRedirect: true },
+    options: {
+      redirectTo,
+      skipBrowserRedirect: true,
+    },
   });
   if (error || !data.url) throw new Error(MSG_ERROR_GOOGLE);
 
