@@ -17,16 +17,16 @@ export class ListarTiposPorLavaderoUseCase {
       throw new NotFoundException('El lavadero indicado no existe.');
     }
 
-    if (lavadero.estado !== 'activo') {
-      const propietario = await this.repositorio.obtenerPropietario(lavaderoId, token);
-      const esDuenio = Boolean(usuarioActual && propietario && usuarioActual.id === propietario.usuarioId);
-      const esAdmin = usuarioActual?.role === 'admin';
-      if (!esDuenio && !esAdmin) {
-        throw new BadRequestException('El lavadero no se encuentra activo.');
-      }
+    const propietario = await this.repositorio.obtenerPropietario(lavaderoId, token);
+    const esDuenio = Boolean(usuarioActual && propietario && usuarioActual.id === propietario.usuarioId);
+    const esAdmin = usuarioActual?.role === 'admin';
+
+    if (lavadero.estado !== 'activo' && !esDuenio && !esAdmin) {
+      throw new BadRequestException('El lavadero no se encuentra activo.');
     }
 
-    return this.repositorio.listarTiposPorLavadero(lavaderoId, token);
+    const soloActivos = !esDuenio && !esAdmin;
+    return this.repositorio.listarTiposPorLavadero(lavaderoId, token, soloActivos);
   }
 }
 

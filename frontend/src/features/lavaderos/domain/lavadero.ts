@@ -54,3 +54,41 @@ export interface ActualizarEstadoLavaderoInput {
   estado: EstadoLavadero;
   visibleEnCatalogo: boolean;
 }
+
+export interface ActualizarLavaderoInput {
+  nombre?: string;
+  nit?: string;
+  telefono?: string;
+  horarios?: string;
+  direccion?: string;
+  latitud?: number;
+  longitud?: number;
+  fotoUrl?: string | null;
+  estado?: EstadoLavadero;
+  visibleEnCatalogo?: boolean;
+}
+
+export interface ActualizarTipoLavadoInput {
+  nombre?: string;
+  descripcion?: string;
+  precioBase?: number;
+  duracionMinutos?: number;
+  activo?: boolean;
+}
+
+export interface ServicioOperativoLavadero {
+  id: string;
+  placaVehiculo: string;
+  vehiculo?: {
+    placa: string;
+    marca?: string;
+    linea?: string;
+  };
+  fechaHora: string;
+  tipoLavado: {
+    id: string;
+    nombre: string;
+  };
+  estado: string;
+  precio: number;
+}

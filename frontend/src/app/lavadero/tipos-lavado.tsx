@@ -3,6 +3,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
+  Alert,
   Modal,
   ScrollView,
   StyleSheet,
@@ -20,7 +21,9 @@ import { useAuth } from '@/features/auth/application/AuthContext';
 import type { TipoLavadoLavadero } from '@/features/lavaderos/domain/lavadero';
 import {
   actualizarEstadoLavadero,
+  actualizarTipoLavado,
   crearTipoLavado,
+  eliminarTipoLavado,
   getTiposLavadoPorLavadero,
 } from '@/features/lavaderos/infrastructure/lavaderos.api';
 import { formatearCop } from '@/features/servicios/domain/precio';
@@ -38,14 +41,16 @@ export default function TiposLavadoLavaderoScreen() {
   const [servicios, setServicios] = useState<TipoLavadoLavadero[]>([]);
   const [cargandoLista, setCargandoLista] = useState(Boolean(lavaderoId));
 
-  // Modal para agregar nuevo paquete
+  // Modal para agregar o editar paquete
   const [modalVisible, setModalVisible] = useState(false);
+  const [servicioEditando, setServicioEditando] = useState<TipoLavadoLavadero | null>(null);
   const [nuevoNombre, setNuevoNombre] = useState('');
   const [nuevaDescripcion, setNuevaDescripcion] = useState('');
   const [nuevoPrecio, setNuevoPrecio] = useState('');
   const [nuevaDuracion, setNuevaDuracion] = useState('45');
   const [nuevoActivo, setNuevoActivo] = useState(true);
   const [guardandoServicio, setGuardandoServicio] = useState(false);
+  const [eliminandoId, setEliminandoId] = useState<string | null>(null);
   const [errorModal, setErrorModal] = useState<string | null>(null);
 
   // Modal de advertencia para "Configurar después"
@@ -73,8 +78,9 @@ export default function TiposLavadoLavaderoScreen() {
     };
   }, [lavaderoId]);
 
-  // Limpiar campos del modal
+  // Limpiar campos para nuevo servicio
   const abrirModalNuevo = () => {
+    setServicioEditando(null);
     setNuevoNombre('');
     setNuevaDescripcion('');
     setNuevoPrecio('');
@@ -84,8 +90,49 @@ export default function TiposLavadoLavaderoScreen() {
     setModalVisible(true);
   };
 
-  // Validar y registrar paquete de lavado
-  const guardarNuevoServicio = async () => {
+  // Abrir modal para editar servicio existente
+  const abrirModalEditar = (item: TipoLavadoLavadero) => {
+    setServicioEditando(item);
+    setNuevoNombre(item.nombre);
+    setNuevaDescripcion(item.descripcion || '');
+    setNuevoPrecio(String(item.precioBase));
+    setNuevaDuracion(String(item.duracionMinutos));
+    setNuevoActivo(item.activo !== false);
+    setErrorModal(null);
+    setModalVisible(true);
+  };
+
+  // Confirmar y eliminar servicio del catálogo
+  const confirmarEliminar = (item: TipoLavadoLavadero) => {
+    if (!lavaderoId) return;
+
+    Alert.alert(
+      'Eliminar servicio',
+      `¿Estás seguro de que deseas eliminar «${item.nombre}» de tu catálogo?`,
+      [
+        { text: 'Cancelar', style: 'cancel' },
+        {
+          text: 'Eliminar',
+          style: 'destructive',
+          onPress: async () => {
+            setEliminandoId(item.id);
+            setErrorGeneral(null);
+            try {
+              await eliminarTipoLavado(lavaderoId, item.id);
+              setServicios((prev) => prev.filter((s) => s.id !== item.id));
+            } catch (e: any) {
+              setErrorGeneral(mensajeDeError(e));
+            } finally {
+              setEliminandoId(null);
+            }
+          },
+        },
+      ],
+    );
+  };
+
+  // Validar y registrar o actualizar paquete de lavado
+  const guardarServicio = async () => {
     if (!lavaderoId) return;
 
     if (nuevoNombre.trim().length < 3) {
@@ -109,15 +156,29 @@ export default function TiposLavadoLavaderoScreen() {
     setErrorModal(null);
 
     try {
-      const servicioCreado = await crearTipoLavado(lavaderoId, {
-        nombre: nuevoNombre.trim(),
-        descripcion: nuevaDescripcion.trim(),
-        precioBase: precioNumero,
-        duracionMinutos: duracionNumero,
-        activo: nuevoActivo,
-      });
+      if (servicioEditando) {
+        const actualizado = await actualizarTipoLavado(lavaderoId, servicioEditando.id, {
+          nombre: nuevoNombre.trim(),
+          descripcion: nuevaDescripcion.trim(),
+          precioBase: precioNumero,
+          duracionMinutos: duracionNumero,
+          activo: nuevoActivo,
+        });
 
-      setServicios((actuales) => [...actuales, servicioCreado]);
+        setServicios((actuales) =>
+          actuales.map((s) => (s.id === servicioEditando.id ? actualizado : s)),
+        );
+      } else {
+        const servicioCreado = await crearTipoLavado(lavaderoId, {
+          nombre: nuevoNombre.trim(),
+          descripcion: nuevaDescripcion.trim(),
+          precioBase: precioNumero,
+          duracionMinutos: duracionNumero,
+          activo: nuevoActivo,
+        });
+
+        setServicios((actuales) => [...actuales, servicioCreado]);
+      }
       setModalVisible(false);
     } catch (e: any) {
       setErrorModal(mensajeDeError(e));
@@ -125,6 +186,7 @@ export default function TiposLavadoLavaderoScreen() {
       setGuardandoServicio(false);
     }
   };
+
 
   // Opción 1: "Guardar y continuar" (Configurar ahora)
   const finalizarConfigurarAhora = async () => {
@@ -261,6 +323,31 @@ export default function TiposLavadoLavaderoScreen() {
                   </Text>
                 </View>
               </View>
+
+              <View style={styles.filaAccionesCard}>
+                <TouchableOpacity
+                  style={styles.botonAccionCard}
+                  onPress={() => abrirModalEditar(item)}
+                >
+                  <MaterialCommunityIcons name="pencil-outline" size={16} color={colores.azul} />
+                  <Text style={styles.textoAccionEditar}>Editar</Text>
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  style={styles.botonAccionCard}
+                  onPress={() => confirmarEliminar(item)}
+                  disabled={eliminandoId === item.id}
+                >
+                  {eliminandoId === item.id ? (
+                    <ActivityIndicator size="small" color="#DC2626" />
+                  ) : (
+                    <>
+                      <MaterialCommunityIcons name="trash-can-outline" size={16} color="#DC2626" />
+                      <Text style={styles.textoAccionEliminar}>Eliminar</Text>
+                    </>
+                  )}
+                </TouchableOpacity>
+              </View>
             </View>
           ))}
         </View>
@@ -283,7 +370,7 @@ export default function TiposLavadoLavaderoScreen() {
         />
       </View>
 
-      {/* Modal para Crear Nuevo Paquete */}
+      {/* Modal para Crear / Editar Paquete */}
       <Modal
         visible={modalVisible}
         animationType="slide"
@@ -293,7 +380,9 @@ export default function TiposLavadoLavaderoScreen() {
         <View style={styles.modalOverlay}>
           <View style={styles.modalContenido}>
             <View style={styles.modalHeader}>
-              <Text style={styles.modalTitulo}>Nuevo Paquete de Lavado</Text>
+              <Text style={styles.modalTitulo}>
+                {servicioEditando ? 'Editar Paquete de Lavado' : 'Nuevo Paquete de Lavado'}
+              </Text>
               <TouchableOpacity onPress={() => setModalVisible(false)}>
                 <MaterialCommunityIcons name="close" size={24} color={colores.textoSuave} />
               </TouchableOpacity>
@@ -350,8 +439,8 @@ export default function TiposLavadoLavaderoScreen() {
 
               <View style={styles.modalBotones}>
                 <Boton
-                  texto="Guardar paquete"
-                  onPress={() => void guardarNuevoServicio()}
+                  texto={servicioEditando ? 'Guardar cambios' : 'Crear paquete'}
+                  onPress={() => void guardarServicio()}
                   cargando={guardandoServicio}
                 />
                 <Boton
@@ -634,4 +723,31 @@ const styles = StyleSheet.create({
     width: '100%',
     gap: 10,
   },
+  filaAccionesCard: {
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+    gap: 16,
+    marginTop: 12,
+    paddingTop: 10,
+    borderTopWidth: 1,
+    borderTopColor: colores.borde,
+  },
+  botonAccionCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingVertical: 4,
+    paddingHorizontal: 8,
+  },
+  textoAccionEditar: {
+    ...tipografia.etiqueta,
+    color: colores.azul,
+    fontSize: 13,
+  },
+  textoAccionEliminar: {
+    ...tipografia.etiqueta,
+    color: '#DC2626',
+    fontSize: 13,
+  },
 });
+

@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   Headers,
   HttpCode,
@@ -10,6 +11,7 @@ import {
   ParseUUIDPipe,
   Patch,
   Post,
+  Query,
   Req,
 } from '@nestjs/common';
 import type { Request } from 'express';
@@ -21,15 +23,22 @@ import { AsignarLavaderoUseCase } from '../application/asignar-lavadero.use-case
 import { ObtenerLavaderoPorIdUseCase } from '../application/obtener-lavadero-por-id.use-case.js';
 import { ListarTiposPorLavaderoUseCase } from '../application/listar-tipos-por-lavadero.use-case.js';
 import { CrearLavaderoUseCase } from '../application/crear-lavadero.use-case.js';
+import { ActualizarLavaderoUseCase } from '../application/actualizar-lavadero.use-case.js';
 import { ActualizarEstadoLavaderoUseCase } from '../application/actualizar-estado-lavadero.use-case.js';
 import { CrearTipoLavadoUseCase } from '../application/crear-tipo-lavado.use-case.js';
+import { ActualizarTipoLavadoUseCase } from '../application/actualizar-tipo-lavado.use-case.js';
+import { EliminarTipoLavadoUseCase } from '../application/eliminar-tipo-lavado.use-case.js';
+import { ListarServiciosLavaderoUseCase } from '../application/listar-servicios-lavadero.use-case.js';
 import { ObtenerMiLavaderoUseCase } from '../application/obtener-mi-lavadero.use-case.js';
 import { AsignarLavaderoDto } from './dto/asignar-lavadero.dto.js';
 import { LavaderoSalidaDto } from './dto/lavadero-salida.dto.js';
 import { TipoLavadoLavaderoSalidaDto } from './dto/tipo-lavado-lavadero-salida.dto.js';
 import { CrearLavaderoDto } from './dto/crear-lavadero.dto.js';
+import { ActualizarLavaderoDto } from './dto/actualizar-lavadero.dto.js';
 import { ActualizarEstadoLavaderoDto } from './dto/actualizar-estado-lavadero.dto.js';
 import { CrearTipoLavadoDto } from './dto/crear-tipo-lavado.dto.js';
+import { ActualizarTipoLavadoDto } from './dto/actualizar-tipo-lavado.dto.js';
+import { ServicioLavaderoSalidaDto } from './dto/servicio-lavadero-salida.dto.js';
 
 @Controller('lavaderos')
 export class LavaderosController {
@@ -39,8 +48,12 @@ export class LavaderosController {
     private readonly obtenerLavaderoPorId: ObtenerLavaderoPorIdUseCase,
     private readonly listarTiposPorLavadero: ListarTiposPorLavaderoUseCase,
     private readonly crearLavaderoUseCase: CrearLavaderoUseCase,
+    private readonly actualizarLavaderoUseCase: ActualizarLavaderoUseCase,
     private readonly actualizarEstadoLavaderoUseCase: ActualizarEstadoLavaderoUseCase,
     private readonly crearTipoLavadoUseCase: CrearTipoLavadoUseCase,
+    private readonly actualizarTipoLavadoUseCase: ActualizarTipoLavadoUseCase,
+    private readonly eliminarTipoLavadoUseCase: EliminarTipoLavadoUseCase,
+    private readonly listarServiciosLavaderoUseCase: ListarServiciosLavaderoUseCase,
     private readonly obtenerMiLavaderoUseCase: ObtenerMiLavaderoUseCase,
   ) {}
 
@@ -89,6 +102,60 @@ export class LavaderosController {
   }
 
   /**
+   * PATCH /lavaderos/mi-lavadero
+   * HU24 Criterio 1: Permite al encargado actualizar los datos operativos de su establecimiento:
+   * teléfono, horarios de atención, foto del local, dirección y coordenadas.
+   */
+  @Patch('mi-lavadero')
+  @Roles('lavadero', 'admin')
+  @HttpCode(HttpStatus.OK)
+  async actualizarMiLavadero(
+    @CurrentUser() user: AuthUser,
+    @Req() req: RequestAutenticada,
+    @Body() dto: ActualizarLavaderoDto,
+    @Headers('authorization') authHeader?: string,
+  ): Promise<LavaderoSalidaDto> {
+    const token = req.accessToken || this.extractToken(authHeader, req);
+    const lavadero = await this.obtenerMiLavaderoUseCase.execute(token, user.id);
+    if (!lavadero) {
+      throw new NotFoundException('No tienes ningún lavadero registrado para actualizar');
+    }
+    const actualizado = await this.actualizarLavaderoUseCase.execute(token, lavadero.id, user, dto);
+    return LavaderoSalidaDto.fromEntity(actualizado);
+  }
+
+  /**
+   * GET /lavaderos/mi-lavadero/servicios
+   * HU24 Criterio 3: Muestra los servicios asignados al lavadero del encargado:
+   * - Activos: servicios en estados operativos en curso.
+   * - Historial: exclusivamente servicios finalizados (estado = 'servicio_finalizado').
+   * - Privacidad estricta: NO expone datos personales de clientes.
+   */
+  @Get('mi-lavadero/servicios')
+  @Roles('lavadero', 'admin')
+  @HttpCode(HttpStatus.OK)
+  async listarMisServicios(
+    @CurrentUser() user: AuthUser,
+    @Req() req: RequestAutenticada,
+    @Query('filtro') filtro: string | undefined,
+    @Headers('authorization') authHeader?: string,
+  ): Promise<ServicioLavaderoSalidaDto[]> {
+    const token = req.accessToken || this.extractToken(authHeader, req);
+    const lavadero = await this.obtenerMiLavaderoUseCase.execute(token, user.id);
+    if (!lavadero) {
+      throw new NotFoundException('No tienes ningún lavadero registrado');
+    }
+    const filtroValido = filtro === 'historial' ? 'historial' : 'activos';
+    const servicios = await this.listarServiciosLavaderoUseCase.execute(
+      token,
+      lavadero.id,
+      user,
+      filtroValido,
+    );
+    return servicios.map(ServicioLavaderoSalidaDto.fromEntity);
+  }
+
+  /**
    * POST /lavaderos
    * Registra un nuevo establecimiento lavadero asociado al usuario autenticado.
    */
@@ -104,6 +171,25 @@ export class LavaderosController {
     const token = req.accessToken || this.extractToken(authHeader, req);
     const lavadero = await this.crearLavaderoUseCase.execute(token, user.id, dto);
     return LavaderoSalidaDto.fromEntity(lavadero);
+  }
+
+  /**
+   * PATCH /lavaderos/:id
+   * Actualiza los datos operativos de un lavadero (restringido al propietario o admin).
+   */
+  @Patch(':id')
+  @Roles('lavadero', 'admin')
+  @HttpCode(HttpStatus.OK)
+  async actualizar(
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser() user: AuthUser,
+    @Req() req: RequestAutenticada,
+    @Body() dto: ActualizarLavaderoDto,
+    @Headers('authorization') authHeader?: string,
+  ): Promise<LavaderoSalidaDto> {
+    const token = req.accessToken || this.extractToken(authHeader, req);
+    const actualizado = await this.actualizarLavaderoUseCase.execute(token, id, user, dto);
+    return LavaderoSalidaDto.fromEntity(actualizado);
   }
 
   /**
@@ -130,8 +216,33 @@ export class LavaderosController {
   }
 
   /**
+   * GET /lavaderos/:id/servicios
+   * HU24 Criterio 3: Consulta de servicios para un lavadero por id (activos vs historial).
+   */
+  @Get(':id/servicios')
+  @Roles('lavadero', 'admin')
+  @HttpCode(HttpStatus.OK)
+  async listarServiciosPorLavadero(
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser() user: AuthUser,
+    @Req() req: RequestAutenticada,
+    @Query('filtro') filtro: string | undefined,
+    @Headers('authorization') authHeader?: string,
+  ): Promise<ServicioLavaderoSalidaDto[]> {
+    const token = req.accessToken || this.extractToken(authHeader, req);
+    const filtroValido = filtro === 'historial' ? 'historial' : 'activos';
+    const servicios = await this.listarServiciosLavaderoUseCase.execute(
+      token,
+      id,
+      user,
+      filtroValido,
+    );
+    return servicios.map(ServicioLavaderoSalidaDto.fromEntity);
+  }
+
+  /**
    * POST /lavaderos/:id/tipos-lavado
-   * Registra un paquete/tipo de lavado en el catálogo del lavadero aliado.
+   * Registra un paquete/tipo de lavado en el catálogo del lavadero.
    */
   @Post(':id/tipos-lavado')
   @Roles('lavadero', 'admin')
@@ -145,6 +256,44 @@ export class LavaderosController {
     const token = req.accessToken || this.extractToken(authHeader, req);
     const tipo = await this.crearTipoLavadoUseCase.execute(token, id, dto);
     return TipoLavadoLavaderoSalidaDto.fromEntity(tipo);
+  }
+
+  /**
+   * PATCH /lavaderos/:id/tipos-lavado/:tipoId
+   * HU24 Criterio 2: Actualiza un paquete/tipo de lavado existente en el catálogo.
+   */
+  @Patch(':id/tipos-lavado/:tipoId')
+  @Roles('lavadero', 'admin')
+  @HttpCode(HttpStatus.OK)
+  async actualizarTipoLavado(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('tipoId', ParseUUIDPipe) tipoId: string,
+    @CurrentUser() user: AuthUser,
+    @Body() dto: ActualizarTipoLavadoDto,
+    @Req() req: RequestAutenticada,
+    @Headers('authorization') authHeader?: string,
+  ): Promise<TipoLavadoLavaderoSalidaDto> {
+    const token = req.accessToken || this.extractToken(authHeader, req);
+    const tipo = await this.actualizarTipoLavadoUseCase.execute(token, id, tipoId, user, dto);
+    return TipoLavadoLavaderoSalidaDto.fromEntity(tipo);
+  }
+
+  /**
+   * DELETE /lavaderos/:id/tipos-lavado/:tipoId
+   * HU24 Criterio 2: Elimina un paquete de lavado del catálogo.
+   */
+  @Delete(':id/tipos-lavado/:tipoId')
+  @Roles('lavadero', 'admin')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  async eliminarTipoLavado(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('tipoId', ParseUUIDPipe) tipoId: string,
+    @CurrentUser() user: AuthUser,
+    @Req() req: RequestAutenticada,
+    @Headers('authorization') authHeader?: string,
+  ): Promise<void> {
+    const token = req.accessToken || this.extractToken(authHeader, req);
+    await this.eliminarTipoLavadoUseCase.execute(token, id, tipoId, user);
   }
 
   /**

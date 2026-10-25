@@ -5,10 +5,13 @@ import { tokenStorage } from '@/features/auth/infrastructure/tokenStorage';
 import { obtenerSupabaseConToken } from '@/core/lib/supabase';
 import type {
   ActualizarEstadoLavaderoInput,
+  ActualizarLavaderoInput,
+  ActualizarTipoLavadoInput,
   AsignarLavaderoRequest,
   CrearLavaderoInput,
   CrearTipoLavadoInput,
   LavaderoSalida,
+  ServicioOperativoLavadero,
   TipoLavadoLavadero,
 } from '../domain/lavadero';
 import { LAVADEROS_FALLBACK, TIPOS_LAVADERO_FALLBACK } from '../domain/catalogo';
@@ -166,3 +169,52 @@ export async function getMiLavadero(): Promise<LavaderoSalida | null> {
     throw error;
   }
 }
+
+/**
+ * HU24: Actualiza la información operativa del lavadero asociado al encargado autenticado.
+ */
+export async function actualizarMiLavadero(
+  datos: ActualizarLavaderoInput,
+): Promise<LavaderoSalida> {
+  const { data } = await api.patch<LavaderoSalida>('/lavaderos/mi-lavadero', datos);
+  return data;
+}
+
+/**
+ * HU24: Actualiza un tipo de lavado en el catálogo del lavadero.
+ */
+export async function actualizarTipoLavado(
+  lavaderoId: string,
+  tipoId: string,
+  datos: ActualizarTipoLavadoInput,
+): Promise<TipoLavadoLavadero> {
+  const { data } = await api.patch<TipoLavadoLavadero>(
+    `/lavaderos/${lavaderoId}/tipos-lavado/${tipoId}`,
+    datos,
+  );
+  return data;
+}
+
+/**
+ * HU24: Elimina un tipo de lavado del catálogo del lavadero.
+ */
+export async function eliminarTipoLavado(
+  lavaderoId: string,
+  tipoId: string,
+): Promise<void> {
+  await api.delete(`/lavaderos/${lavaderoId}/tipos-lavado/${tipoId}`);
+}
+
+/**
+ * HU24: Obtiene los servicios asignados al lavadero filtrados por activos o historial.
+ * Resguarda la privacidad del cliente al retornar únicamente datos operativos permitidos.
+ */
+export async function getServiciosLavadero(
+  filtro: 'activos' | 'historial' = 'activos',
+): Promise<ServicioOperativoLavadero[]> {
+  const { data } = await api.get<ServicioOperativoLavadero[]>('/lavaderos/mi-lavadero/servicios', {
+    params: { filtro },
+  });
+  return data;
+}
+

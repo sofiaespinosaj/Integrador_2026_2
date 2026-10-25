@@ -20,10 +20,15 @@ import { useAuth } from '@/features/auth/application/AuthContext';
 import { getMisDatosBancarios } from '@/features/cuenta/infrastructure/datosBancariosApi';
 import { abrirCanalDatosBancarios } from '@/features/cuenta/infrastructure/canalDatosBancarios';
 import type { DatosBancariosRespuesta } from '@/features/cuenta/domain/datosBancarios';
-import type { LavaderoSalida, TipoLavadoLavadero } from '../domain/lavadero';
+import type {
+  LavaderoSalida,
+  ServicioOperativoLavadero,
+  TipoLavadoLavadero,
+} from '../domain/lavadero';
 import {
   actualizarEstadoLavadero,
   getMiLavadero,
+  getServiciosLavadero,
   getTiposLavadoPorLavadero,
 } from '../infrastructure/lavaderos.api';
 import { formatearCop } from '@/features/servicios/domain/precio';
@@ -36,6 +41,9 @@ export function PanelLavadero() {
 
   const [lavadero, setLavadero] = useState<LavaderoSalida | null>(null);
   const [servicios, setServicios] = useState<TipoLavadoLavadero[]>([]);
+  const [serviciosActivos, setServiciosActivos] = useState<ServicioOperativoLavadero[]>([]);
+  const [serviciosHistorial, setServiciosHistorial] = useState<ServicioOperativoLavadero[]>([]);
+  const [tabServicios, setTabServicios] = useState<'activos' | 'historial'>('activos');
   const [datosBancarios, setDatosBancarios] = useState<DatosBancariosRespuesta | null>(null);
   const [cargando, setCargando] = useState(true);
   const [refrescando, setRefrescando] = useState(false);
@@ -58,8 +66,14 @@ export function PanelLavadero() {
       setLavadero(miLavadero);
       setDatosBancarios(bancarios);
       if (miLavadero) {
-        const misServicios = await getTiposLavadoPorLavadero(miLavadero.id);
+        const [misServicios, activos, historial] = await Promise.all([
+          getTiposLavadoPorLavadero(miLavadero.id),
+          getServiciosLavadero('activos').catch(() => []),
+          getServiciosLavadero('historial').catch(() => []),
+        ]);
         setServicios(misServicios);
+        setServiciosActivos(activos);
+        setServiciosHistorial(historial);
       }
     } catch (e: any) {
       setError(mensajeDeError(e));
@@ -68,6 +82,7 @@ export function PanelLavadero() {
       setRefrescando(false);
     }
   }, []);
+
 
   useFocusEffect(
     useCallback(() => {
@@ -357,6 +372,14 @@ export function PanelLavadero() {
                   onPress={() => void toggleVisibilidad()}
                   cargando={cambiandoEstado}
                 />
+                <View style={{ marginTop: 10 }}>
+                  <Boton
+                    texto="Editar información del establecimiento"
+                    variante="secundario"
+                    icono="store-edit-outline"
+                    onPress={() => router.push('/lavadero/editar' as any)}
+                  />
+                </View>
               </View>
             </View>
           </View>
@@ -395,6 +418,161 @@ export function PanelLavadero() {
               />
             </Pressable>
           ) : null}
+
+          {/* Sección de Servicios Operativos (HU24: Criterio 3) */}
+          <View style={styles.seccionServicios}>
+            <View style={styles.encabezadoSeccion}>
+              <Text style={styles.seccionTitulo}>Servicios Asignados</Text>
+            </View>
+
+            {/* Selector de pestañas: Activos vs Historial */}
+            <View style={styles.contenedorPestanas}>
+              <TouchableOpacity
+                style={[
+                  styles.botonPestana,
+                  tabServicios === 'activos' && styles.botonPestanaActiva,
+                ]}
+                onPress={() => setTabServicios('activos')}
+              >
+                <MaterialCommunityIcons
+                  name="progress-clock"
+                  size={16}
+                  color={tabServicios === 'activos' ? colores.blanco : colores.textoSuave}
+                />
+                <Text
+                  style={[
+                    styles.textoPestana,
+                    tabServicios === 'activos' && styles.textoPestanaActiva,
+                  ]}
+                >
+                  Activos ({serviciosActivos.length})
+                </Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={[
+                  styles.botonPestana,
+                  tabServicios === 'historial' && styles.botonPestanaActiva,
+                ]}
+                onPress={() => setTabServicios('historial')}
+              >
+                <MaterialCommunityIcons
+                  name="history"
+                  size={16}
+                  color={tabServicios === 'historial' ? colores.blanco : colores.textoSuave}
+                />
+                <Text
+                  style={[
+                    styles.textoPestana,
+                    tabServicios === 'historial' && styles.textoPestanaActiva,
+                  ]}
+                >
+                  Historial ({serviciosHistorial.length})
+                </Text>
+              </TouchableOpacity>
+            </View>
+
+            {/* Listado de servicios según pestaña activa */}
+            {tabServicios === 'activos' ? (
+              serviciosActivos.length === 0 ? (
+                <View style={styles.tarjetaVacia}>
+                  <MaterialCommunityIcons name="clock-outline" size={30} color={colores.textoSuave} />
+                  <Text style={styles.textoVacio}>No tienes servicios activos en curso</Text>
+                  <Text style={styles.subtextoVacio}>
+                    Cuando un vehículo sea programado o asignado a tu lavadero, aparecerá aquí.
+                  </Text>
+                </View>
+              ) : (
+                <View style={styles.listaServicios}>
+                  {serviciosActivos.map((s) => (
+                    <View key={s.id} style={styles.tarjetaServicioOperativo}>
+                      <View style={styles.filaHeaderOperativo}>
+                        <View style={styles.badgePlaca}>
+                          <MaterialCommunityIcons name="car" size={16} color={colores.azulProfundo} />
+                          <Text style={styles.textoPlaca}>{s.placaVehiculo || 'SIN-PLACA'}</Text>
+                        </View>
+                        <View style={[styles.badgeEstadoServicio, styles.badgeEstadoEnProceso]}>
+                          <Text style={styles.textoEstadoEnProceso}>
+                            {s.estado.replace(/_/g, ' ')}
+                          </Text>
+                        </View>
+                      </View>
+
+                      <View style={styles.filaInfoOperativa}>
+                        <View style={styles.columnaInfo}>
+                          <Text style={styles.labelOperativo}>Tipo de lavado</Text>
+                          <Text style={styles.valorOperativo}>{s.tipoLavado?.nombre || 'General'}</Text>
+                        </View>
+                        <View style={styles.columnaInfo}>
+                          <Text style={styles.labelOperativo}>Tarifa</Text>
+                          <Text style={styles.valorPrecioOperativo}>{formatearCop(s.precio)}</Text>
+                        </View>
+                      </View>
+
+                      <View style={styles.filaFechaOperativa}>
+                        <MaterialCommunityIcons name="calendar-clock" size={14} color={colores.textoSuave} />
+                        <Text style={styles.textoFechaOperativa}>
+                          {s.fechaHora ? new Date(s.fechaHora).toLocaleString('es-CO', {
+                            dateStyle: 'medium',
+                            timeStyle: 'short',
+                          }) : 'Fecha no especificada'}
+                        </Text>
+                      </View>
+                    </View>
+                  ))}
+                </View>
+              )
+            ) : (
+              serviciosHistorial.length === 0 ? (
+                <View style={styles.tarjetaVacia}>
+                  <MaterialCommunityIcons name="check-all" size={30} color={colores.textoSuave} />
+                  <Text style={styles.textoVacio}>Sin historial de servicios finalizados</Text>
+                  <Text style={styles.subtextoVacio}>
+                    Los servicios completados exitosamente se archivarán en esta pestaña.
+                  </Text>
+                </View>
+              ) : (
+                <View style={styles.listaServicios}>
+                  {serviciosHistorial.map((s) => (
+                    <View key={s.id} style={styles.tarjetaServicioOperativo}>
+                      <View style={styles.filaHeaderOperativo}>
+                        <View style={styles.badgePlaca}>
+                          <MaterialCommunityIcons name="car" size={16} color={colores.azulProfundo} />
+                          <Text style={styles.textoPlaca}>{s.placaVehiculo || 'SIN-PLACA'}</Text>
+                        </View>
+                        <View style={[styles.badgeEstadoServicio, styles.badgeEstadoFinalizado]}>
+                          <MaterialCommunityIcons name="check-circle" size={13} color="#03543F" />
+                          <Text style={styles.textoEstadoFinalizado}>Finalizado</Text>
+                        </View>
+                      </View>
+
+                      <View style={styles.filaInfoOperativa}>
+                        <View style={styles.columnaInfo}>
+                          <Text style={styles.labelOperativo}>Tipo de lavado</Text>
+                          <Text style={styles.valorOperativo}>{s.tipoLavado?.nombre || 'General'}</Text>
+                        </View>
+                        <View style={styles.columnaInfo}>
+                          <Text style={styles.labelOperativo}>Cobrado</Text>
+                          <Text style={styles.valorPrecioOperativo}>{formatearCop(s.precio)}</Text>
+                        </View>
+                      </View>
+
+                      <View style={styles.filaFechaOperativa}>
+                        <MaterialCommunityIcons name="calendar-check" size={14} color={colores.textoSuave} />
+                        <Text style={styles.textoFechaOperativa}>
+                          {s.fechaHora ? new Date(s.fechaHora).toLocaleString('es-CO', {
+                            dateStyle: 'medium',
+                            timeStyle: 'short',
+                          }) : 'Fecha no especificada'}
+                        </Text>
+                      </View>
+                    </View>
+                  ))}
+                </View>
+              )
+            )}
+          </View>
+
 
           {/* Sección de Catálogo de Servicios */}
           <View style={styles.seccionServicios}>
@@ -728,4 +906,138 @@ const styles = StyleSheet.create({
     marginTop: 2,
     lineHeight: 16,
   },
+  contenedorPestanas: {
+    flexDirection: 'row',
+    backgroundColor: '#E2E8F0',
+    borderRadius: 12,
+    padding: 4,
+    marginBottom: 16,
+    gap: 4,
+  },
+  botonPestana: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 10,
+    borderRadius: 8,
+    gap: 6,
+  },
+  botonPestanaActiva: {
+    backgroundColor: colores.azul,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.1,
+    shadowRadius: 3,
+    elevation: 2,
+  },
+  textoPestana: {
+    ...tipografia.cuerpoFuerte,
+    fontSize: 13,
+    color: colores.textoSuave,
+  },
+  textoPestanaActiva: {
+    color: colores.blanco,
+    fontWeight: '700',
+  },
+  tarjetaServicioOperativo: {
+    backgroundColor: colores.blanco,
+    borderRadius: radio.tarjeta,
+    padding: 16,
+    borderWidth: 1.5,
+    borderColor: colores.borde,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.04,
+    shadowRadius: 6,
+    elevation: 2,
+  },
+  filaHeaderOperativo: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 12,
+  },
+  badgePlaca: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#F1F5F9',
+    borderWidth: 1.5,
+    borderColor: '#CBD5E1',
+    borderRadius: 8,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    gap: 6,
+  },
+  textoPlaca: {
+    ...tipografia.cuerpoFuerte,
+    fontFamily: 'monospace',
+    fontSize: 14,
+    color: colores.azulProfundo,
+    letterSpacing: 0.5,
+  },
+  badgeEstadoServicio: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 8,
+    gap: 4,
+  },
+  badgeEstadoEnProceso: {
+    backgroundColor: '#E0F2FE',
+  },
+  badgeEstadoFinalizado: {
+    backgroundColor: '#DEF7EC',
+  },
+  textoEstadoEnProceso: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#0369A1',
+    textTransform: 'capitalize',
+  },
+  textoEstadoFinalizado: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#03543F',
+  },
+  filaInfoOperativa: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 10,
+    paddingBottom: 10,
+    borderBottomWidth: 1,
+    borderBottomColor: colores.borde,
+  },
+  columnaInfo: {
+    gap: 2,
+  },
+  labelOperativo: {
+    ...tipografia.detalle,
+    color: colores.textoSuave,
+    fontSize: 11,
+    textTransform: 'uppercase',
+  },
+  valorOperativo: {
+    ...tipografia.seccion,
+    color: colores.texto,
+    fontSize: 14,
+  },
+  valorPrecioOperativo: {
+    ...tipografia.cuerpoFuerte,
+    color: colores.azulProfundo,
+    fontSize: 15,
+  },
+  filaFechaOperativa: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  textoFechaOperativa: {
+    ...tipografia.detalle,
+    color: colores.textoSuave,
+    fontSize: 12,
+  },
 });
+

@@ -105,6 +105,21 @@ export interface LavaderoListado {
   estado: string | null;
   horarios: string | null;
   visibleEnCatalogo: boolean | null;
+  latitud?: number | null;
+  longitud?: number | null;
+  fotoUrl?: string | null;
+  usuarioId?: string | null;
+  nit?: string | null;
+}
+
+export interface TipoLavadoAdminDto {
+  id: string;
+  nombre: string;
+  descripcion: string;
+  precioBase: number;
+  duracionMinutos: number;
+  lavaderoId: string;
+  activo: boolean;
 }
 
 export abstract class AdminDashboardRepositorio {
@@ -132,8 +147,57 @@ export abstract class AdminDashboardRepositorio {
   abstract listarClientes(pag: Paginacion): Promise<PaginaDto<ClienteListado>>;
   abstract actualizarEstadoCliente(id: string, verificado: boolean): Promise<ClienteListado | null>;
 
-
   abstract listarVehiculos(pag: Paginacion): Promise<PaginaDto<VehiculoListado>>;
   abstract listarLavaderos(pag: Paginacion): Promise<PaginaDto<LavaderoListado>>;
+  abstract crearLavadero(datos: {
+    nombre: string;
+    nit?: string;
+    direccion?: string;
+    telefono?: string;
+    horarios?: string;
+    latitud?: number;
+    longitud?: number;
+    fotoUrl?: string;
+    estado?: string;
+    visibleEnCatalogo?: boolean;
+  }): Promise<LavaderoListado>;
+  abstract actualizarLavadero(
+    id: string,
+    datos: {
+      nombre?: string;
+      nit?: string;
+      direccion?: string;
+      telefono?: string;
+      horarios?: string;
+      latitud?: number;
+      longitud?: number;
+      fotoUrl?: string;
+      estado?: string;
+      visibleEnCatalogo?: boolean;
+    },
+  ): Promise<LavaderoListado | null>;
+  abstract listarTiposPorLavadero(lavaderoId: string): Promise<TipoLavadoAdminDto[]>;
+  abstract crearTipoLavado(
+    lavaderoId: string,
+    datos: {
+      nombre: string;
+      descripcion?: string;
+      precioBase: number;
+      duracionMinutos: number;
+      activo?: boolean;
+    },
+  ): Promise<TipoLavadoAdminDto>;
+  abstract actualizarTipoLavado(
+    lavaderoId: string,
+    tipoId: string,
+    datos: {
+      nombre?: string;
+      descripcion?: string;
+      precioBase?: number;
+      duracionMinutos?: number;
+      activo?: boolean;
+    },
+  ): Promise<TipoLavadoAdminDto | null>;
+  abstract eliminarTipoLavado(lavaderoId: string, tipoId: string): Promise<void>;
 }
 

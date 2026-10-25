@@ -8,7 +8,12 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { createClient } from '@supabase/supabase-js';
-import type { EstadoLavadero, Lavadero, TipoLavadoEstablecimiento } from '../domain/lavadero.entity.js';
+import type {
+  EstadoLavadero,
+  Lavadero,
+  ServicioLavaderoOperativo,
+  TipoLavadoEstablecimiento,
+} from '../domain/lavadero.entity.js';
 import { LavaderosRepositorio } from '../domain/lavaderos.gateway.js';
 
 @Injectable()
@@ -16,11 +21,13 @@ export class SupabaseLavaderosRepositorio extends LavaderosRepositorio {
   private readonly logger = new Logger(SupabaseLavaderosRepositorio.name);
   private readonly supabaseUrl: string;
   private readonly supabaseAnonKey: string;
+  private readonly supabaseServiceRoleKey?: string;
 
   constructor(config: ConfigService) {
     super();
     this.supabaseUrl = config.getOrThrow<string>('SUPABASE_URL');
     this.supabaseAnonKey = config.getOrThrow<string>('SUPABASE_PUBLISHABLE_KEY');
+    this.supabaseServiceRoleKey = config.get<string>('SUPABASE_SERVICE_ROLE_KEY');
   }
 
   private createAuthClient(token: string) {
@@ -105,14 +112,22 @@ export class SupabaseLavaderosRepositorio extends LavaderosRepositorio {
     return { usuarioId: data.usuario_id };
   }
 
-  async listarTiposPorLavadero(lavaderoId: string, token: string): Promise<TipoLavadoEstablecimiento[]> {
+  async listarTiposPorLavadero(
+    lavaderoId: string,
+    token: string,
+    soloActivos = true,
+  ): Promise<TipoLavadoEstablecimiento[]> {
     const userClient = this.createAuthClient(token);
-    const { data, error } = await userClient
+    let query = userClient
       .from('tipos_lavado')
       .select('id, nombre, descripcion, precio_base, duracion_minutos, lavadero_id, activo')
-      .eq('lavadero_id', lavaderoId)
-      .eq('activo', true)
-      .order('precio_base', { ascending: true });
+      .eq('lavadero_id', lavaderoId);
+
+    if (soloActivos) {
+      query = query.eq('activo', true);
+    }
+
+    const { data, error } = await query.order('precio_base', { ascending: true });
 
     if (error) {
       this.logger.error(`Error consultando tipos de lavado para lavadero ${lavaderoId}: ${error.message}`);
@@ -247,6 +262,158 @@ export class SupabaseLavaderosRepositorio extends LavaderosRepositorio {
       lavaderoId: data.lavadero_id,
       activo: data.activo ?? true,
     };
+  }
+
+  async actualizar(
+    token: string,
+    id: string,
+    datos: Partial<Omit<Lavadero, 'id' | 'createdAt'>>,
+  ): Promise<Lavadero> {
+    const userClient = this.createAuthClient(token);
+    const campos: Record<string, unknown> = {};
+    if (datos.nombre !== undefined) campos.nombre = datos.nombre;
+    if (datos.nit !== undefined) campos.nit = datos.nit;
+    if (datos.telefono !== undefined) campos.telefono = datos.telefono;
+    if (datos.horarios !== undefined) campos.horarios = datos.horarios;
+    if (datos.direccion !== undefined) campos.direccion = datos.direccion;
+    if (datos.latitud !== undefined) campos.latitud = datos.latitud;
+    if (datos.longitud !== undefined) campos.longitud = datos.longitud;
+    if (datos.fotoUrl !== undefined) campos.foto_url = datos.fotoUrl;
+    if (datos.estado !== undefined) campos.estado = datos.estado;
+    if (datos.visibleEnCatalogo !== undefined) campos.visible_en_catalogo = datos.visibleEnCatalogo;
+
+    const { data, error } = await userClient
+      .from('lavaderos')
+      .update(campos)
+      .eq('id', id)
+      .select('id, nombre, direccion, latitud, longitud, telefono, horarios, estado, foto_url, visible_en_catalogo, usuario_id, nit, created_at')
+      .single();
+
+    if (error) {
+      this.logger.error(`Error actualizando lavadero ${id}: ${error.message}`);
+      if (error.code === 'PGRST116') {
+        throw new NotFoundException('No se encontró el lavadero o no tienes permisos para modificarlo.');
+      }
+      if (error.code === '42501') {
+        throw new ForbiddenException('No tienes permisos para modificar este lavadero.');
+      }
+      throw new InternalServerErrorException('No se pudo actualizar la información del lavadero.');
+    }
+
+    return this.mapearFilaALavadero(data);
+  }
+
+  async actualizarTipoLavado(
+    token: string,
+    lavaderoId: string,
+    tipoId: string,
+    datos: Partial<Omit<TipoLavadoEstablecimiento, 'id' | 'lavaderoId'>>,
+  ): Promise<TipoLavadoEstablecimiento> {
+    const userClient = this.createAuthClient(token);
+    const campos: Record<string, unknown> = {};
+    if (datos.nombre !== undefined) campos.nombre = datos.nombre;
+    if (datos.descripcion !== undefined) campos.descripcion = datos.descripcion;
+    if (datos.precioBase !== undefined) campos.precio_base = datos.precioBase;
+    if (datos.duracionMinutos !== undefined) campos.duracion_minutos = datos.duracionMinutos;
+    if (datos.activo !== undefined) campos.activo = datos.activo;
+
+    const { data, error } = await userClient
+      .from('tipos_lavado')
+      .update(campos)
+      .eq('id', tipoId)
+      .eq('lavadero_id', lavaderoId)
+      .select('id, nombre, descripcion, precio_base, duracion_minutos, lavadero_id, activo')
+      .single();
+
+    if (error) {
+      this.logger.error(`Error actualizando paquete de lavado ${tipoId}: ${error.message}`);
+      if (error.code === 'PGRST116') {
+        throw new NotFoundException('El servicio no existe o no tienes permisos para modificarlo.');
+      }
+      if (error.code === '42501') {
+        throw new ForbiddenException('No tienes permisos para modificar este servicio.');
+      }
+      throw new InternalServerErrorException('No se pudo actualizar el servicio.');
+    }
+
+    return {
+      id: data.id,
+      nombre: data.nombre,
+      descripcion: data.descripcion ?? '',
+      precioBase: Number(data.precio_base),
+      duracionMinutos: Number(data.duracion_minutos ?? 45),
+      lavaderoId: data.lavadero_id,
+      activo: data.activo ?? true,
+    };
+  }
+
+  async eliminarTipoLavado(token: string, lavaderoId: string, tipoId: string): Promise<void> {
+    const userClient = this.createAuthClient(token);
+    const { error } = await userClient
+      .from('tipos_lavado')
+      .delete()
+      .eq('id', tipoId)
+      .eq('lavadero_id', lavaderoId);
+
+    if (error) {
+      this.logger.error(`Error eliminando paquete de lavado ${tipoId}: ${error.message}`);
+      if (error.code === '42501') {
+        throw new ForbiddenException('No tienes permisos para eliminar este servicio.');
+      }
+      throw new InternalServerErrorException('No se pudo eliminar el servicio.');
+    }
+  }
+
+  async listarServicios(
+    token: string,
+    lavaderoId: string,
+    filtro: 'activos' | 'historial',
+  ): Promise<ServicioLavaderoOperativo[]> {
+    const client = this.supabaseServiceRoleKey
+      ? createClient(this.supabaseUrl, this.supabaseServiceRoleKey, {
+          auth: { persistSession: false, autoRefreshToken: false },
+        })
+      : this.createAuthClient(token);
+
+    let query = client
+      .from('servicios')
+      .select('id, estado, fecha_hora_recogida, precio, vehiculos(placa, marca, linea), tipos_lavado(id, nombre)')
+      .eq('lavadero_id', lavaderoId);
+
+    if (filtro === 'historial') {
+      query = query.eq('estado', 'servicio_finalizado').order('fecha_hora_recogida', { ascending: false });
+    } else {
+      query = query.not('estado', 'in', '(servicio_finalizado,cancelado)').order('fecha_hora_recogida', { ascending: true });
+    }
+
+    const { data, error } = await query;
+    if (error) {
+      this.logger.error(`Error listando servicios para lavadero ${lavaderoId}: ${error.message}`);
+      throw new InternalServerErrorException('Error al consultar los servicios del lavadero.');
+    }
+
+    return (data || []).map((row: any) => {
+      const vehiculo = Array.isArray(row.vehiculos) ? row.vehiculos[0] : row.vehiculos;
+      const tipo = Array.isArray(row.tipos_lavado) ? row.tipos_lavado[0] : row.tipos_lavado;
+      return {
+        id: row.id,
+        placaVehiculo: vehiculo?.placa ?? 'N/A',
+        vehiculo: vehiculo
+          ? {
+              placa: vehiculo.placa,
+              marca: vehiculo.marca,
+              linea: vehiculo.linea,
+            }
+          : undefined,
+        fechaHora: row.fecha_hora_recogida ? new Date(row.fecha_hora_recogida).toISOString() : '',
+        tipoLavado: {
+          id: tipo?.id ?? '',
+          nombre: tipo?.nombre ?? 'Lavado',
+        },
+        estado: row.estado,
+        precio: Number(row.precio ?? 0),
+      };
+    });
   }
 }
 

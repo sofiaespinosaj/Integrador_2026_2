@@ -1,8 +1,12 @@
 import { apiFetch } from '../lib/apiClient';
 import type {
+  ActualizarLavaderoAdminInput,
+  ActualizarTipoLavadoAdminInput,
   AlertaDto,
   ClienteListado,
   ConductorListado,
+  CrearLavaderoAdminInput,
+  CrearTipoLavadoAdminInput,
   HistorialChatAdminRespuesta,
   LavaderoListado,
   MetricasDashboardDto,
@@ -11,9 +15,11 @@ import type {
   ServicioListado,
   TelemetriaServicioDto,
   TipoAlerta,
+  TipoLavadoAdmin,
   TrazabilidadAdminRespuesta,
   VehiculoListado,
 } from './tipos';
+
 
 export const adminApi = {
   // Confirmar que el usuario autenticado tiene acceso de administrador
@@ -100,4 +106,37 @@ export const adminApi = {
   // Lavaderos
   getLavaderos: (page = 1, limit = 20) =>
     apiFetch<PaginaDto<LavaderoListado>>(`/admin/lavaderos?page=${page}&limit=${limit}`),
+
+  crearLavadero: (datos: CrearLavaderoAdminInput) =>
+    apiFetch<LavaderoListado>('/admin/lavaderos', {
+      method: 'POST',
+      body: JSON.stringify(datos),
+    }),
+
+  actualizarLavadero: (id: string, datos: ActualizarLavaderoAdminInput) =>
+    apiFetch<LavaderoListado>(`/admin/lavaderos/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(datos),
+    }),
+
+  getTiposLavado: (lavaderoId: string) =>
+    apiFetch<TipoLavadoAdmin[]>(`/admin/lavaderos/${lavaderoId}/tipos-lavado`),
+
+  crearTipoLavado: (lavaderoId: string, datos: CrearTipoLavadoAdminInput) =>
+    apiFetch<TipoLavadoAdmin>(`/admin/lavaderos/${lavaderoId}/tipos-lavado`, {
+      method: 'POST',
+      body: JSON.stringify(datos),
+    }),
+
+  actualizarTipoLavado: (lavaderoId: string, tipoId: string, datos: ActualizarTipoLavadoAdminInput) =>
+    apiFetch<TipoLavadoAdmin>(`/admin/lavaderos/${lavaderoId}/tipos-lavado/${tipoId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(datos),
+    }),
+
+  eliminarTipoLavado: (lavaderoId: string, tipoId: string) =>
+    apiFetch<{ ok: boolean }>(`/admin/lavaderos/${lavaderoId}/tipos-lavado/${tipoId}`, {
+      method: 'DELETE',
+    }),
 };
+
