@@ -46,6 +46,7 @@ function Navegacion() {
       </Stack.Protected>
       <Stack.Protected guard={estado === 'conSesion'}>
         <Stack.Screen name="(app)" />
+        <Stack.Screen name="datos-bancarios" />
         <Stack.Screen name="escanear-tarjeta" />
         <Stack.Screen name="conductor/registrar-licencia" />
         <Stack.Screen name="inspeccion/[servicioId]" />

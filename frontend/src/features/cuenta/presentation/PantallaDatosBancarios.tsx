@@ -234,7 +234,7 @@ export function PantallaDatosBancarios() {
         [
           {
             text: 'Aceptar',
-            onPress: () => router.replace('/perfil' as any),
+            onPress: () => (router.canGoBack() ? router.back() : router.replace('/perfil' as any)),
           },
         ],
       );
@@ -265,7 +265,7 @@ export function PantallaDatosBancarios() {
         <View style={styles.encabezado}>
           <Pressable
             style={styles.botonVolver}
-            onPress={() => router.replace('/perfil' as any)}
+            onPress={() => (router.canGoBack() ? router.back() : router.replace('/perfil' as any))}
             accessibilityRole="button"
             accessibilityLabel="Volver al perfil"
           >
