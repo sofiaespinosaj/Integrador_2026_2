@@ -171,11 +171,12 @@ export class LavaderosController {
   @HttpCode(HttpStatus.OK)
   async listarTipos(
     @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser() user: AuthUser,
     @Headers('authorization') authHeader?: string,
     @Req() req?: Request,
   ): Promise<TipoLavadoLavaderoSalidaDto[]> {
     const token = this.extractToken(authHeader, req);
-    const tipos = await this.listarTiposPorLavadero.execute(id, token);
+    const tipos = await this.listarTiposPorLavadero.execute(id, token, user);
     return tipos.map(TipoLavadoLavaderoSalidaDto.fromEntity);
   }
 
