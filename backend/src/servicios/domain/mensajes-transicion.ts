@@ -14,6 +14,8 @@ export const MSG_NO_SE_PUDO_CAMBIAR = 'No se pudo cambiar el estado';
 export const MSG_REPORTE_NO_ACEPTADO = 'Falta que el cliente acepte el reporte de estado inicial';
 // HU18: el conductor no entrega el vehículo sin la inspección final cerrada (ES425 de la base y la precondición).
 export const MSG_INSPECCION_FINAL_NO_CERRADA = 'Falta cerrar la inspección final del vehículo';
+// HU19: el conductor no entrega el vehículo sin el reporte comparativo validado por el cliente o resuelto por administración (ES426 de la base y la precondición).
+export const MSG_REPORTE_COMPARATIVO_NO_VALIDADO = 'Falta que el cliente valide el reporte comparativo o que administración lo resuelva';
 
 // Por el `hint` que devuelve la base en ES423.
 export const MSG_CONDUCTOR: Record<string, string> = {

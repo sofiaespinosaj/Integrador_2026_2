@@ -13,6 +13,9 @@ import { router, type Href } from 'expo-router';
 import { colores, radio, tipografia } from '@/core/ui/tema';
 import { useAvanceInspeccionFinal } from '@/features/inspeccion/application/useAvanceInspeccionFinal';
 import { destinoDeInspeccionFinal, estadoBotonEntrega } from '@/features/inspeccion/domain/inspeccionFinal';
+// HU19: la entrega exige además el reporte comparativo validado por el cliente o resuelto por administración.
+import { useComprobacionReporteComparativo } from '@/features/reporte-comparativo/application/useComprobacionReporteComparativo';
+import { estadoEntregaConReporte } from '@/features/reporte-comparativo/domain/entrega';
 import { FondoLavado } from '@/core/ui/FondoLavado';
 import type { ServicioActivoConductorDetalle } from '@/features/didit/infrastructure/didit-licencia-api';
 import { registrarUbicacionConductor } from '@/features/didit/infrastructure/didit-licencia-api';
@@ -325,7 +328,10 @@ export function PantallaDetalleServicioConductor({
   // HU18: «Confirmar Entrega del Vehículo» FALLA CERRADO. Solo se habilita con la inspección final comprobada y cerrada; si no se pudo
   // comprobar o está en curso, queda deshabilitado. Es una ayuda de interfaz: el candado real es el del backend (ES425).
   const avanceFinal = useAvanceInspeccionFinal(servicio.id, servicio.estado);
-  const entrega = accionSiguiente?.estadoDestino === 'vehiculo_entregado' ? estadoBotonEntrega(avanceFinal.comprobacion, avanceFinal.avance) : null;
+  const entregaDeLaFinal = accionSiguiente?.estadoDestino === 'vehiculo_entregado' ? estadoBotonEntrega(avanceFinal.comprobacion, avanceFinal.avance) : null;
+  // HU19: además de la final cerrada, el reporte comparativo validado o resuelto. Falla cerrado; el candado real es el del backend y ES426.
+  const reporteComparativo = useComprobacionReporteComparativo(servicio.id, servicio.estado === 'en_camino_regreso');
+  const entrega = entregaDeLaFinal ? estadoEntregaConReporte(entregaDeLaFinal, reporteComparativo.comprobacion, reporteComparativo.estado) : null;
   const entregaBloqueada = entrega !== null && !entrega.habilitado;
   const destinoFinal = destinoDeInspeccionFinal(servicio);
 
@@ -1075,8 +1081,26 @@ export function PantallaDetalleServicioConductor({
         <View style={styles.bloqueEntrega}>
           <Text style={styles.textoBloqueEntrega}>{entrega.motivo}</Text>
           {entrega.accion === 'reintentar' ? (
-            <TouchableOpacity style={styles.botonBloqueEntrega} onPress={() => avanceFinal.reintentar()} accessibilityRole="button" accessibilityLabel="Reintentar">
+            <TouchableOpacity
+              style={styles.botonBloqueEntrega}
+              onPress={() => {
+                avanceFinal.reintentar();
+                reporteComparativo.reintentar();
+              }}
+              accessibilityRole="button"
+              accessibilityLabel="Reintentar"
+            >
               <Text style={styles.textoBotonBloqueEntrega}>Reintentar</Text>
+            </TouchableOpacity>
+          ) : null}
+          {entrega.accion === 'abrir_reporte' ? (
+            <TouchableOpacity
+              style={styles.botonBloqueEntrega}
+              onPress={() => router.push(`/reporte-comparativo/${encodeURIComponent(servicio.id)}` as Href)}
+              accessibilityRole="button"
+              accessibilityLabel="Ir al reporte comparativo"
+            >
+              <Text style={styles.textoBotonBloqueEntrega}>Ir al reporte comparativo</Text>
             </TouchableOpacity>
           ) : null}
           {entrega.accion === 'abrir_final' && destinoFinal ? (

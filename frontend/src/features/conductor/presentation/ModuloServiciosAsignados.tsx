@@ -18,6 +18,7 @@ interface ModuloServiciosAsignadosProps {
   onPressInspeccion?: () => void;
   // HU18: abre la pantalla de la inspección final (con el servicio en camino de regreso) y lo que la tarjeta sabe de ella.
   onPressInspeccionFinal?: () => void;
+  onPressReporteComparativo?: () => void;
   avanceFinal?: AvanceFinalTarjeta | null;
   // Avance de la inspección (solo se consulta con el servicio en inspeccion_inicial); null = todavía no se sabe.
   avanceInspeccion?: AvanceInspeccion | null;
@@ -92,6 +93,7 @@ export function ModuloServiciosAsignados({
   onPressServicio,
   onPressInspeccion,
   onPressInspeccionFinal,
+  onPressReporteComparativo,
   avanceInspeccion,
   avanceFinal,
   onPressReporte,
@@ -105,6 +107,7 @@ export function ModuloServiciosAsignados({
     if (accion.destino === 'reporte') onPressReporte?.();
     else if (accion.destino === 'inspeccion') onPressInspeccion?.();
     else if (accion.destino === 'inspeccion_final') onPressInspeccionFinal?.();
+    else if (accion.destino === 'reporte_comparativo') onPressReporteComparativo?.();
     else onPressServicio?.();
   };
   // HU15 · T41: con la inspección cerrada (el panel solo pasa el reporte entonces) el botón está VISIBLE; habilitado solo con el reporte aceptado.

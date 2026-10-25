@@ -51,6 +51,7 @@ function Navegacion() {
         <Stack.Screen name="inspeccion/[servicioId]" />
         <Stack.Screen name="inspeccion-final/[servicioId]" />
         <Stack.Screen name="reporte-inicial/[servicioId]" />
+        <Stack.Screen name="reporte-comparativo/[servicioId]" />
         <Stack.Screen name="solicitar" />
         <Stack.Screen name="notificaciones" />
       </Stack.Protected>

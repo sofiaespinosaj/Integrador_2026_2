@@ -12,7 +12,7 @@ import { accionReporteTarjeta, type ReporteParaTarjeta } from '@/features/report
 //    enviar…», «Ver reporte enviado»…) y la ayuda dice en qué va; sin ese dato (cargando, sin red) la tarjeta queda exactamente como arriba.
 // Etiquetas accesibles: empiezan por el texto visible del botón; no repiten la línea de ayuda, que ya se lee como texto aparte; y el
 // avance se lee «n de total fotos obligatorias» (el texto visible sigue siendo «(n/total)»).
-export type DestinoAccion = 'detalle' | 'inspeccion' | 'reporte' | 'inspeccion_final';
+export type DestinoAccion = 'detalle' | 'inspeccion' | 'reporte' | 'inspeccion_final' | 'reporte_comparativo';
 
 export interface AccionTarjeta {
   texto: string;
@@ -43,6 +43,8 @@ export const TEXTO_INICIAR_INSPECCION_FINAL = 'Iniciar inspección final';
 export const TEXTO_CONTINUAR_INSPECCION_FINAL = 'Continuar inspección final';
 export const TEXTO_REVISAR_Y_CERRAR_FINAL = 'Revisar y cerrar inspección final';
 export const SELLO_INSPECCION_FINAL_COMPLETA = 'Inspección final completa';
+// HU19: con la inspección final cerrada, el reporte comparativo (antes y después).
+export const TEXTO_VER_REPORTE_COMPARATIVO = 'Ver reporte comparativo';
 export const ETIQUETA_VER_FOTOS = 'Ver fotos de la inspección';
 
 const verDetalle: AccionTarjeta = {
@@ -152,7 +154,12 @@ function accionesFinal({ comprobacion, avance }: AvanceFinalTarjeta): AccionesTa
     return { principal: hacia(TEXTO_CONTINUAR_INSPECCION_FINAL, TEXTO_CONTINUAR_INSPECCION_FINAL), secundaria: verDetalle, ayuda: null, sello: null };
   }
   if (avance.cerrada) {
-    return { principal: null, secundaria: verDetalle, ayuda: null, sello: SELLO_INSPECCION_FINAL_COMPLETA };
+    return {
+      principal: { texto: TEXTO_VER_REPORTE_COMPARATIVO, destino: 'reporte_comparativo', etiqueta: TEXTO_VER_REPORTE_COMPARATIVO },
+      secundaria: verDetalle,
+      ayuda: null,
+      sello: SELLO_INSPECCION_FINAL_COMPLETA,
+    };
   }
   if (!avance.iniciada) {
     return { principal: hacia(TEXTO_INICIAR_INSPECCION_FINAL, TEXTO_INICIAR_INSPECCION_FINAL), secundaria: verDetalle, ayuda: null, sello: null };

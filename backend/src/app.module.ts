@@ -16,6 +16,7 @@ import { PoliticasGuard } from './legal/presentation/politicas.guard.js';
 import { RequiereAceptacionGuard } from './legal/presentation/requiere-aceptacion.guard.js';
 import { ServiciosModule } from './servicios/servicios.module.js';
 import { InspeccionesModule } from './inspecciones/inspecciones.module.js';
+import { ReportesComparativoModule } from './reportes-comparativo/reportes-comparativo.module.js';
 import { ReportesInicialModule } from './reportes-inicial/reportes-inicial.module.js';
 import { LavaderosModule } from './lavaderos/lavaderos.module.js';
 import { VerificacionesModule } from './verificaciones/verificaciones.module.js';
@@ -60,6 +61,7 @@ import { validateEnv } from './config/env.validation.js';
     ServiciosModule,
     InspeccionesModule,
     ReportesInicialModule,
+    ReportesComparativoModule,
     LavaderosModule,
     VerificacionesModule,
     ChatModule,
