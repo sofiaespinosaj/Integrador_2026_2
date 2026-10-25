@@ -1,4 +1,4 @@
-# HU19 · Guía de la prueba de integración (19-A)
+# HU19 · Guía de la prueba de integración (19-A y 19-B)
 
 Para Sofía. La prueba `test:hu19` recorre el reporte comparativo de punta a punta, por HTTP contra el backend y contra la base compartida, **con la IA apagada**. La ejecutas tú (T42); Claude no la corre.
 
@@ -6,7 +6,7 @@ Para Sofía. La prueba `test:hu19` recorre el reporte comparativo de punta a pun
 
 | Requisito | Cómo comprobarlo |
 |---|---|
-| Migraciones **A, B, B2 y C** de HU19 ejecutadas | ya lo están (`resultado-migraciones-19A.md`); la prueba en seco lo comprueba |
+| Migraciones **A, B, B2, C y D** de HU19 ejecutadas | ya lo están (`resultado-migraciones-19A.md` y `resultado-migraciones-19B.md`); la prueba en seco lo comprueba. La **E** (candado `ES426`) NO es requisito: se ejecuta al final (T62) |
 | Backend con la HU19 desplegado | `npm run build` y `docker restart lavacarti-backend` (el `dist` se monta) |
 | IA del comparativo apagada | `docker exec lavacarti-backend printenv COMPARATIVO_IA_ACTIVA` → vacío o `false` |
 | **Sin `*`** en `COMPARATIVO_IA_CLIENTES_PERMITIDOS` | el script **se niega a correr** si lo ve en `backend/.env`. Una lista con ids concretos o vacía está bien (las cuentas desechables no figuran en ella) |
@@ -43,7 +43,11 @@ Puerto distinto: `$env:HU19_API_URL="http://localhost:3100"`.
 - **Lo que ve el cliente:** el reporte confirmado, sin IA, confianza, banda, borradores, proveedor, tokens ni sugerencias; sin rutas de Storage; solo las diferencias confirmadas.
 - **Administrador desechable:** lee (con el porcentaje crudo de la IA) y no escribe (403); se borra apenas termina.
 - **Estados que no admiten reporte:** final sin cerrar → 409 `SIN_COMPARACION`; servicio fuera de «en camino de regreso» → 409 `ESTADO_SERVICIO_INVALIDO`; en ambos no se crea nada.
-- **Con `--con-eliminacion`:** al eliminar al conductor, el reporte permanece y su comentario queda en NULL; al eliminar al cliente, el reporte permanece.
+- **Validación del cliente (19-B):** el cliente no ve el borrador (`sin_reporte`); tras confirmar ve el reporte sin IA y recibe el aviso `comparativo_confirmado`; valida (con y sin observaciones) y el conductor recibe `comparativo_validado`; solo una respuesta (409 `DECISION_YA_REGISTRADA`); el conductor no responde (403).
+- **Desacuerdo y resolución:** el desacuerdo exige comentario (`DESACUERDO_SIN_COMENTARIO`); el conductor recibe `comparativo_desacuerdo`; el administrador desechable resuelve con motivo de al menos 10 caracteres (`MOTIVO_CORTO` si no) y ambos reciben `comparativo_resuelto`; las métricas solo las ve el administrador.
+- **Señal de cobro (HU21):** `GET …/estado` y `hu19_senal_cobro`: `cobroHabilitado` solo con reporte validado o resuelto **y** vehículo entregado.
+- **Candado de entrega:** capa 1 (409 con el reporte sin validar, en desacuerdo o sin reporte) y entrega con éxito tras validar; el bypass del administrador entrega con `entregadoPorBypass: true` y `cobroHabilitado: false`. La capa 2 (`ES426` en `cambiar_estado_servicio`) sale **«omitida»** hasta ejecutar la migración E y se restaura el estado del servicio de prueba.
+- **Con `--con-eliminacion`:** el cliente valida con un comentario antes de eliminar; al eliminar al conductor, el reporte permanece validado, su comentario queda en NULL y el del cliente se conserva; al eliminar al cliente, el reporte permanece y los comentarios del cliente (reporte y diferencia) quedan en NULL.
 - **Limpieza:** cuenta directamente en Auth y en las tablas; debe quedar **todo en 0**, incluidos `reportesComparativos`.
 
 ## 4. Resultado esperado
@@ -66,4 +70,10 @@ Puerto distinto: `$env:HU19_API_URL="http://localhost:3100"`.
 
 ## 6. Lo que esta prueba NO cubre
 
-La IA real (se prueba aparte con `comparar-pares-hu19` y fotos de prueba, en la calibración T18–T22), el cliente que valida o discrepa y la entrega (19-B), y las pantallas de la app (pruebas manuales M-xx).
+La IA real (se prueba aparte con `comparar-pares-hu19` y fotos de prueba, en la calibración T18–T22), el GPS de regreso y las pantallas de la app (pruebas manuales M-xx).
+
+## 7. Orden con la migración E (T61 → T62)
+
+1. **T61:** `npm run build`, `docker restart lavacarti-backend` y las tres corridas de la sección 2 **sin `*`**. La capa 2 (`ES426`) sale «omitida».
+2. **T62:** ejecutar `20261026000100_hu19_e_candado_es426.sql`, luego `sql/E-verificar.sql` (`todo_ok = true`) y `sql/prueba-ejecutable.sql`.
+3. Repetir `npm run test:hu19 -- --confirmo` (ahora `ES426` debe pasar, no omitirse) y `npm run test:hu18`.

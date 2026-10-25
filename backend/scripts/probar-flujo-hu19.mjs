@@ -296,6 +296,7 @@ async function limpiarTodo() {
     conductores: await cuenta('conductores', 'id', conjunto.conductores),
     inspecciones: await cuenta('inspecciones', 'servicio_id', conjunto.servicios),
     reportesComparativos: await cuenta('reportes_comparativos', 'servicio_id', conjunto.servicios),
+    notificaciones: await cuenta('notificaciones', 'servicio_id', conjunto.servicios),
     objetosEnStorage: await contarObjetos(conjunto.inspecciones),
     estadoCuenta: await cuenta('estado_cuenta', 'user_id', conjunto.users),
     aceptaciones: await cuenta('aceptaciones_politica', 'user_id', conjunto.users),
@@ -787,6 +788,195 @@ async function escenarioEstados() {
   prueba('con el servicio fuera de «en camino de regreso» → 409 ESTADO_SERVICIO_INVALIDO, y no se crea nada', r2.status === 409 && r2.body?.code === 'ESTADO_SERVICIO_INVALIDO' && (await reportesDe(lavadero)).length === 0, `HTTP ${r2.status} ${r2.body?.code}`);
 }
 
+// =============================================================================================== 19-B · validación del cliente, desacuerdo, resolución, señal de cobro y candado de entrega
+const ESTADO = (servicioId) => `${RC(servicioId)}/estado`;
+const estadoRc = (token, servicioId) => http_('GET', ESTADO(servicioId), { token });
+const responderRc = (token, servicioId, cuerpo) => escribirRc('POST', token, servicioId, '/responder', cuerpo);
+const resolverRc = (token, servicioId, cuerpo) => escribirRc('POST', token, servicioId, '/resolver', cuerpo);
+const entregaDelConductor = (token, servicioId) => transicion(token, servicioId, { estadoEsperado: 'en_camino_regreso', estadoDestino: 'vehiculo_entregado' });
+const notificacionesDe = async (userId, servicioId, tipo) =>
+  (await admin.from('notificaciones').select('id').eq('user_id', userId).eq('servicio_id', servicioId).eq('tipo', tipo)).data ?? [];
+const MENSAJE_CANDADO = /reporte comparativo/i;
+
+// Deja un servicio con las dos inspecciones cerradas y el reporte comparativo CONFIRMADO por el conductor (modo manual: la IA no interviene).
+async function servicioConReporteConfirmado(C, D, vehiculoId, etiqueta, { conDiferencia = true } = {}) {
+  const { S } = await finalCerrada(C, D, vehiculoId, etiqueta);
+  const creado = await crearRc(D.token, S);
+  if (![200, 201].includes(creado.status) || creado.body?.estado === 'generando') {
+    throw new Abortar(`No se pudo preparar el reporte de «${etiqueta}» (HTTP ${creado.status} ${creado.body?.estado ?? ''}): la IA debe estar apagada para estas pruebas.`);
+  }
+  const comparables = creado.body.angulos.filter((a) => a.resultado === 'comparable');
+  let diferenciaId = null;
+  if (conDiferencia) {
+    const agregada = await agregarRc(D.token, S, { angulo: comparables[0].angulo, tipo: 'rayon', comentario: 'Rayón del conductor' });
+    if (agregada.status !== 201) throw new Abortar(`No se pudo agregar la diferencia de «${etiqueta}» (HTTP ${agregada.status}).`);
+    diferenciaId = agregada.body.id;
+  }
+  const marcados = await sinDiferenciasRc(D.token, S);
+  const confirmada = await confirmarRc(D.token, S);
+  if (marcados.status !== 200 || confirmada.status !== 200) throw new Abortar(`No se pudo confirmar el reporte de «${etiqueta}» (HTTP ${marcados.status}/${confirmada.status}).`);
+  return { S, diferenciaId };
+}
+
+async function escenarioValidacion() {
+  titulo('Validación del cliente: acceso, entrada, validar con observaciones, una sola respuesta, avisos, candado de entrega y señal de cobro');
+  const { C, D, vehiculoId } = await equipoBase();
+  const D2 = await crearCuenta('conductor-ajeno', { rol: 'conductor' });
+  await aceptarPoliticas(D2);
+  const { S } = await finalCerrada(C, D, vehiculoId, 'validacion');
+  const creado = await crearRc(D.token, S);
+  if (![200, 201].includes(creado.status) || creado.body?.estado === 'generando') throw new Abortar('No se pudo preparar el reporte (¿la IA está activa para estas cuentas?).');
+
+  titulo('Antes de que el conductor confirme');
+  const antes = await responderRc(C.token, S, { decision: 'validar' });
+  prueba('el cliente no responde un borrador: para él no existe → 404', antes.status === 404, `HTTP ${antes.status} ${antes.body?.code}`);
+  const estadoCliente = await estadoRc(C.token, S);
+  prueba('GET /estado al cliente: un borrador aparece como «sin_reporte»', estadoCliente.status === 200 && estadoCliente.body?.estado === 'sin_reporte' && estadoCliente.body?.cobroHabilitado === false, JSON.stringify(estadoCliente.body));
+  const estadoConductor = await estadoRc(D.token, S);
+  prueba('GET /estado al conductor: «borrador_manual» y sin cobro', estadoConductor.body?.estado === 'borrador_manual' && estadoConductor.body?.cobroHabilitado === false, JSON.stringify(estadoConductor.body));
+  prueba('GET /estado de un servicio ajeno → el MISMO 404 que uno inexistente', estable(await estadoRc(D2.token, S)) === estable(await estadoRc(D.token, randomUUID())));
+  const candado1 = await entregaDelConductor(D.token, S);
+  prueba('CANDADO (capa 1): el conductor no entrega con el reporte en borrador → 409 con el mensaje del reporte comparativo', candado1.status === 409 && MENSAJE_CANDADO.test(JSON.stringify(candado1.body)), `HTTP ${candado1.status} ${JSON.stringify(candado1.body)?.slice(0, 120)}`);
+  prueba('…y el servicio sigue «en_camino_regreso»', (await estadoDe(S)) === 'en_camino_regreso');
+
+  const comparables = creado.body.angulos.filter((a) => a.resultado === 'comparable');
+  const agregada = await agregarRc(D.token, S, { angulo: comparables[0].angulo, tipo: 'golpe', comentario: 'Golpe en la zona' });
+  const d1 = agregada.body?.id;
+  await sinDiferenciasRc(D.token, S);
+  const confirmada = await confirmarRc(D.token, S);
+  prueba('el conductor confirma el reporte → 200', agregada.status === 201 && confirmada.status === 200, `HTTP ${agregada.status}/${confirmada.status}`);
+
+  titulo('Después de confirmar: el cliente lo ve y recibe el aviso');
+  prueba('el cliente recibe el aviso «comparativo_confirmado»', (await notificacionesDe(C.id, S, 'comparativo_confirmado')).length === 1);
+  prueba('GET /estado al cliente: «confirmado_conductor», sin cobro', (await estadoRc(C.token, S)).body?.estado === 'confirmado_conductor');
+  const candado2 = await entregaDelConductor(D.token, S);
+  prueba('CANDADO: confirmado pero sin respuesta del cliente → 409 (el silencio nunca valida)', candado2.status === 409 && MENSAJE_CANDADO.test(JSON.stringify(candado2.body)), `HTTP ${candado2.status}`);
+
+  titulo('Acceso y entrada de «responder»');
+  prueba('el conductor del servicio no responde por el cliente → 403', (await responderRc(D.token, S, { decision: 'validar' })).status === 403);
+  const ajeno = await responderRc(D2.token, S, { decision: 'validar' });
+  prueba('otro conductor → 404 con el mismo código y mensaje que un servicio inexistente', ajeno.status === 404 && estable(ajeno) === estable(await responderRc(C.token, randomUUID(), { decision: 'validar' })), `HTTP ${ajeno.status}`);
+  prueba('decisión desconocida → 400', (await responderRc(C.token, S, { decision: 'aprobar' })).status === 400);
+  const sinComentario = await responderRc(C.token, S, { decision: 'desacuerdo' });
+  prueba('no estar de acuerdo SIN comentario → 400 DESACUERDO_SIN_COMENTARIO', sinComentario.status === 400 && sinComentario.body?.code === 'DESACUERDO_SIN_COMENTARIO', `HTTP ${sinComentario.status}`);
+  const marcaAjena = await responderRc(C.token, S, { decision: 'validar', marcas: [{ diferenciaId: randomUUID() }] });
+  prueba('señalar una diferencia que no es de este reporte → 400, sin cambiar nada', marcaAjena.status === 400 && (await reportesDe(S))[0]?.estado === 'confirmado_conductor', `HTTP ${marcaAjena.status}`);
+  prueba('un campo que no es del contrato → 400', (await responderRc(C.token, S, { decision: 'validar', respondidoPor: 'x' })).status === 400);
+
+  titulo('Validar con observaciones y una diferencia señalada');
+  const valida = await responderRc(C.token, S, { decision: 'validar', comentario: 'Todo bien salvo el golpe', marcas: [{ diferenciaId: d1, comentario: 'No lo vi así' }] });
+  prueba('el cliente valida con observaciones → 200 «validado_cliente»', valida.status === 200 && valida.body?.estado === 'validado_cliente' && valida.body?.conObservaciones === true && valida.body?.repetida === false, `HTTP ${valida.status} ${JSON.stringify(valida.body)}`);
+  const fila = (await admin.from('reportes_comparativos').select('estado, respondido_por, respondido_at, con_observaciones, comentario_cliente').eq('servicio_id', S).single()).data;
+  prueba('la base registra quién respondió, la hora del servidor, las observaciones y el comentario', fila?.estado === 'validado_cliente' && fila.respondido_por === C.id && fila.respondido_at !== null && fila.con_observaciones === true && fila.comentario_cliente === 'Todo bien salvo el golpe', JSON.stringify(fila));
+  const repetida = await responderRc(C.token, S, { decision: 'validar', comentario: 'otro texto que no debe guardarse' });
+  prueba('responder igual otra vez es idempotente → 200 repetida', repetida.status === 200 && repetida.body?.repetida === true);
+  const otra = await responderRc(C.token, S, { decision: 'desacuerdo', comentario: 'ahora no' });
+  prueba('una decisión distinta después → 409 DECISION_YA_REGISTRADA', otra.status === 409 && otra.body?.code === 'DECISION_YA_REGISTRADA', `HTTP ${otra.status}`);
+  prueba('el comentario original no cambió', (await admin.from('reportes_comparativos').select('comentario_cliente').eq('servicio_id', S).single()).data?.comentario_cliente === 'Todo bien salvo el golpe');
+  const verCliente = await leerRc(C.token, S);
+  const difCliente = verCliente.body?.angulos?.flatMap((a) => a.diferencias)?.find((d) => d.id === d1);
+  prueba('el cliente ve su marca y su comentario en esa diferencia, y el estado «validado_cliente»', verCliente.body?.estado === 'validado_cliente' && difCliente?.marcaCliente === true && difCliente?.comentarioCliente === 'No lo vi así');
+  prueba('el conductor recibe el aviso «comparativo_validado»', (await notificacionesDe(D.id, S, 'comparativo_validado')).length === 1);
+  const inmutable = await auditarRc(D.token, S, d1, { accion: 'descartar' });
+  prueba('validado es definitivo: el conductor ya no audita → 409', inmutable.status === 409);
+
+  titulo('Señal de cobro y entrega con el reporte validado');
+  const sinEntrega = (await estadoRc(C.token, S)).body;
+  prueba('validado y SIN entrega: el cobro NO se habilita', sinEntrega?.estado === 'validado_cliente' && sinEntrega?.cobroHabilitado === false && typeof sinEntrega?.validadoAt === 'string', JSON.stringify(sinEntrega));
+  const entrega = await entregaDelConductor(D.token, S);
+  prueba('CANDADO: con el reporte validado el conductor entrega → 200', entrega.status === 200 && (await estadoDe(S)) === 'vehiculo_entregado', `HTTP ${entrega.status}`);
+  const conEntrega = (await estadoRc(D.token, S)).body;
+  prueba('validado + entregado por el conductor: el cobro SE HABILITA y no es bypass', conEntrega?.cobroHabilitado === true && conEntrega?.entregadoPorBypass === false, JSON.stringify(conEntrega));
+  const historial = await historialDe(S);
+  prueba('el historial deja la fecha, el actor y el rol de la entrega', historial.some((h) => h.estado === 'vehiculo_entregado' && h.rol === 'conductor'), JSON.stringify(historial.at(-1)));
+
+  await conAdmin('metricas', async (A) => {
+    const lee = await leerRc(A.token, S);
+    prueba('el administrador ve las métricas: respuesta, conteos y diferencias señaladas por el cliente', lee.status === 200 && lee.body?.metricas?.segundosHastaRespuesta >= 0 && lee.body?.metricas?.diferencias?.marcadasPorCliente === 1 && lee.body?.metricas?.diferencias?.agregadasAMano === 1, JSON.stringify(lee.body?.metricas));
+    prueba('el administrador ve /estado → 200', (await estadoRc(A.token, S)).status === 200);
+    prueba('el administrador NO responde → 403', (await responderRc(A.token, S, { decision: 'validar' })).status === 403);
+  });
+  prueba('el cliente y el conductor NUNCA reciben las métricas', !('metricas' in ((await leerRc(C.token, S)).body ?? {})) && !('metricas' in ((await leerRc(D.token, S)).body ?? {})));
+}
+
+async function escenarioDesacuerdo() {
+  titulo('Desacuerdo del cliente: escalado, entrega en espera, resolución del administrador y señal de cobro');
+  const { C, D, vehiculoId } = await equipoBase();
+  const { S, diferenciaId } = await servicioConReporteConfirmado(C, D, vehiculoId, 'desacuerdo');
+
+  const desacuerdo = await responderRc(C.token, S, { decision: 'desacuerdo', comentario: 'No estoy de acuerdo con el rayón', marcas: [{ diferenciaId }] });
+  prueba('el cliente registra su desacuerdo → 200 «con_desacuerdo»', desacuerdo.status === 200 && desacuerdo.body?.estado === 'con_desacuerdo' && desacuerdo.body?.conObservaciones === true, `HTTP ${desacuerdo.status} ${JSON.stringify(desacuerdo.body)}`);
+  const fila = (await admin.from('reportes_comparativos').select('estado, escalado_at, respondido_at, comentario_cliente, resuelto_at').eq('servicio_id', S).single()).data;
+  prueba('queda escalado (hora del servidor), con su comentario y sin resolver', fila?.estado === 'con_desacuerdo' && fila.escalado_at !== null && fila.respondido_at !== null && fila.comentario_cliente === 'No estoy de acuerdo con el rayón' && fila.resuelto_at === null);
+  prueba('el conductor recibe el aviso «comparativo_desacuerdo»', (await notificacionesDe(D.id, S, 'comparativo_desacuerdo')).length === 1);
+  const desacuerdoRepetido = await responderRc(C.token, S, { decision: 'desacuerdo', comentario: 'otra vez' });
+  prueba('repetir el desacuerdo es idempotente (sin segundo aviso)', desacuerdoRepetido.body?.repetida === true && (await notificacionesDe(D.id, S, 'comparativo_desacuerdo')).length === 1);
+  prueba('validar después → 409 DECISION_YA_REGISTRADA', (await responderRc(C.token, S, { decision: 'validar' })).body?.code === 'DECISION_YA_REGISTRADA');
+  const entregaEnEspera = await entregaDelConductor(D.token, S);
+  prueba('CANDADO: con el desacuerdo sin resolver el conductor NO entrega → 409', entregaEnEspera.status === 409 && MENSAJE_CANDADO.test(JSON.stringify(entregaEnEspera.body)), `HTTP ${entregaEnEspera.status}`);
+  const enEspera = (await estadoRc(D.token, S)).body;
+  prueba('GET /estado: «con_desacuerdo» y el cobro NO se habilita', enEspera?.estado === 'con_desacuerdo' && enEspera?.cobroHabilitado === false, JSON.stringify(enEspera));
+
+  titulo('Resolver: solo el administrador');
+  const MOTIVO = 'Se revisaron las fotos con ambas partes y el rayón ya existía';
+  prueba('el conductor no resuelve → 403', (await resolverRc(D.token, S, { motivo: MOTIVO })).status === 403);
+  prueba('el cliente no resuelve → 403', (await resolverRc(C.token, S, { motivo: MOTIVO })).status === 403);
+  await conAdmin('resolucion', async (A) => {
+    const corto = await resolverRc(A.token, S, { motivo: 'corto' });
+    prueba('un motivo de menos de 10 caracteres → 400 MOTIVO_CORTO', corto.status === 400 && corto.body?.code === 'MOTIVO_CORTO', `HTTP ${corto.status}`);
+    prueba('un motivo que no es texto → 400', (await resolverRc(A.token, S, { motivo: 42 })).status === 400);
+    const resuelve = await resolverRc(A.token, S, { motivo: MOTIVO });
+    prueba('el administrador resuelve con motivo → 200 «resuelto_admin»', resuelve.status === 200 && resuelve.body?.estado === 'resuelto_admin' && resuelve.body?.repetida === false, `HTTP ${resuelve.status}`);
+    const resuelto = (await admin.from('reportes_comparativos').select('estado, resuelto_por, resuelto_at, motivo_resolucion').eq('servicio_id', S).single()).data;
+    prueba('la base registra quién resolvió, la hora del servidor y el motivo', resuelto?.estado === 'resuelto_admin' && resuelto.resuelto_por === A.id && resuelto.resuelto_at !== null && resuelto.motivo_resolucion === MOTIVO);
+    const repetida = await resolverRc(A.token, S, { motivo: 'Otro motivo distinto y largo' });
+    prueba('resolver otra vez es idempotente y NO cambia el motivo ni avisa de nuevo', repetida.body?.repetida === true && (await admin.from('reportes_comparativos').select('motivo_resolucion').eq('servicio_id', S).single()).data?.motivo_resolucion === MOTIVO && (await notificacionesDe(C.id, S, 'comparativo_resuelto')).length === 1);
+  });
+  prueba('el cliente y el conductor reciben el aviso «comparativo_resuelto»', (await notificacionesDe(C.id, S, 'comparativo_resuelto')).length === 1 && (await notificacionesDe(D.id, S, 'comparativo_resuelto')).length === 1);
+  const verCliente = (await leerRc(C.token, S)).body;
+  prueba('el cliente ve la decisión de administración (motivo) y el estado «resuelto_admin»', verCliente?.estado === 'resuelto_admin' && verCliente?.motivoResolucion === MOTIVO);
+
+  const entrega = await entregaDelConductor(D.token, S);
+  prueba('CANDADO: con el reporte resuelto el conductor entrega → 200', entrega.status === 200 && (await estadoDe(S)) === 'vehiculo_entregado', `HTTP ${entrega.status}`);
+  const cobro = (await estadoRc(C.token, S)).body;
+  prueba('resuelto + entregado: el cobro SE HABILITA, sin bypass', cobro?.estado === 'resuelto_admin' && cobro?.cobroHabilitado === true && cobro?.entregadoPorBypass === false, JSON.stringify(cobro));
+}
+
+async function escenarioCandado() {
+  titulo('Candado hacia «vehiculo_entregado»: ES426 (base) y entrega del administrador con motivo (bypass)');
+  const { C, D, vehiculoId } = await equipoBase();
+  const { S } = await finalCerrada(C, D, vehiculoId, 'es426');
+  const creado = await crearRc(D.token, S);
+  if (![200, 201].includes(creado.status) || creado.body?.estado === 'generando') throw new Abortar('No se pudo preparar el reporte (¿la IA está activa para estas cuentas?).');
+
+  // ---- Capa 2 (la base): cambiar_estado_servicio con rol conductor y el reporte en borrador. Antes de la migración E no hay ES426.
+  const { error: eBase } = await admin.rpc('cambiar_estado_servicio', {
+    p_servicio_id: S, p_estado_esperado: 'en_camino_regreso', p_estado_destino: 'vehiculo_entregado', p_actor: D.id, p_rol: 'conductor', p_motivo: null, p_conductor_id: null,
+  });
+  if (eBase?.code === 'ES426') {
+    prueba('ES426: la base rechaza la entrega del conductor sin el reporte validado', true);
+    prueba('ES426: el servicio no cambió de estado', (await estadoDe(S)) === 'en_camino_regreso');
+  } else if (!eBase) {
+    // Sin la migración E la función dejó pasar la entrega: se restaura el estado del servicio de prueba y la comprobación sale OMITIDA.
+    await llevarA(S, 'en_camino_regreso');
+    saltada('ES426 en cambiar_estado_servicio', 'la migración E no está ejecutada (esperado antes de T62); se restauró el estado del servicio de prueba');
+  } else {
+    prueba('ES426: la base responde con un error inesperado', false, `${eBase.code} ${eBase.message}`);
+  }
+
+  await conAdmin('bypass', async (A) => {
+    prueba('el administrador SIN motivo → 400', (await transicion(A.token, S, { estadoEsperado: 'en_camino_regreso', estadoDestino: 'vehiculo_entregado' })).status === 400);
+    prueba('el administrador con un motivo de menos de 10 caracteres → 400', (await transicion(A.token, S, { estadoEsperado: 'en_camino_regreso', estadoDestino: 'vehiculo_entregado', motivo: 'corto' })).status === 400);
+    prueba('hasta aquí el servicio no cambió', (await estadoDe(S)) === 'en_camino_regreso');
+    const MOTIVO = 'Entrega sin validación: el cliente no responde al reporte';
+    const entrega = await transicion(A.token, S, { estadoEsperado: 'en_camino_regreso', estadoDestino: 'vehiculo_entregado', motivo: MOTIVO });
+    prueba('el administrador con motivo de 10 o más caracteres entrega aunque el reporte no esté validado → 200', entrega.status === 200 && (await estadoDe(S)) === 'vehiculo_entregado', `HTTP ${entrega.status}`);
+    const senal = (await estadoRc(A.token, S)).body;
+    prueba('la señal marca el BYPASS (entregadoPorBypass = true) y el cobro NO se habilita sin reporte validado', senal?.entregadoPorBypass === true && senal?.cobroHabilitado === false && senal?.estado === 'borrador_manual', JSON.stringify(senal));
+    prueba('el historial guarda el motivo del administrador', (await historialDe(S)).some((h) => h.estado === 'vehiculo_entregado' && h.rol === 'admin' && h.motivo === MOTIVO));
+  });
+}
+
 // =============================================================================================== ESCENARIO 3 · eliminación de cuenta (--con-eliminacion)
 async function escenarioEliminacion() {
   titulo('Eliminación de cuenta: el reporte permanece y los comentarios libres quedan en NULL');
@@ -799,20 +989,25 @@ async function escenarioEliminacion() {
   await sinDiferenciasRc(D.token, S);
   const confirmada = await confirmarRc(D.token, S);
   prueba('preparación: el conductor agrega una diferencia con comentario y confirma → 201 y 200', agregada.status === 201 && confirmada.status === 200, `HTTP ${agregada.status}/${confirmada.status}`);
+  const responde = await responderRc(C.token, S, { decision: 'validar', comentario: 'COMENTARIO-CLIENTE-HU19', marcas: [{ diferenciaId: agregada.body?.id, comentario: 'MARCA-CLIENTE-HU19' }] });
+  prueba('preparación: el cliente valida con un comentario y una diferencia señalada → 200', responde.status === 200 && responde.body?.estado === 'validado_cliente', `HTTP ${responde.status}`);
   const reporteId = (await reportesDe(S))[0]?.id;
   const antes = await diferenciasDe(reporteId);
-  prueba('antes: la diferencia guarda el comentario del conductor', antes.length === 1 && antes[0].comentario_conductor === 'COMENTARIO-CONDUCTOR-HU19');
+  prueba('antes: la diferencia guarda el comentario del conductor y el del cliente', antes.length === 1 && antes[0].comentario_conductor === 'COMENTARIO-CONDUCTOR-HU19' && antes[0].comentario_cliente === 'MARCA-CLIENTE-HU19');
+  prueba('antes: el reporte guarda el comentario del cliente', (await admin.from('reportes_comparativos').select('comentario_cliente').eq('servicio_id', S).single()).data?.comentario_cliente === 'COMENTARIO-CLIENTE-HU19');
   // bloqueo_cuenta (HU33) rechaza la eliminación con SERVICIO_EN_CURSO mientras el servicio no esté finalizado: se deja así con un UPDATE directo.
   await llevarA(S, 'servicio_finalizado');
   const eliminaD = await http_('DELETE', '/cuenta', { token: D.token });
   if (eliminaD.status === 429) throw new Abortar('DELETE /cuenta respondió 429 (límite de intentos por IP): espera 15 minutos o arranca el backend de prueba con CUENTA_ELIMINAR_LIMITE=100.');
   prueba('el conductor elimina su cuenta (DELETE /cuenta) → 200 «completada»', eliminaD.status === 200 && eliminaD.body?.estado === 'completada', `HTTP ${eliminaD.status} ${JSON.stringify(eliminaD.body)?.slice(0, 160)}`);
   const trasD = await diferenciasDe(reporteId);
-  prueba('conductor eliminado: el reporte permanece confirmado y su comentario queda en NULL', (await reportesDe(S))[0]?.estado === 'confirmado_conductor' && trasD.length === 1 && trasD[0].comentario_conductor === null);
+  prueba('conductor eliminado: el reporte permanece validado, su comentario queda en NULL y el del cliente se conserva', (await reportesDe(S))[0]?.estado === 'validado_cliente' && trasD.length === 1 && trasD[0].comentario_conductor === null && trasD[0].comentario_cliente === 'MARCA-CLIENTE-HU19');
   const eliminaC = await http_('DELETE', '/cuenta', { token: C.token });
   if (eliminaC.status === 429) throw new Abortar('DELETE /cuenta respondió 429 (límite de intentos por IP): espera 15 minutos o arranca el backend de prueba con CUENTA_ELIMINAR_LIMITE=100.');
   prueba('el cliente elimina su cuenta (DELETE /cuenta) → 200 «completada»', eliminaC.status === 200 && eliminaC.body?.estado === 'completada', `HTTP ${eliminaC.status}`);
-  prueba('cliente eliminado: el reporte y su diferencia permanecen', (await reportesDe(S)).length === 1 && (await diferenciasDe(reporteId)).length === 1);
+  const trasC = await diferenciasDe(reporteId);
+  prueba('cliente eliminado: el reporte y su diferencia permanecen, validados', (await reportesDe(S)).length === 1 && (await reportesDe(S))[0]?.estado === 'validado_cliente' && trasC.length === 1);
+  prueba('cliente eliminado: sus comentarios (el del reporte y el de la diferencia) quedan en NULL', trasC[0]?.comentario_cliente === null && (await admin.from('reportes_comparativos').select('comentario_cliente').eq('servicio_id', S).single()).data?.comentario_cliente === null);
 }
 
 // ---------------------------------------------------------------------------------------- comprobaciones previas
@@ -827,6 +1022,8 @@ async function comprobacionesPrevias() {
   if (eTabla) throw new Abortar(`reportes_comparativos no responde (${eTabla.code}): ¿se ejecutó la migración A de la HU19?`);
   const { error: ePorcentaje } = await admin.rpc('hu19_porcentaje', { p_comparables: 4, p_con_cambios: 1 });
   if (ePorcentaje) throw new Abortar(`hu19_porcentaje no responde (${ePorcentaje.code}): ¿se ejecutó la migración B2 de la HU19?`);
+  const { error: eSenal } = await admin.rpc('hu19_senal_cobro', { p_servicio_id: randomUUID() });
+  if (eSenal) throw new Abortar(`hu19_senal_cobro no responde (${eSenal.code}): ¿se ejecutó la migración D de la HU19?`);
   const { error: eFuncion } = await admin.rpc('hu18_comparativo_final', { p_servicio_id: randomUUID(), p_angulos: [] });
   if (eFuncion) throw new Abortar(`hu18_comparativo_final no responde (${eFuncion.code}): ¿se ejecutó la migración B de la HU18?`);
   const { error: eRpc } = await admin.rpc('hu13_registrar_toma', { p_inspeccion_id: randomUUID(), p_angulo: 'frontal', p_clave_toma: randomUUID(), p_ruta: 'x', p_metricas: null, p_aceptable: true, p_problemas: [], p_max_intentos: 1 });
@@ -836,7 +1033,7 @@ async function comprobacionesPrevias() {
   const { data: tipo } = await admin.from('tipos_lavado').select('id').eq('activo', true).limit(1).single();
   if (!tipo) throw new Abortar('No hay ningún tipo de lavado activo para sembrar servicios.');
   tipoLavadoId = tipo.id;
-  prueba('Comprobaciones previas: backend con la HU19, migraciones A y B2 ejecutadas, datos base disponibles', true);
+  prueba('Comprobaciones previas: backend con la HU19, migraciones A, B2 y D ejecutadas, datos base disponibles', true);
 }
 
 // ---------------------------------------------------------------------------------------- --limpiar
@@ -868,6 +1065,7 @@ const TABLAS_DEL_SEMBRADO = [
   ['reportes_comparativos', 'id, servicio_id, estado, generado_por, motivo_manual'],
   ['comparativo_angulos', 'id, reporte_id, angulo, resultado, marca'],
   ['comparativo_diferencias', 'id, angulo_id, estado, comentario_conductor, comentario_cliente'],
+  ['notificaciones', 'id, user_id, servicio_id, tipo, titulo, texto, ruta, leida_at'],
   ['administradores', 'user_id, rol'],
   ['tipos_lavado', 'id, activo'],
   ['documentos_legales', 'tipo, version, activo'],
@@ -892,6 +1090,10 @@ async function pruebaEnSeco() {
   }
   const { error: ePorcentaje } = await admin.rpc('hu19_porcentaje', { p_comparables: 4, p_con_cambios: 1 });
   prueba('hu19_porcentaje existe y responde sin escribir', !ePorcentaje, ePorcentaje ? ePorcentaje.code : '');
+  const { data: senalVacia, error: eSenalSeco } = await admin.rpc('hu19_senal_cobro', { p_servicio_id: randomUUID() });
+  prueba('hu19_senal_cobro (migración D) existe y para un servicio inexistente da «sin_reporte» sin escribir', !eSenalSeco && Array.isArray(senalVacia) && senalVacia[0]?.reporte_estado === 'sin_reporte', eSenalSeco ? eSenalSeco.code : '');
+  const { error: eMetricas } = await admin.rpc('hu19_metricas_servicio', { p_servicio_id: randomUUID() });
+  prueba('hu19_metricas_servicio (migración D) existe y responde sin escribir', !eMetricas, eMetricas ? eMetricas.code : '');
   const { error: eComparativo } = await admin.rpc('hu18_comparativo_final', { p_servicio_id: randomUUID(), p_angulos: [] });
   prueba('hu18_comparativo_final existe y responde sin escribir', !eComparativo, eComparativo ? eComparativo.code : '');
   const { error: eRegistrar } = await admin.rpc('hu13_registrar_toma', { p_inspeccion_id: randomUUID(), p_angulo: 'frontal', p_clave_toma: randomUUID(), p_ruta: 'x', p_metricas: null, p_aceptable: true, p_problemas: [], p_max_intentos: 1 });
@@ -951,6 +1153,9 @@ try {
 
     await escenarioComparativo();
     await escenarioEstados();
+    await escenarioValidacion();
+    await escenarioDesacuerdo();
+    await escenarioCandado();
     if (CON_ELIMINACION) await escenarioEliminacion();
   }
 } catch (e) {

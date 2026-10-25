@@ -331,3 +331,51 @@ describe('el script principal respeta las reglas de seguridad (contrato de fuent
     expect(sinComentarios).toContain("cuenta('reportes_comparativos', 'servicio_id'");
   });
 });
+
+describe('19-B: el script cubre la validación, el desacuerdo, la resolución, la señal de cobro y el candado (contrato de fuente)', () => {
+  const codigo = readFileSync(join(import.meta.dirname, 'probar-flujo-hu19.mjs'), 'utf8').replace(/\r\n/g, '\n');
+  const sinComentarios = codigo.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+
+  it('ejecuta los escenarios de 19-B después del de 19-A y antes de la eliminación', () => {
+    const principal = sinComentarios.slice(sinComentarios.indexOf('await escenarioComparativo()'));
+    const orden = ['await escenarioComparativo()', 'await escenarioEstados()', 'await escenarioValidacion()', 'await escenarioDesacuerdo()', 'await escenarioCandado()', 'await escenarioEliminacion()'];
+    for (let i = 1; i < orden.length; i++) expect(principal.indexOf(orden[i]!), orden[i]).toBeGreaterThan(principal.indexOf(orden[i - 1]!));
+  });
+
+  it('cubre lo pedido: validar, desacuerdo, resolver, una sola respuesta, señal de cobro, bypass, candado capa 1 y ES426', () => {
+    for (const tramo of [
+      "'/responder'", "'/resolver'", 'DECISION_YA_REGISTRADA', 'DESACUERDO_SIN_COMENTARIO', 'MOTIVO_CORTO', 'comparativo_confirmado', 'comparativo_validado', 'comparativo_desacuerdo', 'comparativo_resuelto',
+      'cobroHabilitado', 'entregadoPorBypass', 'validadoAt', "'ES426'", 'cambiar_estado_servicio', 'MENSAJE_CANDADO', 'segundosHastaRespuesta', 'marcadasPorCliente',
+    ]) {
+      expect(sinComentarios).toContain(tramo);
+    }
+  });
+
+  it('ES426 sale OMITIDA (no aprobada) mientras la migración E no esté ejecutada, y el estado del servicio de prueba se restaura', () => {
+    const paso = sinComentarios.slice(sinComentarios.indexOf('async function escenarioCandado'));
+    expect(paso).toMatch(/else if \(!eBase\) \{[\s\S]{0,260}llevarA\(S, 'en_camino_regreso'\)[\s\S]{0,160}saltada\('ES426/);
+  });
+
+  it('el administrador se crea justo antes de cada sección que lo usa (conAdmin) y NO se llama a resolver ni a las métricas sin él', () => {
+    expect(sinComentarios).toMatch(/await conAdmin\('resolucion'/);
+    expect(sinComentarios).toMatch(/await conAdmin\('metricas'/);
+    expect(sinComentarios).toMatch(/await conAdmin\('bypass'[\s\S]{0,40}async \(A\) => \{[\s\S]{0,200}transicion\(A\.token/);
+  });
+
+  it('el cliente y el conductor nunca reciben las métricas, y el cliente nunca ve la IA (se comprueba en la respuesta)', () => {
+    expect(sinComentarios).toContain("!('metricas' in");
+    expect(sinComentarios).toContain('CLAVES_PROHIBIDAS_AL_CLIENTE');
+  });
+
+  it('la eliminación de cuentas incluye la respuesta del cliente: sus comentarios quedan en NULL y el reporte permanece', () => {
+    const paso = sinComentarios.slice(sinComentarios.indexOf('async function escenarioEliminacion'));
+    expect(paso).toContain('COMENTARIO-CLIENTE-HU19');
+    expect(paso).toContain('comentario_cliente');
+    expect(paso).toContain("estado === 'validado_cliente'");
+  });
+
+  it('las comprobaciones previas exigen la migración D y la limpieza cuenta las notificaciones', () => {
+    expect(sinComentarios).toContain("rpc('hu19_senal_cobro'");
+    expect(sinComentarios).toContain("cuenta('notificaciones', 'servicio_id'");
+  });
+});
