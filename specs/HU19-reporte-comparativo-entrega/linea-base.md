@@ -117,4 +117,4 @@ Siguiente: T62 (migración E, de última) y repetir `test:hu19` y `test:hu18`.
 | `prueba-ejecutable.sql` | ok, 32/32 |
 | `prueba-ejecutable-19b.sql` | ok, 32 claves, **0 omitidas** (`ES426` pasa) |
 | `npm run test:hu19 -- --confirmo --con-eliminacion` | **PASS 120/120** |
-| `npm run test:hu18` | Pendiente de reportar |
+| `npm run test:hu18` | **PASS 56/56** (en seco 27/27); su paso «Entrega» espera ahora el 409 del candado de HU19 (aviso 6) |
