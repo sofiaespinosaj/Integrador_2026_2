@@ -59,10 +59,13 @@ import { ReportesInicialModule } from '../reportes-inicial/reportes-inicial.modu
 // HU18: precondición del candado hacia `vehiculo_entregado` (inspección final cerrada). Mismo patrón que la de HU15.
 import { PrecondicionInspeccionFinalCerrada } from '../inspecciones/infrastructure/precondicion-inspeccion-final-cerrada.js';
 import { InspeccionesModule } from '../inspecciones/inspecciones.module.js';
+// HU19: precondición del candado hacia `vehiculo_entregado` (reporte comparativo validado o resuelto). Va DESPUÉS de la de la inspección final.
+import { PrecondicionReporteComparativoValidado } from '../reportes-comparativo/infrastructure/precondicion-reporte-comparativo-validado.js';
+import { ReportesComparativoModule } from '../reportes-comparativo/reportes-comparativo.module.js';
 import { AdminDashboardModule } from '../admin-dashboard/admin-dashboard.module.js';
 
 @Module({
-  imports: [ConfigModule, VerificacionesModule, ReportesInicialModule, InspeccionesModule, AdminDashboardModule],
+  imports: [ConfigModule, VerificacionesModule, ReportesInicialModule, InspeccionesModule, ReportesComparativoModule, AdminDashboardModule],
   controllers: [ServiciosController, CancelacionServicioController, TransicionServicioController, AdminTrazabilidadController, AsignacionController],
   providers: [
     {
@@ -95,8 +98,12 @@ import { AdminDashboardModule } from '../admin-dashboard/admin-dashboard.module.
     ListarEvidenciasClienteUseCase,
     {
       provide: PRECONDICIONES_TRANSICION,
-      useFactory: (reporteAceptado: PrecondicionReporteAceptado, inspeccionFinal: PrecondicionInspeccionFinalCerrada) => [reporteAceptado, inspeccionFinal],
-      inject: [PrecondicionReporteAceptado, PrecondicionInspeccionFinalCerrada],
+      useFactory: (reporteAceptado: PrecondicionReporteAceptado, inspeccionFinal: PrecondicionInspeccionFinalCerrada, reporteComparativo: PrecondicionReporteComparativoValidado) => [
+        reporteAceptado,
+        inspeccionFinal,
+        reporteComparativo,
+      ],
+      inject: [PrecondicionReporteAceptado, PrecondicionInspeccionFinalCerrada, PrecondicionReporteComparativoValidado],
     },
     // HU09: trazabilidad del cliente.
     ObtenerTrazabilidadClienteUseCase,

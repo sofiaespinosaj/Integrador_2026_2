@@ -6,21 +6,26 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colores, radio, tipografia } from '@/core/ui/tema';
 import { indicadorNotificaciones } from '@/features/home/domain/notificaciones';
 import type { InfoEstadoLicencia } from '../domain/conductor';
+import type { DatosBancariosRespuesta } from '@/features/cuenta/domain/datosBancarios';
 
 interface EncabezadoConductorProps {
   infoLicencia: InfoEstadoLicencia;
   nombreConductor?: string;
   pendientes?: number | null;
+  datosBancarios?: DatosBancariosRespuesta | null;
   onPressLicencia?: () => void;
   onPressNotificaciones?: () => void;
+  onPressBancario?: () => void;
 }
 
 export function EncabezadoConductor({
   infoLicencia,
   nombreConductor,
   pendientes,
+  datosBancarios,
   onPressLicencia,
   onPressNotificaciones,
+  onPressBancario,
 }: EncabezadoConductorProps) {
   const insets = useSafeAreaInsets();
   const indicador = indicadorNotificaciones(pendientes);
@@ -107,6 +112,42 @@ export function EncabezadoConductor({
               {infoLicencia.etiqueta}
             </Text>
           </TouchableOpacity>
+
+          {/* Badge de Estado de Cuenta Bancaria (HU40) */}
+          {datosBancarios !== undefined ? (() => {
+            const esAprobado = datosBancarios?.registrado && datosBancarios.estado_verificacion === 'aprobado';
+            const esPendiente = datosBancarios?.registrado && datosBancarios.estado_verificacion === 'pendiente';
+
+            let estiloPill = styles.pillBancarioPendiente;
+            let iconoName: 'bank-check' | 'bank-outline' | 'clock-outline' = 'bank-outline';
+            let colorIcono = '#92400E';
+            let texto = 'Sin cuenta';
+
+            if (esAprobado) {
+              estiloPill = styles.pillBancarioRegistrado;
+              iconoName = 'bank-check';
+              colorIcono = '#03543F';
+              texto = 'Cuenta aprobada';
+            } else if (esPendiente) {
+              estiloPill = styles.pillBancarioPendiente;
+              iconoName = 'clock-outline';
+              colorIcono = '#92400E';
+              texto = 'Cuenta en revisión';
+            }
+
+            return (
+              <TouchableOpacity
+                style={[styles.pillEstado, estiloPill]}
+                activeOpacity={0.7}
+                onPress={onPressBancario}
+                accessibilityRole="button"
+                accessibilityLabel={`Estado bancario: ${texto}`}
+              >
+                <MaterialCommunityIcons name={iconoName} size={13} color={colorIcono} />
+                <Text style={[styles.textoEstado, { color: colorIcono }]}>{texto}</Text>
+              </TouchableOpacity>
+            );
+          })() : null}
         </View>
       </View>
     </View>
@@ -199,6 +240,7 @@ const styles = StyleSheet.create({
   filaBadges: {
     flexDirection: 'row',
     alignItems: 'center',
+    flexWrap: 'wrap',
     gap: 8,
   },
   pillRol: {
@@ -220,6 +262,14 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
     borderRadius: radio.campo,
     borderWidth: 1,
+  },
+  pillBancarioRegistrado: {
+    backgroundColor: '#DEF7EC',
+    borderColor: '#84E1BC',
+  },
+  pillBancarioPendiente: {
+    backgroundColor: '#FEF3C7',
+    borderColor: '#FCD34D',
   },
   textoEstado: {
     ...tipografia.ayuda,

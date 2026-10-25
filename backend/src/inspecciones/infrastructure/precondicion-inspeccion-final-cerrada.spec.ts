@@ -132,7 +132,8 @@ describe('cableado sin ciclos de módulos (design §5.9)', () => {
       .useValue(new AlmacenFotosMemoria())
       .compile();
     const lista = modulo.get<readonly { destino: string }[]>(PRECONDICIONES_TRANSICION, { strict: false });
-    expect(lista.map((p) => p.destino).sort()).toEqual(['en_camino_lavadero', 'vehiculo_entregado']);
+    // HU19 agregó la tercera (reporte comparativo validado), también hacia vehiculo_entregado.
+    expect(lista.map((p) => p.destino).sort()).toEqual(['en_camino_lavadero', 'vehiculo_entregado', 'vehiculo_entregado']);
     expect(lista.some((p) => p instanceof PrecondicionInspeccionFinalCerrada)).toBe(true);
     await modulo.close();
   });

@@ -704,8 +704,9 @@ async function escenarioFinal() {
 
   titulo('Entrega');
   const entrega = await transicion(D.token, S, { estadoEsperado: 'en_camino_regreso', estadoDestino: 'vehiculo_entregado' });
-  prueba('con la final cerrada el conductor entrega → 200', entrega.status === 200, `HTTP ${entrega.status}`);
-  prueba('el servicio queda «vehiculo_entregado»', (await estadoDe(S)) === 'vehiculo_entregado');
+  // Desde HU19 la final cerrada ya no basta: el candado del reporte comparativo exige que el cliente lo valide (o que administración lo resuelva). La entrega con éxito se prueba en test:hu19.
+  prueba('con la final cerrada, pero sin reporte comparativo validado, el conductor NO entrega → 409 (candado de HU19)', entrega.status === 409 && /reporte comparativo/i.test(String(entrega.body?.message ?? '')), `HTTP ${entrega.status}`);
+  prueba('el servicio sigue en «en_camino_regreso»', (await estadoDe(S)) === 'en_camino_regreso');
 }
 
 // =============================================================================================== ESCENARIO 2 · candado y bypass del administrador

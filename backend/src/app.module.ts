@@ -16,12 +16,14 @@ import { PoliticasGuard } from './legal/presentation/politicas.guard.js';
 import { RequiereAceptacionGuard } from './legal/presentation/requiere-aceptacion.guard.js';
 import { ServiciosModule } from './servicios/servicios.module.js';
 import { InspeccionesModule } from './inspecciones/inspecciones.module.js';
+import { ReportesComparativoModule } from './reportes-comparativo/reportes-comparativo.module.js';
 import { ReportesInicialModule } from './reportes-inicial/reportes-inicial.module.js';
 import { LavaderosModule } from './lavaderos/lavaderos.module.js';
 import { VerificacionesModule } from './verificaciones/verificaciones.module.js';
 import { ChatModule } from './chat/chat.module.js';
 import { AdminDashboardModule } from './admin-dashboard/admin-dashboard.module.js';
 import { PqrsModule } from './pqrs/pqrs.module.js';
+import { DatosBancariosModule } from './datos-bancarios/datos-bancarios.module.js';
 import { JwtAuthGuard } from './auth/presentation/guards/jwt-auth.guard.js';
 import { RolesGuard } from './auth/presentation/guards/roles.guard.js';
 import { HttpExceptionFilter } from './common/http-exception.filter.js';
@@ -61,6 +63,7 @@ import { validateEnv } from './config/env.validation.js';
     ServiciosModule,
     InspeccionesModule,
     ReportesInicialModule,
+    ReportesComparativoModule,
     LavaderosModule,
     VerificacionesModule,
     ChatModule,
@@ -71,6 +74,8 @@ import { validateEnv } from './config/env.validation.js';
     // HU33: estado de la cuenta (lo lee el guard global) y eliminación de cuenta.
     EstadoCuentaModule,
     CuentaModule,
+    // HU40: Registro de datos bancarios para dispersión de nómina
+    DatosBancariosModule,
   ],
   providers: [
     // Registrados aquí (no en main.ts) para que también apliquen en las pruebas e2e.

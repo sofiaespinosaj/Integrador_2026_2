@@ -864,6 +864,30 @@ export class DiditLicenciaService {
       );
     }
 
+    if (enLinea) {
+      const { data: datosBancarios } = await this.admin
+        .from('datos_bancarios')
+        .select('id, estado_verificacion, certificacion_bancaria_path')
+        .eq('usuario_id', user.id)
+        .maybeSingle();
+
+      if (!datosBancarios || datosBancarios.estado_verificacion !== 'aprobado' || !datosBancarios.certificacion_bancaria_path) {
+        if (!datosBancarios || datosBancarios.estado_verificacion === 'sin_registrar') {
+          throw new ForbiddenException(
+            'No puedes ponerte en línea: debes registrar tus datos bancarios y certificación para recibir la liquidación de tus servicios.',
+          );
+        }
+        if (datosBancarios.estado_verificacion === 'pendiente') {
+          throw new ForbiddenException(
+            'No puedes ponerte en línea: tus datos bancarios están pendientes de aprobación por el administrador.',
+          );
+        }
+        throw new ForbiddenException(
+          'No puedes ponerte en línea: debes adjuntar la certificación bancaria en formato PDF y esperar la aprobación del administrador.',
+        );
+      }
+    }
+
     if (!enLinea) {
       const { data: serviciosActivos, error: errorServicios } = await this.admin
         .from('servicios')

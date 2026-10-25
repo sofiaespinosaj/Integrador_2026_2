@@ -45,6 +45,7 @@ describe('Casos de uso de Lavaderos', () => {
       if (id === 'lav-inactivo') return { ...mockLavadero, id, estado: 'inactivo' };
       return null;
     }),
+    obtenerPropietario: vi.fn().mockResolvedValue({ usuarioId: 'user-1' }),
     obtenerPorUsuario: vi.fn().mockImplementation(async (_token: string, userId: string) => {
       if (userId === 'user-1') return mockLavadero;
       return null;
@@ -93,6 +94,26 @@ describe('Casos de uso de Lavaderos', () => {
       expect(res).toHaveLength(1);
       expect(res[0].nombre).toBe('Lavado Espuma Activa');
       expect(res[0].duracionMinutos).toBe(40);
+    });
+
+    it('devuelve los tipos si el lavadero está inactivo solo si el usuario es su dueño', async () => {
+      const userDuenio = { id: 'user-1', role: 'lavadero' } as any;
+      const res = await useCase.execute('lav-inactivo', 'fake-token', userDuenio);
+      expect(res).toHaveLength(1);
+      expect(res[0].nombre).toBe('Lavado Espuma Activa');
+    });
+
+    it('devuelve los tipos si el lavadero está inactivo si el usuario es admin', async () => {
+      const userAdmin = { id: 'admin-99', role: 'admin' } as any;
+      const res = await useCase.execute('lav-inactivo', 'fake-token', userAdmin);
+      expect(res).toHaveLength(1);
+    });
+
+    it('lanza BadRequestException si el lavadero está inactivo y el usuario es cliente u otro usuario', async () => {
+      const userOtro = { id: 'user-2', role: 'cliente' } as any;
+      await expect(useCase.execute('lav-inactivo', 'fake-token', userOtro)).rejects.toThrow(
+        BadRequestException,
+      );
     });
 
     it('lanza NotFoundException si el lavadero no existe', async () => {
@@ -144,7 +165,10 @@ describe('Casos de uso de Lavaderos', () => {
   });
 
   describe('ActualizarEstadoLavaderoUseCase (HU20)', () => {
-    const useCase = new ActualizarEstadoLavaderoUseCase(repoMock);
+    const mockDatosBancariosServiceDefault = {
+      validarTieneDatosRegistrados: vi.fn().mockResolvedValue(true),
+    };
+    const useCase = new ActualizarEstadoLavaderoUseCase(repoMock, mockDatosBancariosServiceDefault as any);
 
     it('actualiza el estado a activo y visible en catálogo', async () => {
       const res = await useCase.execute('fake-token', 'lav-1', 'activo', true);
@@ -165,6 +189,50 @@ describe('Casos de uso de Lavaderos', () => {
       await expect(
         useCase.execute('fake-token', 'lav-sin-servicios', 'activo', true),
       ).rejects.toThrow(BadRequestException);
+    });
+
+    it('bloquea la activación a activo si los datos bancarios no están aprobados por admin', async () => {
+      const mockDatosBancariosService = {
+        validarTieneDatosRegistrados: vi.fn().mockResolvedValue(false),
+      };
+      const useCaseConBancarios = new ActualizarEstadoLavaderoUseCase(
+        repoMock,
+        mockDatosBancariosService as any,
+      );
+
+      await expect(
+        useCaseConBancarios.execute('fake-token', 'lav-1', 'activo', true),
+      ).rejects.toThrow(BadRequestException);
+      expect(mockDatosBancariosService.validarTieneDatosRegistrados).toHaveBeenCalledWith('user-1');
+    });
+
+    it('bloquea poner visibleEnCatalogo true si los datos bancarios no están aprobados aunque estado sea inactivo', async () => {
+      const mockDatosBancariosService = {
+        validarTieneDatosRegistrados: vi.fn().mockResolvedValue(false),
+      };
+      const useCaseConBancarios = new ActualizarEstadoLavaderoUseCase(
+        repoMock,
+        mockDatosBancariosService as any,
+      );
+
+      await expect(
+        useCaseConBancarios.execute('fake-token', 'lav-1', 'inactivo', true),
+      ).rejects.toThrow(BadRequestException);
+      expect(mockDatosBancariosService.validarTieneDatosRegistrados).toHaveBeenCalledWith('user-1');
+    });
+
+    it('permite la activación a activo si los datos bancarios están aprobados por admin', async () => {
+      const mockDatosBancariosService = {
+        validarTieneDatosRegistrados: vi.fn().mockResolvedValue(true),
+      };
+      const useCaseConBancarios = new ActualizarEstadoLavaderoUseCase(
+        repoMock,
+        mockDatosBancariosService as any,
+      );
+
+      const res = await useCaseConBancarios.execute('fake-token', 'lav-1', 'activo', true);
+      expect(res.estado).toBe('activo');
+      expect(mockDatosBancariosService.validarTieneDatosRegistrados).toHaveBeenCalledWith('user-1');
     });
   });
 

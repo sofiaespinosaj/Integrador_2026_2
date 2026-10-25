@@ -255,7 +255,7 @@ export function PantallaEscanearCedula({ onGuardar, onCancelar }: Props) {
         presentationStyle="fullScreen"
         onRequestClose={() => setCameraVisible(false)}
       >
-        <StatusBar barStyle="light-content" backgroundColor={colores.azulProfundo} />
+        <StatusBar barStyle="light-content" />
         <View style={styles.modalContainer}>
           <View style={[styles.modalHeader, { paddingTop: topInset }]}>
             <View style={styles.modalHeaderContenido}>

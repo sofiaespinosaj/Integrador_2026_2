@@ -135,17 +135,27 @@ export class SupabaseAdminDashboardRepositorio extends AdminDashboardRepositorio
 
   // ---- Alertas -----------------------------------------------------------------------------------------------
 
-  // Casos que la HU15 escaló al administrador (tras el rechazo máximo del cliente).
+  // Casos escalados al administrador: el rechazo máximo del cliente al reporte inicial (HU15) y el desacuerdo sin resolver con el reporte comparativo (HU19).
   async alertasReportesEscalados(): Promise<AlertaDto[]> {
-    const { data, error } = await this.db
-      .from('reportes_estado_inicial')
-      .select('id, servicio_id, estado, ronda, escalado_at')
-      .not('escalado_at', 'is', null)
-      .eq('estado', 'con_discrepancia')
-      .order('escalado_at', { ascending: false })
-      .limit(TOPE_ALERTAS);
-    if (error) this.fallo('reportes escalados', error);
-    return ((data ?? []) as Fila[]).map((f) => ({
+    const [iniciales, comparativos] = await Promise.all([
+      this.db
+        .from('reportes_estado_inicial')
+        .select('id, servicio_id, estado, ronda, escalado_at')
+        .not('escalado_at', 'is', null)
+        .eq('estado', 'con_discrepancia')
+        .order('escalado_at', { ascending: false })
+        .limit(TOPE_ALERTAS),
+      this.db
+        .from('reportes_comparativos')
+        .select('id, servicio_id, estado, escalado_at')
+        .not('escalado_at', 'is', null)
+        .eq('estado', 'con_desacuerdo')
+        .order('escalado_at', { ascending: false })
+        .limit(TOPE_ALERTAS),
+    ]);
+    if (iniciales.error) this.fallo('reportes escalados', iniciales.error);
+    if (comparativos.error) this.fallo('reportes comparativos escalados', comparativos.error);
+    const deIniciales: AlertaDto[] = ((iniciales.data ?? []) as Fila[]).map((f) => ({
       tipo: 'reporte_escalado',
       severidad: 'alta',
       motivo: `El cliente rechazó el reporte del vehículo (ronda ${String(f.ronda ?? '?')}) y el caso fue escalado al administrador`,
@@ -154,6 +164,16 @@ export class SupabaseAdminDashboardRepositorio extends AdminDashboardRepositorio
       conductorId: null,
       destino: 'detalle_servicio',
     }));
+    const deComparativos: AlertaDto[] = ((comparativos.data ?? []) as Fila[]).map((f) => ({
+      tipo: 'reporte_escalado',
+      severidad: 'alta',
+      motivo: 'El cliente no está de acuerdo con el reporte comparativo (antes y después) y el caso fue escalado al administrador',
+      detectadaAt: texto(f.escalado_at),
+      servicioId: String(f.servicio_id),
+      conductorId: null,
+      destino: 'detalle_servicio',
+    }));
+    return [...deIniciales, ...deComparativos].sort((a, b) => (b.detectadaAt ?? '').localeCompare(a.detectadaAt ?? '')).slice(0, TOPE_ALERTAS);
   }
 
   // Hallazgos de IA con banda «baja» en reportes todavía vigentes y sin aceptar.
@@ -497,10 +517,14 @@ export class SupabaseAdminDashboardRepositorio extends AdminDashboardRepositorio
   }
 
   async actualizarEstadoConductor(id: string, estado: string): Promise<ConductorListado | null> {
-    const disponibilidad = estado === 'verificado' || estado === 'aprobado' ? 'disponible' : 'inactivo';
+    const payload =
+      estado === 'rechazado' || estado === 'suspendido'
+        ? { estado_verificacion: estado, estado_disponibilidad: 'inactivo' }
+        : { estado_verificacion: estado };
+
     const { data, error } = await this.db
       .from('conductores')
-      .update({ estado_verificacion: estado, estado_disponibilidad: disponibilidad })
+      .update(payload)
       .eq('id', id)
       .select(SupabaseAdminDashboardRepositorio.COLUMNAS_CONDUCTOR)
       .maybeSingle();

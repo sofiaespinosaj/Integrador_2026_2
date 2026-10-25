@@ -3,6 +3,7 @@ import type { EstadoLavadero, Lavadero, TipoLavadoEstablecimiento } from './lava
 export abstract class LavaderosRepositorio {
   abstract listarActivos(token: string): Promise<Lavadero[]>;
   abstract obtenerPorId(id: string, token: string): Promise<Lavadero | null>;
+  abstract obtenerPropietario(id: string, token: string): Promise<{ usuarioId: string } | null>;
   abstract obtenerPorUsuario(token: string, usuarioId: string): Promise<Lavadero | null>;
   abstract listarTiposPorLavadero(lavaderoId: string, token: string): Promise<TipoLavadoEstablecimiento[]>;
   abstract crear(token: string, datos: Omit<Lavadero, 'id' | 'createdAt'>): Promise<Lavadero>;

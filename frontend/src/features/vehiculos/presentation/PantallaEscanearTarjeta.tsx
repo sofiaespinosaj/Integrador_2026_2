@@ -312,7 +312,7 @@ export function PantallaEscanearTarjeta({ onGuardado, onCancelar, vehiculoId, pl
 
   return (
     <View style={[styles.contenedor, { paddingTop: insets.top }]}>
-      <StatusBar barStyle="dark-content" backgroundColor={colores.fondo} />
+      <StatusBar barStyle="dark-content" />
 
       {/* ── Cabecera ─────────────────────────────────────────────────── */}
       <View style={styles.cabecera}>
@@ -657,7 +657,7 @@ export function PantallaEscanearTarjeta({ onGuardado, onCancelar, vehiculoId, pl
         statusBarTranslucent
         onRequestClose={() => setCameraVisible(false)}
       >
-        <StatusBar barStyle="light-content" backgroundColor="#000" />
+        <StatusBar barStyle="light-content" />
         <View style={{ flex: 1, backgroundColor: '#000' }}>
           <CamaraTarjeta
             onFotoCapturada={alCapturar}
