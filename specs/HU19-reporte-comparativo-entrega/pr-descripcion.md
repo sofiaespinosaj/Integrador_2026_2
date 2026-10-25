@@ -38,15 +38,16 @@ Cada una trae `-verificar.sql` y reversa en `specs/HU19-reporte-comparativo-entr
 
 1. **Migración C (`anonimizar_cuenta`) y E (`cambiar_estado_servicio`) modifican funciones compartidas.** Mitigación: guard por md5, `-verificar.sql`, reversa lista y, con C aplicada, `test:hu15 --con-eliminacion` 67/67 y `test:hu33` 107/107. Tras la E se repiten `test:hu19` y `test:hu18`.
 2. **Orden de despliegue (cumplido):** el backend se desplegó antes de la E; así el candado de la base no actúa sin que el backend traduzca `ES426`.
-3. **Archivos de otras historias tocados, con cambios mínimos:** `AppModule`, `.env.example`, `package.json`, `hu15-seguridad.mjs` (+ `.d.mts` y su prueba), `servicios.module.ts` (importa el módulo y suma una **tercera** precondición de transición), `mensajes-transicion.ts`, `supabase-motor-estados.gateway.ts` (traduce `ES426`), `app/_layout.tsx`, tarjeta y panel del conductor, `PantallaDetalleServicioConductor.tsx`, `servicios/[id]/index.tsx` y `reporte-inicial/domain/notificaciones.ts`. **Tres pruebas existentes se ajustaron** (composición exacta de las precondiciones de HU15 y HU18, y `accionesTarjeta.final.test.ts`). Ninguna inspección final (HU18) se edita: solo se importa el puerto `almacen-fotos` y una prueba de código lo vigila (CA-5, CA-25).
+3. **Archivos de otras historias tocados, con cambios mínimos:** `AppModule`, `.env.example`, `package.json`, `hu15-seguridad.mjs` (+ `.d.mts` y su prueba), `servicios.module.ts` (importa el módulo y suma una **tercera** precondición de transición), `mensajes-transicion.ts`, `supabase-motor-estados.gateway.ts` (traduce `ES426`), `app/_layout.tsx`, tarjeta y panel del conductor, `PantallaDetalleServicioConductor.tsx`, `servicios/[id]/index.tsx`, `reporte-inicial/domain/notificaciones.ts` y, de HU26, `admin-dashboard/infrastructure/supabase-admin-dashboard.repositorio.ts` (la alerta «reporte escalado» suma los desacuerdos del comparativo). **Tres pruebas existentes se ajustaron** (composición exacta de las precondiciones de HU15 y HU18, y `accionesTarjeta.final.test.ts`). Ninguna inspección final (HU18) se edita: solo se importa el puerto `almacen-fotos` y una prueba de código lo vigila (CA-5, CA-25).
 4. **IA y datos reales:** hasta la respuesta escrita de Kavantic y los textos legales, la IA se usa solo con fotos de prueba y cuentas propias. La calibración (T18–T22) corre en paralelo y no bloquea el PR.
-5. **El administrador resuelve por API** (sin pantalla): documentado en el README; HU26 podría ofrecer la pantalla.
-6. **iOS sin probar:** el Expo Go de iPhone exige SDK 58 y el proyecto está en SDK 57. Android sí se probó.
-7. **GPS de regreso:** se comprueba solo en teléfono real (M-12, obligatoria); si falla se abre una corrección mínima con aviso a HU11/HU12.
+5. **El administrador resuelve por API** (sin pantalla): documentado en el README; HU26 podría ofrecer la pantalla. El desacuerdo sí le llega: aparece en la alerta «reporte escalado» del panel.
+6. **El administrador puede entregar con motivo (bypass) sin reporte validado** (decisión D8, `entregado_por_bypass`): no habilita el cobro. **Pendiente de confirmación escrita del PO**; si prefiere exigir antes `POST …/resolver`, es un cambio pequeño en la precondición y en la migración E.
+7. **iOS sin probar:** el Expo Go de iPhone exige SDK 58 y el proyecto está en SDK 57. Android sí se probó.
+8. **GPS de regreso:** se comprueba solo en teléfono real (M-12, obligatoria); si falla se abre una corrección mínima con aviso a HU11/HU12.
 
 ## Avisos al equipo
 
-Quince avisos en [`avisos-equipo.md`](avisos-equipo.md). **Los envía Sofía; ninguno se ha enviado.** Antes de fusionar: 1, 2, 3, 4, 5, 6, 7, 9, 12, 13 y 14 (el 15, prefijo repetido con HU40, ya se resolvió: HU40 renombró su migración a `20261025…`). El aviso 6 incluye el ajuste de `probar-flujo-hu18.mjs`. Los de HU21/HU22 (10 y 11) y HU26 (8), al terminar.
+Quince avisos en [`avisos-equipo.md`](avisos-equipo.md). **Los envía Sofía; ninguno se ha enviado.** Antes de fusionar: 1, 2, 3, 4, 5, 6, 7, 8, 9, 12, 13 y 14 (el 15, prefijo repetido con HU40, ya se resolvió: HU40 renombró su migración a `20261025…`). El aviso 6 incluye el ajuste de `probar-flujo-hu18.mjs`. Los de HU21/HU22 (10 y 11), al terminar.
 
 ## Cómo verificar
 

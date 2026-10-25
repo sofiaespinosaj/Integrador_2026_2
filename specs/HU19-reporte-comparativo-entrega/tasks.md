@@ -6,7 +6,7 @@
 
 ## Avance de la Fase 4 (actualizado 2026-10-23)
 
-✅ = hecha y verificada. Los commits están en la rama `feature/HU19-reporte-comparativo-entrega`, **sin push**. Las suites completas corrieron **solas** antes de cada commit con código.
+✅ = hecha y verificada. Los commits están en la rama `feature/HU19-reporte-comparativo-entrega`, **subida a GitHub y sin PR**. Las suites completas corrieron **solas** antes de cada commit con código.
 
 | Bloque | Tareas | Estado |
 |---|---|---|
@@ -14,12 +14,12 @@
 | F1 Puerto y piezas puras | T07–T13 | ✅ todas |
 | F2 Textos | T14 | ✅ (`texto-legal-y-aviso.md`, [REVISIÓN LEGAL]) |
 | F3 Calibración | T15–T17 ✅ · T18–T22 **pendientes de Sofía**, en paralelo | scripts y guía listos; la calibración real no bloquea nada |
-| F4 Base de datos 19-A | T23–T27 | ✅ A, B, **B2** (`hu19_porcentaje`) y C aplicadas y verificadas por Sofía; prueba ejecutable 32/32 (E30 cascada incluida). La migración **A2** (FK diferibles) quedó escrita como contingencia y **no hizo falta**. |
+| F4 Base de datos 19-A | T23–T27 | ✅ A, B, **B2** (`hu19_porcentaje`) y C aplicadas y verificadas por Sofía; prueba ejecutable 32/32 (E30 cascada incluida). La migración **A2** (FK diferibles) quedó escrita como contingencia, **no hizo falta** y vive en `sql/A2-contingencia-fk-diferibles.sql` (fuera de `supabase/migrations`). |
 | F5 Backend 19-A | T28–T36 | ✅ todas, con prueba de inyección de dependencias del módulo |
 | F6 App 19-A | T37–T39 | ✅ (más dos ajustes de UX tras la prueba en Android: el «ocupado» por objetivo y el botón «Sin diferencias») |
 | F7 Integración 19-A | T40–T42 | ✅ `test:hu19`: 32/32 en seco, 55/55, 61/61 con eliminación |
 | F8–F9 Manuales y cierre 19-A | T43–T46 | T43 ✅ · T44 pendiente de Sofía (iPhone espera la subida a la SDK 58) · T45 hecha salvo anotar T44 · T46 punto de control |
-| 19-B | T47–T65 | no iniciado (rama derivada tras mergear 19-A) |
+| 19-B | T47–T65 | ✅ T47–T62 y T64: D y E ejecutadas y verificadas; `test:hu19` 120/120; `test:hu18` 56/56. Pendientes de Sofía: pruebas manuales T44 y T63 (con la de GPS M-12) y avisos. T65 punto de control. Auditoría posterior: se agregó la alerta del desacuerdo al panel de HU26 y autor/hora de la auditoría en la vista del administrador |
 
 **Cambios y hallazgos del camino (no estaban en el plan original):**
 - **B2 / `hu19_porcentaje`:** la fórmula del porcentaje vive en una función de la base; la prueba SQL y la regla de TypeScript comparten la misma tabla de casos (una prueba de TypeScript lee la lista del archivo SQL).

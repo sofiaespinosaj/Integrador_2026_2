@@ -52,6 +52,17 @@ Con la inspección final cerrada y el servicio «en camino de regreso», el cond
 
 [`diagnostico.md`](diagnostico.md) · [`requirements.md`](requirements.md) · [`design.md`](design.md) · [`avisos-equipo.md`](avisos-equipo.md). [`tasks.md`](tasks.md).
 
+## Puntos conocidos (no son defectos)
+
+- **Un administrador puede entregar con motivo (≥ 10) sin reporte validado** (bypass, decisión D8): queda `entregado_por_bypass = true` y **no** habilita el cobro. Falta la confirmación escrita del PO.
+- **Autor y hora de la auditoría:** el administrador los ve en cada diferencia (`corregidoPor`, `corregidoAt`, hora del servidor), junto al valor de la IA.
+- **Desacuerdos:** llegan al administrador en la alerta «reporte escalado» del panel de HU26; se resuelven por API (`POST …/resolver`).
+- **`PATCH …/diferencias/:id` con `comentario: null`** no borra el comentario anterior (igual que omitir el campo); para vaciarlo se envía una cadena vacía.
+- **El barrido de 30 s** crea reportes de cualquier servicio que cumpla la condición: un backend local apuntando a la base compartida también lo hace (es idempotente y la IA viene apagada).
+- **Botón de entrega del conductor:** con el reporte en `confirmado_conductor` se vuelve a comprobar al recuperar el foco de la pantalla o con «Reintentar»; no se refresca solo.
+- **Fechas de las migraciones D y E** (`20261026…`) son posteriores a su ejecución real (2026-10-24): si alguien crea una migración con fecha intermedia, queda fuera de orden. Se mantienen para no renombrar migraciones ya aplicadas.
+- **Datos de prueba** de las corridas de integración (reportes, ángulos y diferencias de cuentas desechables) pueden quedar en la base compartida si una corrida se interrumpe: `--limpiar --confirmo` los barre.
+
 ## Mejoras futuras (fuera de alcance)
 
 - **PDF descargable del reporte comparativo** (decisión D14). Hoy el reporte, como el inicial de HU15, se consulta en pantalla. Un PDF exigiría un generador nuevo, decidir qué datos incluye (sin confianza ni borradores) y la política de retención del archivo.
