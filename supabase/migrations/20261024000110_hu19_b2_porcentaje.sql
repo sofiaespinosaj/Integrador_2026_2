@@ -1,5 +1,5 @@
 -- ============================================================
--- HU19 · MIGRACIÓN B2 (19-A) · la fórmula del porcentaje en UNA función de la base   (NO EJECUTADA — la ejecuta Sofía)
+-- HU19 · MIGRACIÓN B2 (19-A) · la fórmula del porcentaje en UNA función de la base   (EJECUTADA por Sofía el 2026-10-23)
 --
 -- Por qué: la prueba ejecutable comparaba la fórmula escrita en la propia prueba, no la que usa la base. Ahora existe public.hu19_porcentaje(c, n), la ÚNICA
 -- definición de «(comparables − con cambios) / comparables × 100, a un decimal»; la usan hu19_confirmar_reporte (porcentaje final) y hu19_terminar_analisis

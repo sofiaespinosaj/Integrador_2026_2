@@ -1,5 +1,5 @@
 -- ============================================================
--- HU19 · MIGRACIÓN A de 5 (19-A) · tablas del reporte comparativo y sus candados   (NO EJECUTADA — la ejecuta Sofía)
+-- HU19 · MIGRACIÓN A de 5 (19-A) · tablas del reporte comparativo y sus candados   (EJECUTADA por Sofía el 2026-10-23)
 --
 -- Qué hace (todo nuevo; no modifica ninguna tabla, función, política ni trigger existente):
 --   1. reportes_comparativos (uno por servicio), comparativo_angulos (una fila por ángulo evaluado) y comparativo_diferencias (lo que dijo la IA, inmutable,

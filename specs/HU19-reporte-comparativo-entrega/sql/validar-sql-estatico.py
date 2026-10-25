@@ -1,5 +1,5 @@
 """HU19 · Validación estática de los .sql (uso: py -3 -I specs/HU19-reporte-comparativo-entrega/sql/validar-sql-estatico.py . desde la raíz del repo). SOLO LEE archivos. NO sustituye a ejecutar las pruebas en la base.
-Comprueba: encabezado «NO EJECUTADA — la ejecuta Sofía», LF (sin CR), comillas de dólar emparejadas, paréntesis balanceados fuera de
+Comprueba: encabezado de estado («NO EJECUTADA», «EJECUTADA por Sofía» o «CONTINGENCIA NO USADA»), LF (sin CR), comillas de dólar emparejadas, paréntesis balanceados fuera de
 cadenas y comentarios, begin/commit (o rollback) emparejados, solo lectura donde corresponde, sentencias destructivas solo donde se esperan,
 DROP solo de objetos propios, y la coherencia de las claves de la prueba ejecutable. Descubre los archivos por patrón (migraciones hu19_*,
 sql/ y consultas/ de la spec), así que sirve para 19-A y 19-B."""
@@ -54,10 +54,8 @@ for ruta in ARCHIVOS:
     texto = crudo.decode('utf-8')
     if b'\r' in crudo:
         errores.append(f'{nombre}: tiene CR (debe ser LF)')
-    if 'NO EJECUTADA' not in texto[:900]:
-        errores.append(f'{nombre}: falta el encabezado «NO EJECUTADA — la ejecuta Sofía»')
-    elif 'la ejecuta Sofía' not in texto[:900]:
-        errores.append(f'{nombre}: el encabezado no dice «la ejecuta Sofía»')
+    if not any(marca in texto[:900] for marca in ('NO EJECUTADA', 'EJECUTADA por Sofía', 'CONTINGENCIA NO USADA')):
+        errores.append(f'{nombre}: falta el encabezado de estado (NO EJECUTADA, EJECUTADA por Sofía o CONTINGENCIA NO USADA)')
 
     sin_com = re.sub(r"--[^\n]*", '', texto)
     for etiqueta in set(re.findall(r'\$\w*\$', sin_com)):

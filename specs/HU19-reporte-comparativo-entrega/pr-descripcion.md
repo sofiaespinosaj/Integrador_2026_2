@@ -30,7 +30,7 @@ Después, **el cliente** ve solo lo que el conductor confirmó (nunca IA, confia
 | 4 | `20261024000200_hu19_c_anonimizar.sql` (C) | `anonimizar_cuenta` pone en NULL los comentarios de HU19 (guard md5 `3c000832…` → `fc42536a…`). | Ejecutada | **Sí** (HU33-A, HU15-D, HU19-C) |
 | 5 | `20261026000000_hu19_d_validacion_y_cobro.sql` (D) | Validación, resolución, señal de cobro, métricas, CHECK de `notificaciones.tipo`. | **Ejecutada 2026-10-24**; `D-verificar` ok, `prueba-ejecutable-19b` ok | `notificaciones` (aditivo) |
 | 6 | `20261026000100_hu19_e_candado_es426.sql` (E) | Bloque `ES426` en `cambiar_estado_servicio` (guard md5 HU18-C `3f92d5c3…` → `71d0e921…`; matriz de 86 filas intacta). | **Ejecutada 2026-10-24 (T62)**; `E-verificar` `todo_ok = true`, md5 `71d0e921…` | **Sí** (`cambiar_estado_servicio`) |
-| — | `20261024000150_hu19_a2_fk_diferibles.sql` (A2) | Contingencia, **no se ejecutó ni hace falta**. | — | — |
+| — | `sql/A2-contingencia-fk-diferibles.sql` (A2) | Contingencia, **no se ejecutó ni hace falta**; por eso vive en `specs/` y no en `supabase/migrations`. | — | — |
 
 Cada una trae `-verificar.sql` y reversa en `specs/HU19-reporte-comparativo-entrega/sql/`. **Nadie ejecuta reversas sin hablar con Sofía.** Antes de la E se repite `consultas/00-previas-solo-lectura.sql` por si otra HU cambió la función.
 
@@ -41,13 +41,12 @@ Cada una trae `-verificar.sql` y reversa en `specs/HU19-reporte-comparativo-entr
 3. **Archivos de otras historias tocados, con cambios mínimos:** `AppModule`, `.env.example`, `package.json`, `hu15-seguridad.mjs` (+ `.d.mts` y su prueba), `servicios.module.ts` (importa el módulo y suma una **tercera** precondición de transición), `mensajes-transicion.ts`, `supabase-motor-estados.gateway.ts` (traduce `ES426`), `app/_layout.tsx`, tarjeta y panel del conductor, `PantallaDetalleServicioConductor.tsx`, `servicios/[id]/index.tsx` y `reporte-inicial/domain/notificaciones.ts`. **Tres pruebas existentes se ajustaron** (composición exacta de las precondiciones de HU15 y HU18, y `accionesTarjeta.final.test.ts`). Ninguna inspección final (HU18) se edita: solo se importa el puerto `almacen-fotos` y una prueba de código lo vigila (CA-5, CA-25).
 4. **IA y datos reales:** hasta la respuesta escrita de Kavantic y los textos legales, la IA se usa solo con fotos de prueba y cuentas propias. La calibración (T18–T22) corre en paralelo y no bloquea el PR.
 5. **El administrador resuelve por API** (sin pantalla): documentado en el README; HU26 podría ofrecer la pantalla.
-6. **Prefijo de migración repetido con HU40** (`20261024000000_*`): nombres distintos, no choca en la base; se pidió a Natalia renombrar la suya (aviso 15).
-7. **iOS sin probar:** el Expo Go de iPhone exige SDK 58 y el proyecto está en SDK 57. Android sí se probó.
-8. **GPS de regreso:** se comprueba solo en teléfono real (M-12, obligatoria); si falla se abre una corrección mínima con aviso a HU11/HU12.
+6. **iOS sin probar:** el Expo Go de iPhone exige SDK 58 y el proyecto está en SDK 57. Android sí se probó.
+7. **GPS de regreso:** se comprueba solo en teléfono real (M-12, obligatoria); si falla se abre una corrección mínima con aviso a HU11/HU12.
 
 ## Avisos al equipo
 
-Quince avisos en [`avisos-equipo.md`](avisos-equipo.md). **Los envía Sofía; ninguno se ha enviado.** Antes de fusionar: 1, 2, 3, 4, 5, 6, 7, 9, 12, 13, 14 y 15. Los de HU21/HU22 (10 y 11) y HU26 (8), al terminar.
+Quince avisos en [`avisos-equipo.md`](avisos-equipo.md). **Los envía Sofía; ninguno se ha enviado.** Antes de fusionar: 1, 2, 3, 4, 5, 6, 7, 9, 12, 13 y 14 (el 15, prefijo repetido con HU40, ya se resolvió: HU40 renombró su migración a `20261025…`). El aviso 6 incluye el ajuste de `probar-flujo-hu18.mjs`. Los de HU21/HU22 (10 y 11) y HU26 (8), al terminar.
 
 ## Cómo verificar
 
@@ -59,12 +58,12 @@ Quince avisos en [`avisos-equipo.md`](avisos-equipo.md). **Los envía Sofía; ni
 | Base | `D-verificar.sql`, `prueba-ejecutable-19b.sql`, y tras la E `E-verificar.sql`. |
 | Manual | [`pruebas-manuales.md`](pruebas-manuales.md): M-01 a M-15; M-12 (GPS) obligatoria; M-03 (IA encendida) espera la calibración. |
 
-## Resultados (2026-10-24, rama al día con `origin/develop` `7d64c8d`)
+## Resultados (2026-10-24, rama al día con `origin/develop` `5b736ef`, que ya trae HU40)
 
 | Suite | Resultado |
 |---|---|
-| Backend | 222 archivos, **4 920 pruebas**, `tsc` 0, lint 0 |
-| App | 144 archivos, **2 352 pruebas**, `tsc` 0, lint sin avisos |
+| Backend | 225 archivos, **4 961 pruebas**, `tsc` 0, `oxlint` 0 errores y 0 advertencias |
+| App | 147 archivos, **2 365 pruebas**, `tsc` 0, `expo lint` sin avisos |
 | `prueba-ejecutable.sql` (19-A) | **32/32** |
 | `prueba-ejecutable-19b.sql` (tras D y E) | **ok, 32 claves, 0 omitidas, 0 fallos** (`ES426` incluido) |
 | `test:hu19` 19-A (antes de extenderlo) | 32/32 en seco · 55/55 · 61/61 con eliminación; limpieza en 0 |

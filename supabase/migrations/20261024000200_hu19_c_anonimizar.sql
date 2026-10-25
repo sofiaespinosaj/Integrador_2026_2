@@ -1,5 +1,5 @@
 -- ============================================================
--- HU19 · MIGRACIÓN C de 5 (19-A) · anonimización de los textos libres del reporte comparativo (HU33)   (NO EJECUTADA — la ejecuta Sofía)
+-- HU19 · MIGRACIÓN C de 5 (19-A) · anonimización de los textos libres del reporte comparativo (HU33)   (EJECUTADA por Sofía el 2026-10-23)
 --
 -- Cambia UN objeto compartido de HU33: anonimizar_cuenta. Mínimo y compatible hacia atrás: el cuerpo de HU15-D queda LITERAL y se le suman cuatro UPDATE que
 -- dejan en NULL (a) los comentarios del conductor sobre diferencias que él agregó o auditó (autor_id / corregido_por), (b) el comentario del cliente sobre el

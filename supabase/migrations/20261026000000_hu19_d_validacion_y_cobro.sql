@@ -1,5 +1,5 @@
 -- ============================================================
--- HU19 · MIGRACIÓN D · validación del cliente, resolución del administrador, señal de cobro y métricas   (NO EJECUTADA — la ejecuta Sofía)
+-- HU19 · MIGRACIÓN D · validación del cliente, resolución del administrador, señal de cobro y métricas   (EJECUTADA por Sofía el 2026-10-24)
 --
 -- Qué hace (19-B; todo nuevo salvo el CHECK de notificaciones.tipo):
 --   1. hu19_responder_reporte(p_reporte_id, p_usuario, p_decision, p_comentario, p_marcas): el CLIENTE DUEÑO valida o registra su desacuerdo.

@@ -1,5 +1,5 @@
 -- ============================================================
--- HU19 · MIGRACIÓN E · candado hacia vehiculo_entregado por el reporte comparativo (ES426)   (NO EJECUTADA — la ejecuta Sofía, DE ÚLTIMA)
+-- HU19 · MIGRACIÓN E · candado hacia vehiculo_entregado por el reporte comparativo (ES426)   (EJECUTADA por Sofía el 2026-10-24, de última)
 --
 -- Cambia UN objeto compartido de HU09: cambiar_estado_servicio. Mínimo y compatible hacia atrás: un solo bloque nuevo, justo después del bloque ES425
 -- de HU18 y antes de `if v_asignacion`, que SOLO para el rol «conductor» y el destino «vehiculo_entregado» exige un reporte comparativo en estado

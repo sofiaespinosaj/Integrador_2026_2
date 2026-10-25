@@ -8,7 +8,7 @@ Ejecutadas por Sofía el 2026-10-23 (proyecto compartido). Cada una se verificó
 | B · funciones | `20261024000100_hu19_b_funciones.sql` | `B-verificar.sql` | `todo_ok = true` |
 | B2 · `hu19_porcentaje` | `20261024000110_hu19_b2_porcentaje.sql` | `B2-verificar.sql` | `todo_ok = true` |
 | C · `anonimizar_cuenta` | `20261024000200_hu19_c_anonimizar.sql` | `C-verificar.sql` | `todo_ok = true`; md5 vigente `fc42536a878f76cf4f600656282f1131` |
-| A2 · FK diferibles (contingencia) | `20261024000150_hu19_a2_fk_diferibles.sql` | — | **No se ejecutó ni hace falta**: E30 pasó sin ella. |
+| A2 · FK diferibles (contingencia) | `sql/A2-contingencia-fk-diferibles.sql` (movida fuera de `supabase/migrations`: nunca se ejecutó) | — | **No se ejecutó ni hace falta**: E30 pasó sin ella. |
 
 ## `prueba-ejecutable.sql` (tras A, B, B2 y C)
 

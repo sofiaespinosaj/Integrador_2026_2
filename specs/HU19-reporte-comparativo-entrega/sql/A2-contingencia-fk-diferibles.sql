@@ -1,5 +1,5 @@
 -- ============================================================
--- HU19 · MIGRACIÓN A2 (CONTINGENCIA, solo si la clave E30 de la prueba ejecutable falla con 23503)   (NO EJECUTADA — la ejecuta Sofía)
+-- HU19 · MIGRACIÓN A2 (CONTINGENCIA, solo si la clave E30 de la prueba ejecutable falla con 23503)   (CONTINGENCIA NO USADA: no se ejecutó ni hace falta; por eso vive aquí y no en supabase/migrations)
 --
 -- Por qué existe: las dos FK de HU19 hacia filas de HU15 (reportes_comparativos.reporte_inicial_id y comparativo_diferencias.hallazgo_inicial_id) son NO ACTION.
 -- Una FK NO ACTION no diferible se comprueba al final de la sentencia que borra la fila referenciada, y en una cascada cada nivel es su propia sentencia:

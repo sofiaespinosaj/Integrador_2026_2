@@ -1,5 +1,5 @@
 -- ============================================================
--- HU19 · MIGRACIÓN B de 5 (19-A) · funciones del reporte comparativo y de la auditoría del conductor   (NO EJECUTADA — la ejecuta Sofía)
+-- HU19 · MIGRACIÓN B de 5 (19-A) · funciones del reporte comparativo y de la auditoría del conductor   (EJECUTADA por Sofía el 2026-10-23)
 --
 -- Qué hace (todo nuevo, solo funciones hu19_*; no modifica ninguna tabla, función ni trigger existente):
 --   · hu19_crear_reporte            crea (idempotente) el reporte de un servicio con la final cerrada: instantánea por ángulo de hu18_comparativo_final.
