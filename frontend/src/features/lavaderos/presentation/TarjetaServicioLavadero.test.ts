@@ -36,4 +36,13 @@ describe('TarjetaServicioLavadero - HU24 Privacidad y Contrato Operativo', () =>
     const placaFinal = servicioConVehiculo.placaVehiculo || servicioConVehiculo.vehiculo?.placa || 'SIN-PLACA';
     expect(placaFinal).toBe('XYZ-999');
   });
+
+  it('identifica correctamente estado finalizado con servicio_finalizado del backend o FINALIZADO', () => {
+    const evaluarEsFinalizado = (estado: string) => estado === 'FINALIZADO' || estado === 'servicio_finalizado';
+
+    expect(evaluarEsFinalizado('servicio_finalizado')).toBe(true);
+    expect(evaluarEsFinalizado('FINALIZADO')).toBe(true);
+    expect(evaluarEsFinalizado('lavado_en_proceso')).toBe(false);
+    expect(evaluarEsFinalizado('en_camino_lavadero')).toBe(false);
+  });
 });

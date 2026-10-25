@@ -54,3 +54,12 @@ end;
 $$;
 
 commit;
+
+-- ============================================================
+-- SCRIPT DE REVERSIÓN (DOWN):
+-- begin;
+-- alter table public.datos_bancarios drop constraint if exists uq_datos_bancarios_lavadero;
+-- drop index if exists public.idx_datos_bancarios_lavadero_id;
+-- alter table public.datos_bancarios drop column if exists lavadero_id;
+-- commit;
+-- ============================================================

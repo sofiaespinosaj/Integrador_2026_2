@@ -74,3 +74,176 @@ describe('HU26 + HU19 · alertasReportesEscalados', () => {
     await expect(repo.alertasReportesEscalados()).rejects.toThrow('42P01');
   });
 });
+
+describe('HU24 · Métodos de gestión administrativa de lavaderos', () => {
+  const config = { getOrThrow: () => 'https://prueba.test' } as unknown as ConfigService;
+  const mockCrypto = {
+    encriptar: (v: string) => `enc:${v}`,
+    enmascarar: (v: string) => `••••${v.slice(-4)}`,
+  };
+
+  it('crearLavadero inserta el establecimiento con usuario_id null para lavaderos institucionales', async () => {
+    let payloadInsertado: Record<string, unknown> | null = null;
+    const mockDb = {
+      from: () => ({
+        insert: (payload: Record<string, unknown>) => {
+          payloadInsertado = payload;
+          return {
+            select: () => ({
+              single: () =>
+                Promise.resolve({
+                  data: {
+                    id: 'lav-inst-1',
+                    nombre: payload.nombre,
+                    usuario_id: null,
+                    estado: 'activo',
+                    visible_en_catalogo: true,
+                  },
+                  error: null,
+                }),
+            }),
+          };
+        },
+      }),
+    };
+
+    const repo = new SupabaseAdminDashboardRepositorio(config, mockCrypto as any);
+    (repo as unknown as { db: unknown }).db = mockDb;
+
+    const res = await repo.crearLavadero({
+      nombre: 'AutoSpa Institucional',
+      direccion: 'Cra 23',
+    });
+
+    expect(res.id).toBe('lav-inst-1');
+    expect(res.nombre).toBe('AutoSpa Institucional');
+    expect(payloadInsertado).toMatchObject({
+      nombre: 'AutoSpa Institucional',
+      usuario_id: null,
+      estado: 'activo',
+      visible_en_catalogo: true,
+    });
+  });
+
+  it('actualizarLavadero actualiza únicamente los campos provistos', async () => {
+    let camposActualizados: Record<string, unknown> | null = null;
+    const mockDb = {
+      from: () => ({
+        update: (campos: Record<string, unknown>) => {
+          camposActualizados = campos;
+          return {
+            eq: () => ({
+              select: () => ({
+                maybeSingle: () =>
+                  Promise.resolve({
+                    data: { id: 'lav-inst-1', nombre: 'Nuevo Nombre', telefono: '3101234567' },
+                    error: null,
+                  }),
+              }),
+            }),
+          };
+        },
+      }),
+    };
+
+    const repo = new SupabaseAdminDashboardRepositorio(config, mockCrypto as any);
+    (repo as unknown as { db: unknown }).db = mockDb;
+
+    const res = await repo.actualizarLavadero('lav-inst-1', {
+      nombre: 'Nuevo Nombre',
+      telefono: '3101234567',
+    });
+
+    expect(res?.nombre).toBe('Nuevo Nombre');
+    expect(camposActualizados).toEqual({
+      nombre: 'Nuevo Nombre',
+      telefono: '3101234567',
+    });
+  });
+
+  it('listarTiposPorLavadero devuelve la lista ordenada de tipos de lavado', async () => {
+    const mockDb = {
+      from: () => ({
+        select: () => ({
+          eq: () => ({
+            order: () =>
+              Promise.resolve({
+                data: [
+                  { id: 't1', nombre: 'Básico', precio_base: 25000, duracion_minutos: 30, lavadero_id: 'l1', activo: true },
+                ],
+                error: null,
+              }),
+          }),
+        }),
+      }),
+    };
+
+    const repo = new SupabaseAdminDashboardRepositorio(config, mockCrypto as any);
+    (repo as unknown as { db: unknown }).db = mockDb;
+
+    const tipos = await repo.listarTiposPorLavadero('l1');
+    expect(tipos).toHaveLength(1);
+    expect(tipos[0].nombre).toBe('Básico');
+    expect(tipos[0].precioBase).toBe(25000);
+  });
+
+  it('guardarDatosBancariosLavadero asocia por lavadero_id si usuario_id es null', async () => {
+    let payloadGuardado: Record<string, unknown> | null = null;
+    const mockDb = {
+      from: (tabla: string) => {
+        if (tabla === 'lavaderos') {
+          return {
+            select: () => ({
+              eq: () => ({
+                maybeSingle: () => Promise.resolve({ data: { id: 'l-inst', usuario_id: null }, error: null }),
+              }),
+            }),
+          };
+        }
+        return {
+          select: () => ({
+            eq: () => ({
+              maybeSingle: () => Promise.resolve({ data: null, error: null }),
+            }),
+          }),
+          insert: (payload: Record<string, unknown>) => {
+            payloadGuardado = payload;
+            return {
+              select: () => ({
+                single: () =>
+                  Promise.resolve({
+                    data: {
+                      id: 'banc-1',
+                      titular_nombre: payload.titular_nombre,
+                      numero_cuenta_mascara: payload.numero_cuenta_mascara,
+                    },
+                    error: null,
+                  }),
+              }),
+            };
+          },
+        };
+      },
+    };
+
+    const repo = new SupabaseAdminDashboardRepositorio(config, mockCrypto as any);
+    (repo as unknown as { db: unknown }).db = mockDb;
+
+    const res = await repo.guardarDatosBancariosLavadero('l-inst', {
+      titularNombre: 'AutoSpa Centro SAS',
+      tipoDocumento: 'NIT',
+      numeroDocumento: '900123456-1',
+      banco: 'Bancolombia',
+      tipoCuenta: 'Ahorros',
+      numeroCuenta: '1234567890',
+    });
+
+    expect(res.id).toBe('banc-1');
+    expect(payloadGuardado).toMatchObject({
+      lavadero_id: 'l-inst',
+      usuario_id: null,
+      numero_cuenta_enc: 'enc:1234567890',
+      numero_cuenta_mascara: '••••7890',
+    });
+  });
+});

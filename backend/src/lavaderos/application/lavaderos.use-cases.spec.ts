@@ -10,7 +10,7 @@ import { EliminarTipoLavadoUseCase } from './eliminar-tipo-lavado.use-case.js';
 import { ListarServiciosLavaderoUseCase } from './listar-servicios-lavadero.use-case.js';
 import { ObtenerMiLavaderoUseCase } from './obtener-mi-lavadero.use-case.js';
 import type { LavaderosRepositorio } from '../domain/lavaderos.gateway.js';
-import type { Lavadero, ServicioLavaderoOperativo, TipoLavadoEstablecimiento } from '../domain/lavadero.entity.js';
+import type { Lavadero, TipoLavadoEstablecimiento } from '../domain/lavadero.entity.js';
 
 describe('Casos de uso de Lavaderos', () => {
   const mockLavadero: Lavadero = {

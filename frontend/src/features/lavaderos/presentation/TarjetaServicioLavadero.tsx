@@ -9,7 +9,8 @@ interface Props {
 }
 
 export function TarjetaServicioLavadero({ servicio }: Props) {
-  const esFinalizado = servicio.estado === 'FINALIZADO';
+  const esFinalizado =
+    servicio.estado === 'FINALIZADO' || servicio.estado === 'servicio_finalizado';
   const placa = servicio.placaVehiculo || servicio.vehiculo?.placa || 'SIN-PLACA';
 
   const textoFecha = servicio.fechaHora
@@ -18,6 +19,11 @@ export function TarjetaServicioLavadero({ servicio }: Props) {
         timeStyle: 'short',
       })
     : 'Fecha no especificada';
+
+  const textoEstado =
+    servicio.estado === 'servicio_finalizado'
+      ? 'Finalizado'
+      : servicio.estado.replace(/_/g, ' ');
 
   return (
     <View style={styles.tarjeta}>
@@ -42,7 +48,7 @@ export function TarjetaServicioLavadero({ servicio }: Props) {
               esFinalizado ? styles.textoEstadoFinalizado : styles.textoEstadoEnProceso,
             ]}
           >
-            {servicio.estado.replace(/_/g, ' ')}
+            {textoEstado}
           </Text>
         </View>
       </View>

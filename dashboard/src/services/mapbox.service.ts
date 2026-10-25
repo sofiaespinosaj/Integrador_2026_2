@@ -3,11 +3,8 @@
  * Normaliza nomenclatura colombiana (Cra, Cl, #, etc.) y prioriza Manizales / Caldas.
  */
 
-const TOKEN_FALLBACK =
-  'pk.eyJ1IjoibGF2YWF1dG9zZmxhc2h3YXNoMSIsImEiOiJjbXY4ODVuZmYwZnBtMnhvbDFwcnYxc3kxIn0.v_tfYQR4IdfGZk5hZwd-Tg';
-
 export const MAPBOX_TOKEN =
-  (typeof import.meta !== 'undefined' && import.meta.env?.VITE_MAPBOX_ACCESS_TOKEN) || TOKEN_FALLBACK;
+  (typeof import.meta !== 'undefined' && import.meta.env?.VITE_MAPBOX_ACCESS_TOKEN) || '';
 
 export interface SugerenciaDireccionMapbox {
   id: string;

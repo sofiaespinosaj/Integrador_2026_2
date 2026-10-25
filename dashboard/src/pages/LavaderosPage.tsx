@@ -156,25 +156,36 @@ export const LavaderosPage: FC = () => {
     correoNotificacion: '',
   });
 
+  const [recarga, setRecarga] = useState<number>(0);
+
   const cargarLavaderos = () => {
     setLoading(true);
-    adminApi
-      .getLavaderos(page, 15)
-      .then((res) => {
-        setLavaderos(res.items);
-        setTotal(res.total);
-        setLoading(false);
-        setError(null);
-      })
-      .catch((err: any) => {
-        setError(err.message || 'Error al cargar lavaderos.');
-        setLoading(false);
-      });
+    setRecarga((r) => r + 1);
   };
 
   useEffect(() => {
-    cargarLavaderos();
-  }, [page]);
+    let ignore = false;
+    adminApi
+      .getLavaderos(page, 15)
+      .then((res) => {
+        if (!ignore) {
+          setLavaderos(res.items);
+          setTotal(res.total);
+          setLoading(false);
+          setError(null);
+        }
+      })
+      .catch((err: any) => {
+        if (!ignore) {
+          setError(err.message || 'Error al cargar lavaderos.');
+          setLoading(false);
+        }
+      });
+
+    return () => {
+      ignore = true;
+    };
+  }, [page, recarga]);
 
   // Abrir Modal Crear Lavadero con Wizard limpio
   const abrirCrearLavadero = () => {

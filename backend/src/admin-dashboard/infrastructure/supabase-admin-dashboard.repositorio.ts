@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { UMBRAL_BAJA } from '../../reportes-inicial/domain/bandas-confianza.js';
@@ -42,6 +42,7 @@ const nombreCompleto = (f: Fila | null | undefined): string =>
 // código de la base: nunca la fila ni datos personales.
 @Injectable()
 export class SupabaseAdminDashboardRepositorio extends AdminDashboardRepositorio {
+  private readonly logger = new Logger(SupabaseAdminDashboardRepositorio.name);
   private readonly db: SupabaseClient;
 
   constructor(config: ConfigService, private readonly crypto: CryptoBancarioService) {
@@ -823,7 +824,7 @@ export class SupabaseAdminDashboardRepositorio extends AdminDashboardRepositorio
     },
   ): Promise<any> {
     const { data: lavadero, error: errLav } = await this.db.from('lavaderos').select('id, usuario_id').eq('id', lavaderoId).maybeSingle();
-    if (errLav || !lavadero) throw new Error('Lavadero no encontrado');
+    if (errLav || !lavadero) throw new NotFoundException('Lavadero no encontrado');
 
     const limpia = datos.numeroCuenta.trim();
     const enc = this.crypto.encriptar(limpia);
@@ -880,7 +881,7 @@ export class SupabaseAdminDashboardRepositorio extends AdminDashboardRepositorio
       }
 
       if (op.error) {
-        console.error('[AdminDashboard] Error guardando datos bancarios lavadero:', op.error);
+        this.logger.error(`Error guardando datos bancarios lavadero ${lavaderoId}: ${op.error.message || op.error.code}`);
         this.fallo('guardar datos bancarios', op.error);
       }
       return op.data;
