@@ -87,3 +87,11 @@ Archivos: migraciones D y E, `D-verificar`/`D-reversa`, `E-verificar`/`E-reversa
 - `validar-sql-estatico.py`: correcta (25 archivos, 64 claves de prueba coherentes entre lista y asignaciones; guard por md5 de la E; la reversa de la E no contiene ES426).
 - **Análisis sintáctico real de PostgreSQL con `pglast` 8.7** (`sql/parsear-con-pglast.py`, entorno virtual fuera del repo): **todo OK**, incluidas las migraciones D y E, sus verificaciones y reversas, y las dos pruebas ejecutables. No valida nombres de tablas ni de columnas: eso lo comprueba la base al ejecutar (T51).
 - E: el diff contra el cuerpo de HU18-C son exactamente las 9 líneas del bloque nuevo; md5 de HU18-C `3f92d5c3a909d5547f0c92fdc49bd372` → md5 de la E `71d0e921a83cc5483a44b6212035aa7a`.
+
+## T59–T64 · Cierre de 19-B (2026-10-24)
+
+- `probar-flujo-hu19.mjs` ahora cubre validación, desacuerdo → resolución, señal de cobro, candado (capa 1; `ES426` «omitida» hasta la E), bypass del administrador y eliminación de cuentas con respuesta del cliente; su prueba de contrato (`hu19-seguridad.spec.ts`) pasa 69/69. **Pendiente de Sofía (T61):** correrla contra el backend desplegado.
+- Verificación final (cada suite sola): **backend** 222 archivos, **4 920 pruebas**, `tsc` 0, lint 0; **app** 144 archivos, **2 352 pruebas**, `tsc` 0, `expo lint` sin avisos.
+- Reglas de código CA-5 y CA-25 (`reportes-comparativo` no importa nada de la inspección final salvo el puerto `almacen-fotos`; sin la expresión «fotos finales» en código): en verde dentro de la suite.
+- Matriz de transiciones: 86 filas, hash `b4ec1fd26c3f510886b1175a90ef7af2`; la comparación con la E queda **N/A hasta ejecutarla** (`E-verificar.sql`).
+- Rama al día con `origin/develop` (`7d64c8d`); `git status` solo con archivos ajenos (`.gitignore`, `tsconfig.json`, `.agents/`, `skills-lock.json`).

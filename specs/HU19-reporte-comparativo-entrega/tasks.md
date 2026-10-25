@@ -198,7 +198,7 @@ Objetivo: poder **activar la IA pronto** en desarrollo y demostración. Todo con
 
 | ID | Tarea | Hecha cuando | Dep. | Esf. |
 |---|---|---|---|---|
-| **T64** 🤖 | **Verificación final de 19-B:** suites completas **solas**, reglas de CA-5/CA-25, matriz de 86 filas, `git status` limpio de ajenos. Actualizar `README.md` (cómo verificar, instructivo del administrador para **resolver** un desacuerdo y para el **bypass** de entrega, scripts, variables `COMPARATIVO_*`, regla de proceso de la IA), `avisos-equipo.md` (estado real de cada aviso) y `pr-descripcion.md` de 19-B (borrador). | Todo en verde. | T63 | M |
+| ✅ **T64** 🤖 | **Verificación final de 19-B:** suites completas **solas**, reglas de CA-5/CA-25, matriz de 86 filas, `git status` limpio de ajenos. Actualizar `README.md` (cómo verificar, instructivo del administrador para **resolver** un desacuerdo y para el **bypass** de entrega, scripts, variables `COMPARATIVO_*`, regla de proceso de la IA), `avisos-equipo.md` (estado real de cada aviso) y `pr-descripcion.md` de 19-B (borrador). | Todo en verde. | T63 | M |
 | **T65** ⛔ 🤖👤 | **Punto de control final:** resumen para ti; tú decides el push y el merge de 19-B. | Tu confirmación. | T64 | S |
 
 ---
