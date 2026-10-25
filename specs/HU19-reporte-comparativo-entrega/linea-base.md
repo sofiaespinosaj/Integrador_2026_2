@@ -95,3 +95,15 @@ Archivos: migraciones D y E, `D-verificar`/`D-reversa`, `E-verificar`/`E-reversa
 - Reglas de código CA-5 y CA-25 (`reportes-comparativo` no importa nada de la inspección final salvo el puerto `almacen-fotos`; sin la expresión «fotos finales» en código): en verde dentro de la suite.
 - Matriz de transiciones: 86 filas, hash `b4ec1fd26c3f510886b1175a90ef7af2`; la comparación con la E queda **N/A hasta ejecutarla** (`E-verificar.sql`).
 - Rama al día con `origin/develop` (`7d64c8d`); `git status` solo con archivos ajenos (`.gitignore`, `tsconfig.json`, `.agents/`, `skills-lock.json`).
+
+## T61 · Integración de 19-A + 19-B (👤 Sofía, 2026-10-24)
+
+Con A, B, B2, C y D aplicadas, backend desplegado, IA del comparativo apagada y sin `*`; la E aún no ejecutada:
+
+| Comando | Resultado |
+|---|---|
+| `npm run test:hu19 -- --prueba-en-seco` | **PASS 35/35** |
+| `npm run test:hu19 -- --confirmo` | Sin fallos; `ES426` «omitida» (esperado antes de T62); el total no se registró |
+| `npm run test:hu19 -- --confirmo --con-eliminacion` | **PASS 120/120**, 1 omitida (`ES426`); estado del servicio de prueba restaurado |
+
+Siguiente: T62 (migración E, de última) y repetir `test:hu19` y `test:hu18`.
