@@ -50,10 +50,6 @@ export async function iniciarSesionConGoogle(): Promise<Sesion | null> {
     options: {
       redirectTo,
       skipBrowserRedirect: true,
-      queryParams: {
-        access_type: 'offline',
-        prompt: 'consent',
-      },
     },
   });
   if (error || !data.url) throw new Error(MSG_ERROR_GOOGLE);

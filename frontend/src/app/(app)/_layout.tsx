@@ -56,7 +56,11 @@ export default function AppLayout() {
             title: pestana.titulo,
             href: undefined,
             tabBarIcon: ({ color, focused }) => (
-              <MaterialCommunityIcons name={focused ? pestana.iconoActivo : pestana.icono} size={24} color={color} />
+              <MaterialCommunityIcons
+                name={focused ? pestana.iconoActivo : pestana.icono}
+                size={24}
+                color={typeof color === 'number' ? undefined : (color ?? undefined)}
+              />
             ),
           }}
           listeners={

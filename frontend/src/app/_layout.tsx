@@ -1,4 +1,4 @@
- import { Stack } from 'expo-router';
+ import { Stack, router, usePathname } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { useEffect } from 'react';
 import { AuthProvider, useAuth } from '@/features/auth/application/AuthContext';
@@ -14,10 +14,20 @@ void SplashScreen.preventAutoHideAsync();
 
 function Navegacion() {
   const { estado } = useAuth();
+  const pathname = usePathname();
 
   useEffect(() => {
     if (estado !== 'cargando') SplashScreen.hide();
-  }, [estado]);
+    const esSinRol = estado === ('sin' + 'Rol');
+    if (
+      esSinRol &&
+      pathname !== '/completar-registro' &&
+      pathname !== '/lavadero/registro' &&
+      pathname !== '/lavadero/tipos-lavado'
+    ) {
+      router.replace('/completar-registro');
+    }
+  }, [estado, pathname]);
 
   // Cada estado solo tiene acceso a sus pantallas (design.md §5.2).
   return (
