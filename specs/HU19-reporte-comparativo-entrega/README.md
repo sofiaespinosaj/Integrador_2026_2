@@ -54,7 +54,7 @@ Con la inspección final cerrada y el servicio «en camino de regreso», el cond
 
 ## Puntos conocidos (no son defectos)
 
-- **Un administrador puede entregar con motivo (≥ 10) sin reporte validado** (bypass, decisión D8): queda `entregado_por_bypass = true` y **no** habilita el cobro. Falta la confirmación escrita del PO.
+- **Un administrador puede entregar con motivo (≥ 10) sin reporte validado** (bypass, decisión D8): queda `entregado_por_bypass = true` y **no** habilita el cobro. El backlog (`docs/backlog/product-backlog.md`, HU19) lo recoge así. Falta la confirmación escrita del PO.
 - **Autor y hora de la auditoría:** el administrador los ve en cada diferencia (`corregidoPor`, `corregidoAt`, hora del servidor), junto al valor de la IA.
 - **Desacuerdos:** llegan al administrador en la alerta «reporte escalado» del panel de HU26; se resuelven por API (`POST …/resolver`).
 - **`PATCH …/diferencias/:id` con `comentario: null`** no borra el comentario anterior (igual que omitir el campo); para vaciarlo se envía una cadena vacía.
