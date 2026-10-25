@@ -109,8 +109,7 @@ export async function buscarDireccionesMapbox(
         enManizales,
       };
     });
-  } catch (error) {
-    console.warn('[buscarDireccionesMapbox] Error consultando Mapbox API:', error);
+  } catch {
     return [];
   }
 }

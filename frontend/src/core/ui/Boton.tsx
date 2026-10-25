@@ -47,19 +47,16 @@ export function Boton({ texto, onPress, variante = 'primario', cargando, deshabi
 
 const styles = StyleSheet.create({
   base: {
-    minHeight: 52,
+    height: 54,
     borderRadius: radio.boton,
     alignItems: 'center',
     justifyContent: 'center',
     overflow: 'hidden',
-    paddingHorizontal: 16,
-    paddingVertical: 12,
   },
   secundario: { borderWidth: 1.5, borderColor: colores.azul, backgroundColor: colores.blanco },
   inactivo: { opacity: 0.5 },
   presionado: { opacity: 0.85, transform: [{ scale: 0.99 }] },
-  fila: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
-  texto: { fontSize: 16, fontWeight: '700', color: colores.blanco, textAlign: 'center' },
+  fila: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  texto: { fontSize: 17, fontWeight: '700', color: colores.blanco },
   textoSecundario: { color: colores.azul },
 });
-
