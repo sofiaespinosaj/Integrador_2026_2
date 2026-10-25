@@ -20,13 +20,14 @@ import {
   ActualizarTipoLavadoAdminDto,
   CrearLavaderoAdminDto,
   CrearTipoLavadoAdminDto,
+  GuardarDatosBancariosLavaderoAdminDto,
 } from './dto/lavaderos-admin.dto.js';
 
 const idValido = new ParseUUIDPipe({ exceptionFactory: () => new BadRequestException('Identificador no válido') });
 
 // HU24 Criterio 4: Creación y Gestión de Lavaderos por el Administrador General
 // Permite al administrador crear lavaderos institucionales (usuario_id NULL) y administrar
-// el CRUD completo de sus tipos de lavado asociados.
+// el CRUD completo de sus tipos de lavado y cuenta bancaria asociada.
 @Controller('admin/lavaderos')
 @AllowWithoutRole()
 @UseGuards(AdministradorGuard)
@@ -68,5 +69,19 @@ export class AdminLavaderosController {
   @HttpCode(HttpStatus.NO_CONTENT)
   eliminarTipoLavado(@Param('id', idValido) id: string, @Param('tipoId', idValido) tipoId: string) {
     return this.servicio.eliminarTipoLavado(id, tipoId);
+  }
+
+  @Get(':id/datos-bancarios')
+  obtenerDatosBancarios(@Param('id', idValido) id: string) {
+    return this.servicio.obtenerDatosBancariosLavadero(id);
+  }
+
+  @Post(':id/datos-bancarios')
+  @HttpCode(HttpStatus.OK)
+  guardarDatosBancarios(
+    @Param('id', idValido) id: string,
+    @Body() body: GuardarDatosBancariosLavaderoAdminDto,
+  ) {
+    return this.servicio.guardarDatosBancariosLavadero(id, body);
   }
 }

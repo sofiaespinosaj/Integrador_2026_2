@@ -175,10 +175,20 @@ export async function getMiLavadero(): Promise<LavaderoSalida | null> {
  */
 export async function actualizarMiLavadero(
   datos: ActualizarLavaderoInput,
+  lavaderoId?: string,
 ): Promise<LavaderoSalida> {
-  const { data } = await api.patch<LavaderoSalida>('/lavaderos/mi-lavadero', datos);
-  return data;
+  try {
+    const { data } = await api.patch<LavaderoSalida>('/lavaderos/mi-lavadero', datos);
+    return data;
+  } catch (error: any) {
+    if ((error?.response?.status === 404 || error?.status === 404) && lavaderoId) {
+      const { data } = await api.patch<LavaderoSalida>(`/lavaderos/${lavaderoId}`, datos);
+      return data;
+    }
+    throw error;
+  }
 }
+
 
 /**
  * HU24: Actualiza un tipo de lavado en el catálogo del lavadero.

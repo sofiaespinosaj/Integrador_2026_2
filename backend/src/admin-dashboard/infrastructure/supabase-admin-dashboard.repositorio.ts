@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { UMBRAL_BAJA } from '../../reportes-inicial/domain/bandas-confianza.js';
 import { esEstadoServicio } from '../../servicios/domain/matriz-transiciones.js';
+import { CryptoBancarioService } from '../../datos-bancarios/application/crypto-bancario.service.js';
 import {
   AdminDashboardRepositorio,
   type ClienteListado,
@@ -43,7 +44,7 @@ const nombreCompleto = (f: Fila | null | undefined): string =>
 export class SupabaseAdminDashboardRepositorio extends AdminDashboardRepositorio {
   private readonly db: SupabaseClient;
 
-  constructor(config: ConfigService) {
+  constructor(config: ConfigService, private readonly crypto: CryptoBancarioService) {
     super();
     this.db = createClient(config.getOrThrow<string>('SUPABASE_URL'), config.getOrThrow<string>('SUPABASE_SERVICE_ROLE_KEY'), {
       auth: { persistSession: false, autoRefreshToken: false },
@@ -781,5 +782,108 @@ export class SupabaseAdminDashboardRepositorio extends AdminDashboardRepositorio
       .eq('lavadero_id', lavaderoId);
 
     if (error) this.fallo('eliminar tipo de lavado', error);
+  }
+
+  async obtenerDatosBancariosLavadero(lavaderoId: string): Promise<any | null> {
+    const { data: lavadero } = await this.db.from('lavaderos').select('id, usuario_id').eq('id', lavaderoId).maybeSingle();
+    if (!lavadero) return null;
+
+    let query = this.db.from('datos_bancarios').select('*');
+    if (lavadero.usuario_id) {
+      query = query.eq('usuario_id', lavadero.usuario_id);
+    } else {
+      query = query.eq('lavadero_id', lavaderoId);
+    }
+    const { data, error } = await query.maybeSingle();
+    if (error || !data) return null;
+    return {
+      id: data.id,
+      titularNombre: data.titular_nombre,
+      tipoDocumento: data.tipo_documento,
+      numeroDocumento: data.numero_documento,
+      banco: data.banco,
+      tipoCuenta: data.tipo_cuenta,
+      numeroCuentaMascara: data.numero_cuenta_mascara,
+      correoNotificacion: data.correo_notificacion,
+      estadoVerificacion: data.estado_verificacion,
+      tieneCertificacion: Boolean(data.certificacion_bancaria_path),
+    };
+  }
+
+  async guardarDatosBancariosLavadero(
+    lavaderoId: string,
+    datos: {
+      titularNombre: string;
+      tipoDocumento: string;
+      numeroDocumento: string;
+      banco: string;
+      tipoCuenta: string;
+      numeroCuenta: string;
+      correoNotificacion?: string;
+    },
+  ): Promise<any> {
+    const { data: lavadero, error: errLav } = await this.db.from('lavaderos').select('id, usuario_id').eq('id', lavaderoId).maybeSingle();
+    if (errLav || !lavadero) throw new Error('Lavadero no encontrado');
+
+    const limpia = datos.numeroCuenta.trim();
+    const enc = this.crypto.encriptar(limpia);
+    const mascara = this.crypto.enmascarar(limpia);
+    const email = (datos.correoNotificacion || '').trim().toLowerCase() || 'contacto@lavadero.com';
+
+    const payload: Record<string, unknown> = {
+      rol: 'lavadero',
+      titular_nombre: datos.titularNombre.trim(),
+      tipo_documento: datos.tipoDocumento,
+      numero_documento: datos.numeroDocumento.trim(),
+      banco: datos.banco,
+      tipo_cuenta: datos.tipoCuenta,
+      numero_cuenta_enc: enc,
+      numero_cuenta_mascara: mascara,
+      correo_notificacion: email,
+      estado_verificacion: 'aprobado',
+      updated_at: new Date().toISOString(),
+    };
+
+    if (lavadero.usuario_id) {
+      payload.usuario_id = lavadero.usuario_id;
+      const { data, error } = await this.db
+        .from('datos_bancarios')
+        .upsert(payload, { onConflict: 'usuario_id' })
+        .select('id, titular_nombre, tipo_documento, numero_documento, banco, tipo_cuenta, numero_cuenta_mascara, correo_notificacion, estado_verificacion')
+        .single();
+      if (error) this.fallo('guardar datos bancarios', error);
+      return data;
+    } else {
+      payload.lavadero_id = lavaderoId;
+      payload.usuario_id = null;
+
+      const { data: existente } = await this.db
+        .from('datos_bancarios')
+        .select('id')
+        .eq('lavadero_id', lavaderoId)
+        .maybeSingle();
+
+      let op;
+      if (existente?.id) {
+        op = await this.db
+          .from('datos_bancarios')
+          .update(payload)
+          .eq('id', existente.id)
+          .select('id, titular_nombre, tipo_documento, numero_documento, banco, tipo_cuenta, numero_cuenta_mascara, correo_notificacion, estado_verificacion')
+          .single();
+      } else {
+        op = await this.db
+          .from('datos_bancarios')
+          .insert(payload)
+          .select('id, titular_nombre, tipo_documento, numero_documento, banco, tipo_cuenta, numero_cuenta_mascara, correo_notificacion, estado_verificacion')
+          .single();
+      }
+
+      if (op.error) {
+        console.error('[AdminDashboard] Error guardando datos bancarios lavadero:', op.error);
+        this.fallo('guardar datos bancarios', op.error);
+      }
+      return op.data;
+    }
   }
 }

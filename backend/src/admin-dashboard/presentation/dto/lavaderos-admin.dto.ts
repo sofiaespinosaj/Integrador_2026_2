@@ -167,3 +167,40 @@ export class ActualizarTipoLavadoAdminDto {
   @IsBoolean()
   activo?: boolean;
 }
+
+export class GuardarDatosBancariosLavaderoAdminDto {
+  @IsString({ message: 'El titular de la cuenta es obligatorio' })
+  @IsNotEmpty({ message: 'El titular de la cuenta no puede estar vacío' })
+  @MaxLength(150)
+  titularNombre!: string;
+
+  @IsString({ message: 'El tipo de documento es obligatorio' })
+  @IsNotEmpty({ message: 'El tipo de documento no puede estar vacío' })
+  @MaxLength(10)
+  tipoDocumento!: string;
+
+  @IsString({ message: 'El número de documento es obligatorio' })
+  @IsNotEmpty({ message: 'El número de documento no puede estar vacío' })
+  @MaxLength(30)
+  numeroDocumento!: string;
+
+  @IsString({ message: 'El banco es obligatorio' })
+  @IsNotEmpty({ message: 'El banco no puede estar vacío' })
+  @MaxLength(80)
+  banco!: string;
+
+  @IsString({ message: 'El tipo de cuenta es obligatorio' })
+  @IsNotEmpty({ message: 'El tipo de cuenta no puede estar vacío' })
+  @MaxLength(40)
+  tipoCuenta!: string;
+
+  @IsString({ message: 'El número de cuenta es obligatorio' })
+  @IsNotEmpty({ message: 'El número de cuenta no puede estar vacío' })
+  @MaxLength(50)
+  numeroCuenta!: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  correoNotificacion?: string;
+}

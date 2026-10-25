@@ -71,6 +71,22 @@ describe('lavaderos.api - HU24 Gestión Operativa y Control Administrativo', () 
       expect(res.direccion).toBe('Carrera 12 # 23-45, Chipre');
       expect(res.latitud).toBe(5.0689);
     });
+
+    it('hace fallback a /lavaderos/:id si /lavaderos/mi-lavadero responde 404', async () => {
+      const error404: any = new Error('Not found');
+      error404.status = 404;
+
+      vi.mocked(api.patch).mockRejectedValueOnce(error404);
+      vi.mocked(api.patch).mockResolvedValueOnce({
+        data: { id: 'lav-fallback', telefono: '3001112233' },
+      });
+
+      const res = await actualizarMiLavadero({ telefono: '3001112233' }, 'lav-fallback');
+
+      expect(api.patch).toHaveBeenNthCalledWith(1, '/lavaderos/mi-lavadero', { telefono: '3001112233' });
+      expect(api.patch).toHaveBeenNthCalledWith(2, '/lavaderos/lav-fallback', { telefono: '3001112233' });
+      expect(res.id).toBe('lav-fallback');
+    });
   });
 
   describe('Criterio 2: CRUD de Tipos de Lavado (Actualizar y Eliminar)', () => {

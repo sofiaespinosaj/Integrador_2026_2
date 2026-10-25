@@ -23,7 +23,8 @@ function repositorioConBase(filasPorTabla: Record<string, unknown[]>) {
     }),
   };
   const config = { getOrThrow: (clave: string) => (clave === 'SUPABASE_URL' ? 'https://prueba.invalid' : 'llave-de-prueba') } as unknown as ConfigService;
-  const repo = new SupabaseAdminDashboardRepositorio(config);
+  const mockCrypto = {} as any;
+  const repo = new SupabaseAdminDashboardRepositorio(config, mockCrypto);
   (repo as unknown as { db: unknown }).db = base;
   return { repo, llamadas };
 }

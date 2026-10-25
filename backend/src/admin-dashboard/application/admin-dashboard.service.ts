@@ -246,4 +246,23 @@ export class AdminDashboardService {
   eliminarTipoLavado(lavaderoId: string, tipoId: string) {
     return this.repo.eliminarTipoLavado(lavaderoId, tipoId);
   }
+
+  obtenerDatosBancariosLavadero(lavaderoId: string) {
+    return this.repo.obtenerDatosBancariosLavadero(lavaderoId);
+  }
+
+  guardarDatosBancariosLavadero(
+    lavaderoId: string,
+    datos: {
+      titularNombre: string;
+      tipoDocumento: string;
+      numeroDocumento: string;
+      banco: string;
+      tipoCuenta: string;
+      numeroCuenta: string;
+      correoNotificacion?: string;
+    },
+  ) {
+    return this.repo.guardarDatosBancariosLavadero(lavaderoId, datos);
+  }
 }

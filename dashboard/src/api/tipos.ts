@@ -276,3 +276,26 @@ export interface ActualizarTipoLavadoAdminInput {
   activo?: boolean;
 }
 
+export interface DatosBancariosLavaderoAdmin {
+  id?: string;
+  titularNombre: string;
+  tipoDocumento: string;
+  numeroDocumento: string;
+  banco: string;
+  tipoCuenta: string;
+  numeroCuentaMascara?: string;
+  correoNotificacion?: string;
+  estadoVerificacion?: string;
+  tieneCertificacion?: boolean;
+}
+
+export interface GuardarDatosBancariosLavaderoInput {
+  titularNombre: string;
+  tipoDocumento: string;
+  numeroDocumento: string;
+  banco: string;
+  tipoCuenta: string;
+  numeroCuenta: string;
+  correoNotificacion?: string;
+}
+

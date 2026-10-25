@@ -7,6 +7,8 @@ import type {
   ConductorListado,
   CrearLavaderoAdminInput,
   CrearTipoLavadoAdminInput,
+  DatosBancariosLavaderoAdmin,
+  GuardarDatosBancariosLavaderoInput,
   HistorialChatAdminRespuesta,
   LavaderoListado,
   MetricasDashboardDto,
@@ -137,6 +139,15 @@ export const adminApi = {
   eliminarTipoLavado: (lavaderoId: string, tipoId: string) =>
     apiFetch<{ ok: boolean }>(`/admin/lavaderos/${lavaderoId}/tipos-lavado/${tipoId}`, {
       method: 'DELETE',
+    }),
+
+  getDatosBancariosLavadero: (lavaderoId: string) =>
+    apiFetch<DatosBancariosLavaderoAdmin | null>(`/admin/lavaderos/${lavaderoId}/datos-bancarios`),
+
+  guardarDatosBancariosLavadero: (lavaderoId: string, datos: GuardarDatosBancariosLavaderoInput) =>
+    apiFetch<DatosBancariosLavaderoAdmin>(`/admin/lavaderos/${lavaderoId}/datos-bancarios`, {
+      method: 'POST',
+      body: JSON.stringify(datos),
     }),
 };
 

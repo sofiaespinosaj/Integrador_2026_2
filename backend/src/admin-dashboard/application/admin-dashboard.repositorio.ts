@@ -199,5 +199,18 @@ export abstract class AdminDashboardRepositorio {
     },
   ): Promise<TipoLavadoAdminDto | null>;
   abstract eliminarTipoLavado(lavaderoId: string, tipoId: string): Promise<void>;
+  abstract obtenerDatosBancariosLavadero(lavaderoId: string): Promise<any | null>;
+  abstract guardarDatosBancariosLavadero(
+    lavaderoId: string,
+    datos: {
+      titularNombre: string;
+      tipoDocumento: string;
+      numeroDocumento: string;
+      banco: string;
+      tipoCuenta: string;
+      numeroCuenta: string;
+      correoNotificacion?: string;
+    },
+  ): Promise<any>;
 }
 

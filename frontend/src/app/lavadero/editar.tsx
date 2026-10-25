@@ -32,6 +32,7 @@ export default function EditarLavaderoScreen() {
 
   // Estados de datos
   const [cargandoInicial, setCargandoInicial] = useState(true);
+  const [lavaderoId, setLavaderoId] = useState<string | null>(null);
   const [nombre, setNombre] = useState('');
   const [telefono, setTelefono] = useState('');
   const [horarios, setHorarios] = useState('');
@@ -59,6 +60,7 @@ export default function EditarLavaderoScreen() {
     getMiLavadero()
       .then((lav) => {
         if (!cancelado && lav) {
+          setLavaderoId(lav.id);
           setNombre(lav.nombre || '');
           setTelefono(lav.telefono || '');
           setHorarios(lav.horarios || '');
@@ -198,14 +200,17 @@ export default function EditarLavaderoScreen() {
     setErrorGeneral(null);
 
     try {
-      await actualizarMiLavadero({
-        telefono: telefono.trim(),
-        horarios: horarios.trim(),
-        direccion: direccion.trim(),
-        latitud: coordenadas.latitud,
-        longitud: coordenadas.longitud,
-        fotoUrl: fotoUrl || undefined,
-      });
+      await actualizarMiLavadero(
+        {
+          telefono: telefono.trim(),
+          horarios: horarios.trim(),
+          direccion: direccion.trim(),
+          latitud: coordenadas.latitud,
+          longitud: coordenadas.longitud,
+          fotoUrl: fotoUrl || undefined,
+        },
+        lavaderoId || undefined,
+      );
 
       Alert.alert(
         'Perfil actualizado',

@@ -9,6 +9,8 @@ describe('AdminLavaderosController (HU24)', () => {
     crearTipoLavado: vi.fn(),
     actualizarTipoLavado: vi.fn(),
     eliminarTipoLavado: vi.fn(),
+    obtenerDatosBancariosLavadero: vi.fn(),
+    guardarDatosBancariosLavadero: vi.fn(),
   };
 
   const controller = new AdminLavaderosController(mockServicio as any);
@@ -72,5 +74,30 @@ describe('AdminLavaderosController (HU24)', () => {
 
     await controller.eliminarTipoLavado('lav-admin-1', 'tipo-1');
     expect(mockServicio.eliminarTipoLavado).toHaveBeenCalledWith('lav-admin-1', 'tipo-1');
+  });
+
+  it('obtenerDatosBancarios consulta datos bancarios del lavadero', async () => {
+    const mockBancarios = { titularNombre: 'AutoSpa Centro', banco: 'Bancolombia' };
+    mockServicio.obtenerDatosBancariosLavadero = vi.fn().mockResolvedValueOnce(mockBancarios);
+
+    const res = await controller.obtenerDatosBancarios('lav-admin-1');
+    expect(mockServicio.obtenerDatosBancariosLavadero).toHaveBeenCalledWith('lav-admin-1');
+    expect(res).toEqual(mockBancarios);
+  });
+
+  it('guardarDatosBancarios registra información bancaria institucional', async () => {
+    const dto = {
+      titularNombre: 'AutoSpa Centro SAS',
+      tipoDocumento: 'NIT',
+      numeroDocumento: '900123456-1',
+      banco: 'Bancolombia',
+      tipoCuenta: 'Ahorros',
+      numeroCuenta: '1234567890',
+    };
+    mockServicio.guardarDatosBancariosLavadero = vi.fn().mockResolvedValueOnce({ id: 'banc-1', ...dto });
+
+    const res = await controller.guardarDatosBancarios('lav-admin-1', dto as any);
+    expect(mockServicio.guardarDatosBancariosLavadero).toHaveBeenCalledWith('lav-admin-1', dto);
+    expect(res.id).toBe('banc-1');
   });
 });

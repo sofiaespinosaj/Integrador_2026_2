@@ -84,7 +84,7 @@ describe('LavaderosPage - HU24 Control Administrativo', () => {
     fireEvent.click(botonNuevo);
 
     expect(screen.getByText('Nuevo Lavadero Institucional')).toBeInTheDocument();
-    expect(screen.getByText(/usuario_id = NULL/i)).toBeInTheDocument();
+    expect(screen.getByText(/Nombre Comercial \*/i)).toBeInTheDocument();
   });
 
   it('abre el modal de catálogo de servicios al presionar Catálogo', async () => {

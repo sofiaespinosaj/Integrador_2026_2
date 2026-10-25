@@ -7,9 +7,11 @@ import { AdminDashboardController } from './presentation/admin-dashboard.control
 import { AdminLavaderosController } from './presentation/admin-lavaderos.controller.js';
 import { AdministradorGuard } from './presentation/administrador.guard.js';
 
+import { DatosBancariosModule } from '../datos-bancarios/datos-bancarios.module.js';
+
 // HU26 & HU24: panel web de administración. Supervisión integral, verificación manual y gestión de lavaderos.
 @Module({
-  imports: [ConfigModule],
+  imports: [ConfigModule, DatosBancariosModule],
   controllers: [AdminDashboardController, AdminLavaderosController],
   providers: [
     AdminDashboardService,
