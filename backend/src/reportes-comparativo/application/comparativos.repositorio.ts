@@ -76,6 +76,7 @@ export interface DiferenciaRegistro {
   hallazgoInicialId: string | null;
   categoria: Categoria | null;
   comentarioConductor: string | null;
+  corregidoPor: string | null;
   corregidoAt: Date | null;
   marcaCliente: boolean;
   comentarioCliente: string | null;

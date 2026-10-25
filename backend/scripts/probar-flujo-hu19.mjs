@@ -479,20 +479,10 @@ const confirmarInicial = (token, servicioId, fotoId) => http_('POST', `/servicio
 const cerrarInicial = (token, servicioId) => http_('POST', `/servicios/${servicioId}/inspeccion/cerrar`, { token, cuerpo: {} });
 
 const FINAL = (servicioId) => `/servicios/${servicioId}/inspeccion-final`;
-const verFinal = (token, servicioId) => http_('GET', FINAL(servicioId), { token });
 const abrirFinal = (token, servicioId) => http_('POST', FINAL(servicioId), { token, cuerpo: {} });
-const guiaFinal = (token, servicioId, angulo) => http_('GET', `${FINAL(servicioId)}/angulos/${angulo}/foto-inicial`, { token });
 const confirmarFinal = (token, servicioId, fotoId, cuerpo = {}) => http_('POST', `${FINAL(servicioId)}/fotos/${fotoId}/confirmar`, { token, cuerpo });
 const registrarExcepcion = (token, servicioId, cuerpo) => http_('POST', `${FINAL(servicioId)}/excepciones`, { token, cuerpo });
-const retirarExcepcion = (token, servicioId, excepcionId) => http_('POST', `${FINAL(servicioId)}/excepciones/${excepcionId}/retirar`, { token, cuerpo: {} });
 const cerrarFinal = (token, servicioId) => http_('POST', `${FINAL(servicioId)}/cerrar`, { token, cuerpo: {} });
-function subirFinal(token, servicioId, angulo, claveToma, bytes) {
-  const formulario = new FormData();
-  formulario.append('angulo', angulo);
-  formulario.append('claveToma', claveToma);
-  formulario.append('file', new Blob([bytes], { type: 'image/jpeg' }), 'foto.jpg');
-  return http_('POST', `${FINAL(servicioId)}/fotos`, { token, formulario });
-}
 
 // ------------------------------------------------------------------------------ fotos sintéticas (JPEG generados por código)
 const aleatorio = (semilla) => {
@@ -540,10 +530,6 @@ async function subirObjeto(ruta, bytes) {
 // ----------------------------------------------------------------------------------------- lecturas de la base
 const inspeccionDe = async (servicioId, tipo) =>
   (await admin.from('inspecciones').select('id, estado, cerrada_por, cerrada_at').eq('servicio_id', servicioId).eq('tipo', tipo).maybeSingle()).data;
-const fotosDe = async (inspeccionId) =>
-  (await admin.from('inspeccion_fotos').select('id, angulo, estado').eq('inspeccion_id', inspeccionId)).data ?? [];
-const excepcionesDe = async (inspeccionId) =>
-  (await admin.from('inspeccion_excepciones').select('id, angulo, motivo, estado').eq('inspeccion_id', inspeccionId)).data ?? [];
 const estadoDe = async (servicioId) => (await admin.from('servicios').select('estado').eq('id', servicioId).single()).data?.estado;
 const historialDe = async (servicioId) =>
   (await admin.from('historial_estados').select('estado, rol, motivo').eq('servicio_id', servicioId).order('created_at', { ascending: true })).data ?? [];
@@ -652,7 +638,10 @@ const porcentajeEsperado = (c, n) => (c <= 0 ? null : Math.round(((c - n) * 1000
 const CLAVES_PROHIBIDAS_AL_CLIENTE = ['banda', 'textoBanda', 'tipoIa', 'confianza', 'descripcion', 'porcentajeIa', 'proveedor', 'modelo', 'versionPrompt', 'llamadas', 'tokens', 'estadoIa', 'preexistentesSugeridos'];
 const claves = (valor, acumulado = new Set()) => {
   if (Array.isArray(valor)) for (const v of valor) claves(v, acumulado);
-  else if (valor && typeof valor === 'object') for (const [k, v] of Object.entries(valor)) (acumulado.add(k), claves(v, acumulado));
+  else if (valor && typeof valor === 'object') for (const [k, v] of Object.entries(valor)) {
+      acumulado.add(k);
+      claves(v, acumulado);
+    }
   return acumulado;
 };
 

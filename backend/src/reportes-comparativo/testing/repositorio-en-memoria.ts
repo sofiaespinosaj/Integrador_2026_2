@@ -268,7 +268,7 @@ export class RepositorioComparativosEnMemoria extends ComparativosRepositorio {
       const id = this.uuid();
       this.diferencias.set(id, {
         id, reporteId, anguloId: a.id, origen: 'ia', tipoIa: d.tipo, confianza: d.confianza, descripcionIa: d.descripcion, estado: 'propuesta', tipoFinal: null,
-        hallazgoInicialId: null, categoria: null, comentarioConductor: null, corregidoAt: null, marcaCliente: false, comentarioCliente: null,
+        hallazgoInicialId: null, categoria: null, comentarioConductor: null, corregidoPor: null, corregidoAt: null, marcaCliente: false, comentarioCliente: null,
       });
     }
     a.estadoIa = 'analizado';
@@ -391,6 +391,7 @@ export class RepositorioComparativosEnMemoria extends ComparativosRepositorio {
     d.hallazgoInicialId = enlace;
     d.categoria = categoria;
     d.comentarioConductor = opciones.comentario === undefined || opciones.comentario === null ? d.comentarioConductor : opciones.comentario.trim() === '' ? null : opciones.comentario.trim();
+    d.corregidoPor = usuarioId;
     d.corregidoAt = this.ahora();
     return { estado, categoria, marca: this.recalcularMarca(d.anguloId, usuarioId) };
   }
@@ -411,7 +412,7 @@ export class RepositorioComparativosEnMemoria extends ComparativosRepositorio {
     const id = this.uuid();
     this.diferencias.set(id, {
       id, reporteId, anguloId: a.id, origen: 'conductor', tipoIa: null, confianza: null, descripcionIa: null, estado: 'agregada_a_mano', tipoFinal: entrada.tipo,
-      hallazgoInicialId: enlace, categoria, comentarioConductor: entrada.comentario?.trim() ? entrada.comentario.trim() : null, corregidoAt: this.ahora(), marcaCliente: false,
+      hallazgoInicialId: enlace, categoria, comentarioConductor: entrada.comentario?.trim() ? entrada.comentario.trim() : null, corregidoPor: usuarioId, corregidoAt: this.ahora(), marcaCliente: false,
       comentarioCliente: null,
     });
     this.recalcularMarca(a.id, usuarioId);

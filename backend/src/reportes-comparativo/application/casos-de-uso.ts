@@ -4,7 +4,7 @@ import { LIMITE_COMENTARIO, sanearTexto } from '../../reportes-inicial/domain/sa
 import { esTipoDano, type TipoDano } from '../../reportes-inicial/domain/tipos-dano.js';
 import { ANGULOS_COMPARATIVO } from '../domain/angulos.js';
 import { puedeVerElCliente } from '../domain/estados.js';
-import { cargarReporteDelServicio, cargarServicioAutorizado, type Actor } from './acceso.js';
+import { cargarReporteDelServicio, cargarServicioAutorizado, exigirBorrador, type Actor } from './acceso.js';
 import { DecisionIaPorServicio } from './decision-ia-por-servicio.js';
 import { ErrorComparativo } from './errores-comparativo.js';
 import { notificacionComparativoConfirmado } from '../domain/notificaciones.js';
@@ -135,8 +135,7 @@ abstract class CasoDelConductor {
     const servicio = await cargarServicioAutorizado(this.repositorio, actor, servicioId, 'conductor');
     exigirEnCaminoDeRegreso(servicio);
     const reporte = await cargarReporteDelServicio(this.repositorio, servicioId);
-    if (reporte.estado === 'generando') throw new ErrorComparativo('REPORTE_GENERANDO');
-    if (reporte.estado !== 'borrador_ia' && reporte.estado !== 'borrador_manual') throw new ErrorComparativo('REPORTE_NO_ADMITE_CAMBIOS');
+    exigirBorrador(reporte);
     return reporte;
   }
 }
@@ -214,8 +213,7 @@ export class ConfirmarReporteUseCase {
     const reporte = await cargarReporteDelServicio(this.repositorio, servicioId);
     if (reporte.estado === 'confirmado_conductor') return this.repositorio.confirmarReporte(reporte.id, actor.userId);
     exigirEnCaminoDeRegreso(servicio);
-    if (reporte.estado === 'generando') throw new ErrorComparativo('REPORTE_GENERANDO');
-    if (reporte.estado !== 'borrador_ia' && reporte.estado !== 'borrador_manual') throw new ErrorComparativo('REPORTE_NO_ADMITE_CAMBIOS');
+    exigirBorrador(reporte);
     const resultado = await this.repositorio.confirmarReporte(reporte.id, actor.userId);
     // RH19-44: desde aquí el cliente puede ver el reporte; se le avisa (sin hacer fallar la confirmación, que ya quedó hecha).
     if (!resultado.repetida && servicio.clienteUserId) {

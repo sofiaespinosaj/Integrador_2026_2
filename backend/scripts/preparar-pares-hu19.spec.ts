@@ -15,9 +15,10 @@ function adminSimulado(opciones: { inspecciones?: unknown[]; filas?: unknown[]; 
     ['f-i-frontal', 'ruta-secreta-1.jpg'], ['f-f-frontal', 'ruta-secreta-2.jpg'], ['f-i-capo', 'ruta-secreta-3.jpg'], ['f-f-capo', 'ruta-secreta-4.jpg'],
   ]);
   const consulta = (resultado: unknown) => {
-    const q: Record<string, unknown> = {};
-    for (const m of ['eq', 'in']) q[m] = () => q;
-    q.then = (res: (v: unknown) => unknown) => res(resultado);
+    // Como el constructor de consultas real: se puede encadenar (eq, in) y se espera con await.
+    const q = Promise.resolve(resultado) as Promise<unknown> & { eq: () => unknown; in: () => unknown };
+    q.eq = () => q;
+    q.in = () => q;
     return q;
   };
   return {

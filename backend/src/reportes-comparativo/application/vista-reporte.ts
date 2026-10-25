@@ -38,6 +38,9 @@ export interface VistaDiferencia {
   textoBanda?: string | null;
   // Solo el administrador.
   confianza?: number | null;
+  // Solo el administrador: quién auditó la diferencia y cuándo (hora del servidor); null si nadie la ha tocado.
+  corregidoPor?: string | null;
+  corregidoAt?: string | null;
   hallazgoInicialId?: string | null;
   comentario: string | null;
   // En el cliente: la diferencia es un hallazgo del reporte inicial que el cliente había marcado con observaciones.
@@ -202,7 +205,11 @@ export function construirVista({ rol, reporte, angulos, diferencias, preexistent
         comentarioCliente: d.comentarioCliente,
       };
       // El número exacto de la confianza solo lo ve el administrador (no está calibrada: nunca se muestra como porcentaje).
-      if (rol === 'admin') v.confianza = d.confianza;
+      if (rol === 'admin') {
+        v.confianza = d.confianza;
+        v.corregidoPor = d.corregidoPor;
+        v.corregidoAt = d.corregidoAt === null ? null : d.corregidoAt.toISOString();
+      }
       return v;
     });
     return base;

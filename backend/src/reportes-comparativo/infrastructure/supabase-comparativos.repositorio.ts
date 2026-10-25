@@ -44,7 +44,7 @@ const COLUMNAS_REPORTE =
   'comentario_cliente, escalado_at, resuelto_at, motivo_resolucion, created_at';
 const COLUMNAS_ANGULO = 'id, reporte_id, angulo, resultado, foto_inicial_id, foto_final_id, excepcion_motivo, estado_ia, marca, marcado_at';
 const COLUMNAS_DIFERENCIA =
-  'id, reporte_id, angulo_id, origen, tipo_ia, confianza, descripcion_ia, estado, tipo_final, hallazgo_inicial_id, categoria, comentario_conductor, corregido_at, marca_cliente, comentario_cliente';
+  'id, reporte_id, angulo_id, origen, tipo_ia, confianza, descripcion_ia, estado, tipo_final, hallazgo_inicial_id, categoria, comentario_conductor, corregido_por, corregido_at, marca_cliente, comentario_cliente';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 // Los barridos nunca traen más de esto de una vez.
@@ -156,6 +156,7 @@ function leerDiferencia(f: unknown): DiferenciaRegistro {
     hallazgoInicialId: textoONulo(f.hallazgo_inicial_id),
     categoria: f.categoria === null || f.categoria === undefined ? null : enLista<Categoria>(CATEGORIAS, f.categoria),
     comentarioConductor: textoONulo(f.comentario_conductor),
+    corregidoPor: textoONulo(f.corregido_por),
     corregidoAt: fechaONula(f.corregido_at),
     marcaCliente: f.marca_cliente === true,
     comentarioCliente: textoONulo(f.comentario_cliente),

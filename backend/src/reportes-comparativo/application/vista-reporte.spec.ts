@@ -133,10 +133,29 @@ describe('HU19 · vista del ADMINISTRADOR', () => {
     expect(v).toMatchObject({ porcentajeIa: 50, proveedor: 'proveedor.simulado', modelo: 'modelo-x', versionPrompt: 'comparativo-v1', llamadas: 2, tokens: 2 });
   });
 
+  it('muestra quién y cuándo auditó cada diferencia (autor y hora del servidor), junto al valor de la IA', async () => {
+    const v = await vista('admin');
+    const rayon = v.angulos.find((a) => a.angulo === 'frontal')!.diferencias.find((d) => d.tipoIa === 'rayon')!;
+    expect(rayon).toMatchObject({ tipoIa: 'rayon', tipo: 'rayon', corregidoPor: COND, corregidoAt: AHORA.toISOString() });
+  });
+
+  it('una diferencia que nadie ha auditado no trae autor ni hora (null, no ausente)', async () => {
+    const repo = new RepositorioComparativosEnMemoria(() => AHORA);
+    repo.sembrar({ id: 's1', angulos: [{ angulo: 'frontal', resultado: 'comparable' }], hallazgosIniciales: [] });
+    const id = (await repo.crearReporte('s1', ['frontal'], true)).reporteId!;
+    await repo.registrarAngulo(id, 'frontal', [{ tipo: 'rayon', confianza: 0.9, descripcion: 'x' }], { llamadas: 1, tokens: 1 }, 'h');
+    await repo.terminarAnalisis(id, { proveedor: 'p', modelo: 'm', versionPrompt: 'v', motivoManual: null });
+    const v = construirVista({ rol: 'admin', reporte: (await repo.obtenerReporte(id))!, angulos: await repo.listarAngulos(id), diferencias: await repo.listarDiferencias(id), preexistentes: [], ahora: AHORA });
+    const d = v.angulos[0]!.diferencias[0]!;
+    expect(d.corregidoPor).toBeNull();
+    expect(d.corregidoAt).toBeNull();
+  });
+
   it('el conductor y el cliente no reciben los campos de trazabilidad', async () => {
     for (const rol of ['conductor', 'cliente'] as const) {
       const v = await vista(rol);
       for (const campo of ['porcentajeIa', 'proveedor', 'modelo', 'versionPrompt', 'llamadas', 'tokens']) expect(v).not.toHaveProperty(campo);
+      expect(JSON.stringify(v)).not.toMatch(/corregidoPor|corregidoAt/);
     }
   });
 });
