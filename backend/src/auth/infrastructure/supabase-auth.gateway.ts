@@ -4,6 +4,7 @@ import {
   HttpException,
   HttpStatus,
   Injectable,
+  Logger,
   UnauthorizedException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
@@ -29,6 +30,7 @@ const SIN_SESION = { persistSession: false, autoRefreshToken: false, detectSessi
 
 @Injectable()
 export class SupabaseAuthGateway extends AuthGateway {
+  private readonly logger = new Logger(SupabaseAuthGateway.name);
   private readonly url: string;
   private readonly publishableKey: string;
   private readonly admin: SupabaseClient;
@@ -54,6 +56,26 @@ export class SupabaseAuthGateway extends AuthGateway {
   }
 
   async deleteUser(userId: string) {
+    try {
+      // Limpieza de certificados bancarios asociados al usuario en Storage vía API oficial (HU40/HU33)
+      const { data: archivos, error: listError } = await this.admin.storage
+        .from('certificaciones-bancarias')
+        .list(userId, { limit: 100 });
+      if (listError) {
+        this.logger.warn(`No se pudo listar certificaciones bancarias para usuario ${userId}: ${listError.message}`);
+      } else if (archivos && archivos.length > 0) {
+        const paths = archivos.map((a) => `${userId}/${a.name}`);
+        const { error: removeError } = await this.admin.storage
+          .from('certificaciones-bancarias')
+          .remove(paths);
+        if (removeError) {
+          this.logger.warn(`No se pudieron eliminar certificaciones bancarias para usuario ${userId}: ${removeError.message}`);
+        }
+      }
+    } catch (err: any) {
+      this.logger.warn(`Excepción al limpiar certificaciones de storage para ${userId}: ${err?.message}`);
+    }
+
     const { error } = await this.admin.auth.admin.deleteUser(userId);
     // Repetir el borrado (HU33, RF-35) no es un error: el usuario ya no existe.
     if (error && !(isAuthError(error) && error.code === 'user_not_found')) throw traducirError(error);

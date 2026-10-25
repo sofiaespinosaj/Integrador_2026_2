@@ -132,7 +132,7 @@ export default function TiposLavadoLavaderoScreen() {
 
     if (servicios.length === 0) {
       setErrorGeneral(
-        'Debes registrar al menos un tipo de lavado para activar tu catálogo inmediatamente. De lo contrario, puedes presionar "Configurar después".',
+        'Debes registrar al menos un tipo de lavado en tu catálogo. De lo contrario, puedes presionar "Configurar después".',
       );
       return;
     }
@@ -141,10 +141,8 @@ export default function TiposLavadoLavaderoScreen() {
     setErrorGeneral(null);
 
     try {
-      await actualizarEstadoLavadero(lavaderoId, {
-        estado: 'activo',
-        visibleEnCatalogo: true,
-      });
+      // No activar visibilidad automáticamente; el aliado la activará manualmente desde su panel
+      // una vez sus datos bancarios y certificación estén aprobados por el administrador.
       await refrescarUsuario().catch(() => {});
       router.replace('/(app)');
     } catch (e: any) {

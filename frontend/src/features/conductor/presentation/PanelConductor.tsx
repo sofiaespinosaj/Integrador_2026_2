@@ -1,9 +1,13 @@
-import React from 'react';
-import { StyleSheet, View, ScrollView } from 'react-native';
+import React, { useState, useCallback, useEffect } from 'react';
+import { StyleSheet, View, ScrollView, Pressable, Text } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { router, type Href } from 'expo-router';
+import { router, useFocusEffect, type Href } from 'expo-router';
+import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { colores } from '@/core/ui/tema';
 import { useChatNotificaciones } from '@/features/chat/application/ChatNotificacionesContext';
+import { getMisDatosBancarios } from '@/features/cuenta/infrastructure/datosBancariosApi';
+import { abrirCanalDatosBancarios } from '@/features/cuenta/infrastructure/canalDatosBancarios';
+import type { DatosBancariosRespuesta } from '@/features/cuenta/domain/datosBancarios';
 import { usePanelConductor } from '../application/usePanelConductor';
 import { EncabezadoConductor } from './EncabezadoConductor';
 import { BarraDisponibilidad } from './BarraDisponibilidad';
@@ -47,6 +51,48 @@ export function PanelConductor() {
     cerrarModal,
   } = usePanelConductor();
 
+  const [datosBancarios, setDatosBancarios] = useState<DatosBancariosRespuesta | null>(null);
+  const [errorBancarios, setErrorBancarios] = useState(false);
+
+  const cargarBancarios = useCallback(async () => {
+    try {
+      setErrorBancarios(false);
+      const data = await getMisDatosBancarios();
+      setDatosBancarios(data);
+    } catch {
+      setErrorBancarios(true);
+    }
+  }, []);
+
+  useFocusEffect(
+    useCallback(() => {
+      void cargarBancarios();
+    }, [cargarBancarios])
+  );
+
+  // Escuchar en tiempo real cambios de aprobación/estado en datos_bancarios (HU40)
+  useEffect(() => {
+    if (!user?.id) return;
+    let activo = true;
+    let canalRef: { cerrar: () => void } | null = null;
+
+    abrirCanalDatosBancarios(user.id, () => {
+      if (activo) {
+        void cargarBancarios();
+      }
+    }).then((canal) => {
+      if (activo) {
+        canalRef = canal;
+      } else {
+        canal.cerrar();
+      }
+    });
+
+    return () => {
+      activo = false;
+      canalRef?.cerrar();
+    };
+  }, [user?.id, cargarBancarios]);
 
   // HU13 · T53: avance (n/10) de la inspección para la tarjeta; solo se consulta con el servicio en inspeccion_inicial.
   const avanceInspeccion = useAvanceInspeccion(servicioActivo?.id ?? null, servicioActivo?.estado ?? null);
@@ -158,6 +204,30 @@ export function PanelConductor() {
       return;
     }
 
+    if (errorBancarios) {
+      abrirModal(
+        'Error de verificación bancaria',
+        'No pudimos verificar el estado de tus datos bancarios debido a un problema de conexión. Por favor reintenta en unos momentos.',
+      );
+      return;
+    }
+
+    if (!datosBancarios || !datosBancarios.registrado || datosBancarios.estado_verificacion === 'sin_registrar') {
+      abrirModal(
+        'Cuenta bancaria requerida',
+        'Para poder colocarte en línea y recibir asignaciones de servicios, debes registrar tus datos bancarios y subir tu certificación oficial.',
+      );
+      return;
+    }
+
+    if (datosBancarios.estado_verificacion === 'pendiente') {
+      abrirModal(
+        'Cuenta bancaria en revisión',
+        'Tus datos bancarios y certificación están en proceso de verificación por la administración. Podrás colocarte en línea una vez sea aprobada.',
+      );
+      return;
+    }
+
     cambiarDisponibilidad();
   };
 
@@ -172,7 +242,9 @@ export function PanelConductor() {
         infoLicencia={infoLicencia}
         nombreConductor={nombreConductor}
         pendientes={conteoNoLeidas + noLeidasReporte}
+        datosBancarios={datosBancarios}
         onPressLicencia={manejarPressLicencia}
+        onPressBancario={() => router.push('/datos-bancarios' as any)}
         onPressNotificaciones={() => router.push('/notificaciones' as Href)}
       />
 
@@ -182,6 +254,41 @@ export function PanelConductor() {
         showsVerticalScrollIndicator={false}
       >
         <View style={styles.columna}>
+          {/* Banner de datos bancarios pendientes de aprobación o registro (HU40) */}
+          {datosBancarios && (!datosBancarios.registrado || datosBancarios.estado_verificacion !== 'aprobado') ? (
+            <Pressable
+              style={styles.bannerBancario}
+              onPress={() => router.push('/datos-bancarios' as any)}
+              accessibilityRole="button"
+              accessibilityLabel="Información bancaria"
+            >
+              <View style={styles.bannerBancarioIcono}>
+                <MaterialCommunityIcons
+                  name={!datosBancarios.registrado || datosBancarios.estado_verificacion === 'sin_registrar' ? 'bank-outline' : 'clock-outline'}
+                  size={24}
+                  color="#D97706"
+                />
+              </View>
+              <View style={styles.bannerBancarioTexto}>
+                <Text style={styles.bannerBancarioTitulo}>
+                  {!datosBancarios.registrado || datosBancarios.estado_verificacion === 'sin_registrar'
+                    ? 'Información bancaria requerida'
+                    : 'Cuenta bancaria en revisión'}
+                </Text>
+                <Text style={styles.bannerBancarioDesc}>
+                  {!datosBancarios.registrado || datosBancarios.estado_verificacion === 'sin_registrar'
+                    ? 'Registra tu cuenta y certificación para activar tu disponibilidad y recibir pagos.'
+                    : 'Tus datos y certificación están siendo revisados por el administrador. Podrás ponerte en línea cuando sean aprobados.'}
+                </Text>
+              </View>
+              <MaterialCommunityIcons
+                name="chevron-right"
+                size={24}
+                color="#D97706"
+              />
+            </Pressable>
+          ) : null}
+
           {/* Ofertas de Asignación en Tiempo Real (HU08) */}
           {ofertas.map((oferta) => (
             <AsignacionCard
@@ -206,10 +313,13 @@ export function PanelConductor() {
             />
           ))}
 
-          {/* Barra de estado y disponibilidad (Bloqueada si licencia no aprobada) */}
+          {/* Barra de estado y disponibilidad (Bloqueada si licencia no aprobada o cuenta bancaria no aprobada por admin) */}
           <BarraDisponibilidad
             enLinea={enLinea}
-            bloqueado={infoLicencia.estado !== 'aprobado'}
+            bloqueado={
+              infoLicencia.estado !== 'aprobado' ||
+              (datosBancarios !== null && (!datosBancarios.registrado || datosBancarios.estado_verificacion !== 'aprobado'))
+            }
             gpsActivo={gpsActivo}
             servicioEnCurso={servicioEnCurso}
             actualizando={actualizandoDisponibilidad}
@@ -324,5 +434,42 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingTop: 16,
     gap: 20,
+  },
+  bannerBancario: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#FFFBEB',
+    borderWidth: 1,
+    borderColor: '#FDE68A',
+    borderRadius: 16,
+    padding: 14,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.05,
+    shadowRadius: 3,
+    elevation: 2,
+  },
+  bannerBancarioIcono: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: '#FEF3C7',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 12,
+  },
+  bannerBancarioTexto: {
+    flex: 1,
+  },
+  bannerBancarioTitulo: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#92400E',
+  },
+  bannerBancarioDesc: {
+    fontSize: 12,
+    color: '#B45309',
+    marginTop: 2,
+    lineHeight: 16,
   },
 });

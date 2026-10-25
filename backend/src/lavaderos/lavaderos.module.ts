@@ -10,8 +10,10 @@ import { ActualizarEstadoLavaderoUseCase } from './application/actualizar-estado
 import { CrearTipoLavadoUseCase } from './application/crear-tipo-lavado.use-case.js';
 import { ObtenerMiLavaderoUseCase } from './application/obtener-mi-lavadero.use-case.js';
 import { LavaderosController } from './presentation/lavaderos.controller.js';
+import { DatosBancariosModule } from '../datos-bancarios/datos-bancarios.module.js';
 
 @Module({
+  imports: [DatosBancariosModule],
   controllers: [LavaderosController],
   providers: [
     ListarLavaderosUseCase,

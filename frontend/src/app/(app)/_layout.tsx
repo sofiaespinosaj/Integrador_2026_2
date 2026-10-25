@@ -74,6 +74,7 @@ export default function AppLayout() {
       ))}
 
       <Tabs.Screen name="reservar-lavado" options={{ href: null }} />
+      <Tabs.Screen name="datos-bancarios" options={{ href: null }} />
     </Tabs>
   );
 }

@@ -26,6 +26,10 @@ import {
   consultarDetalleLicencia,
   type ConductorLicenciaDetalleResponse,
 } from '@/features/didit/infrastructure/didit-licencia-api';
+import { TarjetaDatosBancarios } from '@/features/cuenta/presentation/TarjetaDatosBancarios';
+import { getMisDatosBancarios } from '@/features/cuenta/infrastructure/datosBancariosApi';
+import { abrirCanalDatosBancarios } from '@/features/cuenta/infrastructure/canalDatosBancarios';
+import type { DatosBancariosRespuesta } from '@/features/cuenta/domain/datosBancarios';
 
 type Icono = ComponentProps<typeof MaterialCommunityIcons>['name'];
 
@@ -363,17 +367,60 @@ export default function PerfilScreen() {
     }
   }, [esConductor]);
 
+  const [datosBancarios, setDatosBancarios] = useState<DatosBancariosRespuesta | null>(null);
+  const [cargandoBancarios, setCargandoBancarios] = useState(false);
+
+  const cargarDatosBancarios = useCallback(async () => {
+    if (!esConductor && !esLavadero) return;
+    setCargandoBancarios(true);
+    try {
+      const data = await getMisDatosBancarios();
+      setDatosBancarios(data);
+    } catch {
+      // Silencioso
+    } finally {
+      setCargandoBancarios(false);
+    }
+  }, [esConductor, esLavadero]);
+
   useFocusEffect(
     useCallback(() => {
       if (user?.profileCompleted) {
         if (esConductor) {
           cargarDetalleLicencia();
-        } else if (!esLavadero) {
+          cargarDatosBancarios();
+        } else if (esLavadero) {
+          cargarDatosBancarios();
+        } else {
           cargarVehiculos();
         }
       }
-    }, [user?.profileCompleted, esConductor, esLavadero, cargarDetalleLicencia, cargarVehiculos])
+    }, [user?.profileCompleted, esConductor, esLavadero, cargarDetalleLicencia, cargarDatosBancarios, cargarVehiculos])
   );
+
+  // Escuchar en tiempo real cambios de aprobación/estado en datos_bancarios (HU40)
+  useEffect(() => {
+    if (!user?.id || (!esConductor && !esLavadero)) return;
+    let activo = true;
+    let canalRef: { cerrar: () => void } | null = null;
+
+    abrirCanalDatosBancarios(user.id, () => {
+      if (activo) {
+        void cargarDatosBancarios();
+      }
+    }).then((canal) => {
+      if (activo) {
+        canalRef = canal;
+      } else {
+        canal.cerrar();
+      }
+    });
+
+    return () => {
+      activo = false;
+      canalRef?.cerrar();
+    };
+  }, [user?.id, esConductor, esLavadero, cargarDatosBancarios]);
 
   const valido = numeroCedula.length > 5 && nombres.length > 2 && apellidos.length > 2;
 
@@ -938,6 +985,10 @@ export default function PerfilScreen() {
             )}
           </View>
         ) : null}
+
+        {(esConductor || esLavadero) && (
+          <TarjetaDatosBancarios datos={datosBancarios} cargando={cargandoBancarios} />
+        )}
 
         <View style={styles.botones}>
           <Boton texto="Cerrar sesión" variante="secundario" onPress={cerrarSesion} cargando={saliendo} />
