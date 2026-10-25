@@ -217,4 +217,85 @@ export interface LavaderoListado {
   estado: string | null;
   horarios: string | null;
   visibleEnCatalogo: boolean | null;
+  nit?: string | null;
+  latitud?: number | null;
+  longitud?: number | null;
+  fotoUrl?: string | null;
+  usuarioId?: string | null;
 }
+
+export interface TipoLavadoAdmin {
+  id: string;
+  nombre: string;
+  descripcion: string;
+  precioBase: number;
+  duracionMinutos: number;
+  activo: boolean;
+  lavaderoId: string;
+}
+
+export interface CrearLavaderoAdminInput {
+  nombre: string;
+  nit?: string;
+  telefono?: string;
+  horarios?: string;
+  direccion?: string;
+  latitud?: number;
+  longitud?: number;
+  fotoUrl?: string;
+  estado?: 'activo' | 'inactivo';
+  visibleEnCatalogo?: boolean;
+}
+
+export interface ActualizarLavaderoAdminInput {
+  nombre?: string;
+  nit?: string;
+  telefono?: string;
+  horarios?: string;
+  direccion?: string;
+  latitud?: number;
+  longitud?: number;
+  fotoUrl?: string;
+  estado?: 'activo' | 'inactivo';
+  visibleEnCatalogo?: boolean;
+}
+
+export interface CrearTipoLavadoAdminInput {
+  nombre: string;
+  descripcion: string;
+  precioBase: number;
+  duracionMinutos: number;
+  activo?: boolean;
+}
+
+export interface ActualizarTipoLavadoAdminInput {
+  nombre?: string;
+  descripcion?: string;
+  precioBase?: number;
+  duracionMinutos?: number;
+  activo?: boolean;
+}
+
+export interface DatosBancariosLavaderoAdmin {
+  id?: string;
+  titularNombre: string;
+  tipoDocumento: string;
+  numeroDocumento: string;
+  banco: string;
+  tipoCuenta: string;
+  numeroCuentaMascara?: string;
+  correoNotificacion?: string;
+  estadoVerificacion?: string;
+  tieneCertificacion?: boolean;
+}
+
+export interface GuardarDatosBancariosLavaderoInput {
+  titularNombre: string;
+  tipoDocumento: string;
+  numeroDocumento: string;
+  banco: string;
+  tipoCuenta: string;
+  numeroCuenta: string;
+  correoNotificacion?: string;
+}
+

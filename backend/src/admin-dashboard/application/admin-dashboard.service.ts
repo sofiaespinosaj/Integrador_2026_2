@@ -174,4 +174,95 @@ export class AdminDashboardService {
   listarLavaderos(q: { page?: number; limit?: number }) {
     return this.repo.listarLavaderos(normalizarPaginacion(q.page, q.limit));
   }
+
+  crearLavadero(datos: {
+    nombre: string;
+    nit?: string;
+    direccion?: string;
+    telefono?: string;
+    horarios?: string;
+    latitud?: number;
+    longitud?: number;
+    fotoUrl?: string;
+    estado?: string;
+    visibleEnCatalogo?: boolean;
+  }) {
+    return this.repo.crearLavadero(datos);
+  }
+
+  async actualizarLavadero(
+    id: string,
+    datos: {
+      nombre?: string;
+      nit?: string;
+      direccion?: string;
+      telefono?: string;
+      horarios?: string;
+      latitud?: number;
+      longitud?: number;
+      fotoUrl?: string;
+      estado?: string;
+      visibleEnCatalogo?: boolean;
+    },
+  ) {
+    const l = await this.repo.actualizarLavadero(id, datos);
+    if (!l) throw new NotFoundException('Lavadero no encontrado');
+    return l;
+  }
+
+  listarTiposPorLavadero(lavaderoId: string) {
+    return this.repo.listarTiposPorLavadero(lavaderoId);
+  }
+
+  crearTipoLavado(
+    lavaderoId: string,
+    datos: {
+      nombre: string;
+      descripcion?: string;
+      precioBase: number;
+      duracionMinutos: number;
+      activo?: boolean;
+    },
+  ) {
+    return this.repo.crearTipoLavado(lavaderoId, datos);
+  }
+
+  async actualizarTipoLavado(
+    lavaderoId: string,
+    tipoId: string,
+    datos: {
+      nombre?: string;
+      descripcion?: string;
+      precioBase?: number;
+      duracionMinutos?: number;
+      activo?: boolean;
+    },
+  ) {
+    const t = await this.repo.actualizarTipoLavado(lavaderoId, tipoId, datos);
+    if (!t) throw new NotFoundException('Tipo de lavado no encontrado');
+    return t;
+  }
+
+  eliminarTipoLavado(lavaderoId: string, tipoId: string) {
+    return this.repo.eliminarTipoLavado(lavaderoId, tipoId);
+  }
+
+  obtenerDatosBancariosLavadero(lavaderoId: string) {
+    return this.repo.obtenerDatosBancariosLavadero(lavaderoId);
+  }
+
+  guardarDatosBancariosLavadero(
+    lavaderoId: string,
+    datos: {
+      titularNombre: string;
+      tipoDocumento: string;
+      numeroDocumento: string;
+      banco: string;
+      tipoCuenta: string;
+      numeroCuenta: string;
+      correoNotificacion?: string;
+    },
+  ) {
+    return this.repo.guardarDatosBancariosLavadero(lavaderoId, datos);
+  }
 }

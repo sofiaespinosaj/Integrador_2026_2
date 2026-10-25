@@ -1,8 +1,9 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { UMBRAL_BAJA } from '../../reportes-inicial/domain/bandas-confianza.js';
 import { esEstadoServicio } from '../../servicios/domain/matriz-transiciones.js';
+import { CryptoBancarioService } from '../../datos-bancarios/application/crypto-bancario.service.js';
 import {
   AdminDashboardRepositorio,
   type ClienteListado,
@@ -13,6 +14,7 @@ import {
   type ReporteTelemetria,
   type ServicioDetalleAdmin,
   type ServicioListado,
+  type TipoLavadoAdminDto,
   type VehiculoListado,
   type VerificacionRostro,
 } from '../application/admin-dashboard.repositorio.js';
@@ -40,9 +42,10 @@ const nombreCompleto = (f: Fila | null | undefined): string =>
 // código de la base: nunca la fila ni datos personales.
 @Injectable()
 export class SupabaseAdminDashboardRepositorio extends AdminDashboardRepositorio {
+  private readonly logger = new Logger(SupabaseAdminDashboardRepositorio.name);
   private readonly db: SupabaseClient;
 
-  constructor(config: ConfigService) {
+  constructor(config: ConfigService, private readonly crypto: CryptoBancarioService) {
     super();
     this.db = createClient(config.getOrThrow<string>('SUPABASE_URL'), config.getOrThrow<string>('SUPABASE_SERVICE_ROLE_KEY'), {
       auth: { persistSession: false, autoRefreshToken: false },
@@ -549,7 +552,7 @@ export class SupabaseAdminDashboardRepositorio extends AdminDashboardRepositorio
     const desde = (pag.page - 1) * pag.limit;
     const { data, error, count } = await this.db
       .from('lavaderos')
-      .select('id, nombre, direccion, telefono, estado, horarios, visible_en_catalogo', { count: 'exact' })
+      .select('id, nombre, direccion, telefono, estado, horarios, visible_en_catalogo, latitud, longitud, foto_url, usuario_id, nit', { count: 'exact' })
       .order('nombre')
       .range(desde, desde + pag.limit - 1);
     if (error) this.fallo('lavaderos', error);
@@ -563,10 +566,325 @@ export class SupabaseAdminDashboardRepositorio extends AdminDashboardRepositorio
         estado: texto(f.estado),
         horarios: texto(f.horarios),
         visibleEnCatalogo: typeof f.visible_en_catalogo === 'boolean' ? f.visible_en_catalogo : null,
+        latitud: num(f.latitud),
+        longitud: num(f.longitud),
+        fotoUrl: texto(f.foto_url),
+        usuarioId: texto(f.usuario_id),
+        nit: texto(f.nit),
       })),
       page: pag.page,
       limit: pag.limit,
       total: count ?? filas.length,
     };
+  }
+
+  async crearLavadero(datos: {
+    nombre: string;
+    nit?: string;
+    direccion?: string;
+    telefono?: string;
+    horarios?: string;
+    latitud?: number;
+    longitud?: number;
+    fotoUrl?: string;
+    estado?: string;
+    visibleEnCatalogo?: boolean;
+  }): Promise<LavaderoListado> {
+    const { data, error } = await this.db
+      .from('lavaderos')
+      .insert({
+        nombre: datos.nombre,
+        nit: datos.nit ?? null,
+        direccion: datos.direccion ?? null,
+        telefono: datos.telefono ?? null,
+        horarios: datos.horarios ?? null,
+        latitud: datos.latitud ?? null,
+        longitud: datos.longitud ?? null,
+        foto_url: datos.fotoUrl ?? null,
+        estado: datos.estado ?? 'activo',
+        visible_en_catalogo: datos.visibleEnCatalogo ?? true,
+        usuario_id: null, // Criterio 4: Lavadero institucional / aliado registrado por admin con usuario_id NULL
+      })
+      .select('id, nombre, direccion, telefono, estado, horarios, visible_en_catalogo, latitud, longitud, foto_url, usuario_id, nit')
+      .single();
+
+    if (error) this.fallo('crear lavadero', error);
+    const f = data as Fila;
+    return {
+      id: String(f.id),
+      nombre: texto(f.nombre) ?? '',
+      direccion: texto(f.direccion),
+      telefono: texto(f.telefono),
+      estado: texto(f.estado),
+      horarios: texto(f.horarios),
+      visibleEnCatalogo: typeof f.visible_en_catalogo === 'boolean' ? f.visible_en_catalogo : null,
+      latitud: num(f.latitud),
+      longitud: num(f.longitud),
+      fotoUrl: texto(f.foto_url),
+      usuarioId: texto(f.usuario_id),
+      nit: texto(f.nit),
+    };
+  }
+
+  async actualizarLavadero(
+    id: string,
+    datos: {
+      nombre?: string;
+      nit?: string;
+      direccion?: string;
+      telefono?: string;
+      horarios?: string;
+      latitud?: number;
+      longitud?: number;
+      fotoUrl?: string;
+      estado?: string;
+      visibleEnCatalogo?: boolean;
+    },
+  ): Promise<LavaderoListado | null> {
+    const campos: Record<string, unknown> = {};
+    if (datos.nombre !== undefined) campos.nombre = datos.nombre;
+    if (datos.nit !== undefined) campos.nit = datos.nit;
+    if (datos.direccion !== undefined) campos.direccion = datos.direccion;
+    if (datos.telefono !== undefined) campos.telefono = datos.telefono;
+    if (datos.horarios !== undefined) campos.horarios = datos.horarios;
+    if (datos.latitud !== undefined) campos.latitud = datos.latitud;
+    if (datos.longitud !== undefined) campos.longitud = datos.longitud;
+    if (datos.fotoUrl !== undefined) campos.foto_url = datos.fotoUrl;
+    if (datos.estado !== undefined) campos.estado = datos.estado;
+    if (datos.visibleEnCatalogo !== undefined) campos.visible_en_catalogo = datos.visibleEnCatalogo;
+
+    const { data, error } = await this.db
+      .from('lavaderos')
+      .update(campos)
+      .eq('id', id)
+      .select('id, nombre, direccion, telefono, estado, horarios, visible_en_catalogo, latitud, longitud, foto_url, usuario_id, nit')
+      .maybeSingle();
+
+    if (error) this.fallo('actualizar lavadero', error);
+    if (!data) return null;
+    const f = data as Fila;
+    return {
+      id: String(f.id),
+      nombre: texto(f.nombre) ?? '',
+      direccion: texto(f.direccion),
+      telefono: texto(f.telefono),
+      estado: texto(f.estado),
+      horarios: texto(f.horarios),
+      visibleEnCatalogo: typeof f.visible_en_catalogo === 'boolean' ? f.visible_en_catalogo : null,
+      latitud: num(f.latitud),
+      longitud: num(f.longitud),
+      fotoUrl: texto(f.foto_url),
+      usuarioId: texto(f.usuario_id),
+      nit: texto(f.nit),
+    };
+  }
+
+  async listarTiposPorLavadero(lavaderoId: string): Promise<TipoLavadoAdminDto[]> {
+    const { data, error } = await this.db
+      .from('tipos_lavado')
+      .select('id, nombre, descripcion, precio_base, duracion_minutos, lavadero_id, activo')
+      .eq('lavadero_id', lavaderoId)
+      .order('precio_base', { ascending: true });
+
+    if (error) this.fallo('tipos de lavado de lavadero', error);
+    const filas = (data ?? []) as Fila[];
+    return filas.map((f) => ({
+      id: String(f.id),
+      nombre: texto(f.nombre) ?? '',
+      descripcion: texto(f.descripcion) ?? '',
+      precioBase: num(f.precio_base) ?? 0,
+      duracionMinutos: num(f.duracion_minutos) ?? 45,
+      lavaderoId: String(f.lavadero_id),
+      activo: typeof f.activo === 'boolean' ? f.activo : true,
+    }));
+  }
+
+  async crearTipoLavado(
+    lavaderoId: string,
+    datos: {
+      nombre: string;
+      descripcion?: string;
+      precioBase: number;
+      duracionMinutos: number;
+      activo?: boolean;
+    },
+  ): Promise<TipoLavadoAdminDto> {
+    const { data, error } = await this.db
+      .from('tipos_lavado')
+      .insert({
+        lavadero_id: lavaderoId,
+        nombre: datos.nombre,
+        descripcion: datos.descripcion ?? '',
+        precio_base: datos.precioBase,
+        duracion_minutos: datos.duracionMinutos,
+        activo: datos.activo ?? true,
+      })
+      .select('id, nombre, descripcion, precio_base, duracion_minutos, lavadero_id, activo')
+      .single();
+
+    if (error) this.fallo('crear tipo de lavado', error);
+    const f = data as Fila;
+    return {
+      id: String(f.id),
+      nombre: texto(f.nombre) ?? '',
+      descripcion: texto(f.descripcion) ?? '',
+      precioBase: num(f.precio_base) ?? 0,
+      duracionMinutos: num(f.duracion_minutos) ?? 45,
+      lavaderoId: String(f.lavadero_id),
+      activo: typeof f.activo === 'boolean' ? f.activo : true,
+    };
+  }
+
+  async actualizarTipoLavado(
+    lavaderoId: string,
+    tipoId: string,
+    datos: {
+      nombre?: string;
+      descripcion?: string;
+      precioBase?: number;
+      duracionMinutos?: number;
+      activo?: boolean;
+    },
+  ): Promise<TipoLavadoAdminDto | null> {
+    const campos: Record<string, unknown> = {};
+    if (datos.nombre !== undefined) campos.nombre = datos.nombre;
+    if (datos.descripcion !== undefined) campos.descripcion = datos.descripcion;
+    if (datos.precioBase !== undefined) campos.precio_base = datos.precioBase;
+    if (datos.duracionMinutos !== undefined) campos.duracion_minutos = datos.duracionMinutos;
+    if (datos.activo !== undefined) campos.activo = datos.activo;
+
+    const { data, error } = await this.db
+      .from('tipos_lavado')
+      .update(campos)
+      .eq('id', tipoId)
+      .eq('lavadero_id', lavaderoId)
+      .select('id, nombre, descripcion, precio_base, duracion_minutos, lavadero_id, activo')
+      .maybeSingle();
+
+    if (error) this.fallo('actualizar tipo de lavado', error);
+    if (!data) return null;
+    const f = data as Fila;
+    return {
+      id: String(f.id),
+      nombre: texto(f.nombre) ?? '',
+      descripcion: texto(f.descripcion) ?? '',
+      precioBase: num(f.precio_base) ?? 0,
+      duracionMinutos: num(f.duracion_minutos) ?? 45,
+      lavaderoId: String(f.lavadero_id),
+      activo: typeof f.activo === 'boolean' ? f.activo : true,
+    };
+  }
+
+  async eliminarTipoLavado(lavaderoId: string, tipoId: string): Promise<void> {
+    const { error } = await this.db
+      .from('tipos_lavado')
+      .delete()
+      .eq('id', tipoId)
+      .eq('lavadero_id', lavaderoId);
+
+    if (error) this.fallo('eliminar tipo de lavado', error);
+  }
+
+  async obtenerDatosBancariosLavadero(lavaderoId: string): Promise<any | null> {
+    const { data: lavadero } = await this.db.from('lavaderos').select('id, usuario_id').eq('id', lavaderoId).maybeSingle();
+    if (!lavadero) return null;
+
+    let query = this.db.from('datos_bancarios').select('*');
+    if (lavadero.usuario_id) {
+      query = query.eq('usuario_id', lavadero.usuario_id);
+    } else {
+      query = query.eq('lavadero_id', lavaderoId);
+    }
+    const { data, error } = await query.maybeSingle();
+    if (error || !data) return null;
+    return {
+      id: data.id,
+      titularNombre: data.titular_nombre,
+      tipoDocumento: data.tipo_documento,
+      numeroDocumento: data.numero_documento,
+      banco: data.banco,
+      tipoCuenta: data.tipo_cuenta,
+      numeroCuentaMascara: data.numero_cuenta_mascara,
+      correoNotificacion: data.correo_notificacion,
+      estadoVerificacion: data.estado_verificacion,
+      tieneCertificacion: Boolean(data.certificacion_bancaria_path),
+    };
+  }
+
+  async guardarDatosBancariosLavadero(
+    lavaderoId: string,
+    datos: {
+      titularNombre: string;
+      tipoDocumento: string;
+      numeroDocumento: string;
+      banco: string;
+      tipoCuenta: string;
+      numeroCuenta: string;
+      correoNotificacion?: string;
+    },
+  ): Promise<any> {
+    const { data: lavadero, error: errLav } = await this.db.from('lavaderos').select('id, usuario_id').eq('id', lavaderoId).maybeSingle();
+    if (errLav || !lavadero) throw new NotFoundException('Lavadero no encontrado');
+
+    const limpia = datos.numeroCuenta.trim();
+    const enc = this.crypto.encriptar(limpia);
+    const mascara = this.crypto.enmascarar(limpia);
+    const email = (datos.correoNotificacion || '').trim().toLowerCase() || 'contacto@lavadero.com';
+
+    const payload: Record<string, unknown> = {
+      rol: 'lavadero',
+      titular_nombre: datos.titularNombre.trim(),
+      tipo_documento: datos.tipoDocumento,
+      numero_documento: datos.numeroDocumento.trim(),
+      banco: datos.banco,
+      tipo_cuenta: datos.tipoCuenta,
+      numero_cuenta_enc: enc,
+      numero_cuenta_mascara: mascara,
+      correo_notificacion: email,
+      estado_verificacion: 'aprobado',
+      updated_at: new Date().toISOString(),
+    };
+
+    if (lavadero.usuario_id) {
+      payload.usuario_id = lavadero.usuario_id;
+      const { data, error } = await this.db
+        .from('datos_bancarios')
+        .upsert(payload, { onConflict: 'usuario_id' })
+        .select('id, titular_nombre, tipo_documento, numero_documento, banco, tipo_cuenta, numero_cuenta_mascara, correo_notificacion, estado_verificacion')
+        .single();
+      if (error) this.fallo('guardar datos bancarios', error);
+      return data;
+    } else {
+      payload.lavadero_id = lavaderoId;
+      payload.usuario_id = null;
+
+      const { data: existente } = await this.db
+        .from('datos_bancarios')
+        .select('id')
+        .eq('lavadero_id', lavaderoId)
+        .maybeSingle();
+
+      let op;
+      if (existente?.id) {
+        op = await this.db
+          .from('datos_bancarios')
+          .update(payload)
+          .eq('id', existente.id)
+          .select('id, titular_nombre, tipo_documento, numero_documento, banco, tipo_cuenta, numero_cuenta_mascara, correo_notificacion, estado_verificacion')
+          .single();
+      } else {
+        op = await this.db
+          .from('datos_bancarios')
+          .insert(payload)
+          .select('id, titular_nombre, tipo_documento, numero_documento, banco, tipo_cuenta, numero_cuenta_mascara, correo_notificacion, estado_verificacion')
+          .single();
+      }
+
+      if (op.error) {
+        this.logger.error(`Error guardando datos bancarios lavadero ${lavaderoId}: ${op.error.message || op.error.code}`);
+        this.fallo('guardar datos bancarios', op.error);
+      }
+      return op.data;
+    }
   }
 }

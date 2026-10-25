@@ -10,7 +10,8 @@ export class CryptoBancarioService {
 
   constructor(private readonly config: ConfigService) {
     const rawKey = this.config.get<string>('BANCARIO_ENCRYPTION_KEY');
-    const isTest = this.config.get<string>('NODE_ENV') === 'test';
+    const envConfig = this.config.get<string>('NODE_ENV');
+    const isTest = envConfig !== undefined ? envConfig === 'test' : process.env.NODE_ENV === 'test';
     const isHex64 = Boolean(rawKey && /^[0-9a-f]{64}$/i.test(rawKey));
 
     if (isHex64) {

@@ -1,3 +1,4 @@
+import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useFocusEffect, useRouter, type Href } from 'expo-router';
 import { useCallback, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
@@ -13,6 +14,9 @@ import {
   type ServicioActivoConductorDetalle,
 } from '@/features/didit/infrastructure/didit-licencia-api';
 import { TarjetaServicioConductorCompacta } from '@/features/conductor/presentation/TarjetaServicioConductorCompacta';
+import type { ServicioOperativoLavadero } from '@/features/lavaderos/domain/lavadero';
+import { getServiciosLavadero } from '@/features/lavaderos/infrastructure/lavaderos.api';
+import { TarjetaServicioLavadero } from '@/features/lavaderos/presentation/TarjetaServicioLavadero';
 import { TOPE_LISTA_SERVICIOS, type FiltroServicios, type ServicioDetalle } from '@/features/servicios/domain/detalle';
 import { listarServicios } from '@/features/servicios/infrastructure/servicios.api';
 import { TarjetaServicio } from '@/features/servicios/presentation/TarjetaServicio';
@@ -24,6 +28,11 @@ const PESTANAS_CLIENTE: { filtro: FiltroServicios; texto: string }[] = [
 
 const PESTANAS_CONDUCTOR: { filtro: FiltroServicios; texto: string }[] = [
   { filtro: 'activos', texto: 'Asignados' },
+  { filtro: 'historial', texto: 'Historial' },
+];
+
+const PESTANAS_LAVADERO: { filtro: FiltroServicios; texto: string }[] = [
+  { filtro: 'activos', texto: 'Activos' },
   { filtro: 'historial', texto: 'Historial' },
 ];
 
@@ -43,10 +52,22 @@ const VACIO_CONDUCTOR: Record<FiltroServicios, { titulo: string; sub: string }> 
   },
 };
 
+const VACIO_LAVADERO: Record<FiltroServicios, { titulo: string; sub: string }> = {
+  activos: {
+    titulo: 'No tienes servicios activos en curso',
+    sub: 'Cuando un vehículo sea programado o asignado a tu lavadero, aparecerá aquí.',
+  },
+  historial: {
+    titulo: 'Sin historial de servicios finalizados',
+    sub: 'Los servicios completados exitosamente se archivarán en esta pestaña.',
+  },
+};
+
 export default function MisServiciosScreen() {
   const router = useRouter();
   const { user } = useAuth();
   const esConductor = user?.role === 'conductor';
+  const esLavadero = user?.role === 'lavadero';
 
   const [filtro, setFiltro] = useState<FiltroServicios>('activos');
 
@@ -61,6 +82,11 @@ export default function MisServiciosScreen() {
   const [historialConductor, setHistorialConductor] = useState<ServicioActivoConductorDetalle[]>([]);
   const [cargandoConductor, setCargandoConductor] = useState(true);
   const [errorCargaConductor, setErrorCargaConductor] = useState<string | null>(null);
+
+  // Estado para Lavadero
+  const [serviciosLavadero, setServiciosLavadero] = useState<Partial<Record<FiltroServicios, ServicioOperativoLavadero[]>>>({});
+  const [cargandoLavadero, setCargandoLavadero] = useState(true);
+  const [errorCargaLavadero, setErrorCargaLavadero] = useState<string | null>(null);
 
   const cargarCliente = useCallback(async (cual: FiltroServicios) => {
     const numero = ++ultima.current[cual];
@@ -96,20 +122,35 @@ export default function MisServiciosScreen() {
     }
   }, []);
 
+  const cargarLavadero = useCallback(async (cual: FiltroServicios) => {
+    setCargandoLavadero(true);
+    setErrorCargaLavadero(null);
+    try {
+      const data = await getServiciosLavadero(cual);
+      setServiciosLavadero((prev) => ({ ...prev, [cual]: data }));
+    } catch (error) {
+      setErrorCargaLavadero(mensajeDeError(error));
+    } finally {
+      setCargandoLavadero(false);
+    }
+  }, []);
+
   useFocusEffect(
     useCallback(() => {
       if (esConductor) {
         void cargarConductor(filtro);
+      } else if (esLavadero) {
+        void cargarLavadero(filtro);
       } else {
         void cargarCliente(filtro);
       }
-    }, [esConductor, cargarConductor, cargarCliente, filtro]),
+    }, [esConductor, esLavadero, cargarConductor, cargarLavadero, cargarCliente, filtro]),
   );
 
   const volver = () => (router.canGoBack() ? router.back() : router.replace('/' as Href));
   const abrir = (id: string) => router.push(`/servicios/${encodeURIComponent(id)}` as Href);
 
-  const pestanas = esConductor ? PESTANAS_CONDUCTOR : PESTANAS_CLIENTE;
+  const pestanas = esConductor ? PESTANAS_CONDUCTOR : esLavadero ? PESTANAS_LAVADERO : PESTANAS_CLIENTE;
 
   // Render para Conductor
   if (esConductor) {
@@ -177,6 +218,65 @@ export default function MisServiciosScreen() {
             </View>
           )
         )}
+      </FondoLavado>
+    );
+  }
+
+  // Render para Lavadero
+  if (esLavadero) {
+    const listaLavadero = serviciosLavadero[filtro];
+    const vacioInfo = VACIO_LAVADERO[filtro];
+
+    return (
+      <FondoLavado titulo="Servicios Asignados" subtitulo="Operación y control del establecimiento" encabezadoFijo onVolver={volver}>
+        <View style={styles.pestanas} accessibilityRole="tablist">
+          {pestanas.map((p) => {
+            const elegida = p.filtro === filtro;
+            return (
+              <Pressable
+                key={p.filtro}
+                onPress={() => setFiltro(p.filtro)}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: elegida }}
+                style={[styles.pestana, elegida && styles.pestanaElegida]}
+              >
+                <Text style={[styles.pestanaTexto, elegida && styles.pestanaTextoElegida]} numberOfLines={1}>
+                  {p.texto}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
+
+        {cargandoLavadero && !listaLavadero ? (
+          <View style={styles.centro}>
+            <ActivityIndicator size="large" color={colores.azulMedio} />
+          </View>
+        ) : errorCargaLavadero && !listaLavadero ? (
+          <View>
+            <Aviso texto={errorCargaLavadero} />
+            <Boton texto="Reintentar" onPress={() => void cargarLavadero(filtro)} />
+          </View>
+        ) : listaLavadero && listaLavadero.length === 0 ? (
+          <View style={styles.centroVacio}>
+            <MaterialCommunityIcons
+              name={filtro === 'activos' ? 'clock-outline' : 'check-all'}
+              size={36}
+              color={colores.textoSuave}
+            />
+            <Text style={styles.vacio}>{vacioInfo.titulo}</Text>
+            <Text style={styles.subvacio}>{vacioInfo.sub}</Text>
+          </View>
+        ) : listaLavadero ? (
+          <View>
+            {listaLavadero.map((s) => (
+              <TarjetaServicioLavadero key={s.id} servicio={s} />
+            ))}
+            {errorCargaLavadero ? (
+              <Boton texto="Reintentar" variante="secundario" onPress={() => void cargarLavadero(filtro)} />
+            ) : null}
+          </View>
+        ) : null}
       </FondoLavado>
     );
   }
