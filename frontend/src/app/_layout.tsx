@@ -1,6 +1,6 @@
- import { Stack, router, usePathname } from 'expo-router';
+import { Stack, router, usePathname } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { AuthProvider, useAuth } from '@/features/auth/application/AuthContext';
 import { SeleccionLavadoProvider } from '@/features/servicios/application/SeleccionLavadoContext';
 import { SolicitudProvider } from '@/features/servicios/application/SolicitudContext';
@@ -9,24 +9,34 @@ import { ChatNotificacionesProvider } from '@/features/chat/application/ChatNoti
 import { NotificacionesReporteProvider } from '@/features/reporte-inicial/application/NotificacionesReporteContext';
 import { NotificacionesLavadoProvider } from '@/features/servicios/application/NotificacionesLavadoContext';
 
+export const unstable_settings = {
+  anchor: 'completar-registro',
+  initialRouteName: 'completar-registro',
+};
+
 // El splash se mantiene hasta saber si hay sesión.
 void SplashScreen.preventAutoHideAsync();
 
 function Navegacion() {
   const { estado } = useAuth();
   const pathname = usePathname();
+  const estadoAnterior = useRef(estado);
 
   useEffect(() => {
     if (estado !== 'cargando') SplashScreen.hide();
     const esSinRol = estado === ('sin' + 'Rol');
-    if (
-      esSinRol &&
-      pathname !== '/completar-registro' &&
-      pathname !== '/lavadero/registro' &&
-      pathname !== '/lavadero/tipos-lavado'
-    ) {
-      router.replace('/completar-registro');
+    if (esSinRol) {
+      if (estadoAnterior.current !== estado) {
+        router.replace('/completar-registro');
+      } else if (
+        pathname !== '/completar-registro' &&
+        pathname !== '/lavadero/registro' &&
+        pathname !== '/lavadero/tipos-lavado'
+      ) {
+        router.replace('/completar-registro');
+      }
     }
+    estadoAnterior.current = estado;
   }, [estado, pathname]);
 
   // Cada estado solo tiene acceso a sus pantallas (design.md §5.2).
