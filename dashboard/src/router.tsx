@@ -13,6 +13,8 @@ const ConductoresPage = lazy(() => import('./pages/ConductoresPage').then((m) =>
 const ClientesPage = lazy(() => import('./pages/ClientesPage').then((m) => ({ default: m.ClientesPage })));
 const VehiculosPage = lazy(() => import('./pages/VehiculosPage').then((m) => ({ default: m.VehiculosPage })));
 const LavaderosPage = lazy(() => import('./pages/LavaderosPage').then((m) => ({ default: m.LavaderosPage })));
+const PqrsPage = lazy(() => import('./pages/PqrsPage').then((m) => ({ default: m.PqrsPage })));
+const PqrsDetallePage = lazy(() => import('./pages/PqrsDetallePage').then((m) => ({ default: m.PqrsDetallePage })));
 
 const FallbackLoader = () => (
   <div style={{ padding: '60px 0', textAlign: 'center', color: 'var(--text-sub)' }}>
@@ -55,6 +57,8 @@ export const AppRouter: FC = () => {
               <Route path="clientes" element={<ClientesPage />} />
               <Route path="vehiculos" element={<VehiculosPage />} />
               <Route path="lavaderos" element={<LavaderosPage />} />
+              <Route path="pqrs" element={<PqrsPage />} />
+              <Route path="pqrs/:id" element={<PqrsDetallePage />} />
             </Route>
 
             <Route path="*" element={<Navigate to="/" replace />} />

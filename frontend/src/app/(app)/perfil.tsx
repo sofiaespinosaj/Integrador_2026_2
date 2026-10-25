@@ -939,6 +939,25 @@ export default function PerfilScreen() {
           </View>
         ) : null}
 
+        {/* SECCIÓN PQRS: Soporte y Atención */}
+        <View style={[styles.desplegableContenedor, styles.desplegableEspacio]}>
+          <Pressable
+            style={styles.desplegableEncabezado}
+            onPress={() => router.push('/(app)/pqrs' as any)}
+            accessibilityRole="button"
+            accessibilityLabel="Ir a PQRS y Soporte"
+          >
+            <View style={[styles.desplegableIcono, { backgroundColor: '#E0F2FE' }]}>
+              <MaterialCommunityIcons name="message-alert-outline" size={24} color="#0284C7" />
+            </View>
+            <View style={styles.desplegableTexto}>
+              <Text style={styles.desplegableTitulo}>PQRS y Soporte</Text>
+              <Text style={styles.desplegableSubtitulo}>Peticiones, quejas, reclamos o sugerencias</Text>
+            </View>
+            <MaterialCommunityIcons name="chevron-right" size={24} color={colores.textoSuave} />
+          </Pressable>
+        </View>
+
         <View style={styles.botones}>
           <Boton texto="Cerrar sesión" variante="secundario" onPress={cerrarSesion} cargando={saliendo} />
           <EnlaceRevocarBiometria />

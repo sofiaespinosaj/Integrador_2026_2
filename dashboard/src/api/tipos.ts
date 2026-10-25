@@ -218,3 +218,45 @@ export interface LavaderoListado {
   horarios: string | null;
   visibleEnCatalogo: boolean | null;
 }
+
+// ---- HU30: PQRS -------------------------------------------------------------
+export type TipoPqrs = 'peticion' | 'queja' | 'reclamo' | 'sugerencia';
+export type EstadoPqrs = 'abierto' | 'en_proceso' | 'resuelto' | 'cerrado';
+
+export interface PqrsDetalleAdmin {
+  id: string;
+  radicado: number;
+  usuario_id: string;
+  servicio_id?: string | null;
+  tipo: TipoPqrs;
+  asunto: string;
+  descripcion: string;
+  estado: EstadoPqrs;
+  respuesta_admin?: string | null;
+  created_at: string;
+  updated_at: string;
+  usuario?: {
+    id: string;
+    email?: string;
+    nombre?: string;
+    apellido?: string;
+    telefono?: string;
+    rol?: string;
+  } | null;
+  servicio?: {
+    id: string;
+    estado?: string;
+    precio?: number;
+    created_at?: string;
+    direccion_recogida?: string;
+    direccion_entrega?: string;
+  } | null;
+}
+
+export interface FiltroPqrs {
+  estado?: EstadoPqrs;
+  tipo?: TipoPqrs;
+  buscar?: string;
+  page?: number;
+  limit?: number;
+}

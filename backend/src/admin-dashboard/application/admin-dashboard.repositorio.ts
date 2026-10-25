@@ -14,6 +14,10 @@ export interface FiltroServicios {
   estado?: string;
   desde: Date;
   hasta: Date;
+  cliente?: string;
+  conductor?: string;
+  placa?: string;
+  fecha?: string;
 }
 
 export interface ServicioListado {

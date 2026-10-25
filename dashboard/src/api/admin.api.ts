@@ -13,6 +13,9 @@ import type {
   TipoAlerta,
   TrazabilidadAdminRespuesta,
   VehiculoListado,
+  EstadoPqrs,
+  FiltroPqrs,
+  PqrsDetalleAdmin,
 } from './tipos';
 
 export const adminApi = {
@@ -38,11 +41,25 @@ export const adminApi = {
   },
 
   // Servicios
-  getServicios: (filtro: { estado?: string; desde?: string; hasta?: string; page?: number; limit?: number } = {}) => {
+  getServicios: (filtro: {
+    estado?: string;
+    desde?: string;
+    hasta?: string;
+    cliente?: string;
+    conductor?: string;
+    placa?: string;
+    fecha?: string;
+    page?: number;
+    limit?: number;
+  } = {}) => {
     const params = new URLSearchParams();
     if (filtro.estado) params.append('estado', filtro.estado);
     if (filtro.desde) params.append('desde', filtro.desde);
     if (filtro.hasta) params.append('hasta', filtro.hasta);
+    if (filtro.cliente) params.append('cliente', filtro.cliente);
+    if (filtro.conductor) params.append('conductor', filtro.conductor);
+    if (filtro.placa) params.append('placa', filtro.placa);
+    if (filtro.fecha) params.append('fecha', filtro.fecha);
     if (filtro.page) params.append('page', String(filtro.page));
     if (filtro.limit) params.append('limit', String(filtro.limit));
     const qs = params.toString();
@@ -100,4 +117,25 @@ export const adminApi = {
   // Lavaderos
   getLavaderos: (page = 1, limit = 20) =>
     apiFetch<PaginaDto<LavaderoListado>>(`/admin/lavaderos?page=${page}&limit=${limit}`),
+
+  // HU30: PQRS
+  getPqrs: (filtro: FiltroPqrs = {}) => {
+    const params = new URLSearchParams();
+    if (filtro.estado) params.append('estado', filtro.estado);
+    if (filtro.tipo) params.append('tipo', filtro.tipo);
+    if (filtro.buscar) params.append('buscar', filtro.buscar);
+    if (filtro.page) params.append('page', String(filtro.page));
+    if (filtro.limit) params.append('limit', String(filtro.limit));
+    const qs = params.toString();
+    return apiFetch<{ items: PqrsDetalleAdmin[]; total: number }>(`/admin/pqrs${qs ? `?${qs}` : ''}`);
+  },
+
+  getPqrsDetalle: (id: string) =>
+    apiFetch<PqrsDetalleAdmin>(`/admin/pqrs/${id}`),
+
+  actualizarPqrs: (id: string, dto: { estado?: EstadoPqrs; respuesta_admin?: string }) =>
+    apiFetch<PqrsDetalleAdmin>(`/admin/pqrs/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(dto),
+    }),
 };

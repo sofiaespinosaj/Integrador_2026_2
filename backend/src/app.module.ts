@@ -21,6 +21,7 @@ import { LavaderosModule } from './lavaderos/lavaderos.module.js';
 import { VerificacionesModule } from './verificaciones/verificaciones.module.js';
 import { ChatModule } from './chat/chat.module.js';
 import { AdminDashboardModule } from './admin-dashboard/admin-dashboard.module.js';
+import { PqrsModule } from './pqrs/pqrs.module.js';
 import { JwtAuthGuard } from './auth/presentation/guards/jwt-auth.guard.js';
 import { RolesGuard } from './auth/presentation/guards/roles.guard.js';
 import { HttpExceptionFilter } from './common/http-exception.filter.js';
@@ -38,6 +39,7 @@ import { validateEnv } from './config/env.validation.js';
     // Límites por IP (RNF-05). Solo aplican en las rutas con @UseGuards(ThrottlerGuard) (D-9).
     ThrottlerModule.forRoot({
       throttlers: [
+        { ttl: 60_000, limit: 60 },
         { name: 'login', ttl: 15 * 60_000, limit: 5 },
         { name: 'registro', ttl: 60 * 60_000, limit: 10 },
         { name: 'didit_session', ttl: 15 * 60_000, limit: 5 },
@@ -64,6 +66,8 @@ import { validateEnv } from './config/env.validation.js';
     ChatModule,
     // HU26: panel web de administración (solo lectura).
     AdminDashboardModule,
+    // HU30: sistema de PQRS (App móvil y Dashboard).
+    PqrsModule,
     // HU33: estado de la cuenta (lo lee el guard global) y eliminación de cuenta.
     EstadoCuentaModule,
     CuentaModule,

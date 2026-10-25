@@ -67,6 +67,15 @@ export interface NotificacionConductorAsignadoPayload {
   } | null;
 }
 
+export interface NotificacionNuevaPqrsPayload {
+  radicado: number;
+  tipo: string;
+  asunto: string;
+  descripcion: string;
+  usuarioId: string;
+  servicioId?: string | null;
+}
+
 /** Escapa caracteres HTML para evitar inyección en la plantilla. */
 function escaparHtml(valor: string | number | null | undefined): string {
   return String(valor ?? '')
@@ -586,6 +595,99 @@ export class TwilioNotificationService {
     }
     const plantilla = await this.generarPlantillaConductorAsignado(payload);
     return this.enviarEmail(plantilla);
+  }
+
+  /**
+   * HU30 – Notifica al administrador cuando un usuario radica una nueva PQRS.
+   */
+  async notificarNuevaPqrsAlAdmin(payload: NotificacionNuevaPqrsPayload): Promise<boolean> {
+    const e = escaparHtml;
+    const subject = `[PQRS Radicado #${payload.radicado}] Nueva solicitud radicada (${payload.tipo.toUpperCase()})`;
+    const text =
+      `Se ha radicado una nueva solicitud en el sistema de PQRS.\n\n` +
+      `Radicado: #${payload.radicado}\n` +
+      `Tipo: ${payload.tipo.toUpperCase()}\n` +
+      `Asunto: ${payload.asunto}\n` +
+      `Usuario ID: ${payload.usuarioId}\n` +
+      (payload.servicioId ? `Servicio ID: ${payload.servicioId}\n` : '') +
+      `Descripción:\n${payload.descripcion}\n\n` +
+      `Ingresa al panel administrativo de Lavacarti para revisar y responder esta solicitud.`;
+
+    const mjmlString = `
+      <mjml>
+        <mj-head>
+          <mj-title>${e(subject)}</mj-title>
+          <mj-attributes>
+            <mj-all font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" />
+            <mj-text font-size="14px" color="#334155" line-height="22px" padding="0" />
+            <mj-section padding="0" />
+          </mj-attributes>
+        </mj-head>
+        <mj-body background-color="#f1f5f9">
+          <mj-section background-color="#1e293b" padding="28px 24px" border-radius="12px 12px 0 0">
+            <mj-column>
+              <mj-text font-size="12px" font-weight="700" letter-spacing="1.5px" text-transform="uppercase" color="#38bdf8" padding-bottom="6px">
+                Lavacarti — Notificación Administrativa
+              </mj-text>
+              <mj-text font-size="22px" font-weight="700" color="#ffffff" line-height="28px">
+                Nueva PQRS Radicada
+              </mj-text>
+            </mj-column>
+          </mj-section>
+
+          <mj-section background-color="#ffffff" padding="24px 24px 16px 24px">
+            <mj-column background-color="#f8fafc" border="1px solid #e2e8f0" border-radius="10px" padding="16px 18px">
+              <mj-text font-size="12px" font-weight="700" letter-spacing="1px" text-transform="uppercase" color="#0284c7" padding-bottom="8px">
+                Detalles del Radicado
+              </mj-text>
+              <mj-text><span style="color: #64748b;">Número de Radicado:</span> <strong style="font-size: 16px; color: #0284c7;">#${e(payload.radicado)}</strong></mj-text>
+              <mj-text padding-top="6px"><span style="color: #64748b;">Tipo:</span> <strong style="text-transform: uppercase;">${e(payload.tipo)}</strong></mj-text>
+              <mj-text padding-top="6px"><span style="color: #64748b;">Asunto:</span> <strong>${e(payload.asunto)}</strong></mj-text>
+              <mj-text padding-top="6px"><span style="color: #64748b;">Usuario ID:</span> <code>${e(payload.usuarioId)}</code></mj-text>
+              ${payload.servicioId ? `<mj-text padding-top="6px"><span style="color: #64748b;">Servicio ID:</span> <code>${e(payload.servicioId)}</code></mj-text>` : ''}
+            </mj-column>
+          </mj-section>
+
+          <mj-section background-color="#ffffff" padding="0 24px 20px 24px">
+            <mj-column background-color="#ffffff" border="1px solid #e2e8f0" border-radius="10px" padding="16px 18px">
+              <mj-text font-size="12px" font-weight="700" letter-spacing="1px" text-transform="uppercase" color="#64748b" padding-bottom="8px">
+                Descripción / Motivo
+              </mj-text>
+              <mj-text font-size="14px" color="#1e293b" line-height="22px">
+                ${e(payload.descripcion)}
+              </mj-text>
+            </mj-column>
+          </mj-section>
+
+          <mj-section background-color="#ffffff" padding="0 24px 24px 24px">
+            <mj-column>
+              <mj-button background-color="#0284c7" color="#ffffff" font-weight="600" font-size="14px" border-radius="8px" href="http://localhost:5173/pqrs" padding="0">
+                Ver en Panel Administrativo
+              </mj-button>
+            </mj-column>
+          </mj-section>
+
+          <mj-section background-color="#ffffff" padding="6px 24px 24px 24px" border-radius="0 0 12px 12px">
+            <mj-column>
+              <mj-text font-size="12px" color="#94a3b8">
+                Este es un mensaje automático generado tras la radicación de una PQRS en Lavacarti.
+              </mj-text>
+            </mj-column>
+          </mj-section>
+        </mj-body>
+      </mjml>
+    `;
+
+    try {
+      const { html, errors } = await mjml2html(mjmlString);
+      if (errors && errors.length > 0) {
+        this.logger.warn(`[MJML] Advertencias al compilar PQRS: ${JSON.stringify(errors)}`);
+      }
+      return this.enviarEmail({ to: this.adminEmail, from: this.fromEmail, subject, text, html });
+    } catch (err) {
+      this.logger.error(`Error generando plantilla de PQRS: ${(err as Error).message}`);
+      return false;
+    }
   }
 }
 

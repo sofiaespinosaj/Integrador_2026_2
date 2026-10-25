@@ -40,6 +40,25 @@ export class ServiciosQueryDto extends PaginaQueryDto {
   @IsOptional()
   @IsISO8601({}, { message: 'hasta debe ser una fecha ISO (YYYY-MM-DD)' })
   hasta?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  cliente?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  conductor?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(20)
+  placa?: string;
+
+  @IsOptional()
+  @IsISO8601({}, { message: 'fecha debe ser una fecha ISO (YYYY-MM-DD)' })
+  fecha?: string;
 }
 
 export class ConductoresQueryDto extends PaginaQueryDto {

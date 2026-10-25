@@ -79,9 +79,30 @@ export class AdminDashboardService {
     };
   }
 
-  async listarServicios(q: { estado?: string; desde?: string; hasta?: string; page?: number; limit?: number }) {
+  async listarServicios(q: {
+    estado?: string;
+    desde?: string;
+    hasta?: string;
+    page?: number;
+    limit?: number;
+    cliente?: string;
+    conductor?: string;
+    placa?: string;
+    fecha?: string;
+  }) {
     const { desde, hasta } = resolverRango(q.desde, q.hasta);
-    return this.repo.listarServicios({ estado: q.estado, desde, hasta }, normalizarPaginacion(q.page, q.limit));
+    return this.repo.listarServicios(
+      {
+        estado: q.estado,
+        desde,
+        hasta,
+        cliente: q.cliente,
+        conductor: q.conductor,
+        placa: q.placa,
+        fecha: q.fecha,
+      },
+      normalizarPaginacion(q.page, q.limit),
+    );
   }
 
   async detalleServicio(id: string) {

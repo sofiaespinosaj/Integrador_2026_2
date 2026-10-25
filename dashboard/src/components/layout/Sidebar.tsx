@@ -9,6 +9,7 @@ import {
   Warehouse,
   ShieldCheck,
   Sliders,
+  MessageSquareWarning,
 } from 'lucide-react';
 
 export const Sidebar: FC = () => {
@@ -68,6 +69,11 @@ export const Sidebar: FC = () => {
         <NavLink to="/lavaderos" className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}>
           <Warehouse size={18} />
           <span>Lavaderos Aliados</span>
+        </NavLink>
+
+        <NavLink to="/pqrs" className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}>
+          <MessageSquareWarning size={18} />
+          <span>Gestión de PQRS</span>
         </NavLink>
       </nav>
 
