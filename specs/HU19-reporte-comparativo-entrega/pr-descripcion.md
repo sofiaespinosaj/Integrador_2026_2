@@ -69,6 +69,7 @@ Quince avisos en [`avisos-equipo.md`](avisos-equipo.md). **Los envía Sofía; ni
 | `prueba-ejecutable-19b.sql` (tras D y E) | **ok, 32 claves, 0 omitidas, 0 fallos** (`ES426` incluido) |
 | `test:hu19` 19-A (antes de extenderlo) | 32/32 en seco · 55/55 · 61/61 con eliminación; limpieza en 0 |
 | `test:hu19` con 19-B | **35/35** en seco · **120/120** con eliminación (también tras la E) |
+| Cambios posteriores a esa corrida de `test:hu19` (alerta en el panel, autor y hora de la auditoría, limpieza de lint del script) | Cubiertos por pruebas unitarias; **repetir `npm run test:hu19 -- --confirmo --con-eliminacion` tras `npm run build` y `docker restart lavacarti-backend`** |
 | Integración de HU vecinas con A, B, B2 y C | `test:hu13` 62/62 · `test:hu15` 67/67 · `test:hu18` 56/56 · `test:hu33` 107/107 |
 | Prueba de punta a punta manual con IA (Sofía) | El cliente acepta el reporte y el conductor puede pasar a entregar el vehículo |
 | Pruebas manuales M-01 a M-15 | **Pendientes de Sofía (T44, T63)** |
