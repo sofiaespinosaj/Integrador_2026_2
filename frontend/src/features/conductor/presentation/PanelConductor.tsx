@@ -239,7 +239,7 @@ export function PanelConductor() {
         pendientes={conteoNoLeidas + noLeidasReporte}
         datosBancarios={datosBancarios}
         onPressLicencia={manejarPressLicencia}
-        onPressBancario={() => router.push('/datos-bancarios' as any)}
+        onPressBancario={() => (router.navigate ? router.navigate('/datos-bancarios' as any) : router.push('/datos-bancarios' as any))}
         onPressNotificaciones={() => router.push('/notificaciones' as Href)}
       />
 
@@ -253,7 +253,7 @@ export function PanelConductor() {
           {datosBancarios && (!datosBancarios.registrado || datosBancarios.estado_verificacion !== 'aprobado') ? (
             <Pressable
               style={styles.bannerBancario}
-              onPress={() => router.push('/datos-bancarios' as any)}
+              onPress={() => (router.navigate ? router.navigate('/datos-bancarios' as any) : router.push('/datos-bancarios' as any))}
               accessibilityRole="button"
               accessibilityLabel="Información bancaria"
             >
