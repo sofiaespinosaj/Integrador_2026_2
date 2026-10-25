@@ -144,7 +144,7 @@ export function PanelLavadero() {
           'Cuenta bancaria requerida',
           'Debes registrar la información bancaria y certificación del lavadero para poder activar el establecimiento y recibir pagos por nómina.',
           [
-            { text: 'Registrar ahora', onPress: () => router.push('/datos-bancarios' as any) },
+            { text: 'Registrar ahora', onPress: () => (router.navigate ? router.navigate('/datos-bancarios' as any) : router.push('/datos-bancarios' as any)) },
             { text: 'Cancelar', style: 'cancel' },
           ],
         );
@@ -167,7 +167,7 @@ export function PanelLavadero() {
           'Cuenta bancaria no aprobada',
           'Tus datos bancarios no han sido aprobados por la administración. Corrige la información para poder activar el establecimiento.',
           [
-            { text: 'Revisar datos', onPress: () => router.push('/datos-bancarios' as any) },
+            { text: 'Revisar datos', onPress: () => (router.navigate ? router.navigate('/datos-bancarios' as any) : router.push('/datos-bancarios' as any)) },
             { text: 'Cancelar', style: 'cancel' },
           ],
         );
@@ -301,7 +301,7 @@ export function PanelLavadero() {
                   return (
                     <Pressable
                       style={[styles.badgeEstado, badgeEstilo]}
-                      onPress={() => router.push('/datos-bancarios' as any)}
+                      onPress={() => (router.navigate ? router.navigate('/datos-bancarios' as any) : router.push('/datos-bancarios' as any))}
                       accessibilityRole="button"
                       accessibilityLabel="Estado de cuenta bancaria"
                     >
@@ -365,7 +365,7 @@ export function PanelLavadero() {
           {datosBancarios && (!datosBancarios.registrado || datosBancarios.estado_verificacion !== 'aprobado') ? (
             <Pressable
               style={styles.bannerBancario}
-              onPress={() => router.push('/datos-bancarios' as any)}
+              onPress={() => (router.navigate ? router.navigate('/datos-bancarios' as any) : router.push('/datos-bancarios' as any))}
               accessibilityRole="button"
               accessibilityLabel="Información bancaria"
             >

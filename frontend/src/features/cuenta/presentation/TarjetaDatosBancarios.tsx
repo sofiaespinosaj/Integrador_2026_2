@@ -156,7 +156,7 @@ export function TarjetaDatosBancarios({
 
               <Pressable
                 style={styles.botonSecundario}
-                onPress={() => router.push('/datos-bancarios' as any)}
+                onPress={() => (router.navigate ? router.navigate('/datos-bancarios' as any) : router.push('/datos-bancarios' as any))}
                 accessibilityRole="button"
                 accessibilityLabel="Actualizar datos bancarios"
               >
@@ -172,7 +172,7 @@ export function TarjetaDatosBancarios({
               </Text>
               <Pressable
                 style={styles.botonPrimario}
-                onPress={() => router.push('/datos-bancarios' as any)}
+                onPress={() => (router.navigate ? router.navigate('/datos-bancarios' as any) : router.push('/datos-bancarios' as any))}
                 accessibilityRole="button"
                 accessibilityLabel="Registrar cuenta bancaria"
               >
