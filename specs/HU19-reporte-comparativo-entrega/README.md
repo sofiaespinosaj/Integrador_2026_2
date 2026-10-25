@@ -2,7 +2,7 @@
 
 Rama `feature/HU19-reporte-comparativo-entrega` (bloques 19-A y 19-B en **un solo PR**). Proyecto Integrador II, Equipo 5 (empresa aliada Credilondon).
 
-**Estado (2026-10-24): código completo de 19-A y 19-B.** Falta, de Sofía: desplegar el backend y correr `test:hu19` (T61), ejecutar la migración E (T62, de última), las pruebas manuales M-01 a M-06 (T44) y M-07 a M-15 (T63, con la de GPS M-12 obligatoria) y enviar los avisos. Después, el punto de control T65 decide el merge. El PR **no está abierto**.
+**Estado (2026-10-24): código completo de 19-A y 19-B.** Hechos por Sofía: `test:hu19` 120/120 (T61) y las **seis migraciones ejecutadas**, E incluida (T62). Faltan: las pruebas manuales M-01 a M-06 (T44) y M-07 a M-15 (T63, con la de GPS M-12 obligatoria), `test:hu18` tras la E y enviar los avisos. Después, el punto de control T65 decide el merge. El PR **no está abierto**.
 
 Esta historia absorbe lo que antes era la HU20 de retorno y validación (la HU20 vigente es «Registro de Lavadero Aliado y Catálogo de Servicios»). Todo se nombra «HU19». El alcance termina en `vehiculo_entregado`; el cierre a `servicio_finalizado` es de HU22, tras el pago de HU21.
 
@@ -22,7 +22,7 @@ Con la inspección final cerrada y el servicio «en camino de regreso», el cond
 | Qué | Dónde |
 |---|---|
 | Base (A, B, B2, C) | `supabase/migrations/20261024*` — resultado en [`resultado-migraciones-19A.md`](resultado-migraciones-19A.md) |
-| Base 19-B (D, E) | `supabase/migrations/20261026*` — D ejecutada, **E pendiente (T62)**; resultado en [`resultado-migraciones-19B.md`](resultado-migraciones-19B.md) |
+| Base 19-B (D, E) | `supabase/migrations/20261026*` — D y E ejecutadas; resultado en [`resultado-migraciones-19B.md`](resultado-migraciones-19B.md) |
 | Backend | `backend/src/reportes-comparativo/` (11 rutas bajo `servicios/:id/reporte-comparativo`, barrido cada 30 s) |
 | App | `frontend/src/features/reporte-comparativo/`; conductor: `app/reporte-comparativo/[servicioId].tsx`; cliente: `app/(app)/servicios/[id]/reporte-final.tsx` |
 | Integración | `npm run test:hu19` — guía en [`guia-integracion.md`](guia-integracion.md) |

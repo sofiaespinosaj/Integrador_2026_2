@@ -29,7 +29,7 @@ Después, **el cliente** ve solo lo que el conductor confirmó (nunca IA, confia
 | 3 | `20261024000110_hu19_b2_porcentaje.sql` (B2) | `hu19_porcentaje`. | Ejecutada | No |
 | 4 | `20261024000200_hu19_c_anonimizar.sql` (C) | `anonimizar_cuenta` pone en NULL los comentarios de HU19 (guard md5 `3c000832…` → `fc42536a…`). | Ejecutada | **Sí** (HU33-A, HU15-D, HU19-C) |
 | 5 | `20261026000000_hu19_d_validacion_y_cobro.sql` (D) | Validación, resolución, señal de cobro, métricas, CHECK de `notificaciones.tipo`. | **Ejecutada 2026-10-24**; `D-verificar` ok, `prueba-ejecutable-19b` ok | `notificaciones` (aditivo) |
-| 6 | `20261026000100_hu19_e_candado_es426.sql` (E) | Bloque `ES426` en `cambiar_estado_servicio` (guard md5 HU18-C `3f92d5c3…` → `71d0e921…`; matriz de 86 filas intacta). | **PENDIENTE: se ejecuta de última (T62)**, tras desplegar el backend y pasar `test:hu19` | **Sí** (`cambiar_estado_servicio`) |
+| 6 | `20261026000100_hu19_e_candado_es426.sql` (E) | Bloque `ES426` en `cambiar_estado_servicio` (guard md5 HU18-C `3f92d5c3…` → `71d0e921…`; matriz de 86 filas intacta). | **Ejecutada 2026-10-24 (T62)**; `E-verificar` `todo_ok = true`, md5 `71d0e921…` | **Sí** (`cambiar_estado_servicio`) |
 | — | `20261024000150_hu19_a2_fk_diferibles.sql` (A2) | Contingencia, **no se ejecutó ni hace falta**. | — | — |
 
 Cada una trae `-verificar.sql` y reversa en `specs/HU19-reporte-comparativo-entrega/sql/`. **Nadie ejecuta reversas sin hablar con Sofía.** Antes de la E se repite `consultas/00-previas-solo-lectura.sql` por si otra HU cambió la función.
@@ -37,7 +37,7 @@ Cada una trae `-verificar.sql` y reversa en `specs/HU19-reporte-comparativo-entr
 ## Riesgos
 
 1. **Migración C (`anonimizar_cuenta`) y E (`cambiar_estado_servicio`) modifican funciones compartidas.** Mitigación: guard por md5, `-verificar.sql`, reversa lista y, con C aplicada, `test:hu15 --con-eliminacion` 67/67 y `test:hu33` 107/107. Tras la E se repiten `test:hu19` y `test:hu18`.
-2. **Orden de despliegue:** el backend debe estar desplegado **antes** de la E; si no, el candado de la base actuaría sin que el backend traduzca `ES426`.
+2. **Orden de despliegue (cumplido):** el backend se desplegó antes de la E; así el candado de la base no actúa sin que el backend traduzca `ES426`.
 3. **Archivos de otras historias tocados, con cambios mínimos:** `AppModule`, `.env.example`, `package.json`, `hu15-seguridad.mjs` (+ `.d.mts` y su prueba), `servicios.module.ts` (importa el módulo y suma una **tercera** precondición de transición), `mensajes-transicion.ts`, `supabase-motor-estados.gateway.ts` (traduce `ES426`), `app/_layout.tsx`, tarjeta y panel del conductor, `PantallaDetalleServicioConductor.tsx`, `servicios/[id]/index.tsx` y `reporte-inicial/domain/notificaciones.ts`. **Tres pruebas existentes se ajustaron** (composición exacta de las precondiciones de HU15 y HU18, y `accionesTarjeta.final.test.ts`). Ninguna inspección final (HU18) se edita: solo se importa el puerto `almacen-fotos` y una prueba de código lo vigila (CA-5, CA-25).
 4. **IA y datos reales:** hasta la respuesta escrita de Kavantic y los textos legales, la IA se usa solo con fotos de prueba y cuentas propias. La calibración (T18–T22) corre en paralelo y no bloquea el PR.
 5. **El administrador resuelve por API** (sin pantalla): documentado en el README; HU26 podría ofrecer la pantalla.
@@ -66,9 +66,9 @@ Quince avisos en [`avisos-equipo.md`](avisos-equipo.md). **Los envía Sofía; ni
 | Backend | 222 archivos, **4 920 pruebas**, `tsc` 0, lint 0 |
 | App | 144 archivos, **2 352 pruebas**, `tsc` 0, lint sin avisos |
 | `prueba-ejecutable.sql` (19-A) | **32/32** |
-| `prueba-ejecutable-19b.sql` (tras D, sin E) | **32 claves, 0 fallos**; las de `ES426` salen «omitidas» hasta la E |
+| `prueba-ejecutable-19b.sql` (tras D y E) | **ok, 32 claves, 0 omitidas, 0 fallos** (`ES426` incluido) |
 | `test:hu19` 19-A (antes de extenderlo) | 32/32 en seco · 55/55 · 61/61 con eliminación; limpieza en 0 |
-| `test:hu19` con 19-B | **Pendiente de Sofía (T61)** |
+| `test:hu19` con 19-B | **35/35** en seco · **120/120** con eliminación (también tras la E) |
 | Integración de HU vecinas con A, B, B2 y C | `test:hu13` 62/62 · `test:hu15` 67/67 · `test:hu18` 56/56 · `test:hu33` 107/107 |
 | Prueba de punta a punta manual con IA (Sofía) | El cliente acepta el reporte y el conductor puede pasar a entregar el vehículo |
 | Pruebas manuales M-01 a M-15 | **Pendientes de Sofía (T44, T63)** |

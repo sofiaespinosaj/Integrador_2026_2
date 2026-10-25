@@ -107,3 +107,14 @@ Con A, B, B2, C y D aplicadas, backend desplegado, IA del comparativo apagada y 
 | `npm run test:hu19 -- --confirmo --con-eliminacion` | **PASS 120/120**, 1 omitida (`ES426`); estado del servicio de prueba restaurado |
 
 Siguiente: T62 (migración E, de última) y repetir `test:hu19` y `test:hu18`.
+
+## T62 · Migración E ejecutada (👤 Sofía, 2026-10-24)
+
+| Comprobación | Resultado |
+|---|---|
+| Previas (solo lectura) | md5 `cambiar_estado_servicio` = `3f92d5c3a909d5547f0c92fdc49bd372` (HU18-C); `es426_en_uso` 0; 0 servicios en camino de regreso sin reporte |
+| `E-verificar.sql` | **`todo_ok = true`**; md5 `71d0e921a83cc5483a44b6212035aa7a`; matriz 86 filas, hash `b4ec1fd2…` igual al de HU18 |
+| `prueba-ejecutable.sql` | ok, 32/32 |
+| `prueba-ejecutable-19b.sql` | ok, 32 claves, **0 omitidas** (`ES426` pasa) |
+| `npm run test:hu19 -- --confirmo --con-eliminacion` | **PASS 120/120** |
+| `npm run test:hu18` | Pendiente de reportar |
