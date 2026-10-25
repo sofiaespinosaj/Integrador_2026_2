@@ -118,3 +118,7 @@ Siguiente: T62 (migración E, de última) y repetir `test:hu19` y `test:hu18`.
 | `prueba-ejecutable-19b.sql` | ok, 32 claves, **0 omitidas** (`ES426` pasa) |
 | `npm run test:hu19 -- --confirmo --con-eliminacion` | **PASS 120/120** |
 | `npm run test:hu18` | **PASS 56/56** (en seco 27/27); su paso «Entrega» espera ahora el 409 del candado de HU19 (aviso 6) |
+
+## Tras la auditoría de la rama (👤 Sofía, 2026-10-25)
+
+`npm run test:hu19 -- --confirmo --con-eliminacion`: **PASS 122/122** con el backend reconstruido (alerta en el panel de HU26, autor y hora de la auditoría y script sin avisos de lint). Los 2 casos más que antes son los de `corregidoPor` y `corregidoAt`... 
