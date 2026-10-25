@@ -15,7 +15,7 @@ Después, **el cliente** ve solo lo que el conductor confirmó (nunca IA, confia
 | Capa | Cambios |
 |---|---|
 | **Base** | Tablas `reportes_comparativos`, `comparativo_angulos`, `comparativo_diferencias` con triggers de inmutabilidad y SQLSTATE `H1901`–`H1910`; funciones `hu19_*` (`SECURITY DEFINER`, solo `service_role`): creación, auditoría, confirmación, `hu19_responder_reporte`, `hu19_resolver_desacuerdo`, `hu19_senal_cobro`, `hu19_metricas_servicio`; CHECK de `notificaciones.tipo` con 4 tipos nuevos; `anonimizar_cuenta` extendida; bloque `ES426` en `cambiar_estado_servicio`. |
-| **Backend** | Módulo `reportes-comparativo` (Clean Architecture): puerto `ComparadorEstadoVehiculo` (adaptador compatible con OpenAI y simulado); **11 rutas** bajo `servicios/:id/reporte-comparativo` (crear, leer, estado, auditar, confirmar, responder, resolver, URL de fotos); vistas por rol; avisos al conductor y al cliente; `SenalCobroHu19` exportada para HU21; precondición de entrega `PrecondicionReporteComparativoValidado`; barrido cada 30 s; límites por usuario (lectura 60, escritura 20, fotos 120 por minuto). |
+| **Backend** | Módulo `reportes-comparativo` (Clean Architecture): puerto `ComparadorEstadoVehiculo` (adaptador compatible con OpenAI y simulado); **11 rutas** bajo `servicios/:id/reporte-comparativo` (crear, leer, estado, auditar, confirmar, responder, resolver, URL de fotos); vistas por rol (el administrador ve además quién y cuándo auditó cada diferencia); avisos al conductor y al cliente; el desacuerdo del cliente aparece en la alerta «reporte escalado» del panel de HU26; `SenalCobroHu19` exportada para HU21; precondición de entrega `PrecondicionReporteComparativoValidado`; barrido cada 30 s; límites por usuario (lectura 60, escritura 20, fotos 120 por minuto). |
 | **App** | Conductor: pantalla `reporte-comparativo/[servicioId]` (ocupación por botón, sin bloquear los demás). Cliente: `servicios/[id]/reporte-final` y banner en el detalle. Botón de entrega del conductor con el reporte como requisito. La bandeja acepta los 4 avisos nuevos. |
 | **Pruebas** | Suites unitarias; `npm run test:hu19` (integración, IA apagada, 19-A y 19-B); `prueba-ejecutable.sql` (32 claves) y `prueba-ejecutable-19b.sql` (32 claves). |
 | **Documentos** | Specs, avisos, guías de integración y calibración, pruebas manuales M-01 a M-15 (con la de GPS obligatoria) y resultados de migraciones en `specs/HU19-reporte-comparativo-entrega/`. |
@@ -63,7 +63,7 @@ Quince avisos en [`avisos-equipo.md`](avisos-equipo.md). **Los envía Sofía; ni
 
 | Suite | Resultado |
 |---|---|
-| Backend | 225 archivos, **4 961 pruebas**, `tsc` 0, `oxlint` 0 errores y 0 advertencias |
+| Backend | 226 archivos, **4 967 pruebas**, `tsc` 0, `oxlint src/ test/` 0 errores y 0 advertencias; los scripts de HU19 y HU18 también en 0 |
 | App | 147 archivos, **2 365 pruebas**, `tsc` 0, `expo lint` sin avisos |
 | `prueba-ejecutable.sql` (19-A) | **32/32** |
 | `prueba-ejecutable-19b.sql` (tras D y E) | **ok, 32 claves, 0 omitidas, 0 fallos** (`ES426` incluido) |
