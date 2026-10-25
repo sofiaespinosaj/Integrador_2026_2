@@ -29,7 +29,8 @@
     "test:hu29": "node scripts/probar-flujo-hu29.mjs",
     "test:hu13": "node scripts/probar-flujo-hu13.mjs",
     "test:hu15": "node scripts/probar-flujo-hu15.mjs",
-    "test:hu18": "node scripts/probar-flujo-hu18.mjs"
+    "test:hu18": "node scripts/probar-flujo-hu18.mjs",
+    "test:hu19": "node scripts/probar-flujo-hu19.mjs"
   },
   "dependencies": {
     "@nestjs/common": "^12.0.1",

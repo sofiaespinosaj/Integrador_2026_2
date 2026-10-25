@@ -34,10 +34,10 @@ describe('accionesDeTarjeta · inspección final (en_camino_regreso)', () => {
     expect(a.principal).toMatchObject({ texto: TEXTO_REVISAR_Y_CERRAR_FINAL, destino: 'inspeccion_final' });
   });
 
-  it('final cerrada → sello «Inspección final completa», sin botón principal que prometa más', () => {
+  it('final cerrada → sello «Inspección final completa» y el principal abre el reporte comparativo (HU19)', () => {
     const a = accionesDeTarjeta('en_camino_regreso', null, null, ok({ cubiertos: 10, cerrada: true }));
     expect(a.sello).toBe('Inspección final completa');
-    expect(a.principal).toBeNull();
+    expect(a.principal).toMatchObject({ texto: 'Ver reporte comparativo', destino: 'reporte_comparativo', etiqueta: 'Ver reporte comparativo' });
     expect(a.secundaria).toMatchObject({ destino: 'detalle' });
   });
 

@@ -45,5 +45,6 @@ export const BANDERAS: string[];
 export function evaluarArgumentos(argv: string[]): { modo: string; confirmado: boolean; conEliminacion: boolean; seco: boolean };
 export const MD5_ANONIMIZAR_HU33: string;
 export const MD5_ANONIMIZAR_HU15: string;
+export const MD5_ANONIMIZAR_HU19: string;
 export function estadoDeMigracionD(md5: unknown): 'aplicada' | 'sin_aplicar' | 'desconocida';
 export function exigirMigracionD(md5: unknown): true;
