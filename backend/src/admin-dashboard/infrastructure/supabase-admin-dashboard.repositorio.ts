@@ -444,10 +444,14 @@ export class SupabaseAdminDashboardRepositorio extends AdminDashboardRepositorio
   }
 
   async actualizarEstadoConductor(id: string, estado: string): Promise<ConductorListado | null> {
-    const disponibilidad = estado === 'verificado' || estado === 'aprobado' ? 'disponible' : 'inactivo';
+    const payload =
+      estado === 'rechazado' || estado === 'suspendido'
+        ? { estado_verificacion: estado, estado_disponibilidad: 'inactivo' }
+        : { estado_verificacion: estado };
+
     const { data, error } = await this.db
       .from('conductores')
-      .update({ estado_verificacion: estado, estado_disponibilidad: disponibilidad })
+      .update(payload)
       .eq('id', id)
       .select(SupabaseAdminDashboardRepositorio.COLUMNAS_CONDUCTOR)
       .maybeSingle();

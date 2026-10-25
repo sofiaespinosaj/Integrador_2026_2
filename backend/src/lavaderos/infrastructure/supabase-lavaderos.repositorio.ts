@@ -88,6 +88,23 @@ export class SupabaseLavaderosRepositorio extends LavaderosRepositorio {
     return this.mapearFilaALavadero(data);
   }
 
+  async obtenerPropietario(id: string, token: string): Promise<{ usuarioId: string } | null> {
+    const userClient = this.createAuthClient(token);
+    const { data, error } = await userClient
+      .from('lavaderos')
+      .select('usuario_id')
+      .eq('id', id)
+      .maybeSingle();
+
+    if (error) {
+      this.logger.error(`Error consultando propietario del lavadero ${id}: ${error.message}`);
+      throw new InternalServerErrorException('Error al consultar propietario del lavadero.');
+    }
+
+    if (!data || !data.usuario_id) return null;
+    return { usuarioId: data.usuario_id };
+  }
+
   async listarTiposPorLavadero(lavaderoId: string, token: string): Promise<TipoLavadoEstablecimiento[]> {
     const userClient = this.createAuthClient(token);
     const { data, error } = await userClient

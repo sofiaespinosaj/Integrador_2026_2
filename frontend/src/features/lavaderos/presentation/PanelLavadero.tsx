@@ -1,9 +1,11 @@
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import { useRouter } from 'expo-router';
-import { useCallback, useEffect, useState } from 'react';
+import { useRouter, useFocusEffect } from 'expo-router';
+import { useCallback, useState, useEffect } from 'react';
 import {
   ActivityIndicator,
+  Alert,
   Image,
+  Pressable,
   RefreshControl,
   ScrollView,
   StyleSheet,
@@ -15,6 +17,9 @@ import { Aviso } from '@/core/ui/Aviso';
 import { Boton } from '@/core/ui/Boton';
 import { colores, radio, tipografia } from '@/core/ui/tema';
 import { useAuth } from '@/features/auth/application/AuthContext';
+import { getMisDatosBancarios } from '@/features/cuenta/infrastructure/datosBancariosApi';
+import { abrirCanalDatosBancarios } from '@/features/cuenta/infrastructure/canalDatosBancarios';
+import type { DatosBancariosRespuesta } from '@/features/cuenta/domain/datosBancarios';
 import type { LavaderoSalida, TipoLavadoLavadero } from '../domain/lavadero';
 import {
   actualizarEstadoLavadero,
@@ -27,20 +32,31 @@ import { mensajeDeError } from '@/core/api/client';
 
 export function PanelLavadero() {
   const router = useRouter();
-  const { logout } = useAuth();
+  const { user, logout } = useAuth();
 
   const [lavadero, setLavadero] = useState<LavaderoSalida | null>(null);
   const [servicios, setServicios] = useState<TipoLavadoLavadero[]>([]);
+  const [datosBancarios, setDatosBancarios] = useState<DatosBancariosRespuesta | null>(null);
   const [cargando, setCargando] = useState(true);
   const [refrescando, setRefrescando] = useState(false);
   const [cambiandoEstado, setCambiandoEstado] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [errorBancarios, setErrorBancarios] = useState(false);
   const [saliendo, setSaliendo] = useState(false);
 
   const cargarDatos = useCallback(async () => {
     try {
+      let bancarios: DatosBancariosRespuesta | null = null;
+      try {
+        setErrorBancarios(false);
+        bancarios = await getMisDatosBancarios();
+      } catch {
+        setErrorBancarios(true);
+      }
+
       const miLavadero = await getMiLavadero();
       setLavadero(miLavadero);
+      setDatosBancarios(bancarios);
       if (miLavadero) {
         const misServicios = await getTiposLavadoPorLavadero(miLavadero.id);
         setServicios(misServicios);
@@ -53,30 +69,35 @@ export function PanelLavadero() {
     }
   }, []);
 
+  useFocusEffect(
+    useCallback(() => {
+      void cargarDatos();
+    }, [cargarDatos])
+  );
+
+  // Escuchar en tiempo real cambios de aprobación/estado en datos_bancarios (HU40)
   useEffect(() => {
-    let vigente = true;
-    getMiLavadero()
-      .then(async (miLavadero) => {
-        if (!vigente) return;
-        setLavadero(miLavadero);
-        if (miLavadero) {
-          const misServicios = await getTiposLavadoPorLavadero(miLavadero.id);
-          if (vigente) setServicios(misServicios);
-        }
-      })
-      .catch((e: unknown) => {
-        if (vigente) setError(mensajeDeError(e));
-      })
-      .finally(() => {
-        if (vigente) {
-          setCargando(false);
-          setRefrescando(false);
-        }
-      });
+    if (!user?.id) return;
+    let activo = true;
+    let canalRef: { cerrar: () => void } | null = null;
+
+    abrirCanalDatosBancarios(user.id, () => {
+      if (activo) {
+        void cargarDatos();
+      }
+    }).then((canal) => {
+      if (activo) {
+        canalRef = canal;
+      } else {
+        canal.cerrar();
+      }
+    });
+
     return () => {
-      vigente = false;
+      activo = false;
+      canalRef?.cerrar();
     };
-  }, []);
+  }, [user?.id, cargarDatos]);
 
   const onRefresh = () => {
     setError(null);
@@ -91,6 +112,68 @@ export function PanelLavadero() {
 
     const nuevoEstado = lavadero.estado === 'activo' ? 'inactivo' : 'activo';
     const nuevaVisibilidad = nuevoEstado === 'activo';
+
+    if (nuevoEstado === 'activo') {
+      const tieneServiciosActivos = servicios.some((s) => s.activo !== false);
+      if (!tieneServiciosActivos) {
+        setCambiandoEstado(false);
+        Alert.alert(
+          'Catálogo sin servicios',
+          'Debes configurar al menos un servicio activo en tu catálogo antes de activar tu lavadero en la app.',
+          [
+            { text: 'Configurar servicios', onPress: irAConfigurarServicios },
+            { text: 'Cancelar', style: 'cancel' },
+          ],
+        );
+        return;
+      }
+
+      if (errorBancarios) {
+        setCambiandoEstado(false);
+        Alert.alert(
+          'Error de verificación bancaria',
+          'No pudimos verificar la información bancaria del establecimiento debido a un problema de conexión. Revisa tu red e intenta de nuevo.',
+          [{ text: 'Entendido', style: 'default' }],
+        );
+        return;
+      }
+
+      if (!datosBancarios || !datosBancarios.registrado || datosBancarios.estado_verificacion === 'sin_registrar') {
+        setCambiandoEstado(false);
+        Alert.alert(
+          'Cuenta bancaria requerida',
+          'Debes registrar la información bancaria y certificación del lavadero para poder activar el establecimiento y recibir pagos por nómina.',
+          [
+            { text: 'Registrar ahora', onPress: () => router.push('/datos-bancarios' as any) },
+            { text: 'Cancelar', style: 'cancel' },
+          ],
+        );
+        return;
+      }
+
+      if (datosBancarios.estado_verificacion === 'pendiente') {
+        setCambiandoEstado(false);
+        Alert.alert(
+          'Cuenta bancaria en revisión',
+          'Tus datos bancarios y certificación están en proceso de verificación por la administración. Podrás activar el establecimiento una vez sean aprobados.',
+          [{ text: 'Entendido', style: 'default' }],
+        );
+        return;
+      }
+
+      if (datosBancarios.estado_verificacion !== 'aprobado') {
+        setCambiandoEstado(false);
+        Alert.alert(
+          'Cuenta bancaria no aprobada',
+          'Tus datos bancarios no han sido aprobados por la administración. Corrige la información para poder activar el establecimiento.',
+          [
+            { text: 'Revisar datos', onPress: () => router.push('/datos-bancarios' as any) },
+            { text: 'Cancelar', style: 'cancel' },
+          ],
+        );
+        return;
+      }
+    }
 
     try {
       const actualizado = await actualizarEstadoLavadero(lavadero.id, {
@@ -142,6 +225,7 @@ export function PanelLavadero() {
     >
       {error ? <Aviso tipo="error" texto={error} /> : null}
 
+
       {!lavadero ? (
         <View style={styles.tarjetaAlerta}>
           <View style={styles.iconoAlerta}>
@@ -166,6 +250,9 @@ export function PanelLavadero() {
                 <Text style={styles.nombreLavadero} numberOfLines={1}>
                   {lavadero.nombre}
                 </Text>
+              </View>
+
+              <View style={styles.filaBadgesLavadero}>
                 <View
                   style={[
                     styles.badgeEstado,
@@ -186,6 +273,49 @@ export function PanelLavadero() {
                     {lavadero.estado === 'activo' ? 'Activo en catálogo' : 'Inactivo · Oculto'}
                   </Text>
                 </View>
+
+                {datosBancarios !== null ? (() => {
+                  const esAprobado = datosBancarios?.registrado && datosBancarios.estado_verificacion === 'aprobado';
+                  const esPendiente = datosBancarios?.registrado && datosBancarios.estado_verificacion === 'pendiente';
+
+                  let badgeEstilo = styles.badgeInactivo;
+                  let textoEstilo = styles.badgeTextoInactivo;
+                  let icono: 'bank-check' | 'bank-outline' | 'clock-outline' = 'bank-outline';
+                  let colorIcono = '#92400E';
+                  let texto = 'Cuenta pendiente';
+
+                  if (esAprobado) {
+                    badgeEstilo = styles.badgeActivo;
+                    textoEstilo = styles.badgeTextoActivo;
+                    icono = 'bank-check';
+                    colorIcono = '#03543F';
+                    texto = 'Cuenta aprobada';
+                  } else if (esPendiente) {
+                    badgeEstilo = styles.badgeInactivo;
+                    textoEstilo = styles.badgeTextoInactivo;
+                    icono = 'clock-outline';
+                    colorIcono = '#92400E';
+                    texto = 'Cuenta en revisión';
+                  }
+
+                  return (
+                    <Pressable
+                      style={[styles.badgeEstado, badgeEstilo]}
+                      onPress={() => router.push('/datos-bancarios' as any)}
+                      accessibilityRole="button"
+                      accessibilityLabel="Estado de cuenta bancaria"
+                    >
+                      <MaterialCommunityIcons
+                        name={icono}
+                        size={14}
+                        color={colorIcono}
+                      />
+                      <Text style={[styles.badgeTexto, textoEstilo]}>
+                        {texto}
+                      </Text>
+                    </Pressable>
+                  );
+                })() : null}
               </View>
 
               {lavadero.nit ? (
@@ -230,6 +360,41 @@ export function PanelLavadero() {
               </View>
             </View>
           </View>
+
+          {/* Banner de datos bancarios pendientes de aprobación o registro (HU40) */}
+          {datosBancarios && (!datosBancarios.registrado || datosBancarios.estado_verificacion !== 'aprobado') ? (
+            <Pressable
+              style={styles.bannerBancario}
+              onPress={() => router.push('/datos-bancarios' as any)}
+              accessibilityRole="button"
+              accessibilityLabel="Información bancaria"
+            >
+              <View style={styles.bannerBancarioIcono}>
+                <MaterialCommunityIcons
+                  name={!datosBancarios.registrado || datosBancarios.estado_verificacion === 'sin_registrar' ? 'bank-outline' : 'clock-outline'}
+                  size={24}
+                  color="#D97706"
+                />
+              </View>
+              <View style={styles.bannerBancarioTexto}>
+                <Text style={styles.bannerBancarioTitulo}>
+                  {!datosBancarios.registrado || datosBancarios.estado_verificacion === 'sin_registrar'
+                    ? 'Información bancaria requerida'
+                    : 'Cuenta bancaria en revisión'}
+                </Text>
+                <Text style={styles.bannerBancarioDesc}>
+                  {!datosBancarios.registrado || datosBancarios.estado_verificacion === 'sin_registrar'
+                    ? 'Registra los datos bancarios y certificación para activar el local y recibir pagos de nómina.'
+                    : 'Tus datos y certificación están siendo revisados por el administrador. Podrás activar el local cuando sean aprobados.'}
+                </Text>
+              </View>
+              <MaterialCommunityIcons
+                name="chevron-right"
+                size={24}
+                color="#D97706"
+              />
+            </Pressable>
+          ) : null}
 
           {/* Sección de Catálogo de Servicios */}
           <View style={styles.seccionServicios}>
@@ -371,6 +536,13 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
     marginBottom: 6,
+  },
+  filaBadgesLavadero: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 8,
+    marginBottom: 10,
   },
   nombreLavadero: {
     ...tipografia.seccion,
@@ -517,5 +689,43 @@ const styles = StyleSheet.create({
   bloqueLogout: {
     marginTop: 10,
     marginBottom: 20,
+  },
+  bannerBancario: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#FFFBEB',
+    borderWidth: 1,
+    borderColor: '#FDE68A',
+    borderRadius: 16,
+    padding: 14,
+    marginBottom: 16,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.05,
+    shadowRadius: 3,
+    elevation: 2,
+  },
+  bannerBancarioIcono: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: '#FEF3C7',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 12,
+  },
+  bannerBancarioTexto: {
+    flex: 1,
+  },
+  bannerBancarioTitulo: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#92400E',
+  },
+  bannerBancarioDesc: {
+    fontSize: 12,
+    color: '#B45309',
+    marginTop: 2,
+    lineHeight: 16,
   },
 });

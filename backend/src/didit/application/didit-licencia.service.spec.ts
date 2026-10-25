@@ -835,7 +835,7 @@ describe('DiditLicenciaService', () => {
     });
 
     it('debe actualizar a disponible si el conductor tiene estado_verificacion "verificado"', async () => {
-      const mockQuery = {
+      const mockQueryConductor = {
         select: vi.fn().mockReturnThis(),
         eq: vi.fn().mockReturnThis(),
         maybeSingle: vi.fn().mockResolvedValue({
@@ -852,7 +852,23 @@ describe('DiditLicenciaService', () => {
         }),
       };
 
-      vi.spyOn((service as any).admin, 'from').mockReturnValue(mockQuery as any);
+      const mockQueryBancario = {
+        select: vi.fn().mockReturnThis(),
+        eq: vi.fn().mockReturnThis(),
+        maybeSingle: vi.fn().mockResolvedValue({
+          data: {
+            id: 'banco-1',
+            estado_verificacion: 'aprobado',
+            certificacion_bancaria_path: 'certificaciones/cert.pdf',
+          },
+          error: null,
+        }),
+      };
+
+      vi.spyOn((service as any).admin, 'from').mockImplementation((table: any) => {
+        if (table === 'datos_bancarios') return mockQueryBancario as any;
+        return mockQueryConductor as any;
+      });
 
       const res = await service.actualizarDisponibilidad(mockConductorUser, true);
       expect(res.success).toBe(true);
@@ -860,7 +876,7 @@ describe('DiditLicenciaService', () => {
     });
 
     it('debe actualizar a disponible si el conductor tiene licencia aprobada', async () => {
-      const mockQuery = {
+      const mockQueryConductor = {
         select: vi.fn().mockReturnThis(),
         eq: vi.fn().mockReturnThis(),
         maybeSingle: vi.fn().mockResolvedValue({
@@ -877,11 +893,65 @@ describe('DiditLicenciaService', () => {
         }),
       };
 
-      vi.spyOn((service as any).admin, 'from').mockReturnValue(mockQuery as any);
+      const mockQueryBancario = {
+        select: vi.fn().mockReturnThis(),
+        eq: vi.fn().mockReturnThis(),
+        maybeSingle: vi.fn().mockResolvedValue({
+          data: {
+            id: 'banco-1',
+            estado_verificacion: 'aprobado',
+            certificacion_bancaria_path: 'certificaciones/cert.pdf',
+          },
+          error: null,
+        }),
+      };
+
+      vi.spyOn((service as any).admin, 'from').mockImplementation((table: any) => {
+        if (table === 'datos_bancarios') return mockQueryBancario as any;
+        return mockQueryConductor as any;
+      });
 
       const res = await service.actualizarDisponibilidad(mockConductorUser, true);
       expect(res.success).toBe(true);
       expect(res.estado_disponibilidad).toBe('disponible');
+    });
+
+    it('debe lanzar ForbiddenException si los datos bancarios están pendientes de aprobación', async () => {
+      const mockQueryConductor = {
+        select: vi.fn().mockReturnThis(),
+        eq: vi.fn().mockReturnThis(),
+        maybeSingle: vi.fn().mockResolvedValue({
+          data: {
+            id: 'cond-1',
+            user_id: mockConductorUser.id,
+            estado_verificacion: 'aprobado',
+            estado_disponibilidad: 'inactivo',
+          },
+          error: null,
+        }),
+      };
+
+      const mockQueryBancario = {
+        select: vi.fn().mockReturnThis(),
+        eq: vi.fn().mockReturnThis(),
+        maybeSingle: vi.fn().mockResolvedValue({
+          data: {
+            id: 'banco-1',
+            estado_verificacion: 'pendiente',
+            certificacion_bancaria_path: 'certificaciones/cert.pdf',
+          },
+          error: null,
+        }),
+      };
+
+      vi.spyOn((service as any).admin, 'from').mockImplementation((table: any) => {
+        if (table === 'datos_bancarios') return mockQueryBancario as any;
+        return mockQueryConductor as any;
+      });
+
+      await expect(service.actualizarDisponibilidad(mockConductorUser, true)).rejects.toThrow(
+        'tus datos bancarios están pendientes de aprobación por el administrador',
+      );
     });
 
     it('debe permitir pausar disponibilidad a inactivo si no tiene servicios activos', async () => {

@@ -1,4 +1,4 @@
-const REQUIRED = [
+const REQUIRED_BASE = [
   'SUPABASE_URL',
   'SUPABASE_PUBLISHABLE_KEY',
   'SUPABASE_SERVICE_ROLE_KEY',
@@ -6,7 +6,12 @@ const REQUIRED = [
 
 // La API no arranca si falta alguna variable obligatoria.
 export function validateEnv(config: Record<string, unknown>) {
-  const missing = REQUIRED.filter(
+  const isTest = config.NODE_ENV === 'test' || process.env.NODE_ENV === 'test';
+  const required = isTest
+    ? REQUIRED_BASE
+    : ([...REQUIRED_BASE, 'BANCARIO_ENCRYPTION_KEY'] as const);
+
+  const missing = required.filter(
     (name) => typeof config[name] !== 'string' || config[name] === '',
   );
   if (missing.length > 0) {
