@@ -27,9 +27,9 @@ describe('PqrsPage Component', () => {
       updated_at: '2026-10-24T10:00:00Z',
       usuario: {
         id: 'usr-1',
-        nombre: 'Sofia',
-        apellido: 'Espinosa',
-        email: 'sofia@ejemplo.com',
+        nombre: 'Pepito',
+        apellido: 'Perez',
+        email: 'pepito@ejemplo.com',
         rol: 'cliente',
       },
       servicio: {
@@ -83,7 +83,7 @@ describe('PqrsPage Component', () => {
       expect(screen.getByText('Consulta sobre factura electrónica')).toBeInTheDocument();
       expect(screen.getByText('#5001')).toBeInTheDocument();
       expect(screen.getByText('#5002')).toBeInTheDocument();
-      expect(screen.getByText('Sofia Espinosa')).toBeInTheDocument();
+      expect(screen.getByText('Pepito Perez')).toBeInTheDocument();
       expect(screen.getByText('Carlos Mendoza')).toBeInTheDocument();
     });
   });

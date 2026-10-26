@@ -708,6 +708,10 @@ export class TwilioNotificationService {
    * HU30 – Notifica al usuario cuando el administrador actualiza el estado o emite una respuesta oficial a su PQRS.
    */
   async notificarActualizacionPqrsAlUsuario(payload: NotificacionActualizacionPqrsPayload): Promise<boolean> {
+    if (!payload.destinatarioEmail) {
+      this.logger.warn('[HU30] El usuario no tiene email registrado; no se envía la actualización de PQRS.');
+      return false;
+    }
     const e = escaparHtml;
     const mapaEstados: Record<string, string> = {
       abierto: 'Radicada',

@@ -15,7 +15,7 @@ describe('HU30: Pantallas de PQRS (Frontend Móvil)', () => {
     it('emplea FondoLavado con encabezado fijo y acción de volver', () => {
       expect(codigo).toContain('<FondoLavado');
       expect(codigo).toContain('encabezadoFijo');
-      expect(codigo).toContain("onVolver={() => router.replace('/(app)/perfil')}");
+      expect(codigo).toMatch(/onVolver=\{\(\)\s*=>\s*router\.replace\('\/\(app\)\/perfil'/);
     });
 
     it('obtiene las solicitudes del usuario delegando a pqrsApi.misPqrs', () => {
@@ -24,8 +24,8 @@ describe('HU30: Pantallas de PQRS (Frontend Móvil)', () => {
     });
 
     it('permite navegación a radicación (/pqrs/nueva) y al detalle (/pqrs/[id])', () => {
-      expect(codigo).toContain("router.push('/pqrs/nueva')");
-      expect(codigo).toMatch(/router\.push\(`\/pqrs\/\$\{item\.id\}`\)/);
+      expect(codigo).toMatch(/router\.push\('\/pqrs\/nueva'/);
+      expect(codigo).toMatch(/router\.push\(`\/pqrs\/\$\{item\.id\}`/);
     });
 
     it('implementa filtros por estado (todas, pendientes, resueltas) y pull-to-refresh', () => {

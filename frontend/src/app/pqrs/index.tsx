@@ -8,7 +8,7 @@ import {
   Text,
   View,
 } from 'react-native';
-import { useRouter, useFocusEffect } from 'expo-router';
+import { useRouter, useFocusEffect, type Href } from 'expo-router';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { FondoLavado } from '@/core/ui/FondoLavado';
 import { colores } from '@/core/ui/tema';
@@ -70,13 +70,13 @@ export default function MisPqrsScreen() {
     <FondoLavado
       titulo="Mis PQRS"
       subtitulo="Peticiones, Quejas, Reclamos y Sugerencias"
-      onVolver={() => router.replace('/(app)/perfil')}
+      onVolver={() => router.replace('/(app)/perfil' as Href)}
       encabezadoFijo
     >
       {/* Botón para radicar nueva */}
       <Pressable
         style={styles.botonNuevo}
-        onPress={() => router.push('/pqrs/nueva')}
+        onPress={() => router.push('/pqrs/nueva' as Href)}
         accessibilityRole="button"
         accessibilityLabel="Radicar nueva PQRS"
       >
@@ -142,7 +142,7 @@ export default function MisPqrsScreen() {
           </Text>
           <Pressable
             style={styles.botonVacioNuevo}
-            onPress={() => router.push('/pqrs/nueva')}
+            onPress={() => router.push('/pqrs/nueva' as Href)}
             accessibilityRole="button"
             accessibilityLabel="Radicar solicitud de PQRS ahora"
           >
@@ -167,7 +167,7 @@ export default function MisPqrsScreen() {
             return (
               <Pressable
                 style={styles.tarjetaPqrs}
-                onPress={() => router.push(`/pqrs/${item.id}`)}
+                onPress={() => router.push(`/pqrs/${item.id}` as Href)}
                 accessibilityRole="button"
                 accessibilityLabel={`Ver radicado ${item.radicado}`}
               >

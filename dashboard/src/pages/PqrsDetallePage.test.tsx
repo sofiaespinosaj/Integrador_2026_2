@@ -27,9 +27,9 @@ describe('PqrsDetallePage Component', () => {
     updated_at: '2026-10-24T10:00:00Z',
     usuario: {
       id: 'usr-1',
-      nombre: 'Sofia',
-      apellido: 'Espinosa',
-      email: 'sofia@ejemplo.com',
+      nombre: 'Cliente',
+      apellido: 'Ejemplo',
+      email: 'cliente@ejemplo.com',
       telefono: '3001234567',
       rol: 'cliente',
     },
@@ -70,8 +70,8 @@ describe('PqrsDetallePage Component', () => {
 
     expect(screen.getByText('Vehículo entregado sucio')).toBeInTheDocument();
     expect(screen.getByText('El lavado no cubrió las llantas adecuadamente.')).toBeInTheDocument();
-    expect(screen.getByText('Sofia Espinosa')).toBeInTheDocument();
-    expect(screen.getByText('sofia@ejemplo.com')).toBeInTheDocument();
+    expect(screen.getByText('Cliente Ejemplo')).toBeInTheDocument();
+    expect(screen.getByText('cliente@ejemplo.com')).toBeInTheDocument();
     expect(screen.getByText(/Servicio ID: srv-1/i)).toBeInTheDocument();
     expect(screen.getByText(/servicio_finalizado/i)).toBeInTheDocument();
   });
@@ -135,8 +135,8 @@ describe('PqrsDetallePage Component', () => {
 
     expect(await screen.findByText('Cambios guardados exitosamente.')).toBeInTheDocument();
     // Confirma que los datos del solicitante y servicio no se pierden
-    expect(screen.getByText('Sofia Espinosa')).toBeInTheDocument();
-    expect(screen.getByText('sofia@ejemplo.com')).toBeInTheDocument();
+    expect(screen.getByText('Cliente Ejemplo')).toBeInTheDocument();
+    expect(screen.getByText('cliente@ejemplo.com')).toBeInTheDocument();
   });
 
   it('muestra estado de error si la carga falla', async () => {

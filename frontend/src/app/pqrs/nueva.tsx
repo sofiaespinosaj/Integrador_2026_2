@@ -8,7 +8,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useRouter, type Href } from 'expo-router';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { FondoLavado } from '@/core/ui/FondoLavado';
 import { Boton } from '@/core/ui/Boton';
@@ -101,7 +101,7 @@ export default function NuevaPqrsScreen() {
     if (router.canGoBack()) {
       router.back();
     } else {
-      router.replace('/pqrs');
+      router.replace('/pqrs' as Href);
     }
   };
 

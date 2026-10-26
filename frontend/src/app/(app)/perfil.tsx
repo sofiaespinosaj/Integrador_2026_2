@@ -1,4 +1,4 @@
-import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { router, useFocusEffect, useLocalSearchParams, type Href } from 'expo-router';
 import { useCallback, useEffect, useState, type ComponentProps } from 'react';
 import {
   ActivityIndicator,
@@ -990,7 +990,7 @@ export default function PerfilScreen() {
         <View style={[styles.desplegableContenedor, styles.desplegableEspacio]}>
           <Pressable
             style={styles.desplegableEncabezado}
-            onPress={() => router.push('/pqrs')}
+            onPress={() => router.push('/pqrs' as Href)}
             accessibilityRole="button"
             accessibilityLabel="Ir a PQRS y Soporte"
           >
