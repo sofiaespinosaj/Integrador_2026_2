@@ -41,7 +41,7 @@ import { validateEnv } from './config/env.validation.js';
     // Límites por IP (RNF-05). Solo aplican en las rutas con @UseGuards(ThrottlerGuard) (D-9).
     ThrottlerModule.forRoot({
       throttlers: [
-        { ttl: 60_000, limit: 60 },
+        { name: 'pqrs_radicar', ttl: 60_000, limit: 30 },
         { name: 'login', ttl: 15 * 60_000, limit: 5 },
         { name: 'registro', ttl: 60 * 60_000, limit: 10 },
         { name: 'didit_session', ttl: 15 * 60_000, limit: 5 },

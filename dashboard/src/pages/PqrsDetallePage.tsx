@@ -29,6 +29,7 @@ export const PqrsDetallePage: FC = () => {
   const [respuestaAdmin, setRespuestaAdmin] = useState<string>('');
   const [guardando, setGuardando] = useState<boolean>(false);
   const [mensajeExito, setMensajeExito] = useState<string | null>(null);
+  const [errorAccion, setErrorAccion] = useState<string | null>(null);
 
   useEffect(() => {
     if (!id) return;
@@ -51,6 +52,7 @@ export const PqrsDetallePage: FC = () => {
     try {
       setGuardando(true);
       setMensajeExito(null);
+      setErrorAccion(null);
 
       const payload: { estado?: EstadoPqrs; respuesta_admin?: string } = {};
 
@@ -67,12 +69,21 @@ export const PqrsDetallePage: FC = () => {
       }
 
       const actualizada = await adminApi.actualizarPqrs(id, payload);
-      setPqrs(actualizada);
+      setPqrs((prev) =>
+        prev
+          ? {
+              ...prev,
+              ...actualizada,
+              usuario: actualizada.usuario ?? prev.usuario,
+              servicio: actualizada.servicio ?? prev.servicio,
+            }
+          : actualizada,
+      );
       setNuevoEstado(actualizada.estado);
       setMensajeExito('Cambios guardados exitosamente.');
       setTimeout(() => setMensajeExito(null), 4000);
     } catch (e: any) {
-      alert(e?.message || 'Error al guardar los cambios.');
+      setErrorAccion(e?.message || 'Error al guardar los cambios.');
     } finally {
       setGuardando(false);
     }
@@ -134,6 +145,25 @@ export const PqrsDetallePage: FC = () => {
           </div>
         </div>
       </div>
+
+      {errorAccion && (
+        <div
+          style={{
+            backgroundColor: '#fef2f2',
+            color: '#dc2626',
+            border: '1px solid #fecaca',
+            padding: '12px 16px',
+            borderRadius: '10px',
+            marginBottom: '20px',
+            display: 'flex',
+            alignItems: 'center',
+            gap: '8px',
+            fontWeight: 600,
+          }}
+        >
+          <AlertTriangle size={18} /> {errorAccion}
+        </div>
+      )}
 
       {mensajeExito && (
         <div

@@ -26,14 +26,33 @@ describe('PqrsService', () => {
     listarServiciosAsociables: vi.fn(async () => []),
     adminListar: vi.fn(async () => ({ items: [], total: 0 })),
     adminObtenerDetalle: vi.fn(async () => ({ ...mockPqrs, usuario: null, servicio: null } as PqrsDetalleAdmin)),
-    adminActualizar: vi.fn(async () => ({ ...mockPqrs, estado: 'resuelto' as const })),
+    adminActualizar: vi.fn(
+      async () =>
+        ({
+          ...mockPqrs,
+          estado: 'resuelto' as const,
+          respuesta_admin: 'Respuesta oficial',
+          usuario: {
+            id: 'user-789',
+            nombre: 'Carlos',
+            apellido: 'Pérez',
+            email: 'carlos@ejemplo.com',
+          },
+        }) as PqrsDetalleAdmin,
+    ),
+    obtenerContextoNotificacion: vi.fn(async () => ({
+      solicitanteNombre: 'Carlos Pérez (Cliente)',
+      solicitanteEmail: 'carlos@ejemplo.com',
+      servicioResumen: 'Lavado General • Placa: ABC123 (finalizado)',
+    })),
   } as unknown as SupabasePqrsRepositorio;
 
   const mockNotificaciones = {
     notificarNuevaPqrsAlAdmin: vi.fn(async () => true),
+    notificarActualizacionPqrsAlUsuario: vi.fn(async () => true),
   } as unknown as TwilioNotificationService;
 
-  it('crear radica la PQRS y dispara la notificación asíncrona al administrador', async () => {
+  it('crear radica la PQRS y dispara la notificación asíncrona al administrador con datos legibles', async () => {
     const service = new PqrsService(mockRepo, mockNotificaciones);
     const dto = {
       tipo: 'reclamo' as const,
@@ -45,14 +64,20 @@ describe('PqrsService', () => {
     const resultado = await service.crear('user-789', dto);
 
     expect(mockRepo.crear).toHaveBeenCalledWith('user-789', dto);
-    expect(mockNotificaciones.notificarNuevaPqrsAlAdmin).toHaveBeenCalledWith({
-      radicado: 3003,
-      tipo: 'reclamo',
-      asunto: 'Cobro duplicado',
-      descripcion: 'Se cobró dos veces la tarifa.',
-      usuarioId: 'user-789',
-      servicioId: 'serv-001',
+    expect(mockRepo.obtenerContextoNotificacion).toHaveBeenCalledWith('user-789', 'serv-001');
+
+    await vi.waitFor(() => {
+      expect(mockNotificaciones.notificarNuevaPqrsAlAdmin).toHaveBeenCalledWith({
+        radicado: 3003,
+        tipo: 'reclamo',
+        asunto: 'Cobro duplicado',
+        descripcion: 'Se cobró dos veces la tarifa.',
+        solicitanteNombre: 'Carlos Pérez (Cliente)',
+        solicitanteEmail: 'carlos@ejemplo.com',
+        servicioResumen: 'Lavado General • Placa: ABC123 (finalizado)',
+      });
     });
+
     expect(resultado).toEqual(mockPqrs);
   });
 
@@ -72,13 +97,29 @@ describe('PqrsService', () => {
     expect(resultado).toEqual(mockPqrs);
   });
 
-  it('adminListar y adminActualizar delegan correctamente', async () => {
-    const service = new PqrsService(mockRepo);
+  it('adminListar y adminActualizar delegan correctamente y adminActualizar notifica al usuario', async () => {
+    const service = new PqrsService(mockRepo, mockNotificaciones);
     await service.adminListar({ page: 1, limit: 10 });
     expect(mockRepo.adminListar).toHaveBeenCalledWith({ page: 1, limit: 10 });
 
-    const actualizado = await service.adminActualizar('33333333-3333-3333-3333-333333333333', { estado: 'resuelto' });
-    expect(mockRepo.adminActualizar).toHaveBeenCalledWith('33333333-3333-3333-3333-333333333333', { estado: 'resuelto' });
+    const actualizado = await service.adminActualizar('33333333-3333-3333-3333-333333333333', {
+      estado: 'resuelto',
+      respuesta_admin: 'Respuesta oficial',
+    });
+    expect(mockRepo.adminActualizar).toHaveBeenCalledWith('33333333-3333-3333-3333-333333333333', {
+      estado: 'resuelto',
+      respuesta_admin: 'Respuesta oficial',
+    });
     expect(actualizado.estado).toBe('resuelto');
+
+    expect(mockNotificaciones.notificarActualizacionPqrsAlUsuario).toHaveBeenCalledWith({
+      radicado: 3003,
+      tipo: 'reclamo',
+      asunto: 'Cobro duplicado',
+      estado: 'resuelto',
+      respuestaAdmin: 'Respuesta oficial',
+      destinatarioEmail: 'carlos@ejemplo.com',
+      destinatarioNombre: 'Carlos Pérez',
+    });
   });
 });

@@ -235,7 +235,7 @@ export class SupabasePqrsRepositorio {
     };
   }
 
-  async adminActualizar(id: string, dto: ActualizarPqrsAdminDto): Promise<Pqrs> {
+  async adminActualizar(id: string, dto: ActualizarPqrsAdminDto): Promise<PqrsDetalleAdmin> {
     const payload: Record<string, unknown> = {
       updated_at: new Date().toISOString(),
     };
@@ -247,21 +247,66 @@ export class SupabasePqrsRepositorio {
       payload.respuesta_admin = dto.respuesta_admin;
     }
 
-    const { data, error } = await this.db
+    const { error } = await this.db
       .from('pqrs')
       .update(payload)
-      .eq('id', id)
-      .select('id, radicado, usuario_id, servicio_id, tipo, asunto, descripcion, estado, respuesta_admin, created_at, updated_at')
-      .maybeSingle();
+      .eq('id', id);
 
     if (error) {
       throw new Error(`Error al actualizar PQRS: ${error.message}`);
     }
-    if (!data) {
-      throw new NotFoundException(`No existe la PQRS con ID ${id}`);
+
+    return this.adminObtenerDetalle(id);
+  }
+
+  async obtenerContextoNotificacion(
+    usuarioId: string,
+    servicioId?: string | null,
+  ): Promise<{
+    solicitanteNombre: string;
+    solicitanteEmail?: string;
+    servicioResumen?: string | null;
+  }> {
+    const mapaUsuarios = await this.obtenerMapaUsuarios([usuarioId]);
+    const usuario = mapaUsuarios.get(usuarioId);
+
+    let solicitanteNombre = 'Usuario';
+    let solicitanteEmail: string | undefined;
+
+    if (usuario) {
+      const nombreCompleto = [usuario.nombre, usuario.apellido].filter(Boolean).join(' ').trim();
+      const rolLegible = usuario.rol ? ` (${usuario.rol.charAt(0).toUpperCase() + usuario.rol.slice(1)})` : '';
+      solicitanteNombre = nombreCompleto ? `${nombreCompleto}${rolLegible}` : `Usuario${rolLegible}`;
+      solicitanteEmail = usuario.email;
     }
 
-    return this.mapearPqrs(data as Fila);
+    let servicioResumen: string | null = null;
+    if (servicioId) {
+      const { data: serv } = await this.db
+        .from('servicios')
+        .select('id, estado, created_at, tipos_lavado(nombre), vehiculos(placa)')
+        .eq('id', servicioId)
+        .maybeSingle();
+
+      if (serv) {
+        const s = serv as Fila;
+        const tipoObj = Array.isArray(s.tipos_lavado) ? s.tipos_lavado[0] : s.tipos_lavado;
+        const vehObj = Array.isArray(s.vehiculos) ? s.vehiculos[0] : s.vehiculos;
+        const nombreTipo = (tipoObj as Fila)?.nombre ? String((tipoObj as Fila).nombre) : 'Lavado General';
+        const placa = (vehObj as Fila)?.placa ? String((vehObj as Fila).placa) : null;
+        const estado = s.estado ? String(s.estado) : 'solicitado';
+
+        servicioResumen = placa
+          ? `${nombreTipo} • Placa: ${placa} (${estado})`
+          : `${nombreTipo} (${estado})`;
+      }
+    }
+
+    return {
+      solicitanteNombre,
+      solicitanteEmail,
+      servicioResumen,
+    };
   }
 
   private mapearPqrs(f: Fila): Pqrs {

@@ -19,15 +19,19 @@ export class PqrsService {
     const nuevaPqrs = await this.repositorio.crear(usuarioId, dto);
 
     if (this.notificaciones) {
-      this.notificaciones
-        .notificarNuevaPqrsAlAdmin({
-          radicado: nuevaPqrs.radicado,
-          tipo: nuevaPqrs.tipo,
-          asunto: nuevaPqrs.asunto,
-          descripcion: nuevaPqrs.descripcion,
-          usuarioId: nuevaPqrs.usuario_id,
-          servicioId: nuevaPqrs.servicio_id,
-        })
+      this.repositorio
+        .obtenerContextoNotificacion(usuarioId, nuevaPqrs.servicio_id)
+        .then((ctx) =>
+          this.notificaciones!.notificarNuevaPqrsAlAdmin({
+            radicado: nuevaPqrs.radicado,
+            tipo: nuevaPqrs.tipo,
+            asunto: nuevaPqrs.asunto,
+            descripcion: nuevaPqrs.descripcion,
+            solicitanteNombre: ctx.solicitanteNombre,
+            solicitanteEmail: ctx.solicitanteEmail,
+            servicioResumen: ctx.servicioResumen,
+          }),
+        )
         .catch((err) => {
           this.logger.error(`Error enviando notificación de PQRS #${nuevaPqrs.radicado} al admin: ${err?.message}`);
         });
@@ -56,7 +60,30 @@ export class PqrsService {
     return this.repositorio.adminObtenerDetalle(id);
   }
 
-  async adminActualizar(id: string, dto: ActualizarPqrsAdminDto): Promise<Pqrs> {
-    return this.repositorio.adminActualizar(id, dto);
+  async adminActualizar(id: string, dto: ActualizarPqrsAdminDto): Promise<PqrsDetalleAdmin> {
+    const pqrsActualizada = await this.repositorio.adminActualizar(id, dto);
+
+    if (this.notificaciones && pqrsActualizada.usuario?.email) {
+      const nombreUsuario =
+        [pqrsActualizada.usuario.nombre, pqrsActualizada.usuario.apellido].filter(Boolean).join(' ').trim() ||
+        'Usuario';
+      this.notificaciones
+        .notificarActualizacionPqrsAlUsuario({
+          radicado: pqrsActualizada.radicado,
+          tipo: pqrsActualizada.tipo,
+          asunto: pqrsActualizada.asunto,
+          estado: pqrsActualizada.estado,
+          respuestaAdmin: pqrsActualizada.respuesta_admin,
+          destinatarioEmail: pqrsActualizada.usuario.email,
+          destinatarioNombre: nombreUsuario,
+        })
+        .catch((err) => {
+          this.logger.error(
+            `Error enviando notificación al usuario de PQRS #${pqrsActualizada.radicado}: ${err?.message}`,
+          );
+        });
+    }
+
+    return pqrsActualizada;
   }
 }

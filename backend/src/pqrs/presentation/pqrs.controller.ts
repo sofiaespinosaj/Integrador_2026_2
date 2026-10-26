@@ -28,7 +28,7 @@ export class PqrsController {
   @HttpCode(HttpStatus.CREATED)
   @UseGuards(ThrottlerGuard)
   @SkipThrottle({ login: true, registro: true, didit_session: true, simit_consultar: true, runt_consultar: true, chat_envio: true, tracking_servicio: true })
-  @Throttle({ default: { limit: 30, ttl: 60000 } })
+  @Throttle({ pqrs_radicar: { limit: 30, ttl: 60_000 } })
   async radicar(@CurrentUser() user: AuthUser, @Body() dto: CrearPqrsDto) {
     return this.pqrsService.crear(user.id, dto);
   }

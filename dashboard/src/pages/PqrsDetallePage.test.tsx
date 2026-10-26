@@ -134,6 +134,9 @@ describe('PqrsDetallePage Component', () => {
     });
 
     expect(await screen.findByText('Cambios guardados exitosamente.')).toBeInTheDocument();
+    // Confirma que los datos del solicitante y servicio no se pierden
+    expect(screen.getByText('Sofia Espinosa')).toBeInTheDocument();
+    expect(screen.getByText('sofia@ejemplo.com')).toBeInTheDocument();
   });
 
   it('muestra estado de error si la carga falla', async () => {
@@ -146,5 +149,26 @@ describe('PqrsDetallePage Component', () => {
     });
 
     expect(screen.getByRole('button', { name: /Volver a la bandeja/i })).toBeInTheDocument();
+  });
+
+  it('muestra banner de error cuando falla la acción de guardar cambios', async () => {
+    vi.mocked(adminApi.getPqrsDetalle).mockResolvedValueOnce(mockPqrs);
+    vi.mocked(adminApi.actualizarPqrs).mockRejectedValueOnce(new Error('Error de conexión con el servidor'));
+
+    renderConRuta();
+
+    await waitFor(() => {
+      expect(screen.getByText('Radicado #5001')).toBeInTheDocument();
+    });
+
+    const selector = screen.getByDisplayValue('Radicada (Abierta)');
+    fireEvent.change(selector, { target: { value: 'en_proceso' } });
+
+    const botonGuardarEstado = screen.getByRole('button', { name: /Guardar Estado/i });
+    fireEvent.click(botonGuardarEstado);
+
+    await waitFor(() => {
+      expect(screen.getByText('Error de conexión con el servidor')).toBeInTheDocument();
+    });
   });
 });
