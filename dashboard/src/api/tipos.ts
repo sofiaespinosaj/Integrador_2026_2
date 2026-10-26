@@ -65,7 +65,7 @@ export interface MetricasDashboardDto {
   };
   pqrs: {
     abiertas: number | null;
-    disponible: false;
+    disponible: boolean;
     mensaje: string;
   };
   alertas: {

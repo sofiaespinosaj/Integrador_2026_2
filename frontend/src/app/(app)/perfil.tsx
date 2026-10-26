@@ -990,7 +990,7 @@ export default function PerfilScreen() {
         <View style={[styles.desplegableContenedor, styles.desplegableEspacio]}>
           <Pressable
             style={styles.desplegableEncabezado}
-            onPress={() => router.push('/(app)/pqrs' as any)}
+            onPress={() => router.push('/pqrs')}
             accessibilityRole="button"
             accessibilityLabel="Ir a PQRS y Soporte"
           >

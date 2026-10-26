@@ -64,6 +64,8 @@ export class AdminDashboardService {
       else conductores.otros++;
     }
 
+    const totalPqrs = this.repo.totalPqrsAbiertas ? await this.repo.totalPqrsAbiertas() : 0;
+
     return {
       generadoAt: new Date().toISOString(),
       rango: { desde: desde.toISOString(), hasta: hasta.toISOString() },
@@ -74,7 +76,11 @@ export class AdminDashboardService {
       tiempoPromedioPorEtapa: promedioPorEtapa(eventos),
       ingresos: { acumulado, periodo, cobrosPorCancelacion: cobros, moneda: 'COP' },
       conductores,
-      pqrs: { abiertas: null, disponible: false, mensaje: MSG_NO_DISPONIBLE },
+      pqrs: {
+        abiertas: totalPqrs,
+        disponible: true,
+        mensaje: totalPqrs > 0 ? `${totalPqrs} solicitudes pendientes de atención` : 'Sin PQRS pendientes',
+      },
       alertas: contarAlertas(alertas),
     };
   }

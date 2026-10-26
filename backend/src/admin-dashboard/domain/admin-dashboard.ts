@@ -41,7 +41,7 @@ export interface MetricasDashboardDto {
   tiempoPromedioPorEtapa: EtapaPromedio[];
   ingresos: { acumulado: number; periodo: number; cobrosPorCancelacion: number; moneda: 'COP' };
   conductores: { activos: number; pendientesAprobacion: number; otros: number; total: number };
-  pqrs: { abiertas: number | null; disponible: false; mensaje: string };
+  pqrs: { abiertas: number | null; disponible: boolean; mensaje: string };
   alertas: { total: number; porTipo: Record<TipoAlerta, number> };
 }
 

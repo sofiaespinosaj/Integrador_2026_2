@@ -54,7 +54,23 @@ export default function NuevaPqrsScreen() {
   const esValido = asunto.trim().length >= 3 && descripcion.trim().length >= 10;
 
   const handleRadicar = async () => {
-    if (!esValido || radicando) return;
+    if (!asunto.trim()) {
+      setError('Por favor ingresa el asunto de tu solicitud.');
+      return;
+    }
+    if (asunto.trim().length < 3) {
+      setError('El asunto debe tener al menos 3 caracteres.');
+      return;
+    }
+    if (!descripcion.trim()) {
+      setError('Por favor explica los hechos en la descripción.');
+      return;
+    }
+    if (descripcion.trim().length < 10) {
+      setError('La descripción debe tener al menos 10 caracteres.');
+      return;
+    }
+    if (radicando) return;
 
     try {
       setRadicando(true);
@@ -77,7 +93,16 @@ export default function NuevaPqrsScreen() {
 
   const handleCerrarExito = () => {
     setRadicadoExitoso(null);
-    router.replace('/(app)/pqrs' as any);
+    setAsunto('');
+    setDescripcion('');
+    setServicioId(undefined);
+    setTipo('peticion');
+    setError(null);
+    if (router.canGoBack()) {
+      router.back();
+    } else {
+      router.replace('/pqrs');
+    }
   };
 
   return (
@@ -136,9 +161,15 @@ export default function NuevaPqrsScreen() {
         placeholder="Ej: Inconformidad con el secado exterior"
         placeholderTextColor={colores.textoSuave}
         value={asunto}
-        onChangeText={setAsunto}
+        onChangeText={(val) => {
+          setAsunto(val);
+          if (error) setError(null);
+        }}
         maxLength={120}
       />
+      {asunto.length > 0 && asunto.trim().length < 3 && (
+        <Text style={styles.textoValidacion}>Mínimo 3 caracteres (llevas {asunto.trim().length})</Text>
+      )}
 
       {/* 3. Servicio Asociado (Opcional) */}
       <Text style={styles.etiquetaCampo}>Servicio Relacionado (Opcional)</Text>
@@ -179,13 +210,23 @@ export default function NuevaPqrsScreen() {
         placeholder="Explica detalladamente lo sucedido o los hechos que fundamentan tu solicitud..."
         placeholderTextColor={colores.textoSuave}
         value={descripcion}
-        onChangeText={setDescripcion}
+        onChangeText={(val) => {
+          setDescripcion(val);
+          if (error) setError(null);
+        }}
         multiline
         numberOfLines={6}
         textAlignVertical="top"
         maxLength={2000}
       />
-      <Text style={styles.contadorCaracteres}>{descripcion.length}/2000</Text>
+      <View style={styles.filaContador}>
+        {descripcion.length > 0 && descripcion.trim().length < 10 ? (
+          <Text style={styles.textoValidacion}>Mínimo 10 caracteres (faltan {10 - descripcion.trim().length})</Text>
+        ) : (
+          <View />
+        )}
+        <Text style={styles.contadorCaracteres}>{descripcion.length}/2000</Text>
+      </View>
 
       {/* Botón de Enviar */}
       <View style={styles.contenedorBoton}>
@@ -331,12 +372,22 @@ const styles = StyleSheet.create({
   inputArea: {
     minHeight: 130,
   },
+  textoValidacion: {
+    fontSize: 11,
+    color: '#d97706',
+    fontWeight: '600',
+    marginTop: 4,
+  },
+  filaContador: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginTop: 4,
+    marginBottom: 10,
+  },
   contadorCaracteres: {
     fontSize: 11,
     color: colores.textoSuave,
-    textAlign: 'right',
-    marginTop: 4,
-    marginBottom: 10,
   },
   selectorServicio: {
     flexDirection: 'row',

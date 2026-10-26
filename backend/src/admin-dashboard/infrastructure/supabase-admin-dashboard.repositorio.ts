@@ -262,6 +262,19 @@ export class SupabaseAdminDashboardRepositorio extends AdminDashboardRepositorio
     }));
   }
 
+  async totalPqrsAbiertas(): Promise<number> {
+    try {
+      const { count, error } = await this.db
+        .from('pqrs')
+        .select('*', { count: 'exact', head: true })
+        .in('estado', ['abierto', 'en_proceso']);
+      if (error) return 0;
+      return count ?? 0;
+    } catch {
+      return 0;
+    }
+  }
+
   // ---- Servicios ---------------------------------------------------------------------------------------------
 
   private async nombres(tabla: 'clientes' | 'conductores', ids: string[]): Promise<Map<string, string>> {

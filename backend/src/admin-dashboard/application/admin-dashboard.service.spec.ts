@@ -29,6 +29,7 @@ const mockRepo = (parcial: Partial<AdminDashboardRepositorio> = {}): AdminDashbo
     ),
     listarVehiculos: vi.fn(async () => ({ items: [], page: 1, limit: 20, total: 0 })),
     listarLavaderos: vi.fn(async () => ({ items: [], page: 1, limit: 20, total: 0 })),
+    totalPqrsAbiertas: vi.fn(async () => 0),
     ...parcial,
   }) as unknown as AdminDashboardRepositorio;
 
@@ -114,7 +115,8 @@ describe('AdminDashboardService', () => {
         otros: 1,
         total: 3,
       });
-      expect(metricas.pqrs.disponible).toBe(false);
+      expect(metricas.pqrs.disponible).toBe(true);
+      expect(metricas.pqrs.abiertas).toBe(0);
     });
   });
 

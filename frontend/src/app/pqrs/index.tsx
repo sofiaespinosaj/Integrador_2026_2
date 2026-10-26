@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback } from 'react';
+import { useState, useCallback } from 'react';
 import {
   ActivityIndicator,
   FlatList,
@@ -8,7 +8,7 @@ import {
   Text,
   View,
 } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useRouter, useFocusEffect } from 'expo-router';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { FondoLavado } from '@/core/ui/FondoLavado';
 import { colores } from '@/core/ui/tema';
@@ -40,29 +40,11 @@ export default function MisPqrsScreen() {
     }
   }, []);
 
-  useEffect(() => {
-    let montado = true;
-
-    pqrsApi
-      .misPqrs()
-      .then((data) => {
-        if (montado) {
-          setItems(data);
-          setError(null);
-          setCargando(false);
-        }
-      })
-      .catch((e: any) => {
-        if (montado) {
-          setError(e?.message || 'No se pudieron cargar las PQRS');
-          setCargando(false);
-        }
-      });
-
-    return () => {
-      montado = false;
-    };
-  }, []);
+  useFocusEffect(
+    useCallback(() => {
+      cargar();
+    }, [cargar])
+  );
 
   const onRefresh = () => {
     setRefrescando(true);
@@ -88,13 +70,13 @@ export default function MisPqrsScreen() {
     <FondoLavado
       titulo="Mis PQRS"
       subtitulo="Peticiones, Quejas, Reclamos y Sugerencias"
-      onVolver={() => router.back()}
+      onVolver={() => router.replace('/(app)/perfil')}
       encabezadoFijo
     >
       {/* Botón para radicar nueva */}
       <Pressable
         style={styles.botonNuevo}
-        onPress={() => router.push('/(app)/pqrs/nueva' as any)}
+        onPress={() => router.push('/pqrs/nueva')}
         accessibilityRole="button"
         accessibilityLabel="Radicar nueva PQRS"
       >
@@ -158,6 +140,15 @@ export default function MisPqrsScreen() {
           <Text style={styles.vacioSub}>
             Si tienes alguna inconformidad, duda o sugerencia sobre nuestro servicio, puedes radicarla aquí.
           </Text>
+          <Pressable
+            style={styles.botonVacioNuevo}
+            onPress={() => router.push('/pqrs/nueva')}
+            accessibilityRole="button"
+            accessibilityLabel="Radicar solicitud de PQRS ahora"
+          >
+            <MaterialCommunityIcons name="plus" size={18} color={colores.blanco} />
+            <Text style={styles.textoBotonVacioNuevo}>Radicar solicitud ahora</Text>
+          </Pressable>
         </View>
       ) : (
         <FlatList
@@ -176,7 +167,7 @@ export default function MisPqrsScreen() {
             return (
               <Pressable
                 style={styles.tarjetaPqrs}
-                onPress={() => router.push(`/(app)/pqrs/${item.id}` as any)}
+                onPress={() => router.push(`/pqrs/${item.id}`)}
                 accessibilityRole="button"
                 accessibilityLabel={`Ver radicado ${item.radicado}`}
               >
@@ -435,5 +426,20 @@ const styles = StyleSheet.create({
     color: colores.textoSuave,
     textAlign: 'center',
     lineHeight: 18,
+  },
+  botonVacioNuevo: {
+    marginTop: 18,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: colores.azul,
+    paddingVertical: 12,
+    paddingHorizontal: 20,
+    borderRadius: 12,
+  },
+  textoBotonVacioNuevo: {
+    color: colores.blanco,
+    fontWeight: '700',
+    fontSize: 14,
   },
 });
