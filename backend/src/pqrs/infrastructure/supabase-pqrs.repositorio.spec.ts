@@ -16,7 +16,10 @@ describe('SupabasePqrsRepositorio', () => {
 
   let mockFrom: ReturnType<typeof vi.fn>;
 
-  const crearMocksParaTablas = (manejadores: Record<string, () => any>) => {
+  const crearMocksParaTablas = (
+    manejadores: Record<string, () => any>,
+    authUserMock?: (uid: string) => any,
+  ) => {
     mockFrom = vi.fn((tabla: string) => {
       if (manejadores[tabla]) {
         return manejadores[tabla]();
@@ -39,7 +42,17 @@ describe('SupabasePqrsRepositorio', () => {
       return builder;
     });
 
-    vi.mocked(createClient).mockReturnValue({ from: mockFrom } as any);
+    vi.mocked(createClient).mockReturnValue({
+      from: mockFrom,
+      auth: {
+        admin: {
+          getUserById: vi.fn(async (uid: string) => ({
+            data: authUserMock ? authUserMock(uid) : { user: null },
+            error: null,
+          })),
+        },
+      },
+    } as any);
   };
 
   beforeEach(() => {
@@ -388,6 +401,68 @@ describe('SupabasePqrsRepositorio', () => {
       expect(ctx.solicitanteNombre).toBe('Pedro Ramírez (Cliente)');
       expect(ctx.solicitanteEmail).toBe('pedro@correo.com');
       expect(ctx.servicioResumen).toBe('Lavado Completo • Placa: XYZ789 (finalizado)');
+    });
+
+    it('hidrata correctamente los datos de un conductor y su correo desde auth.users', async () => {
+      const filaPqrs = {
+        id: 'p-conductor',
+        radicado: 900,
+        usuario_id: 'usr-cond',
+        servicio_id: null,
+        tipo: 'reclamo',
+        asunto: 'Inconsistencia en comisión',
+        descripcion: 'El pago del servicio no refleja la tarifa correcta.',
+        estado: 'cerrado',
+        respuesta_admin: 'Se ha ajustado el balance de tu cuenta.',
+        created_at: '2026-10-25T10:00:00Z',
+        updated_at: '2026-10-25T11:00:00Z',
+      };
+
+      crearMocksParaTablas(
+        {
+          pqrs: () => ({
+            update: vi.fn().mockReturnThis(),
+            select: vi.fn().mockReturnThis(),
+            eq: vi.fn().mockReturnThis(),
+            maybeSingle: vi.fn(async () => ({ data: filaPqrs, error: null })),
+          }),
+          clientes: () => ({
+            select: vi.fn().mockReturnThis(),
+            in: vi.fn(async () => ({ data: [], error: null })),
+          }),
+          conductores: () => ({
+            select: vi.fn().mockReturnThis(),
+            in: vi.fn(async () => ({
+              data: [{ user_id: 'usr-cond', nombre: 'Juan', apellido: 'Pérez' }],
+              error: null,
+            })),
+          }),
+        },
+        (uid: string) => ({
+          user: {
+            id: uid,
+            email: 'juan.perez@conductor.com',
+            phone: '+573109998877',
+            app_metadata: { role: 'conductor' },
+          },
+        }),
+      );
+
+      const repo = new SupabasePqrsRepositorio(config);
+      const resultado = await repo.adminActualizar('p-conductor', {
+        estado: 'cerrado',
+        respuesta_admin: 'Se ha ajustado el balance de tu cuenta.',
+      });
+
+      expect(resultado.usuario?.rol).toBe('conductor');
+      expect(resultado.usuario?.nombre).toBe('Juan');
+      expect(resultado.usuario?.apellido).toBe('Pérez');
+      expect(resultado.usuario?.email).toBe('juan.perez@conductor.com');
+      expect(resultado.usuario?.telefono).toBe('+573109998877');
+
+      const ctx = await repo.obtenerContextoNotificacion('usr-cond');
+      expect(ctx.solicitanteNombre).toBe('Juan Pérez (Conductor)');
+      expect(ctx.solicitanteEmail).toBe('juan.perez@conductor.com');
     });
   });
 });

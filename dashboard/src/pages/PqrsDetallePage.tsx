@@ -302,7 +302,7 @@ export const PqrsDetallePage: FC = () => {
               <div>
                 <span style={{ color: 'var(--text-sub)', fontSize: '11px', display: 'block' }}>Nombre</span>
                 <span style={{ fontWeight: 700 }}>
-                  {pqrs.usuario?.nombre ? `${pqrs.usuario.nombre} ${pqrs.usuario.apellido || ''}` : 'Usuario sin perfil'}
+                  {pqrs.usuario?.nombre ? `${pqrs.usuario.nombre} ${pqrs.usuario.apellido || ''}`.trim() : 'Usuario sin perfil'}
                 </span>
               </div>
 

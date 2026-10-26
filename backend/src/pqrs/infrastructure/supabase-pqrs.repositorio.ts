@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import type { FiltrosPqrsQuery, Pqrs, PqrsDetalleAdmin } from '../domain/pqrs.js';
@@ -9,6 +9,7 @@ type Fila = Record<string, unknown>;
 
 @Injectable()
 export class SupabasePqrsRepositorio {
+  private readonly logger = new Logger(SupabasePqrsRepositorio.name);
   private readonly db: SupabaseClient;
 
   constructor(config: ConfigService) {
@@ -329,42 +330,103 @@ export class SupabasePqrsRepositorio {
     const mapa = new Map<string, { id: string; email?: string; nombre?: string; apellido?: string; telefono?: string; rol?: string }>();
     if (usuarioIds.length === 0) return mapa;
 
-    // Buscar en clientes
-    const { data: clientes } = await this.db
-      .from('clientes')
-      .select('user_id, nombre, apellido, telefono, correo')
-      .in('user_id', usuarioIds);
-
-    for (const c of (clientes || []) as Fila[]) {
-      mapa.set(String(c.user_id), {
-        id: String(c.user_id),
-        email: c.correo ? String(c.correo) : undefined,
-        nombre: c.nombre ? String(c.nombre) : undefined,
-        apellido: c.apellido ? String(c.apellido) : undefined,
-        telefono: c.telefono ? String(c.telefono) : undefined,
-        rol: 'cliente',
-      });
-    }
-
-    // Buscar en conductores para los que no se hayan encontrado
-    const pendientes = usuarioIds.filter((uid) => !mapa.has(uid));
-    if (pendientes.length > 0) {
-      const { data: conductores } = await this.db
+    // 1. Buscar en conductores para identificar su rol y nombres
+    // La tabla conductores no posee columnas de correo ni telefono (estos residen en auth.users)
+    try {
+      const { data: conductores, error: errConductores } = await this.db
         .from('conductores')
-        .select('user_id, nombre, apellido, telefono, correo')
-        .in('user_id', pendientes);
+        .select('user_id, nombre, apellido')
+        .in('user_id', usuarioIds);
 
-      for (const cd of (conductores || []) as Fila[]) {
-        mapa.set(String(cd.user_id), {
-          id: String(cd.user_id),
-          email: cd.correo ? String(cd.correo) : undefined,
-          nombre: cd.nombre ? String(cd.nombre) : undefined,
-          apellido: cd.apellido ? String(cd.apellido) : undefined,
-          telefono: cd.telefono ? String(cd.telefono) : undefined,
-          rol: 'conductor',
-        });
+      if (errConductores) {
+        this.logger.warn(`Error consultando conductores para PQRS: ${errConductores.message}`);
+      } else {
+        for (const cd of (conductores || []) as Fila[]) {
+          mapa.set(String(cd.user_id), {
+            id: String(cd.user_id),
+            nombre: cd.nombre ? String(cd.nombre) : undefined,
+            apellido: cd.apellido ? String(cd.apellido) : undefined,
+            rol: 'conductor',
+          });
+        }
       }
+    } catch (e: any) {
+      this.logger.warn(`Excepción consultando conductores para PQRS: ${e?.message}`);
     }
+
+    // 2. Buscar en clientes para los que sean clientes o para complementar datos
+    try {
+      const { data: clientes, error: errClientes } = await this.db
+        .from('clientes')
+        .select('user_id, nombre, apellido, telefono, correo')
+        .in('user_id', usuarioIds);
+
+      if (errClientes) {
+        this.logger.warn(`Error consultando clientes para PQRS: ${errClientes.message}`);
+      } else {
+        for (const c of (clientes || []) as Fila[]) {
+          const uid = String(c.user_id);
+          const existente = mapa.get(uid);
+          if (existente) {
+            if (!existente.email && c.correo) existente.email = String(c.correo);
+            if (!existente.telefono && c.telefono) existente.telefono = String(c.telefono);
+          } else {
+            mapa.set(uid, {
+              id: uid,
+              email: c.correo ? String(c.correo) : undefined,
+              nombre: c.nombre ? String(c.nombre) : undefined,
+              apellido: c.apellido ? String(c.apellido) : undefined,
+              telefono: c.telefono ? String(c.telefono) : undefined,
+              rol: 'cliente',
+            });
+          }
+        }
+      }
+    } catch (e: any) {
+      this.logger.warn(`Excepción consultando clientes para PQRS: ${e?.message}`);
+    }
+
+    // 3. Hidratar desde auth.users (esencial para conductores, ya que su correo y teléfono residen en auth.users)
+    await Promise.all(
+      usuarioIds.map(async (uid) => {
+        const item = mapa.get(uid);
+        if (!item || !item.email || !item.nombre) {
+          try {
+            if (this.db.auth?.admin?.getUserById) {
+              const { data: authData, error: authErr } = await this.db.auth.admin.getUserById(uid);
+              if (!authErr && authData?.user) {
+                const u = authData.user;
+                const meta = (u.user_metadata || {}) as Record<string, unknown>;
+                const appMeta = (u.app_metadata || {}) as Record<string, unknown>;
+                const rolAuth = (appMeta.role as string) || (meta.role as string);
+                const nombreAuth = (meta.names || meta.nombre || meta.full_name) as string | undefined;
+                const apellidoAuth = (meta.lastNames || meta.apellido) as string | undefined;
+                const telAuth = (u.phone || meta.phone || meta.telefono) as string | undefined;
+
+                if (item) {
+                  if (!item.email && u.email) item.email = u.email;
+                  if (!item.telefono && telAuth) item.telefono = telAuth;
+                  if (!item.nombre && nombreAuth) item.nombre = nombreAuth;
+                  if (!item.apellido && apellidoAuth) item.apellido = apellidoAuth;
+                  if (rolAuth === 'conductor') item.rol = 'conductor';
+                } else {
+                  mapa.set(uid, {
+                    id: uid,
+                    email: u.email ?? undefined,
+                    nombre: nombreAuth,
+                    apellido: apellidoAuth,
+                    telefono: telAuth,
+                    rol: rolAuth === 'conductor' ? 'conductor' : (rolAuth || 'cliente'),
+                  });
+                }
+              }
+            }
+          } catch (err: any) {
+            this.logger.warn(`No se pudo consultar auth.users para ${uid}: ${err?.message}`);
+          }
+        }
+      }),
+    );
 
     return mapa;
   }

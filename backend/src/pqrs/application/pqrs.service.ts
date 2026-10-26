@@ -63,10 +63,27 @@ export class PqrsService {
   async adminActualizar(id: string, dto: ActualizarPqrsAdminDto): Promise<PqrsDetalleAdmin> {
     const pqrsActualizada = await this.repositorio.adminActualizar(id, dto);
 
-    if (this.notificaciones && pqrsActualizada.usuario?.email) {
-      const nombreUsuario =
-        [pqrsActualizada.usuario.nombre, pqrsActualizada.usuario.apellido].filter(Boolean).join(' ').trim() ||
-        'Usuario';
+    let destinatarioEmail = pqrsActualizada.usuario?.email;
+    let nombreUsuario =
+      [pqrsActualizada.usuario?.nombre, pqrsActualizada.usuario?.apellido].filter(Boolean).join(' ').trim() ||
+      'Usuario';
+
+    // Fallback defensivo si el objeto usuario no resolvió el email
+    if (!destinatarioEmail && this.notificaciones && pqrsActualizada.usuario_id) {
+      try {
+        const ctx = await this.repositorio.obtenerContextoNotificacion(pqrsActualizada.usuario_id);
+        if (ctx.solicitanteEmail) {
+          destinatarioEmail = ctx.solicitanteEmail;
+        }
+        if (nombreUsuario === 'Usuario' && ctx.solicitanteNombre) {
+          nombreUsuario = ctx.solicitanteNombre.replace(/\s*\([^)]*\)/, '').trim();
+        }
+      } catch (err: any) {
+        this.logger.warn(`No se pudo obtener fallback de email para PQRS #${pqrsActualizada.radicado}: ${err?.message}`);
+      }
+    }
+
+    if (this.notificaciones && destinatarioEmail) {
       this.notificaciones
         .notificarActualizacionPqrsAlUsuario({
           radicado: pqrsActualizada.radicado,
@@ -74,14 +91,23 @@ export class PqrsService {
           asunto: pqrsActualizada.asunto,
           estado: pqrsActualizada.estado,
           respuestaAdmin: pqrsActualizada.respuesta_admin,
-          destinatarioEmail: pqrsActualizada.usuario.email,
+          destinatarioEmail,
           destinatarioNombre: nombreUsuario,
+        })
+        .then((enviado) => {
+          if (enviado) {
+            this.logger.log(`Notificación de PQRS #${pqrsActualizada.radicado} enviada con éxito a ${destinatarioEmail}`);
+          }
         })
         .catch((err) => {
           this.logger.error(
             `Error enviando notificación al usuario de PQRS #${pqrsActualizada.radicado}: ${err?.message}`,
           );
         });
+    } else {
+      this.logger.warn(
+        `PQRS #${pqrsActualizada.radicado}: no se envió notificación por correo (destinatario sin email registrado).`,
+      );
     }
 
     return pqrsActualizada;

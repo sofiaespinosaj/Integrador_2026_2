@@ -222,10 +222,21 @@ export const PqrsPage: FC = () => {
 
                     <td style={{ padding: '12px 16px' }}>
                       <div style={{ fontWeight: 600 }}>
-                        {item.usuario?.nombre ? `${item.usuario.nombre} ${item.usuario.apellido || ''}` : 'Usuario'}
+                        {item.usuario?.nombre ? `${item.usuario.nombre} ${item.usuario.apellido || ''}`.trim() : 'Usuario'}
                       </div>
                       <div style={{ fontSize: '11px', color: 'var(--text-sub)' }}>
-                        {item.usuario?.email || item.usuario?.rol || 'Cliente'}
+                        {item.usuario?.email ? (
+                          <>
+                            <span>{item.usuario.email}</span>
+                            {item.usuario.rol && (
+                              <span style={{ marginLeft: '4px', textTransform: 'capitalize', color: 'var(--primary)', fontWeight: 600 }}>
+                                • {item.usuario.rol}
+                              </span>
+                            )}
+                          </>
+                        ) : (
+                          <span style={{ textTransform: 'capitalize' }}>{item.usuario?.rol || 'Cliente'}</span>
+                        )}
                       </div>
                     </td>
 
