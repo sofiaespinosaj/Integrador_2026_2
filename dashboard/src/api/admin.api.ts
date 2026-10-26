@@ -1,8 +1,14 @@
 import { apiFetch } from '../lib/apiClient';
 import type {
+  ActualizarLavaderoAdminInput,
+  ActualizarTipoLavadoAdminInput,
   AlertaDto,
   ClienteListado,
   ConductorListado,
+  CrearLavaderoAdminInput,
+  CrearTipoLavadoAdminInput,
+  DatosBancariosLavaderoAdmin,
+  GuardarDatosBancariosLavaderoInput,
   HistorialChatAdminRespuesta,
   LavaderoListado,
   MetricasDashboardDto,
@@ -11,12 +17,14 @@ import type {
   ServicioListado,
   TelemetriaServicioDto,
   TipoAlerta,
+  TipoLavadoAdmin,
   TrazabilidadAdminRespuesta,
   VehiculoListado,
   EstadoPqrs,
   FiltroPqrs,
   PqrsDetalleAdmin,
 } from './tipos';
+
 
 export const adminApi = {
   // Confirmar que el usuario autenticado tiene acceso de administrador
@@ -138,4 +146,46 @@ export const adminApi = {
       method: 'PATCH',
       body: JSON.stringify(dto),
     }),
+
+  crearLavadero: (datos: CrearLavaderoAdminInput) =>
+    apiFetch<LavaderoListado>('/admin/lavaderos', {
+      method: 'POST',
+      body: JSON.stringify(datos),
+    }),
+
+  actualizarLavadero: (id: string, datos: ActualizarLavaderoAdminInput) =>
+    apiFetch<LavaderoListado>(`/admin/lavaderos/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(datos),
+    }),
+
+  getTiposLavado: (lavaderoId: string) =>
+    apiFetch<TipoLavadoAdmin[]>(`/admin/lavaderos/${lavaderoId}/tipos-lavado`),
+
+  crearTipoLavado: (lavaderoId: string, datos: CrearTipoLavadoAdminInput) =>
+    apiFetch<TipoLavadoAdmin>(`/admin/lavaderos/${lavaderoId}/tipos-lavado`, {
+      method: 'POST',
+      body: JSON.stringify(datos),
+    }),
+
+  actualizarTipoLavado: (lavaderoId: string, tipoId: string, datos: ActualizarTipoLavadoAdminInput) =>
+    apiFetch<TipoLavadoAdmin>(`/admin/lavaderos/${lavaderoId}/tipos-lavado/${tipoId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(datos),
+    }),
+
+  eliminarTipoLavado: (lavaderoId: string, tipoId: string) =>
+    apiFetch<{ ok: boolean }>(`/admin/lavaderos/${lavaderoId}/tipos-lavado/${tipoId}`, {
+      method: 'DELETE',
+    }),
+
+  getDatosBancariosLavadero: (lavaderoId: string) =>
+    apiFetch<DatosBancariosLavaderoAdmin | null>(`/admin/lavaderos/${lavaderoId}/datos-bancarios`),
+
+  guardarDatosBancariosLavadero: (lavaderoId: string, datos: GuardarDatosBancariosLavaderoInput) =>
+    apiFetch<DatosBancariosLavaderoAdmin>(`/admin/lavaderos/${lavaderoId}/datos-bancarios`, {
+      method: 'POST',
+      body: JSON.stringify(datos),
+    }),
 };
+

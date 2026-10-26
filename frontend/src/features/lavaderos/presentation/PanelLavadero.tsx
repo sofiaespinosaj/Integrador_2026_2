@@ -20,10 +20,15 @@ import { useAuth } from '@/features/auth/application/AuthContext';
 import { getMisDatosBancarios } from '@/features/cuenta/infrastructure/datosBancariosApi';
 import { abrirCanalDatosBancarios } from '@/features/cuenta/infrastructure/canalDatosBancarios';
 import type { DatosBancariosRespuesta } from '@/features/cuenta/domain/datosBancarios';
-import type { LavaderoSalida, TipoLavadoLavadero } from '../domain/lavadero';
+import type {
+  LavaderoSalida,
+  ServicioOperativoLavadero,
+  TipoLavadoLavadero,
+} from '../domain/lavadero';
 import {
   actualizarEstadoLavadero,
   getMiLavadero,
+  getServiciosLavadero,
   getTiposLavadoPorLavadero,
 } from '../infrastructure/lavaderos.api';
 import { formatearCop } from '@/features/servicios/domain/precio';
@@ -36,6 +41,7 @@ export function PanelLavadero() {
 
   const [lavadero, setLavadero] = useState<LavaderoSalida | null>(null);
   const [servicios, setServicios] = useState<TipoLavadoLavadero[]>([]);
+  const [serviciosActivos, setServiciosActivos] = useState<ServicioOperativoLavadero[]>([]);
   const [datosBancarios, setDatosBancarios] = useState<DatosBancariosRespuesta | null>(null);
   const [cargando, setCargando] = useState(true);
   const [refrescando, setRefrescando] = useState(false);
@@ -58,8 +64,12 @@ export function PanelLavadero() {
       setLavadero(miLavadero);
       setDatosBancarios(bancarios);
       if (miLavadero) {
-        const misServicios = await getTiposLavadoPorLavadero(miLavadero.id);
+        const [misServicios, activos] = await Promise.all([
+          getTiposLavadoPorLavadero(miLavadero.id),
+          getServiciosLavadero('activos').catch(() => []),
+        ]);
         setServicios(misServicios);
+        setServiciosActivos(activos);
       }
     } catch (e: any) {
       setError(mensajeDeError(e));
@@ -68,6 +78,7 @@ export function PanelLavadero() {
       setRefrescando(false);
     }
   }, []);
+
 
   useFocusEffect(
     useCallback(() => {
@@ -357,6 +368,14 @@ export function PanelLavadero() {
                   onPress={() => void toggleVisibilidad()}
                   cargando={cambiandoEstado}
                 />
+                <View style={{ marginTop: 10 }}>
+                  <Boton
+                    texto="Editar establecimiento"
+                    variante="secundario"
+                    icono="store-edit-outline"
+                    onPress={() => router.push('/lavadero/editar' as any)}
+                  />
+                </View>
               </View>
             </View>
           </View>
@@ -395,6 +414,44 @@ export function PanelLavadero() {
               />
             </Pressable>
           ) : null}
+
+          {/* Sección de Servicios Asignados (Acceso a la pestaña Mis Servicios) */}
+          <View style={styles.seccionServicios}>
+            <View style={styles.encabezadoSeccion}>
+              <Text style={styles.seccionTitulo}>Servicios Asignados</Text>
+              <TouchableOpacity
+                onPress={() => router.push('/(app)/servicios' as any)}
+                style={styles.enlaceGestionar}
+              >
+                <Text style={styles.enlaceTexto}>Ver en Mis servicios</Text>
+                <MaterialCommunityIcons name="chevron-right" size={18} color={colores.azul} />
+              </TouchableOpacity>
+            </View>
+
+            <TouchableOpacity
+              style={styles.tarjetaResumenServicios}
+              onPress={() => router.push('/(app)/servicios' as any)}
+              activeOpacity={0.7}
+            >
+              <View style={styles.iconoResumenServicios}>
+                <MaterialCommunityIcons name="car-wash" size={28} color={colores.azul} />
+              </View>
+              <View style={styles.infoResumenServicios}>
+                <Text style={styles.tituloResumenServicios}>
+                  {serviciosActivos.length > 0
+                    ? `${serviciosActivos.length} servicio(s) en curso`
+                    : 'Sin servicios activos actualmente'}
+                </Text>
+                <Text style={styles.subtituloResumenServicios}>
+                  Toca aquí para revisar servicios activos y el historial de completados
+                </Text>
+              </View>
+              <View style={styles.badgeIrServicios}>
+                <MaterialCommunityIcons name="chevron-right" size={22} color={colores.azul} />
+              </View>
+            </TouchableOpacity>
+          </View>
+
 
           {/* Sección de Catálogo de Servicios */}
           <View style={styles.seccionServicios}>
@@ -728,4 +785,46 @@ const styles = StyleSheet.create({
     marginTop: 2,
     lineHeight: 16,
   },
+  tarjetaResumenServicios: {
+    backgroundColor: colores.blanco,
+    borderRadius: radio.tarjeta,
+    padding: 16,
+    borderWidth: 1.5,
+    borderColor: colores.borde,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 14,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.04,
+    shadowRadius: 6,
+    elevation: 2,
+  },
+  iconoResumenServicios: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    backgroundColor: '#EBF5FF',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  infoResumenServicios: {
+    flex: 1,
+  },
+  tituloResumenServicios: {
+    ...tipografia.cuerpoFuerte,
+    fontSize: 15,
+    color: colores.texto,
+    marginBottom: 2,
+  },
+  subtituloResumenServicios: {
+    ...tipografia.detalle,
+    color: colores.textoSuave,
+    fontSize: 12,
+    lineHeight: 16,
+  },
+  badgeIrServicios: {
+    padding: 4,
+  },
 });
+

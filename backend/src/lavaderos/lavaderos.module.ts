@@ -6,8 +6,12 @@ import { AsignarLavaderoUseCase } from './application/asignar-lavadero.use-case.
 import { ObtenerLavaderoPorIdUseCase } from './application/obtener-lavadero-por-id.use-case.js';
 import { ListarTiposPorLavaderoUseCase } from './application/listar-tipos-por-lavadero.use-case.js';
 import { CrearLavaderoUseCase } from './application/crear-lavadero.use-case.js';
+import { ActualizarLavaderoUseCase } from './application/actualizar-lavadero.use-case.js';
 import { ActualizarEstadoLavaderoUseCase } from './application/actualizar-estado-lavadero.use-case.js';
 import { CrearTipoLavadoUseCase } from './application/crear-tipo-lavado.use-case.js';
+import { ActualizarTipoLavadoUseCase } from './application/actualizar-tipo-lavado.use-case.js';
+import { EliminarTipoLavadoUseCase } from './application/eliminar-tipo-lavado.use-case.js';
+import { ListarServiciosLavaderoUseCase } from './application/listar-servicios-lavadero.use-case.js';
 import { ObtenerMiLavaderoUseCase } from './application/obtener-mi-lavadero.use-case.js';
 import { LavaderosController } from './presentation/lavaderos.controller.js';
 import { DatosBancariosModule } from '../datos-bancarios/datos-bancarios.module.js';
@@ -21,14 +25,28 @@ import { DatosBancariosModule } from '../datos-bancarios/datos-bancarios.module.
     ObtenerLavaderoPorIdUseCase,
     ListarTiposPorLavaderoUseCase,
     CrearLavaderoUseCase,
+    ActualizarLavaderoUseCase,
     ActualizarEstadoLavaderoUseCase,
     CrearTipoLavadoUseCase,
+    ActualizarTipoLavadoUseCase,
+    EliminarTipoLavadoUseCase,
+    ListarServiciosLavaderoUseCase,
     ObtenerMiLavaderoUseCase,
     {
       provide: LavaderosRepositorio,
       useClass: SupabaseLavaderosRepositorio,
     },
   ],
-  exports: [LavaderosRepositorio],
+  exports: [
+    LavaderosRepositorio,
+    ListarLavaderosUseCase,
+    ObtenerLavaderoPorIdUseCase,
+    ListarTiposPorLavaderoUseCase,
+    CrearLavaderoUseCase,
+    ActualizarLavaderoUseCase,
+    CrearTipoLavadoUseCase,
+    ActualizarTipoLavadoUseCase,
+    EliminarTipoLavadoUseCase,
+  ],
 })
 export class LavaderosModule {}

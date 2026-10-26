@@ -26,3 +26,20 @@ export interface TipoLavadoEstablecimiento {
   activo?: boolean;
 }
 
+export interface ServicioLavaderoOperativo {
+  id: string;
+  placaVehiculo: string;
+  vehiculo?: {
+    placa: string;
+    marca?: string;
+    linea?: string;
+  };
+  fechaHora: string;
+  tipoLavado: {
+    id: string;
+    nombre: string;
+  };
+  estado: string;
+  precio: number;
+}
+
