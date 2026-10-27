@@ -45,3 +45,41 @@ export const ConfianzaBadge: FC<{ banda: 'baja' | 'media' | 'alta' | null; valor
     </span>
   );
 };
+
+export const PqrsEstadoBadge: FC<{ estado: string }> = ({ estado }) => {
+  const map: Record<string, { label: string; type: 'info' | 'warning' | 'success' | 'neutral' }> = {
+    abierto: { label: 'Radicada', type: 'info' },
+    en_proceso: { label: 'En gestión', type: 'warning' },
+    resuelto: { label: 'Respondida', type: 'success' },
+    cerrado: { label: 'Cerrada', type: 'neutral' },
+  };
+  const config = map[estado] || { label: estado, type: 'neutral' };
+  return <span className={`badge badge-${config.type}`}>{config.label}</span>;
+};
+
+export const PqrsTipoBadge: FC<{ tipo: string }> = ({ tipo }) => {
+  const map: Record<string, { label: string; color: string; bg: string }> = {
+    peticion: { label: 'Petición', color: '#0369a1', bg: '#e0f2fe' },
+    queja: { label: 'Queja', color: '#b45309', bg: '#fef3c7' },
+    reclamo: { label: 'Reclamo', color: '#b91c1c', bg: '#fee2e2' },
+    sugerencia: { label: 'Sugerencia', color: '#15803d', bg: '#dcfce7' },
+  };
+  const c = map[tipo] || { label: tipo, color: 'var(--text-sub)', bg: 'var(--bg-main)' };
+  return (
+    <span
+      style={{
+        padding: '3px 8px',
+        borderRadius: '6px',
+        fontSize: '11px',
+        fontWeight: 700,
+        textTransform: 'uppercase',
+        color: c.color,
+        backgroundColor: c.bg,
+        border: `1px solid ${c.color}33`,
+      }}
+    >
+      {c.label}
+    </span>
+  );
+};
+

@@ -75,6 +75,7 @@ function Navegacion() {
         <Stack.Screen name="reporte-comparativo/[servicioId]" />
         <Stack.Screen name="solicitar" />
         <Stack.Screen name="notificaciones" />
+        <Stack.Screen name="pqrs" />
       </Stack.Protected>
       {/* HU20: Rutas de registro y catálogo del lavadero; van después de (app) para que la pantalla por defecto al entrar con sesión sea el panel principal */}
       <Stack.Protected guard={estado === 'sinRol' || estado === 'conSesion'}>

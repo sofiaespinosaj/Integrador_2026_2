@@ -1,6 +1,6 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import type { ConfigService } from '@nestjs/config';
-import { TwilioNotificationService } from './twilio-notification.service.js';
+import { TwilioNotificationService, type EmailMessagePayload } from './twilio-notification.service.js';
 
 describe('TwilioNotificationService', () => {
   let service: TwilioNotificationService;
@@ -150,6 +150,123 @@ describe('TwilioNotificationService', () => {
       const sinEmail = { ...payloadBase, cliente: { nombre: 'Laura', email: '' } };
       expect(await service.notificarClienteConductorAsignado(sinEmail)).toBe(false);
       expect(spySend).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('HU30 – Notificaciones de PQRS', () => {
+    describe('notificarNuevaPqrsAlAdmin', () => {
+      const payloadAdmin = {
+        radicado: 8001,
+        tipo: 'queja',
+        asunto: 'Inconformidad con lavado',
+        descripcion: 'El lavado no incluyó la limpieza de tapicería.',
+        solicitanteNombre: 'Pedro Gómez (Cliente)',
+        solicitanteEmail: 'pedro@example.com',
+        servicioResumen: 'Lavado Premium • Placa: ABC123 (finalizado)',
+      };
+
+      it('compila la plantilla y envía correo al adminAlertEmail', async () => {
+        const spySend = vi.spyOn(service as any, 'enviarEmail').mockResolvedValue(true);
+
+        const ok = await service.notificarNuevaPqrsAlAdmin(payloadAdmin);
+        expect(ok).toBe(true);
+        expect(spySend).toHaveBeenCalledTimes(1);
+        expect(spySend).toHaveBeenCalledWith(
+          expect.objectContaining({
+            to: 'seguridad@lavacarti.com',
+            subject: expect.stringContaining('#8001'),
+            html: expect.stringContaining('8001'),
+            text: expect.stringContaining('pedro@example.com'),
+          }),
+        );
+      });
+
+      it('escapa caracteres HTML en los textos dinámicos', async () => {
+        const spySend = vi.spyOn(service as any, 'enviarEmail').mockResolvedValue(true);
+
+        await service.notificarNuevaPqrsAlAdmin({
+          ...payloadAdmin,
+          asunto: '<script>alert("xss")</script>',
+          descripcion: 'Demora & problemas "graves"',
+        });
+
+        const llamado = spySend.mock.calls[0][0] as EmailMessagePayload;
+        expect(llamado.html).not.toContain('<script>');
+        expect(llamado.html).toContain('&lt;script&gt;');
+        expect(llamado.html).toContain('Demora &amp; problemas &quot;graves&quot;');
+      });
+
+      it('permite radicación sin servicio asociado ni email del solicitante', async () => {
+        const spySend = vi.spyOn(service as any, 'enviarEmail').mockResolvedValue(true);
+
+        const ok = await service.notificarNuevaPqrsAlAdmin({
+          radicado: 8002,
+          tipo: 'peticion',
+          asunto: 'Consulta general',
+          descripcion: 'Consulta sobre zonas de cobertura.',
+          solicitanteNombre: 'Usuario Anónimo',
+        });
+
+        expect(ok).toBe(true);
+        expect(spySend).toHaveBeenCalledWith(
+          expect.objectContaining({
+            to: 'seguridad@lavacarti.com',
+            subject: expect.stringContaining('#8002'),
+          }),
+        );
+      });
+    });
+
+    describe('notificarActualizacionPqrsAlUsuario', () => {
+      const payloadUsuario = {
+        radicado: 8001,
+        tipo: 'queja',
+        asunto: 'Inconformidad con lavado',
+        estado: 'resuelto',
+        respuestaAdmin: 'Se ha gestionado la revisión de calidad y se aplicó nota de crédito.',
+        destinatarioEmail: 'pedro@example.com',
+        destinatarioNombre: 'Pedro Gómez',
+      };
+
+      it('compila y envía correo con el estado formateado y la respuesta oficial', async () => {
+        const spySend = vi.spyOn(service as any, 'enviarEmail').mockResolvedValue(true);
+
+        const ok = await service.notificarActualizacionPqrsAlUsuario(payloadUsuario);
+        expect(ok).toBe(true);
+        expect(spySend).toHaveBeenCalledWith(
+          expect.objectContaining({
+            to: 'pedro@example.com',
+            subject: expect.stringContaining('Respondida'),
+            html: expect.stringContaining('Respondida'),
+            text: expect.stringContaining('nota de crédito'),
+          }),
+        );
+      });
+
+      it('escapa caracteres HTML de la respuesta del administrador', async () => {
+        const spySend = vi.spyOn(service as any, 'enviarEmail').mockResolvedValue(true);
+
+        await service.notificarActualizacionPqrsAlUsuario({
+          ...payloadUsuario,
+          respuestaAdmin: 'Respuesta con <b>negrita</b> y <script>inyeccion</script>',
+        });
+
+        const llamado = spySend.mock.calls[0][0] as EmailMessagePayload;
+        expect(llamado.html).not.toContain('<script>');
+        expect(llamado.html).toContain('&lt;script&gt;');
+      });
+
+      it('omite el envío y retorna false si no hay email de destinatario', async () => {
+        const spySend = vi.spyOn(service as any, 'enviarEmail').mockResolvedValue(true);
+
+        const ok = await service.notificarActualizacionPqrsAlUsuario({
+          ...payloadUsuario,
+          destinatarioEmail: '',
+        });
+
+        expect(ok).toBe(false);
+        expect(spySend).not.toHaveBeenCalled();
+      });
     });
   });
 });

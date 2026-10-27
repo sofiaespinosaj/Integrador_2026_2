@@ -67,6 +67,26 @@ export interface NotificacionConductorAsignadoPayload {
   } | null;
 }
 
+export interface NotificacionNuevaPqrsPayload {
+  radicado: number;
+  tipo: string;
+  asunto: string;
+  descripcion: string;
+  solicitanteNombre: string;
+  solicitanteEmail?: string;
+  servicioResumen?: string | null;
+}
+
+export interface NotificacionActualizacionPqrsPayload {
+  radicado: number;
+  tipo: string;
+  asunto: string;
+  estado: string;
+  respuestaAdmin?: string | null;
+  destinatarioEmail: string;
+  destinatarioNombre: string;
+}
+
 /** Escapa caracteres HTML para evitar inyección en la plantilla. */
 function escaparHtml(valor: string | number | null | undefined): string {
   return String(valor ?? '')
@@ -586,6 +606,220 @@ export class TwilioNotificationService {
     }
     const plantilla = await this.generarPlantillaConductorAsignado(payload);
     return this.enviarEmail(plantilla);
+  }
+
+  /**
+   * HU30 – Notifica al administrador cuando un usuario radica una nueva PQRS.
+   */
+  async notificarNuevaPqrsAlAdmin(payload: NotificacionNuevaPqrsPayload): Promise<boolean> {
+    const e = escaparHtml;
+    const dashboardUrl = (
+      this.config.get<string>('DASHBOARD_ORIGIN') || 'http://localhost:5173'
+    ).replace(/\/+$/, '');
+    const subject = `[PQRS Radicado #${payload.radicado}] Nueva solicitud radicada (${payload.tipo.toUpperCase()})`;
+    const text =
+      `Se ha radicado una nueva solicitud en el sistema de PQRS.\n\n` +
+      `Radicado: #${payload.radicado}\n` +
+      `Tipo: ${payload.tipo.toUpperCase()}\n` +
+      `Asunto: ${payload.asunto}\n` +
+      `Solicitante: ${payload.solicitanteNombre}${payload.solicitanteEmail ? ` <${payload.solicitanteEmail}>` : ''}\n` +
+      (payload.servicioResumen ? `Servicio Asociado: ${payload.servicioResumen}\n` : '') +
+      `Descripción:\n${payload.descripcion}\n\n` +
+      `Ingresa al panel administrativo de Lavacarti para revisar y responder esta solicitud: ${dashboardUrl}/pqrs`;
+
+    const mjmlString = `
+      <mjml>
+        <mj-head>
+          <mj-title>${e(subject)}</mj-title>
+          <mj-attributes>
+            <mj-all font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" />
+            <mj-text font-size="14px" color="#334155" line-height="22px" padding="0" />
+            <mj-section padding="0" />
+          </mj-attributes>
+        </mj-head>
+        <mj-body background-color="#f1f5f9">
+          <mj-section background-color="#1e293b" padding="28px 24px" border-radius="12px 12px 0 0">
+            <mj-column>
+              <mj-text font-size="12px" font-weight="700" letter-spacing="1.5px" text-transform="uppercase" color="#38bdf8" padding-bottom="6px">
+                Lavacarti — Notificación Administrativa
+              </mj-text>
+              <mj-text font-size="22px" font-weight="700" color="#ffffff" line-height="28px">
+                Nueva PQRS Radicada
+              </mj-text>
+            </mj-column>
+          </mj-section>
+
+          <mj-section background-color="#ffffff" padding="24px 24px 16px 24px">
+            <mj-column background-color="#f8fafc" border="1px solid #e2e8f0" border-radius="10px" padding="16px 18px">
+              <mj-text font-size="12px" font-weight="700" letter-spacing="1px" text-transform="uppercase" color="#0284c7" padding-bottom="8px">
+                Detalles del Radicado
+              </mj-text>
+              <mj-text><span style="color: #64748b;">Número de Radicado:</span> <strong style="font-size: 16px; color: #0284c7;">#${e(payload.radicado)}</strong></mj-text>
+              <mj-text padding-top="6px"><span style="color: #64748b;">Tipo:</span> <strong style="text-transform: uppercase;">${e(payload.tipo)}</strong></mj-text>
+              <mj-text padding-top="6px"><span style="color: #64748b;">Asunto:</span> <strong>${e(payload.asunto)}</strong></mj-text>
+              <mj-text padding-top="6px"><span style="color: #64748b;">Solicitante:</span> <strong>${e(payload.solicitanteNombre)}</strong>${payload.solicitanteEmail ? ` <span style="color: #64748b; font-size: 12px;">(${e(payload.solicitanteEmail)})</span>` : ''}</mj-text>
+              ${payload.servicioResumen ? `<mj-text padding-top="6px"><span style="color: #64748b;">Servicio Asociado:</span> <strong>${e(payload.servicioResumen)}</strong></mj-text>` : ''}
+            </mj-column>
+          </mj-section>
+
+          <mj-section background-color="#ffffff" padding="0 24px 20px 24px">
+            <mj-column background-color="#ffffff" border="1px solid #e2e8f0" border-radius="10px" padding="16px 18px">
+              <mj-text font-size="12px" font-weight="700" letter-spacing="1px" text-transform="uppercase" color="#64748b" padding-bottom="8px">
+                Descripción / Motivo
+              </mj-text>
+              <mj-text font-size="14px" color="#1e293b" line-height="22px">
+                ${e(payload.descripcion)}
+              </mj-text>
+            </mj-column>
+          </mj-section>
+
+          <mj-section background-color="#ffffff" padding="0 24px 24px 24px">
+            <mj-column>
+              <mj-button background-color="#0284c7" color="#ffffff" font-weight="600" font-size="14px" border-radius="8px" href="${dashboardUrl}/pqrs" padding="0">
+                Ver en Panel Administrativo
+              </mj-button>
+            </mj-column>
+          </mj-section>
+
+          <mj-section background-color="#ffffff" padding="6px 24px 24px 24px" border-radius="0 0 12px 12px">
+            <mj-column>
+              <mj-text font-size="12px" color="#94a3b8">
+                Este es un mensaje automático generado tras la radicación de una PQRS en Lavacarti.
+              </mj-text>
+            </mj-column>
+          </mj-section>
+        </mj-body>
+      </mjml>
+    `;
+
+    try {
+      const { html, errors } = await mjml2html(mjmlString);
+      if (errors && errors.length > 0) {
+        this.logger.warn(`[MJML] Advertencias al compilar PQRS: ${JSON.stringify(errors)}`);
+      }
+      return this.enviarEmail({ to: this.adminEmail, from: this.fromEmail, subject, text, html });
+    } catch (err) {
+      this.logger.error(`Error generando plantilla de PQRS: ${(err as Error).message}`);
+      return false;
+    }
+  }
+
+  /**
+   * HU30 – Notifica al usuario cuando el administrador actualiza el estado o emite una respuesta oficial a su PQRS.
+   */
+  async notificarActualizacionPqrsAlUsuario(payload: NotificacionActualizacionPqrsPayload): Promise<boolean> {
+    if (!payload.destinatarioEmail) {
+      this.logger.warn('[HU30] El usuario no tiene email registrado; no se envía la actualización de PQRS.');
+      return false;
+    }
+    const e = escaparHtml;
+    const mapaEstados: Record<string, string> = {
+      abierto: 'Radicada',
+      en_proceso: 'En gestión',
+      resuelto: 'Respondida',
+      cerrado: 'Cerrada',
+    };
+    const estadoLegible = mapaEstados[payload.estado] || payload.estado;
+    const subject = `[PQRS Radicado #${payload.radicado}] Actualización de tu solicitud: ${estadoLegible}`;
+    const text =
+      `Hola ${payload.destinatarioNombre},\n\n` +
+      `Te informamos que tu PQRS con número de radicado #${payload.radicado} ha sido actualizada.\n\n` +
+      `Estado actual: ${estadoLegible}\n` +
+      `Tipo: ${payload.tipo.toUpperCase()}\n` +
+      `Asunto: ${payload.asunto}\n` +
+      (payload.respuestaAdmin ? `\nRespuesta Oficial de la Administración:\n${payload.respuestaAdmin}\n` : '') +
+      `\nPuedes consultar todos los detalles en la app móvil ingresando a tu Perfil > PQRS y Soporte.\n\n` +
+      `Equipo de Soporte Lavacarti.`;
+
+    const mjmlString = `
+      <mjml>
+        <mj-head>
+          <mj-title>${e(subject)}</mj-title>
+          <mj-attributes>
+            <mj-all font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" />
+            <mj-text font-size="14px" color="#334155" line-height="22px" padding="0" />
+            <mj-section padding="0" />
+          </mj-attributes>
+        </mj-head>
+        <mj-body background-color="#f1f5f9">
+          <mj-section background-color="#0284c7" padding="28px 24px" border-radius="12px 12px 0 0">
+            <mj-column>
+              <mj-text font-size="12px" font-weight="700" letter-spacing="1.5px" text-transform="uppercase" color="#e0f2fe" padding-bottom="6px">
+                Lavacarti — Atención al Usuario
+              </mj-text>
+              <mj-text font-size="22px" font-weight="700" color="#ffffff" line-height="28px">
+                Actualización de tu PQRS
+              </mj-text>
+            </mj-column>
+          </mj-section>
+
+          <mj-section background-color="#ffffff" padding="24px 24px 16px 24px">
+            <mj-column>
+              <mj-text font-size="16px" font-weight="600" color="#0f172a" padding-bottom="8px">
+                Hola ${e(payload.destinatarioNombre)},
+              </mj-text>
+              <mj-text color="#475569" line-height="22px">
+                Te informamos que el equipo administrativo ha actualizado el estado de tu solicitud de PQRS.
+              </mj-text>
+            </mj-column>
+          </mj-section>
+
+          <mj-section background-color="#ffffff" padding="0 24px 16px 24px">
+            <mj-column background-color="#f8fafc" border="1px solid #e2e8f0" border-radius="10px" padding="16px 18px">
+              <mj-text font-size="12px" font-weight="700" letter-spacing="1px" text-transform="uppercase" color="#0284c7" padding-bottom="8px">
+                Estado del Radicado
+              </mj-text>
+              <mj-text><span style="color: #64748b;">Número de Radicado:</span> <strong style="font-size: 16px; color: #0284c7;">#${e(payload.radicado)}</strong></mj-text>
+              <mj-text padding-top="6px"><span style="color: #64748b;">Asunto:</span> <strong>${e(payload.asunto)}</strong></mj-text>
+              <mj-text padding-top="6px"><span style="color: #64748b;">Nuevo Estado:</span> <strong style="color: #0369a1; text-transform: uppercase;">${e(estadoLegible)}</strong></mj-text>
+            </mj-column>
+          </mj-section>
+
+          ${
+            payload.respuestaAdmin
+              ? `
+          <mj-section background-color="#ffffff" padding="0 24px 20px 24px">
+            <mj-column background-color="#f0fdf4" border="1px solid #bbf7d0" border-radius="10px" padding="16px 18px">
+              <mj-text font-size="12px" font-weight="700" letter-spacing="1px" text-transform="uppercase" color="#15803d" padding-bottom="8px">
+                Respuesta Oficial de la Administración
+              </mj-text>
+              <mj-text font-size="14px" color="#166534" line-height="22px">
+                ${e(payload.respuestaAdmin)}
+              </mj-text>
+            </mj-column>
+          </mj-section>`
+              : ''
+          }
+
+          <mj-section background-color="#ffffff" padding="0 24px 24px 24px">
+            <mj-column>
+              <mj-text font-size="13px" color="#64748b" line-height="20px">
+                Puedes consultar todos los detalles y el historial completo de tu caso ingresando a la aplicación móvil en la sección <strong>Perfil &gt; PQRS y Soporte</strong>.
+              </mj-text>
+            </mj-column>
+          </mj-section>
+
+          <mj-section background-color="#ffffff" padding="6px 24px 24px 24px" border-radius="0 0 12px 12px">
+            <mj-column>
+              <mj-text font-size="12px" color="#94a3b8">
+                Este mensaje fue generado automáticamente. Por favor no respondas a este correo.
+              </mj-text>
+            </mj-column>
+          </mj-section>
+        </mj-body>
+      </mjml>
+    `;
+
+    try {
+      const { html, errors } = await mjml2html(mjmlString);
+      if (errors && errors.length > 0) {
+        this.logger.warn(`[MJML] Advertencias al compilar actualización de PQRS: ${JSON.stringify(errors)}`);
+      }
+      return this.enviarEmail({ to: payload.destinatarioEmail, from: this.fromEmail, subject, text, html });
+    } catch (err) {
+      this.logger.error(`Error generando plantilla de actualización de PQRS: ${(err as Error).message}`);
+      return false;
+    }
   }
 }
 

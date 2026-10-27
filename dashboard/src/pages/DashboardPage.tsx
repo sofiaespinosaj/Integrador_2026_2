@@ -144,14 +144,20 @@ export const DashboardPage: FC = () => {
               accentColor="#f59e0b"
             />
 
-            <KpiCard
-              label="PQRS Abiertas"
-              value="N/D"
-              subtext="Módulo de atención en desarrollo"
-              badge="Próximamente"
-              badgeType="neutral"
-              accentColor="#64748b"
-            />
+            <Link to="/pqrs" style={{ textDecoration: 'none', color: 'inherit' }}>
+              <KpiCard
+                label="PQRS Abiertas"
+                value={metricas.pqrs.abiertas !== null ? `${metricas.pqrs.abiertas} activas` : 'N/D'}
+                subtext={
+                  metricas.pqrs.abiertas !== null
+                    ? `${metricas.pqrs.abiertas} radicadas pendientes de atención`
+                    : 'Módulo de atención en desarrollo'
+                }
+                badge={metricas.pqrs.abiertas !== null && metricas.pqrs.abiertas > 0 ? `${metricas.pqrs.abiertas} pendientes` : 'Al día'}
+                badgeType={metricas.pqrs.abiertas !== null && metricas.pqrs.abiertas > 0 ? 'warning' : 'neutral'}
+                accentColor="#0284c7"
+              />
+            </Link>
           </div>
 
           {/* Sección de Alertas Destacadas */}

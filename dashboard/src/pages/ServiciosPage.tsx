@@ -3,13 +3,17 @@ import { Link } from 'react-router-dom';
 import { adminApi } from '../api/admin.api';
 import type { ServicioListado } from '../api/tipos';
 import { EstadoBadge } from '../components/ui/Badge';
-import { AlertTriangle, ChevronLeft, ChevronRight, Eye } from 'lucide-react';
+import { AlertTriangle, ChevronLeft, ChevronRight, Eye, Filter, RotateCcw, Search } from 'lucide-react';
 
 export const ServiciosPage: FC = () => {
   const [servicios, setServicios] = useState<ServicioListado[]>([]);
   const [total, setTotal] = useState<number>(0);
   const [page, setPage] = useState<number>(1);
   const [estado, setEstado] = useState<string>('');
+  const [cliente, setCliente] = useState<string>('');
+  const [conductor, setConductor] = useState<string>('');
+  const [placa, setPlaca] = useState<string>('');
+  const [fecha, setFecha] = useState<string>('');
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -18,6 +22,10 @@ export const ServiciosPage: FC = () => {
     adminApi
       .getServicios({
         estado: estado || undefined,
+        cliente: cliente.trim() || undefined,
+        conductor: conductor.trim() || undefined,
+        placa: placa.trim() || undefined,
+        fecha: fecha || undefined,
         page,
         limit: 15,
       })
@@ -38,14 +46,25 @@ export const ServiciosPage: FC = () => {
     return () => {
       ignore = true;
     };
-  }, [page, estado]);
+  }, [page, estado, cliente, conductor, placa, fecha]);
+
+  const handleLimpiarFiltros = () => {
+    setEstado('');
+    setCliente('');
+    setConductor('');
+    setPlaca('');
+    setFecha('');
+    setPage(1);
+  };
+
+  const hayFiltrosActivos = Boolean(estado || cliente || conductor || placa || fecha);
 
   const formatCOP = (val: number) =>
     new Intl.NumberFormat('es-CO', { style: 'currency', currency: 'COP', maximumFractionDigits: 0 }).format(val);
 
   return (
     <div>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '24px', flexWrap: 'wrap', gap: '16px' }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px', flexWrap: 'wrap', gap: '16px' }}>
         <div>
           <h2 style={{ fontSize: '24px', fontWeight: 800, letterSpacing: '-0.5px' }}>
             Supervisión de Servicios
@@ -54,32 +73,131 @@ export const ServiciosPage: FC = () => {
             Consulta de operaciones, estados y trazabilidad de extremo a extremo
           </p>
         </div>
+      </div>
 
-        <div style={{ display: 'flex', gap: '10px' }}>
-          <select
-            className="input-field"
-            style={{ width: 'auto', padding: '8px 14px', fontSize: '13px' }}
-            value={estado}
-            onChange={(e) => {
-              setLoading(true);
-              setEstado(e.target.value);
-              setPage(1);
-            }}
-          >
-            <option value="">Todos los estados</option>
-            <option value="solicitado">Solicitado</option>
-            <option value="conductor_asignado">Conductor Asignado</option>
-            <option value="en_camino_recogida">En Camino Recogida</option>
-            <option value="inspeccion_inicial">Inspección Inicial</option>
-            <option value="en_camino_lavadero">En Camino Lavadero</option>
-            <option value="en_lavadero">En Lavadero</option>
-            <option value="lavado_en_proceso">Lavado en Proceso</option>
-            <option value="lavado_terminado">Lavado Terminado</option>
-            <option value="en_camino_regreso">En Camino Regreso</option>
-            <option value="vehiculo_entregado">Vehículo Entregado</option>
-            <option value="servicio_finalizado">Finalizado</option>
-            <option value="cancelado">Cancelado</option>
-          </select>
+      {/* Barra de Filtros */}
+      <div className="card" style={{ padding: '16px 20px', marginBottom: '20px', background: 'var(--card-bg, #1a202c)' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '14px', fontSize: '13px', fontWeight: 600, color: 'var(--text-sub)' }}>
+          <Filter size={15} />
+          <span>Filtros de Búsqueda Avanzada</span>
+        </div>
+
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '12px', alignItems: 'flex-end' }}>
+          <div>
+            <label style={{ display: 'block', fontSize: '11px', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.5px', color: 'var(--text-muted)', marginBottom: '6px' }}>
+              Cliente
+            </label>
+            <div style={{ position: 'relative' }}>
+              <input
+                type="text"
+                placeholder="Nombre o apellido..."
+                className="input-field"
+                style={{ width: '100%', padding: '8px 12px 8px 30px', fontSize: '13px' }}
+                value={cliente}
+                onChange={(e) => {
+                  setCliente(e.target.value);
+                  setPage(1);
+                }}
+              />
+              <Search size={14} style={{ position: 'absolute', left: '10px', top: '11px', color: 'var(--text-muted)', pointerEvents: 'none' }} />
+            </div>
+          </div>
+
+          <div>
+            <label style={{ display: 'block', fontSize: '11px', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.5px', color: 'var(--text-muted)', marginBottom: '6px' }}>
+              Conductor
+            </label>
+            <div style={{ position: 'relative' }}>
+              <input
+                type="text"
+                placeholder="Nombre o apellido..."
+                className="input-field"
+                style={{ width: '100%', padding: '8px 12px 8px 30px', fontSize: '13px' }}
+                value={conductor}
+                onChange={(e) => {
+                  setConductor(e.target.value);
+                  setPage(1);
+                }}
+              />
+              <Search size={14} style={{ position: 'absolute', left: '10px', top: '11px', color: 'var(--text-muted)', pointerEvents: 'none' }} />
+            </div>
+          </div>
+
+          <div>
+            <label style={{ display: 'block', fontSize: '11px', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.5px', color: 'var(--text-muted)', marginBottom: '6px' }}>
+              Placa del Vehículo
+            </label>
+            <input
+              type="text"
+              placeholder="Ej. ABC123"
+              className="input-field"
+              style={{ width: '100%', padding: '8px 12px', fontSize: '13px', textTransform: 'uppercase' }}
+              value={placa}
+              onChange={(e) => {
+                setPlaca(e.target.value.toUpperCase());
+                setPage(1);
+              }}
+            />
+          </div>
+
+          <div>
+            <label style={{ display: 'block', fontSize: '11px', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.5px', color: 'var(--text-muted)', marginBottom: '6px' }}>
+              Fecha de Servicio
+            </label>
+            <input
+              type="date"
+              className="input-field"
+              style={{ width: '100%', padding: '8px 12px', fontSize: '13px' }}
+              value={fecha}
+              onChange={(e) => {
+                setFecha(e.target.value);
+                setPage(1);
+              }}
+            />
+          </div>
+
+          <div>
+            <label style={{ display: 'block', fontSize: '11px', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.5px', color: 'var(--text-muted)', marginBottom: '6px' }}>
+              Estado
+            </label>
+            <select
+              className="input-field"
+              style={{ width: '100%', padding: '8px 12px', fontSize: '13px' }}
+              value={estado}
+              onChange={(e) => {
+                setEstado(e.target.value);
+                setPage(1);
+              }}
+            >
+              <option value="">Todos los estados</option>
+              <option value="solicitado">Solicitado</option>
+              <option value="conductor_asignado">Conductor Asignado</option>
+              <option value="en_camino_recogida">En Camino Recogida</option>
+              <option value="inspeccion_inicial">Inspección Inicial</option>
+              <option value="en_camino_lavadero">En Camino Lavadero</option>
+              <option value="en_lavadero">En Lavadero</option>
+              <option value="lavado_en_proceso">Lavado en Proceso</option>
+              <option value="lavado_terminado">Lavado Terminado</option>
+              <option value="en_camino_regreso">En Camino Regreso</option>
+              <option value="vehiculo_entregado">Vehículo Entregado</option>
+              <option value="servicio_finalizado">Finalizado</option>
+              <option value="cancelado">Cancelado</option>
+            </select>
+          </div>
+
+          {hayFiltrosActivos && (
+            <div style={{ display: 'flex', alignItems: 'center' }}>
+              <button
+                type="button"
+                onClick={handleLimpiarFiltros}
+                className="btn btn-secondary"
+                style={{ width: '100%', padding: '8px 14px', fontSize: '13px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px' }}
+              >
+                <RotateCcw size={14} />
+                <span>Restablecer</span>
+              </button>
+            </div>
+          )}
         </div>
       </div>
 

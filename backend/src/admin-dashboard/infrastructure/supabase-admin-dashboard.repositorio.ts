@@ -265,6 +265,19 @@ export class SupabaseAdminDashboardRepositorio extends AdminDashboardRepositorio
     }));
   }
 
+  async totalPqrsAbiertas(): Promise<number> {
+    try {
+      const { count, error } = await this.db
+        .from('pqrs')
+        .select('*', { count: 'exact', head: true })
+        .in('estado', ['abierto', 'en_proceso']);
+      if (error) return 0;
+      return count ?? 0;
+    } catch {
+      return 0;
+    }
+  }
+
   // ---- Servicios ---------------------------------------------------------------------------------------------
 
   private async nombres(tabla: 'clientes' | 'conductores', ids: string[]): Promise<Map<string, string>> {
@@ -303,10 +316,63 @@ export class SupabaseAdminDashboardRepositorio extends AdminDashboardRepositorio
   async listarServicios(filtro: FiltroServicios, pag: Paginacion): Promise<PaginaDto<ServicioListado>> {
     let consulta = this.db
       .from('servicios')
-      .select(SupabaseAdminDashboardRepositorio.COLUMNAS_LISTA, { count: 'exact' })
-      .gte('created_at', filtro.desde.toISOString())
-      .lte('created_at', filtro.hasta.toISOString());
+      .select(SupabaseAdminDashboardRepositorio.COLUMNAS_LISTA, { count: 'exact' });
+
+    if (filtro.fecha) {
+      const inicio = new Date(`${filtro.fecha}T00:00:00.000Z`).toISOString();
+      const fin = new Date(`${filtro.fecha}T23:59:59.999Z`).toISOString();
+      consulta = consulta.gte('created_at', inicio).lte('created_at', fin);
+    } else {
+      consulta = consulta.gte('created_at', filtro.desde.toISOString()).lte('created_at', filtro.hasta.toISOString());
+    }
+
     if (filtro.estado) consulta = consulta.eq('estado', filtro.estado);
+
+    if (filtro.placa && filtro.placa.trim()) {
+      const termPlaca = filtro.placa.replace(/[,()%"']/g, '').trim();
+      if (termPlaca) {
+        const { data: vehs } = await this.db
+          .from('vehiculos')
+          .select('id')
+          .ilike('placa', `%${termPlaca}%`);
+        const vehIds = (vehs || []).map((v) => v.id);
+        if (vehIds.length === 0) {
+          return { items: [], page: pag.page, limit: pag.limit, total: 0 };
+        }
+        consulta = consulta.in('vehiculo_id', vehIds);
+      }
+    }
+
+    if (filtro.cliente && filtro.cliente.trim()) {
+      const termCli = filtro.cliente.replace(/[,()%"']/g, '').trim();
+      if (termCli) {
+        const { data: clis } = await this.db
+          .from('clientes')
+          .select('id')
+          .or(`nombre.ilike.%${termCli}%,apellido.ilike.%${termCli}%`);
+        const cliIds = (clis || []).map((c) => c.id);
+        if (cliIds.length === 0) {
+          return { items: [], page: pag.page, limit: pag.limit, total: 0 };
+        }
+        consulta = consulta.in('cliente_id', cliIds);
+      }
+    }
+
+    if (filtro.conductor && filtro.conductor.trim()) {
+      const termCond = filtro.conductor.replace(/[,()%"']/g, '').trim();
+      if (termCond) {
+        const { data: conds } = await this.db
+          .from('conductores')
+          .select('id')
+          .or(`nombre.ilike.%${termCond}%,apellido.ilike.%${termCond}%`);
+        const condIds = (conds || []).map((c) => c.id);
+        if (condIds.length === 0) {
+          return { items: [], page: pag.page, limit: pag.limit, total: 0 };
+        }
+        consulta = consulta.in('conductor_id', condIds);
+      }
+    }
+
     const desde = (pag.page - 1) * pag.limit;
     const { data, error, count } = await consulta.order('created_at', { ascending: false }).range(desde, desde + pag.limit - 1);
     if (error) this.fallo('servicios', error);

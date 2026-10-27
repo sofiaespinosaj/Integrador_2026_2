@@ -55,13 +55,13 @@ export const ServicioDetallePage: FC = () => {
         ]);
         setServicio(det);
 
-        if (trazaResult.ok) setTrazabilidad(trazaResult.data);
+        if ('data' in trazaResult) setTrazabilidad(trazaResult.data);
         else setErrorTrazabilidad(trazaResult.error);
 
-        if (telResult.ok) setTelemetria(telResult.data);
+        if ('data' in telResult) setTelemetria(telResult.data);
         else setErrorTelemetria(telResult.error);
 
-        if (chResult.ok) setChat(chResult.data);
+        if ('data' in chResult) setChat(chResult.data);
         else setErrorChat(chResult.error);
       } catch (err: any) {
         setError(err.message || 'Error al cargar detalles del servicio.');

@@ -14,6 +14,10 @@ export interface FiltroServicios {
   estado?: string;
   desde: Date;
   hasta: Date;
+  cliente?: string;
+  conductor?: string;
+  placa?: string;
+  fecha?: string;
 }
 
 export interface ServicioListado {
@@ -134,6 +138,7 @@ export abstract class AdminDashboardRepositorio {
   abstract alertasBajaConfianza(): Promise<AlertaDto[]>;
   abstract alertasRostroFallido(): Promise<AlertaDto[]>;
   abstract alertasConductoresPendientes(): Promise<AlertaDto[]>;
+  abstract totalPqrsAbiertas(): Promise<number>;
 
   abstract listarServicios(filtro: FiltroServicios, pag: Paginacion): Promise<PaginaDto<ServicioListado>>;
   abstract obtenerServicio(id: string): Promise<ServicioDetalleAdmin | null>;
