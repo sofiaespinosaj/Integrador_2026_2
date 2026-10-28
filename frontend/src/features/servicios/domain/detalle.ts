@@ -12,6 +12,7 @@ export interface Acciones {
 export interface ServicioDetalle {
   id: string;
   estado: string;
+  estadoPago?: 'pendiente' | 'pagado' | 'fallido' | 'reembolsado';
   tipoLavado: { id: string; nombre: string };
   precio: number;
   vehiculo: { id: string; placa: string; marca: string; linea: string };

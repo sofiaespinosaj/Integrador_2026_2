@@ -25,8 +25,8 @@ export function TarjetaServicioActiva({ modelo, onAbrir, onVerActivos }: Props) 
           style={({ pressed }) => [styles.contenido, pressed && styles.presionada]}
         >
           <View style={styles.fila}>
-            <View style={styles.estado}>
-              <Text style={styles.estadoTexto} numberOfLines={2}>
+            <View style={[styles.estado, modelo.esPendientePago && styles.estadoPendiente]}>
+              <Text style={[styles.estadoTexto, modelo.esPendientePago && styles.estadoTextoPendiente]} numberOfLines={2}>
                 {modelo.estadoTexto}
               </Text>
             </View>
@@ -38,6 +38,15 @@ export function TarjetaServicioActiva({ modelo, onAbrir, onVerActivos }: Props) 
               </View>
             ) : null}
           </View>
+
+          {modelo.esPendientePago ? (
+            <View style={styles.avisoPendientePago}>
+              <MaterialCommunityIcons name="clock-alert-outline" size={16} color={colores.alertaTexto} />
+              <Text style={styles.avisoPendientePagoTexto}>
+                Pendiente de pago: conductor en espera de confirmación
+              </Text>
+            </View>
+          ) : null}
 
           <Text style={styles.tipo} numberOfLines={2} ellipsizeMode="tail">
             {modelo.tipoLavado}
@@ -117,7 +126,26 @@ const styles = StyleSheet.create({
   presionada: { opacity: 0.85 },
   fila: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   estado: { flexShrink: 1, borderRadius: 14, paddingHorizontal: 12, paddingVertical: 4, backgroundColor: colores.azul },
+  estadoPendiente: { backgroundColor: colores.alertaFondo, borderWidth: 1, borderColor: colores.alertaBorde },
   estadoTexto: { ...tipografia.ayuda, fontWeight: '700', color: colores.blanco },
+  estadoTextoPendiente: { color: colores.alertaTexto },
+  avisoPendientePago: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: colores.alertaFondo,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: colores.alertaBorde,
+  },
+  avisoPendientePagoTexto: {
+    ...tipografia.ayuda,
+    color: colores.alertaTexto,
+    fontWeight: '600',
+    flex: 1,
+  },
   eta: { flexShrink: 0, borderRadius: 14, paddingHorizontal: 10, paddingVertical: 4, backgroundColor: colores.blanco },
   etaTexto: { ...tipografia.ayuda, fontWeight: '700', color: colores.azul },
   tipo: { ...tipografia.seccion, color: colores.texto },

@@ -25,3 +25,20 @@ const ESTADOS_NO_ACTIVOS = ['servicio_finalizado', 'cancelado'];
 export function esEstadoActivo(estado: string): boolean {
   return !ESTADOS_NO_ACTIVOS.includes(estado);
 }
+
+export interface InfoEstadoVisual {
+  texto: string;
+  color: string;
+  esPendientePago: boolean;
+}
+
+export function etiquetaEstadoServicio(estado: string, estadoPago?: string): InfoEstadoVisual {
+  if (estado === 'solicitado' && estadoPago === 'pendiente') {
+    return { texto: 'Pendiente de pago', color: '#D97706', esPendientePago: true };
+  }
+  if (estadoPago === 'fallido') {
+    return { texto: 'Pago fallido', color: '#DC2626', esPendientePago: false };
+  }
+  return { texto: NOMBRES_ESTADO[estado] ?? estado, color: '#059669', esPendientePago: false };
+}
+

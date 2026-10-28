@@ -79,12 +79,15 @@ export class MegapagosClient {
       return this.token;
     }
 
-    const user = this.config.get<string>('MEGAPAGOS_USER');
-    const pass = this.config.get<string>('MEGAPAGOS_PASS') || this.config.get<string>('MEGAPAGOS_AUTH_KEY');
+    const rawUser = this.config.get<string>('MEGAPAGOS_USER');
+    const rawPass = this.config.get<string>('MEGAPAGOS_PASS') || this.config.get<string>('MEGAPAGOS_AUTH_KEY');
 
-    if (!user || !pass) {
+    if (!rawUser || !rawPass) {
       throw new Error('Variables MEGAPAGOS_USER y MEGAPAGOS_PASS no configuradas');
     }
+
+    const user = rawUser.trim().replace(/^["']|["']$/g, '');
+    const pass = rawPass.trim().replace(/^["']|["']$/g, '').replace(/\$\$/g, '$');
 
     const url = `${this.baseUrl}/user/login-comercio`;
     const body = {
@@ -105,8 +108,8 @@ export class MegapagosClient {
     });
 
     const json = await resp.json().catch(() => ({}));
-    if (!resp.ok) {
-      const msg = json?.message || json?.error || `HTTP ${resp.status}`;
+    if (!resp.ok || json?.error) {
+      const msg = json?.error || json?.message || `HTTP ${resp.status}`;
       this.logger.error(`Error en login de Megapagos: ${msg}`);
       throw new Error(`Fallo de autenticación en Megapagos: ${msg}`);
     }
@@ -153,6 +156,10 @@ export class MegapagosClient {
     }
 
     const json = await resp.json().catch(() => ({}));
+    if (json?.error) {
+      this.logger.warn(`Error en respuesta de bancos PSE: ${json.error}`);
+      throw new Error(`Error al obtener bancos PSE: ${json.error}`);
+    }
     const listaRaw = Array.isArray(json?.data) ? json.data : [];
 
     // Mapear ignorando la opción 0 ("Seleccione su banco")

@@ -1,3 +1,4 @@
+import * as WebBrowser from 'expo-web-browser';
 import { useFocusEffect, useRouter, type Href } from 'expo-router';
 import { useCallback, useRef, useState } from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
@@ -13,13 +14,17 @@ import { usePoliticaServicio } from '@/features/servicios/application/usePolitic
 import { esFranjaValida, formatearFechaHora } from '@/features/servicios/domain/horario';
 import { esPoliticaPendiente } from '@/features/servicios/domain/politica-servicio';
 import { esPrecioValido, formatearCop } from '@/features/servicios/domain/precio';
-import type { ReglasSolicitud } from '@/features/servicios/domain/solicitud';
+import type { BancoPSE, DetallePagoIniciado, SubMetodoVirtual } from '@/features/servicios/domain/pagos';
+import type { ReglasSolicitud, ServicioCreado } from '@/features/servicios/domain/solicitud';
 import type { TipoLavado } from '@/features/servicios/domain/tipos';
 import { normalizarDireccion, normalizarIndicaciones, validarDireccion } from '@/features/servicios/domain/validaciones';
-import { crearServicio, getCatalogo, getReglas } from '@/features/servicios/infrastructure/servicios.api';
+import { consultarEstadoPago, crearServicioConPago, getBancosPSE } from '@/features/servicios/infrastructure/pagos.api';
+import { getCatalogo, getReglas } from '@/features/servicios/infrastructure/servicios.api';
 import { getTiposLavadoPorLavadero, TIPOS_LAVADERO_FALLBACK } from '@/features/lavaderos/infrastructure/lavaderos.api';
+import { ModalPagoBreb } from '@/features/servicios/presentation/ModalPagoBreb';
 import { PoliticaServicio } from '@/features/servicios/presentation/PoliticaServicio';
 import { ResumenSolicitud, type FilaResumen } from '@/features/servicios/presentation/ResumenSolicitud';
+import { SelectorMetodoPago } from '@/features/servicios/presentation/SelectorMetodoPago';
 
 type Fase = 'cargando' | 'error' | 'listo';
 
@@ -29,7 +34,7 @@ interface ErrorEnvio {
   sePuedeRevisar: boolean;
 }
 
-// Paso 3 de la solicitud (HU06): resumen y confirmación.
+// Paso 3 de la solicitud (HU06 / HU21): resumen, selección de método de pago y confirmación.
 export default function ResumenScreen() {
   const router = useRouter();
   const seleccion = useExigirSeleccion();
@@ -47,6 +52,17 @@ export default function ResumenScreen() {
   const [recargaFallida, setRecargaFallida] = useState(false);
   // Precio vigente que la persona ya vio y aceptó tras un cambio de precio.
   const [precioAceptado, setPrecioAceptado] = useState<number | null>(null);
+
+  // HU21: Método de pago (PSE o Bre-B)
+  const [subMetodo, setSubMetodo] = useState<SubMetodoVirtual>('pse');
+  const [bancos, setBancos] = useState<BancoPSE[]>([]);
+  const [bancoSeleccionado, setBancoSeleccionado] = useState<string>('');
+  const [cargandoBancos, setCargandoBancos] = useState(false);
+  const [pagoBreb, setPagoBreb] = useState<DetallePagoIniciado | null>(null);
+  const [modalBrebVisible, setModalBrebVisible] = useState(false);
+  const [verificandoBreb, setVerificandoBreb] = useState(false);
+  const servicioCreadoRef = useRef<ServicioCreado | null>(null);
+
   const hayDatos = useRef(false);
   // Un doble toque no debe enviar dos veces: el estado tarda un ciclo en reflejarse, la referencia no.
   const envioEnCurso = useRef(false);
@@ -57,11 +73,13 @@ export default function ResumenScreen() {
 
   const cargar = useCallback(async () => {
     try {
-      // En paralelo: reglas con la hora del servidor, catálogo express y tipos del lavadero seleccionado si aplica
-      const [nuevasReglas, catalogoExpress, tiposLavadero] = await Promise.all([
+      setCargandoBancos(true);
+      // En paralelo: reglas con la hora del servidor, catálogo express, tipos del lavadero y bancos PSE
+      const [nuevasReglas, catalogoExpress, tiposLavadero, listaBancos] = await Promise.all([
         getReglas(),
         getCatalogo(),
         lavadero?.id ? getTiposLavadoPorLavadero(lavadero.id) : Promise.resolve([]),
+        getBancosPSE().catch(() => [] as BancoPSE[]),
       ]);
 
       const catalogoCompleto: TipoLavado[] = [
@@ -91,6 +109,7 @@ export default function ResumenScreen() {
 
       setReglas(nuevasReglas);
       setCatalogo(catalogoCompleto);
+      setBancos(listaBancos);
       cargadoEn.current = Date.now();
       hayDatos.current = true;
       setRecargaFallida(false);
@@ -103,6 +122,8 @@ export default function ResumenScreen() {
         setMensajeError(mensajeDeError(error));
         setFase('error');
       }
+    } finally {
+      setCargandoBancos(false);
     }
   }, [lavadero, seleccion]);
 
@@ -146,6 +167,9 @@ export default function ResumenScreen() {
   const precioCambio = precioValido && esPrecioValido(precioAntes) && precioVigente !== precioAntes;
   const faltaAceptarPrecio = precioCambio && precioAceptado !== precioVigente;
 
+  // HU21: Banco obligatorio si el método es PSE
+  const bancoValido = subMetodo !== 'pse' || Boolean(bancoSeleccionado.trim());
+
   // HU28: además, la política de servicio debe estar aceptada o la casilla marcada.
   const puedeConfirmar =
     fase === 'listo' &&
@@ -155,14 +179,13 @@ export default function ResumenScreen() {
     precioValido &&
     !faltaAceptarPrecio &&
     politica.puedeSolicitar &&
+    bancoValido &&
     !enviando;
 
   const confirmar = async () => {
     if (envioEnCurso.current || !puedeConfirmar || !reglas || !datos.coordenadas || !horaElegida) return;
 
     // Antes de enviar: con la hora del servidor más el tiempo que pasó desde que llegó, ¿la franja sigue valiendo?
-    // Si ya no vale se avisa aquí mismo (no se manda a otra pantalla: sin red, esa pantalla solo mostraría un error
-    // de conexión y se perdería el motivo) y no se llama a la API.
     const ahoraEstimado = new Date(Date.parse(reglas.ahoraUtc) + (Date.now() - cargadoEn.current));
     if (!esFranjaValida(horaElegida, ahoraEstimado, reglas)) {
       setErrorEnvio({ mensaje: 'La hora elegida ya no está disponible. Elige otra', sePuedeRevisar: true });
@@ -173,9 +196,7 @@ export default function ResumenScreen() {
     setEnviando(true);
     setErrorEnvio(null);
 
-    // HU28: primero se registra la aceptación (con la versión que se mostró), solo si hace falta. Si la versión
-    // cambió o no se pudo registrar, no se envía la solicitud: el aviso ya está en pantalla y todo se conserva.
-    // `aceptarSiHaceFalta` nunca lanza. Si la creación falla después, la aceptación queda registrada (es correcto).
+    // HU28: primero se registra la aceptación (con la versión que se mostró), solo si hace falta.
     const aceptacion = await politica.aceptarSiHaceFalta();
     if (aceptacion !== 'ok') {
       envioEnCurso.current = false;
@@ -186,7 +207,7 @@ export default function ResumenScreen() {
     try {
       // El id se reutiliza solo si no se editó nada desde el intento anterior.
       const id = asegurarId(seleccion);
-      const servicio = await crearServicio({
+      const resultado = await crearServicioConPago({
         id,
         tipoLavadoId: seleccion.tipoLavadoId,
         vehiculoId: seleccion.vehiculoId,
@@ -196,17 +217,54 @@ export default function ResumenScreen() {
         longitud: datos.coordenadas.longitud,
         fechaHoraRecogida: horaElegida,
         indicacionesAcceso: normalizarIndicaciones(datos.indicaciones),
+        metodoPago: subMetodo,
+        bancoCodigo: subMetodo === 'pse' ? bancoSeleccionado : undefined,
+        urlRetorno: 'lavavirtual://pago-completado',
       });
-      // Éxito (201 o 200): se mantiene el envío «en curso» para que ningún toque tardío envíe de nuevo.
+
+      const { servicio, pago } = resultado;
+      servicioCreadoRef.current = servicio;
+
+      if (subMetodo === 'breb') {
+        // Modal interactivo con QR y llave Bre-B
+        setPagoBreb(pago);
+        setModalBrebVisible(true);
+        setEnviando(false);
+        envioEnCurso.current = false;
+        return;
+      }
+
+      // Flujo PSE: Redirección mediante WebBrowser
+      if (pago.pseURL) {
+        try {
+          await WebBrowser.openAuthSessionAsync(
+            pago.pseURL,
+            'lavavirtual://pago-completado',
+          );
+        } catch {
+          // En caso de que se cancele la sesión o falle el navegador embebido
+        }
+      }
+
+      // Sincronizar estado en tiempo real tras volver de la pasarela
+      let servicioFinal = servicio;
+      try {
+        const estadoActualizado = await consultarEstadoPago(servicio.id);
+        servicioFinal = {
+          ...servicio,
+          estadoPago: estadoActualizado.estadoPago,
+        };
+      } catch {
+        // Mantener el estado conocido si falla la verificación de red
+      }
+
       terminando.current = true;
-      registrarCreado(servicio, reglas.utcOffsetMinutos);
+      registrarCreado(servicioFinal, reglas.utcOffsetMinutos);
       router.replace('/solicitar/confirmacion' as Href);
     } catch (error) {
       // Resultado incierto (sin red, tiempo agotado o 5xx) → se conserva el id; rechazo 4xx → se descarta.
-      // Excepción (HU28): el 403 de política pendiente también conserva el id (ver idempotencia.ts).
       registrarFalloDeEnvio(error);
       if (esPoliticaPendiente(error)) {
-        // La política cambió de versión: se vuelve a consultar, se desmarca la casilla y se avisa; sin error genérico.
         await politica.alPoliticaPendiente();
       } else {
         const estado = (error as { response?: { status?: number } } | null)?.response?.status;
@@ -217,12 +275,45 @@ export default function ResumenScreen() {
     }
   };
 
+  const verificarBrebYTerminar = async () => {
+    if (!servicioCreadoRef.current || !reglas) return;
+    setVerificandoBreb(true);
+    let servicioFinal = servicioCreadoRef.current;
+    try {
+      const estadoActualizado = await consultarEstadoPago(servicioFinal.id);
+      servicioFinal = {
+        ...servicioFinal,
+        estadoPago: estadoActualizado.estadoPago,
+      };
+    } catch {
+      // Si no se pudo consultar de inmediato, pasa con el estado actual
+    } finally {
+      setVerificandoBreb(false);
+    }
+    setModalBrebVisible(false);
+    terminando.current = true;
+    registrarCreado(servicioFinal, reglas.utcOffsetMinutos);
+    router.replace('/solicitar/confirmacion' as Href);
+  };
+
+  const cerrarModalBrebYTerminar = () => {
+    if (!servicioCreadoRef.current || !reglas) {
+      setModalBrebVisible(false);
+      return;
+    }
+    setModalBrebVisible(false);
+    terminando.current = true;
+    registrarCreado(servicioCreadoRef.current, reglas.utcOffsetMinutos);
+    router.replace('/solicitar/confirmacion' as Href);
+  };
+
   const filas: FilaResumen[] = [];
   if (reglas) {
     filas.push(
       { etiqueta: 'Tipo de lavado', valor: tipoVigente?.nombre ?? seleccion.resumen.tipoNombre },
       { etiqueta: 'Precio', valor: formatearCop(precioVigente) },
       { etiqueta: 'Vehículo', valor: seleccion.resumen.vehiculoEtiqueta },
+      { etiqueta: 'Método de pago', valor: subMetodo === 'pse' ? 'PSE (Megapagos)' : 'Bre-B (Megapagos)' },
       { etiqueta: 'Lavadero asignado', valor: lavadero?.nombre ?? '—' },
       ...(lavadero?.direccion
         ? [{ etiqueta: 'Dirección del lavadero', valor: lavadero.direccion }]
@@ -289,6 +380,16 @@ export default function ResumenScreen() {
 
           <ResumenSolicitud filas={filas} nota="El vehículo se devolverá en la misma dirección." />
 
+          <SelectorMetodoPago
+            subMetodo={subMetodo}
+            onCambioSubMetodo={setSubMetodo}
+            bancos={bancos}
+            bancoSeleccionado={bancoSeleccionado}
+            onCambioBanco={setBancoSeleccionado}
+            cargandoBancos={cargandoBancos}
+            onReintentarBancos={cargar}
+          />
+
           <PoliticaServicio politica={politica} />
 
           {errorEnvio ? (
@@ -303,10 +404,24 @@ export default function ResumenScreen() {
           ) : null}
 
           <Boton
-            texto={errorEnvio || politica.falloAceptar ? 'Reintentar' : 'Solicitar servicio'}
+            texto={
+              errorEnvio || politica.falloAceptar
+                ? 'Reintentar'
+                : enviando
+                  ? 'Procesando pago...'
+                  : `Pagar y Agendar (${formatearCop(precioVigente)})`
+            }
             onPress={() => void confirmar()}
             deshabilitado={!puedeConfirmar}
             cargando={enviando}
+          />
+
+          <ModalPagoBreb
+            visible={modalBrebVisible}
+            pago={pagoBreb}
+            verificando={verificandoBreb}
+            onVerificarPago={() => void verificarBrebYTerminar()}
+            onCerrar={cerrarModalBrebYTerminar}
           />
         </>
       )}

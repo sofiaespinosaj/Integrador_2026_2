@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { esEstadoActivo, nombreEstado, NOMBRES_ESTADO } from './estados';
+import { esEstadoActivo, etiquetaEstadoServicio, nombreEstado, NOMBRES_ESTADO } from './estados';
 
 // Los 12 valores del enum `estado_servicio` de la base.
 const ESTADOS = [
@@ -45,5 +45,34 @@ describe('esEstadoActivo', () => {
     expect(esEstadoActivo('servicio_finalizado')).toBe(false);
     expect(esEstadoActivo('cancelado')).toBe(false);
     expect(esEstadoActivo('solicitado')).toBe(true);
+  });
+});
+
+describe('etiquetaEstadoServicio', () => {
+  it('devuelve "Pendiente de pago" en ámbar cuando solicitado y pago pendiente', () => {
+    const visual = etiquetaEstadoServicio('solicitado', 'pendiente');
+    expect(visual.texto).toBe('Pendiente de pago');
+    expect(visual.color).toBe('#D97706');
+    expect(visual.esPendientePago).toBe(true);
+  });
+
+  it('devuelve "Pago fallido" en rojo cuando el pago es fallido', () => {
+    const visual = etiquetaEstadoServicio('solicitado', 'fallido');
+    expect(visual.texto).toBe('Pago fallido');
+    expect(visual.color).toBe('#DC2626');
+    expect(visual.esPendientePago).toBe(false);
+  });
+
+  it('devuelve el nombre normal del estado cuando está pagado', () => {
+    const visual = etiquetaEstadoServicio('solicitado', 'pagado');
+    expect(visual.texto).toBe('Solicitado');
+    expect(visual.color).toBe('#059669');
+    expect(visual.esPendientePago).toBe(false);
+  });
+
+  it('respeta otros estados del servicio cuando ya avanzó', () => {
+    const visual = etiquetaEstadoServicio('en_lavadero', 'pagado');
+    expect(visual.texto).toBe('En el lavadero');
+    expect(visual.esPendientePago).toBe(false);
   });
 });

@@ -54,8 +54,10 @@ export default function ConfirmacionScreen() {
 
   // El desfase llega con el servicio; si faltara, Colombia es UTC-5 todo el año.
   const desfase = utcOffsetMinutos ?? -300;
+  const esPendientePago = servicioCreado.estadoPago === 'pendiente';
+
   const filas: FilaResumen[] = [
-    { etiqueta: 'Estado', valor: nombreEstado(servicioCreado.estado) },
+    { etiqueta: 'Estado', valor: esPendientePago ? 'Pendiente de pago' : nombreEstado(servicioCreado.estado) },
     { etiqueta: 'Tipo de lavado', valor: servicioCreado.tipoLavado.nombre },
     { etiqueta: 'Precio', valor: formatearCop(servicioCreado.precio) },
   ];
@@ -75,20 +77,35 @@ export default function ConfirmacionScreen() {
   }
 
   return (
-    <FondoLavado titulo="Solicitud confirmada" subtitulo="" encabezadoFijo sinTarjeta>
-      {/* Banner Hero de éxito */}
-      <View style={styles.heroExito}>
-        <View style={styles.circuloExito}>
-          <MaterialCommunityIcons name="check-circle" size={44} color="#059669" />
+    <FondoLavado titulo={esPendientePago ? 'Reserva creada' : 'Solicitud confirmada'} subtitulo="" encabezadoFijo sinTarjeta>
+      {/* Banner Hero */}
+      <View style={[styles.heroExito, esPendientePago && styles.heroPendiente]}>
+        <View style={[styles.circuloExito, esPendientePago && styles.circuloPendiente]}>
+          <MaterialCommunityIcons
+            name={esPendientePago ? 'clock-alert-outline' : 'check-circle'}
+            size={44}
+            color={esPendientePago ? '#D97706' : '#059669'}
+          />
         </View>
-        <Text style={styles.tituloExito}>¡Solicitud confirmada!</Text>
+        <Text style={[styles.tituloExito, esPendientePago && styles.tituloPendiente]}>
+          {esPendientePago ? 'Reserva pendiente de pago' : '¡Solicitud confirmada!'}
+        </Text>
         <Text style={styles.subtituloExito}>
-          Tu lavado ha sido programado con éxito en la plataforma.
+          {esPendientePago
+            ? 'Tu lavado está reservado temporalmente en la plataforma.'
+            : 'Tu lavado ha sido programado con éxito en la plataforma.'}
         </Text>
       </View>
 
       <View style={styles.aviso}>
-        <Aviso tipo="info" texto="Aún no hay un conductor asignado; te avisaremos cuando lo haya" />
+        <Aviso
+          tipo="info"
+          texto={
+            esPendientePago
+              ? 'Por seguridad, no se asignará ningún conductor hasta completar el pago en Megapagos.'
+              : 'Aún no hay un conductor asignado; te avisaremos cuando lo haya'
+          }
+        />
       </View>
 
       <ResumenSolicitud filas={filas} nota="El vehículo se devolverá en la misma dirección." />
@@ -147,5 +164,16 @@ const styles = StyleSheet.create({
   botonContenedor: {
     marginTop: 4,
     marginBottom: 24,
+  },
+  heroPendiente: {
+    borderColor: '#FDE68A',
+    backgroundColor: '#FFFBEB',
+  },
+  circuloPendiente: {
+    backgroundColor: '#FEF3C7',
+    borderColor: '#FCD34D',
+  },
+  tituloPendiente: {
+    color: '#B45309',
   },
 });

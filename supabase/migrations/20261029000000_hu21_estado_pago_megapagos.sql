@@ -57,10 +57,20 @@ alter table public.pagos
   add column if not exists payload_respuesta jsonb,
   add column if not exists pasarela varchar(50) not null default 'megapagos';
 
--- Normalizar estados antiguos si existían en pruebas
-update public.pagos set estado = 'pagado' where estado in ('aprobado', 'completado');
-update public.pagos set estado = 'fallido' where estado in ('rechazado', 'rechazada');
-update public.pagos set estado = 'pendiente' where estado not in ('pendiente', 'pagado', 'fallido', 'reembolsado');
+-- Convertir columna estado a varchar(30) en caso de que fuera de tipo enum previamente
+do $$
+begin
+  alter table public.pagos alter column estado drop default;
+  alter table public.pagos alter column estado type varchar(30) using estado::text;
+  alter table public.pagos alter column estado set default 'pendiente';
+exception
+  when others then null;
+end $$;
+
+-- Normalizar estados antiguos usando casting seguro a text
+update public.pagos set estado = 'pagado' where estado::text in ('aprobado', 'completado');
+update public.pagos set estado = 'fallido' where estado::text in ('rechazado', 'rechazada');
+update public.pagos set estado = 'pendiente' where estado::text not in ('pendiente', 'pagado', 'fallido', 'reembolsado');
 
 -- Aplicar restricción de 4 estados exactos en pagos
 alter table public.pagos drop constraint if exists pagos_estado_check;
