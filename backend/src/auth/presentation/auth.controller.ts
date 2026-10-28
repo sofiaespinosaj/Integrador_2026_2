@@ -1,4 +1,4 @@
-import { Body, Controller, HttpCode, HttpStatus, Post, Req, UseGuards } from '@nestjs/common';
+import { Body, Controller, HttpCode, HttpStatus, Patch, Post, Req, UseGuards } from '@nestjs/common';
 import { SkipThrottle, ThrottlerGuard } from '@nestjs/throttler';
 import { AuthService } from '../application/auth.service.js';
 import type { AuthUser, Sesion, UsuarioSesion } from '../domain/auth-user.js';
@@ -12,6 +12,7 @@ import { RegisterDto } from './dto/register.dto.js';
 import { PermiteCuenta } from '../../cuenta/presentation/decorators/permite-cuenta.decorator.js';
 import { PermitePoliticasPendientes } from '../../legal/presentation/decorators/permite-politicas-pendientes.decorator.js';
 import { UpdateProfileDto } from './dto/update-profile.dto.js';
+import { UpdateTelefonoDto } from './dto/update-telefono.dto.js';
 
 @Controller('auth')
 export class AuthController {
@@ -73,5 +74,11 @@ export class AuthController {
     @Body() dto: UpdateProfileDto,
   ): Promise<void> {
     return this.auth.updateProfile(user, dto);
+  }
+
+  @Patch('profile/telefono')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  updateTelefono(@CurrentUser() user: AuthUser, @Body() dto: UpdateTelefonoDto): Promise<void> {
+    return this.auth.updateTelefono(user, dto.telefono);
   }
 }

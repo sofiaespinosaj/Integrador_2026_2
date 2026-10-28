@@ -20,6 +20,7 @@ export interface PerfilIdentidad {
   expeditionDate?: string;
   expeditionPlace?: string;
   gender?: string;
+  telefono?: string;
   numeroLicencia?: string;
   vencimientoLicencia?: string;
   fotoLicenciaUrl?: string;
