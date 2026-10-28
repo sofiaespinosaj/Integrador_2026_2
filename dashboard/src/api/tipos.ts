@@ -186,6 +186,7 @@ export interface ConductorListado {
   id: string;
   nombre: string;
   cedula: string | null;
+  telefono: string | null;
   estadoVerificacion: string | null;
   estadoDisponibilidad: string | null;
   rostroVerificado: boolean;
@@ -197,6 +198,7 @@ export interface ClienteListado {
   nombre: string;
   correo: string | null;
   cedula: string | null;
+  telefono?: string | null;
   rostroVerificado?: boolean;
 }
 

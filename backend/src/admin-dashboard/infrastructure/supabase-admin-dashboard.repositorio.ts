@@ -502,6 +502,7 @@ export class SupabaseAdminDashboardRepositorio extends AdminDashboardRepositorio
       id: String(f.id),
       nombre: nombreCompleto(f),
       cedula: enmascarar(texto(f.cedula)),
+      telefono: texto(f.telefono),
       estadoVerificacion: texto(f.estado_verificacion),
       estadoDisponibilidad: texto(f.estado_disponibilidad),
       rostroVerificado: f.rostro_verificado === true,
@@ -510,7 +511,7 @@ export class SupabaseAdminDashboardRepositorio extends AdminDashboardRepositorio
   }
 
   private static readonly COLUMNAS_CONDUCTOR =
-    'id, nombre, apellido, cedula, estado_verificacion, estado_disponibilidad, rostro_verificado, vencimiento_licencia';
+    'id, nombre, apellido, cedula, telefono, estado_verificacion, estado_disponibilidad, rostro_verificado, vencimiento_licencia';
 
   async listarConductores(estado: string | undefined, pag: Paginacion): Promise<PaginaDto<ConductorListado>> {
     let consulta = this.db.from('conductores').select(SupabaseAdminDashboardRepositorio.COLUMNAS_CONDUCTOR, { count: 'exact' });
@@ -552,7 +553,7 @@ export class SupabaseAdminDashboardRepositorio extends AdminDashboardRepositorio
     const desde = (pag.page - 1) * pag.limit;
     const { data, error, count } = await this.db
       .from('clientes')
-      .select('id, nombre, apellido, correo, cedula, rostro_verificado', { count: 'exact' })
+      .select('id, nombre, apellido, correo, cedula, telefono, rostro_verificado', { count: 'exact' })
       .order('id')
       .range(desde, desde + pag.limit - 1);
     if (error) this.fallo('clientes', error);
@@ -563,6 +564,7 @@ export class SupabaseAdminDashboardRepositorio extends AdminDashboardRepositorio
         nombre: nombreCompleto(f),
         correo: texto(f.correo),
         cedula: enmascarar(texto(f.cedula)),
+        telefono: texto(f.telefono),
         rostroVerificado: Boolean(f.rostro_verificado),
       })),
       page: pag.page,
@@ -576,7 +578,7 @@ export class SupabaseAdminDashboardRepositorio extends AdminDashboardRepositorio
       .from('clientes')
       .update({ rostro_verificado: verificado })
       .eq('id', id)
-      .select('id, nombre, apellido, correo, cedula, rostro_verificado')
+      .select('id, nombre, apellido, correo, cedula, telefono, rostro_verificado')
       .maybeSingle();
     if (error) this.fallo('actualizar cliente', error);
     if (!data) return null;
@@ -586,6 +588,7 @@ export class SupabaseAdminDashboardRepositorio extends AdminDashboardRepositorio
       nombre: nombreCompleto(f),
       correo: texto(f.correo),
       cedula: enmascarar(texto(f.cedula)),
+      telefono: texto(f.telefono),
       rostroVerificado: Boolean(f.rostro_verificado),
     };
   }

@@ -1,4 +1,4 @@
-import { ConflictException, Injectable, InternalServerErrorException, Logger, UnauthorizedException } from '@nestjs/common';
+import { ConflictException, ForbiddenException, Injectable, InternalServerErrorException, Logger, UnauthorizedException } from '@nestjs/common';
 import type { AuthUser, Sesion, SesionAuth, UsuarioSesion } from '../domain/auth-user.js';
 import type { TipoDocumento } from '../../legal/domain/documento.js';
 import { EstadoCuentaRepository } from '../../cuenta/application/estado-cuenta.repository.js';
@@ -120,6 +120,12 @@ export class AuthService {
 
   async updateProfile(user: AuthUser, perfil: PerfilUsuario): Promise<void> {
     await this.gateway.updateUserProfile(user, perfil);
+  }
+
+  // Solo clientes y conductores tienen teléfono de contacto; '' lo quita.
+  async updateTelefono(user: AuthUser, telefono: string): Promise<void> {
+    if (user.role !== 'cliente' && user.role !== 'conductor') throw new ForbiddenException('Tu cuenta no tiene teléfono de contacto.');
+    await this.gateway.updateTelefono(user.id, user.role, telefono === '' ? null : telefono);
   }
 }
 

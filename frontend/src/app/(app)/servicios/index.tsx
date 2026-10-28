@@ -147,7 +147,7 @@ export default function MisServiciosScreen() {
     }, [esConductor, esLavadero, cargarConductor, cargarLavadero, cargarCliente, filtro]),
   );
 
-  const volver = () => (router.canGoBack() ? router.back() : router.replace('/' as Href));
+  const volver = () => router.navigate('/' as Href);
   const abrir = (id: string) => router.push(`/servicios/${encodeURIComponent(id)}` as Href);
 
   const pestanas = esConductor ? PESTANAS_CONDUCTOR : esLavadero ? PESTANAS_LAVADERO : PESTANAS_CLIENTE;

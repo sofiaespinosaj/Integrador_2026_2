@@ -60,7 +60,7 @@ export default function EditarServicioScreen() {
     () => (router.canGoBack() ? router.back() : router.replace(`/servicios/${encodeURIComponent(idServicio)}` as Href)),
     [router, idServicio],
   );
-  const irALista = useCallback(() => router.replace('/servicios' as Href), [router]);
+  const irALista = useCallback(() => router.dismissTo('/servicios' as Href), [router]);
 
   const mostrarNoEncontrado = useCallback(() => {
     setFase('noEncontrado');
