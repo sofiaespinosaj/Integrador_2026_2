@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Alert, StyleSheet, View } from 'react-native';
 import { mensajeDeError } from '@/core/api/client';
 import { Aviso } from '@/core/ui/Aviso';
 import { Boton } from '@/core/ui/Boton';
@@ -11,7 +11,7 @@ import { MSG_TELEFONO, normalizarTelefono, telefonoValido } from '@/features/aut
 export function CampoTelefonoPerfil({ actual, alGuardar }: { actual?: string; alGuardar: () => Promise<void> }) {
   const [valor, setValor] = useState(actual ?? '');
   const [guardando, setGuardando] = useState(false);
-  const [aviso, setAviso] = useState<{ texto: string; tipo: 'error' | 'info' } | null>(null);
+  const [aviso, setAviso] = useState<{ texto: string } | null>(null);
 
   const valido = telefonoValido(valor);
   const cambio = normalizarTelefono(valor) !== (actual ?? '');
@@ -22,9 +22,12 @@ export function CampoTelefonoPerfil({ actual, alGuardar }: { actual?: string; al
     try {
       await authApi.updateTelefono(normalizarTelefono(valor));
       await alGuardar();
-      setAviso({ texto: normalizarTelefono(valor) === '' ? 'Teléfono eliminado.' : 'Teléfono guardado.', tipo: 'info' });
+      Alert.alert(
+        normalizarTelefono(valor) === '' ? 'Teléfono eliminado' : 'Teléfono guardado',
+        normalizarTelefono(valor) === '' ? 'Quitamos tu teléfono de contacto.' : 'Tu teléfono de contacto se guardó correctamente.',
+      );
     } catch (e) {
-      setAviso({ texto: mensajeDeError(e), tipo: 'error' });
+      setAviso({ texto: mensajeDeError(e) });
     } finally {
       setGuardando(false);
     }
@@ -43,7 +46,7 @@ export function CampoTelefonoPerfil({ actual, alGuardar }: { actual?: string; al
         ayuda={valido ? 'Opcional. Puedes dejarlo vacío para quitarlo.' : MSG_TELEFONO}
         ayudaError={!valido}
       />
-      {aviso ? <Aviso texto={aviso.texto} tipo={aviso.tipo} /> : null}
+      {aviso ? <Aviso texto={aviso.texto} tipo="error" /> : null}
       <Boton texto="Guardar teléfono" onPress={guardar} cargando={guardando} deshabilitado={!valido || !cambio} />
     </View>
   );
