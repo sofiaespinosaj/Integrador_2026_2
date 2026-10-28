@@ -50,6 +50,7 @@ describe('ServiciosController · tracking y rate limit (HU12)', () => {
       {} as any,
       {} as any,
       mockUseCase,
+      {} as any,
     );
 
     const user = { id: 'usr-1', role: 'cliente' } as unknown as AuthUser;

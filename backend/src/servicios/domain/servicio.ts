@@ -32,6 +32,7 @@ export interface DatosNuevoServicio {
 export interface ServicioCreado {
   id: string;
   estado: string;
+  estadoPago?: 'pendiente' | 'pagado' | 'fallido' | 'reembolsado';
   tipoLavado: { id: string; nombre: string };
   // Precio que dejó el trigger al insertar (número, no texto).
   precio: number;

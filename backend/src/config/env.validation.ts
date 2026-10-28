@@ -9,7 +9,7 @@ export function validateEnv(config: Record<string, unknown>) {
   const isTest = config.NODE_ENV === 'test' || process.env.NODE_ENV === 'test';
   const required = isTest
     ? REQUIRED_BASE
-    : ([...REQUIRED_BASE, 'BANCARIO_ENCRYPTION_KEY'] as const);
+    : ([...REQUIRED_BASE, 'BANCARIO_ENCRYPTION_KEY', 'MEGAPAGOS_API_URL', 'MEGAPAGOS_USER'] as const);
 
   const missing = required.filter(
     (name) => typeof config[name] !== 'string' || config[name] === '',

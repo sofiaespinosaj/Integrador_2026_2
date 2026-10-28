@@ -24,6 +24,7 @@ import { ChatModule } from './chat/chat.module.js';
 import { AdminDashboardModule } from './admin-dashboard/admin-dashboard.module.js';
 import { PqrsModule } from './pqrs/pqrs.module.js';
 import { DatosBancariosModule } from './datos-bancarios/datos-bancarios.module.js';
+import { PagosModule } from './pagos/pagos.module.js';
 import { JwtAuthGuard } from './auth/presentation/guards/jwt-auth.guard.js';
 import { RolesGuard } from './auth/presentation/guards/roles.guard.js';
 import { HttpExceptionFilter } from './common/http-exception.filter.js';
@@ -71,6 +72,8 @@ import { validateEnv } from './config/env.validation.js';
     AdminDashboardModule,
     // HU30: sistema de PQRS (App móvil y Dashboard).
     PqrsModule,
+    // HU21: Pasarela de pagos Megapagos (PSE y Bre-B)
+    PagosModule,
     // HU33: estado de la cuenta (lo lee el guard global) y eliminación de cuenta.
     EstadoCuentaModule,
     CuentaModule,

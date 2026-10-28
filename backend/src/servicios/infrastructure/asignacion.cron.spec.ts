@@ -50,15 +50,15 @@ describe('AsignacionCron', () => {
       vehiculos: { placa: 'ABC123', marca: 'Toyota', linea: 'Corolla' },
     };
 
+    const queryMock = {
+      eq: vi.fn().mockReturnThis(),
+      gte: vi.fn().mockReturnThis(),
+      lte: vi.fn().mockResolvedValue({ data: [servicioFila], error: null }),
+    };
+
     (cron as unknown as { admin: unknown }).admin = {
       from: vi.fn().mockReturnValue({
-        select: vi.fn().mockReturnValue({
-          eq: vi.fn().mockReturnValue({
-            gte: vi.fn().mockReturnValue({
-              lte: vi.fn().mockResolvedValue({ data: [servicioFila], error: null }),
-            }),
-          }),
-        }),
+        select: vi.fn().mockReturnValue(queryMock),
       }),
     };
 
@@ -69,6 +69,8 @@ describe('AsignacionCron', () => {
 
     expect(asignacionService.iniciarOferta).not.toHaveBeenCalled();
     expect(broadcast.broadcastOferta).not.toHaveBeenCalled();
+    expect(queryMock.eq).toHaveBeenCalledWith('estado', 'solicitado');
+    expect(queryMock.eq).toHaveBeenCalledWith('estado_pago', 'pagado');
   });
 
   it('emite oferta a conductores cercanos cuando la oferta previa expiró o es nueva', async () => {
@@ -84,15 +86,15 @@ describe('AsignacionCron', () => {
       vehiculos: { placa: 'XYZ789', marca: 'Mazda', linea: 'CX-30' },
     };
 
+    const queryMock = {
+      eq: vi.fn().mockReturnThis(),
+      gte: vi.fn().mockReturnThis(),
+      lte: vi.fn().mockResolvedValue({ data: [servicioFila], error: null }),
+    };
+
     (cron as unknown as { admin: unknown }).admin = {
       from: vi.fn().mockReturnValue({
-        select: vi.fn().mockReturnValue({
-          eq: vi.fn().mockReturnValue({
-            gte: vi.fn().mockReturnValue({
-              lte: vi.fn().mockResolvedValue({ data: [servicioFila], error: null }),
-            }),
-          }),
-        }),
+        select: vi.fn().mockReturnValue(queryMock),
       }),
       rpc: vi.fn().mockResolvedValue({
         data: [

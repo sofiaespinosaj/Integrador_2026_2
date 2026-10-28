@@ -24,6 +24,8 @@ import { ObtenerTrackingServicioUseCase } from '../application/obtener-tracking-
 import type { FiltroServicios } from '../domain/servicio.js';
 import { ActualizarServicioDto } from './dto/actualizar-servicio.dto.js';
 import { CrearServicioDto } from './dto/crear-servicio.dto.js';
+import { CrearServicioConPagoDto } from './dto/crear-servicio-con-pago.dto.js';
+import { CrearServicioConPagoUseCase } from '../application/crear-servicio-con-pago.use-case.js';
 import { GetCatalogoUseCase } from '../application/get-catalogo.use-case.js';
 import { ListarVehiculosSeleccionablesUseCase } from '../application/listar-vehiculos-seleccionables.use-case.js';
 import { ObtenerReglasUseCase } from '../application/obtener-reglas.use-case.js';
@@ -50,6 +52,7 @@ export class ServiciosController {
     private readonly actualizarServicioUseCase: ActualizarServicioUseCase,
     private readonly obtenerTrazabilidadUseCase: ObtenerTrazabilidadClienteUseCase,
     private readonly obtenerTrackingUseCase: ObtenerTrackingServicioUseCase,
+    private readonly crearServicioConPagoUseCase: CrearServicioConPagoUseCase,
   ) {}
 
   @Get('catalogo')
@@ -83,6 +86,20 @@ export class ServiciosController {
     const { servicio, creado } = await this.crearServicioUseCase.execute(user.id, dto);
     res.status(creado ? HttpStatus.CREATED : HttpStatus.OK);
     return servicio;
+  }
+
+  // HU21: «Pagar y Agendar» con pasarela digital Megapagos (PSE y Bre-B).
+  // Crea el servicio en estado pendiente de pago e inicia la transacción en Megapagos.
+  @Post('con-pago')
+  @RequiereAceptacion('servicio')
+  async crearConPago(
+    @CurrentUser() user: AuthUser,
+    @Body() dto: CrearServicioConPagoDto,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const resultado = await this.crearServicioConPagoUseCase.execute(user.id, dto);
+    res.status(resultado.creado ? HttpStatus.CREATED : HttpStatus.OK);
+    return resultado;
   }
 
   // HU06 (ampliación) — Mis servicios. Va DESPUÉS de las rutas fijas (catalogo, vehiculos, reglas) para que

@@ -1,0 +1,344 @@
+import { Injectable, Logger } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { CryptoMegapagosService } from './crypto-megapagos.service.js';
+
+export interface BancoPSE {
+  bankCode: string;
+  bankName: string;
+}
+
+export interface SolicitudPagoPSE {
+  monto: number;
+  descripcion: string;
+  referencia: string;
+  bancoCodigo: string;
+  tipoCliente?: '0' | '1'; // '0': Natural, '1': Jurídica
+  tipoDocumento?: string; // Por defecto 'CC'
+  numeroDocumento: string;
+  nombres: string;
+  apellidos: string;
+  email: string;
+  telefono: string;
+  urlRetorno?: string;
+}
+
+export interface SolicitudPagoBreb {
+  monto: number;
+  descripcion: string;
+  referencia: string;
+  idempotencyKey: string;
+  tipoDocumento?: string;
+  numeroDocumento: string;
+  nombres: string;
+  apellidos: string;
+  email: string;
+  telefono: string;
+}
+
+export interface ResultadoCreacionPSE {
+  pseURL: string;
+  transactionId: string;
+  trazabilityCode?: string;
+}
+
+export interface ResultadoCreacionBreb {
+  key: string;
+  base64Qr: string;
+  expirationDate: string;
+  transactionId: string;
+}
+
+export type EstadoPagoNormalizado = 'pendiente' | 'pagado' | 'fallido' | 'reembolsado';
+
+@Injectable()
+export class MegapagosClient {
+  private readonly logger = new Logger(MegapagosClient.name);
+  private token: string | null = null;
+  private tokenExpiresAt: number = 0;
+  private bancosCache: BancoPSE[] | null = null;
+  private bancosCachedAt: number = 0;
+  private readonly TTL_BANCOS_MS = 6 * 60 * 60 * 1000; // 6 horas
+
+  constructor(
+    private readonly config: ConfigService,
+    private readonly cryptoService: CryptoMegapagosService,
+  ) {}
+
+  private get baseUrl(): string {
+    const raw = this.config.get<string>('MEGAPAGOS_API_URL') || 'https://qaapi.megapagos.co:50443/api';
+    return raw.replace(/\/$/, '');
+  }
+
+  /**
+   * Obtiene o renueva el token JWT Bearer autenticando el comercio contra Megapagos.
+   */
+  async obtenerToken(): Promise<string> {
+    const ahora = Date.now();
+    // Reutilizar si aún le queda al menos 1 minuto de vigencia
+    if (this.token && ahora < this.tokenExpiresAt - 60_000) {
+      return this.token;
+    }
+
+    const user = this.config.get<string>('MEGAPAGOS_USER');
+    const pass = this.config.get<string>('MEGAPAGOS_PASS') || this.config.get<string>('MEGAPAGOS_AUTH_KEY');
+
+    if (!user || !pass) {
+      throw new Error('Variables MEGAPAGOS_USER y MEGAPAGOS_PASS no configuradas');
+    }
+
+    const url = `${this.baseUrl}/user/login-comercio`;
+    const body = {
+      user,
+      pass,
+      tokens: null,
+      loginDirecto: true,
+      client: 'api',
+    };
+
+    const resp = await fetch(url, {
+      method: 'POST',
+      headers: {
+        'Accept': 'application/json',
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(body),
+    });
+
+    const json = await resp.json().catch(() => ({}));
+    if (!resp.ok) {
+      const msg = json?.message || json?.error || `HTTP ${resp.status}`;
+      this.logger.error(`Error en login de Megapagos: ${msg}`);
+      throw new Error(`Fallo de autenticación en Megapagos: ${msg}`);
+    }
+
+    const token = json?.data?.token?.accessToken || json?.token?.accessToken || json?.accessToken || json?.token;
+    if (!token) {
+      throw new Error('La respuesta de Megapagos no contiene accessToken');
+    }
+
+    this.token = token;
+    // Si viene expiresAt (string fecha) se calcula, sino 2 horas por omisión
+    this.tokenExpiresAt = json?.data?.token?.expiresAt
+      ? new Date(json.data.token.expiresAt).getTime()
+      : ahora + 2 * 60 * 60 * 1000;
+
+    this.logger.log('Autenticación con Megapagos exitosa');
+    return token;
+  }
+
+  /**
+   * Consulta el catálogo de entidades financieras disponibles para PSE.
+   */
+  async obtenerBancosPSE(): Promise<BancoPSE[]> {
+    const ahora = Date.now();
+    if (this.bancosCache && ahora - this.bancosCachedAt < this.TTL_BANCOS_MS) {
+      return this.bancosCache;
+    }
+
+    const token = await this.obtenerToken();
+    const url = `${this.baseUrl}/transaction/get-banks`;
+
+    const resp = await fetch(url, {
+      method: 'GET',
+      headers: {
+        'Accept': 'application/json',
+        'Authorization': `Bearer ${token}`,
+      },
+    });
+
+    if (!resp.ok) {
+      this.logger.warn(`Error al obtener bancos PSE: HTTP ${resp.status}`);
+      if (this.bancosCache) return this.bancosCache;
+      throw new Error(`Error HTTP ${resp.status} al obtener bancos PSE`);
+    }
+
+    const json = await resp.json().catch(() => ({}));
+    const listaRaw = Array.isArray(json?.data) ? json.data : [];
+
+    // Mapear ignorando la opción 0 ("Seleccione su banco")
+    const bancos: BancoPSE[] = listaRaw
+      .filter((b: { financialInstitutionCode?: string }) => b.financialInstitutionCode && b.financialInstitutionCode !== '0')
+      .map((b: { financialInstitutionCode: string; financialInstitutionName: string }) => ({
+        bankCode: String(b.financialInstitutionCode),
+        bankName: String(b.financialInstitutionName).trim(),
+      }));
+
+    this.bancosCache = bancos;
+    this.bancosCachedAt = ahora;
+    return bancos;
+  }
+
+  /**
+   * Crea una transacción de pago vía PSE con redirección.
+   */
+  async crearTransaccionPSE(solicitud: SolicitudPagoPSE): Promise<ResultadoCreacionPSE> {
+    const token = await this.obtenerToken();
+    const returnUrl = solicitud.urlRetorno || this.config.get<string>('MEGAPAGOS_RETURN_URL') || 'lavavirtual://pago-completado';
+
+    const payloadNegocio = {
+      payment_method: 'pse',
+      amount: solicitud.monto,
+      currency: 'COP',
+      description: solicitud.descripcion,
+      reference: solicitud.referencia,
+      bank_code: solicitud.bancoCodigo,
+      client_type: solicitud.tipoCliente ?? '0',
+      doc_type: solicitud.tipoDocumento ?? 'CC',
+      doc_number: solicitud.numeroDocumento,
+      first_name: solicitud.nombres,
+      last_name: solicitud.apellidos,
+      email: solicitud.email,
+      phone: solicitud.telefono,
+      url_response: returnUrl,
+    };
+
+    const envelopeBase64 = await this.cryptoService.cifrarPayload(payloadNegocio);
+    const url = `${this.baseUrl}/transaction/create`;
+
+    const resp = await fetch(url, {
+      method: 'POST',
+      headers: {
+        'Accept': 'application/json',
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${token}`,
+      },
+      body: JSON.stringify({ data: envelopeBase64 }),
+    });
+
+    const json = await resp.json().catch(() => ({}));
+    if (!resp.ok) {
+      const msg = json?.message || json?.error || `HTTP ${resp.status}`;
+      this.logger.error(`Error al crear transacción PSE: ${msg}`);
+      throw new Error(`Megapagos rechazó la creación PSE: ${msg}`);
+    }
+
+    const data = json?.data || json;
+    const pseURL = data?.pseURL || data?.url;
+    const transactionId = data?.transactionId ? String(data.transactionId) : '';
+
+    if (!pseURL || !transactionId) {
+      throw new Error(`Respuesta de creación PSE incompleta: faltan pseURL o transactionId`);
+    }
+
+    return {
+      pseURL,
+      transactionId,
+      trazabilityCode: data?.trazabilityCode,
+    };
+  }
+
+  /**
+   * Crea una transacción de cobro inmediato vía Bre-B (llave dinámica / QR).
+   */
+  async crearTransaccionBreb(solicitud: SolicitudPagoBreb): Promise<ResultadoCreacionBreb> {
+    const token = await this.obtenerToken();
+
+    const payloadNegocio = {
+      amount: solicitud.monto,
+      currency: 'COP',
+      description: solicitud.descripcion,
+      reference: solicitud.referencia,
+      doc_type: solicitud.tipoDocumento ?? 'CC',
+      doc_number: solicitud.numeroDocumento,
+      first_name: solicitud.nombres,
+      last_name: solicitud.apellidos,
+      email: solicitud.email,
+      phone: solicitud.telefono,
+    };
+
+    const envelopeBase64 = await this.cryptoService.cifrarPayload(payloadNegocio);
+    const url = `${this.baseUrl}/transaction/breb/create`;
+
+    const resp = await fetch(url, {
+      method: 'POST',
+      headers: {
+        'Accept': 'application/json',
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${token}`,
+        'Idempotency-Key': solicitud.idempotencyKey,
+      },
+      body: JSON.stringify({ data: envelopeBase64 }),
+    });
+
+    const json = await resp.json().catch(() => ({}));
+    if (!resp.ok) {
+      const msg = json?.message || json?.error || `HTTP ${resp.status}`;
+      this.logger.error(`Error al crear transacción Bre-B: ${msg}`);
+      throw new Error(`Megapagos rechazó la creación Bre-B: ${msg}`);
+    }
+
+    const data = json?.data || json;
+    const key = data?.key || data?.llave;
+    const base64Qr = data?.base64Qr || data?.qr;
+    const transactionId = data?.transactionId ? String(data.transactionId) : '';
+    const expirationDate = data?.expirationDate || new Date(Date.now() + 15 * 60_000).toISOString();
+
+    if (!transactionId) {
+      throw new Error(`Respuesta de creación Bre-B incompleta: falta transactionId`);
+    }
+
+    return {
+      key: key || '',
+      base64Qr: base64Qr || '',
+      expirationDate,
+      transactionId,
+    };
+  }
+
+  /**
+   * Consulta el estado en tiempo real de una transacción en Megapagos
+   * y normaliza a uno de los 4 estados exactos: 'pendiente' | 'pagado' | 'fallido' | 'reembolsado'.
+   */
+  async consultarEstadoTransaccion(transactionId: string): Promise<{
+    estado: EstadoPagoNormalizado;
+    codigoMegapagos?: number;
+    mensaje?: string;
+  }> {
+    const token = await this.obtenerToken();
+    const url = `${this.baseUrl}/transaction/get-info`;
+
+    const payloadCifrado = await this.cryptoService.cifrarPayload({ transactionId });
+
+    const resp = await fetch(url, {
+      method: 'POST',
+      headers: {
+        'Accept': 'application/json',
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${token}`,
+      },
+      body: JSON.stringify({ data: payloadCifrado }),
+    });
+
+    if (!resp.ok) {
+      this.logger.warn(`Error al consultar estado de transacción ${transactionId}: HTTP ${resp.status}`);
+      return { estado: 'pendiente', mensaje: `HTTP ${resp.status}` };
+    }
+
+    const json = await resp.json().catch(() => ({}));
+    const data = json?.data || json;
+    const codEstado = Number(data?.estado ?? data?.status ?? data?.code);
+
+    // Mapeo exacto de códigos Megapagos:
+    // 1: Aprobada
+    // 9: Rechazada / Fondos insuficientes
+    // 11: Pendiente
+    // 109: Fallida / Error técnico
+    // 12: Reembolsada / Devuelta
+    let estado: EstadoPagoNormalizado = 'pendiente';
+    if (codEstado === 1) {
+      estado = 'pagado';
+    } else if (codEstado === 9 || codEstado === 109) {
+      estado = 'fallido';
+    } else if (codEstado === 12) {
+      estado = 'reembolsado';
+    } else if (codEstado === 11) {
+      estado = 'pendiente';
+    }
+
+    return {
+      estado,
+      codigoMegapagos: codEstado,
+      mensaje: data?.error?.mensaje || data?.mensaje || undefined,
+    };
+  }
+}
