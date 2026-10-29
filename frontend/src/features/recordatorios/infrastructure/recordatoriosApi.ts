@@ -5,71 +5,34 @@ import { parsearRecordatorio, type RecordatorioItem } from '../domain/recordator
 
 /**
  * Consulta la preferencia actual `recibir_recordatorios_lavado` del cliente.
+ * Lanza un error si falla la conexión para evitar asumir un estado 'activo' falso en la UI.
  */
 export async function obtenerPreferenciaRecordatorios(): Promise<boolean> {
   const token = await tokenStorage.getAccess();
-  if (!token) return true;
+  if (!token) throw new Error('No hay sesión activa');
 
-  try {
-    const supabase = obtenerSupabaseConToken(token);
-    const { data: usuario } = await supabase.auth.getUser();
-    if (usuario?.user?.id) {
-      const { data, error } = await supabase
-        .from('clientes')
-        .select('recibir_recordatorios_lavado')
-        .eq('user_id', usuario.user.id)
-        .maybeSingle();
-
-      if (!error && data && data.recibir_recordatorios_lavado !== null) {
-        return Boolean(data.recibir_recordatorios_lavado);
-      }
-    }
-  } catch {
-    // Si falla Supabase directo, intentar endpoint backend
+  const { data } = await api.get<{ recibir_recordatorios_lavado: boolean }>('/recordatorios/preferencia');
+  if (data?.recibir_recordatorios_lavado === undefined) {
+    throw new Error('Respuesta inválida al consultar preferencia de recordatorios');
   }
-
-  try {
-    const { data } = await api.get<{ recibir_recordatorios_lavado: boolean }>('/recordatorios/preferencia');
-    return data.recibir_recordatorios_lavado ?? true;
-  } catch {
-    return true;
-  }
+  return Boolean(data.recibir_recordatorios_lavado);
 }
 
 /**
- * Actualiza en tiempo real la preferencia `recibir_recordatorios_lavado` mediante un UPDATE
- * en la tabla `clientes` (o endpoint correspondiente).
+ * Actualiza la preferencia `recibir_recordatorios_lavado` a través del backend.
+ * Cuenta como error si la llamada falla, si la respuesta indica exito: false o si no afecta filas.
  */
 export async function actualizarPreferenciaRecordatorios(recibir: boolean): Promise<boolean> {
   const token = await tokenStorage.getAccess();
   if (!token) throw new Error('No hay sesión activa');
 
-  let actualizadoEnSupabase = false;
+  const { data } = await api.patch<{ exito: boolean; recibir_recordatorios_lavado: boolean }>(
+    '/recordatorios/preferencia',
+    { recibir_recordatorios_lavado: recibir },
+  );
 
-  try {
-    const supabase = obtenerSupabaseConToken(token);
-    const { data: usuario } = await supabase.auth.getUser();
-
-    if (usuario?.user?.id) {
-      const { error } = await supabase
-        .from('clientes')
-        .update({ recibir_recordatorios_lavado: recibir })
-        .eq('user_id', usuario.user.id);
-
-      if (!error) {
-        actualizadoEnSupabase = true;
-      }
-    }
-  } catch {
-    // Continuar con fallback API
-  }
-
-  if (!actualizadoEnSupabase) {
-    const { data } = await api.patch<{ exito: boolean; recibir_recordatorios_lavado: boolean }>(
-      '/recordatorios/preferencia',
-      { recibir_recordatorios_lavado: recibir },
-    );
-    return data.exito;
+  if (!data?.exito) {
+    throw new Error('No se pudo actualizar la preferencia de recordatorios');
   }
 
   return true;
@@ -143,4 +106,3 @@ export async function marcarRecordatorioLeido(id: string): Promise<boolean> {
     return false;
   }
 }
-

@@ -11,7 +11,7 @@ describe('OpenWeatherService (HU39)', () => {
     vi.restoreAllMocks();
   });
 
-  it('no realiza petición y retorna lista vacía si OPENWEATHER_API_KEY no está configurada', async () => {
+  it('no realiza petición y retorna null si OPENWEATHER_API_KEY no está configurada', async () => {
     const configMock = {
       get: vi.fn().mockReturnValue(''),
     } as unknown as ConfigService;
@@ -21,8 +21,25 @@ describe('OpenWeatherService (HU39)', () => {
 
     const resultado = await service.obtenerPronostico(5.06, -75.51);
 
-    expect(resultado).toEqual([]);
+    expect(resultado).toBeNull();
     expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it('retorna null si la respuesta de la API de OpenWeatherMap no es exitosa (ej. 500 o clima caído)', async () => {
+    const configMock = {
+      get: vi.fn().mockReturnValue('test-custom-api-key'),
+    } as unknown as ConfigService;
+
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue({
+      ok: false,
+      status: 500,
+      text: vi.fn().mockResolvedValue('API Error'),
+    } as any);
+
+    const service = new OpenWeatherService(configMock);
+    const resultado = await service.obtenerPronostico(5.06, -75.51);
+
+    expect(resultado).toBeNull();
   });
 
   it('realiza la consulta utilizando estrictamente la API key inyectada desde la configuración', async () => {
@@ -53,8 +70,8 @@ describe('OpenWeatherService (HU39)', () => {
       expect.stringContaining('appid=test-custom-api-key'),
       expect.any(Object),
     );
+    expect(resultado).not.toBeNull();
     expect(resultado).toHaveLength(1);
-    expect(resultado[0].weather?.[0].id).toBe(800);
+    expect(resultado?.[0]?.weather?.[0]?.id).toBe(800);
   });
 });
-

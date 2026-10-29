@@ -88,14 +88,14 @@ export function calcularFrecuenciaPromedioDias(servicios: ServicioCompletado[]):
 export const UMBRAL_PROBABILIDAD_LLUVIA_DEFAULT = 0.5; // 50%
 
 export function evaluarClimaParaLavado(
-  itemsPronostico: PronosticoClimaItem[],
+  itemsPronostico?: PronosticoClimaItem[] | null,
   umbralProbabilidad: number = UMBRAL_PROBABILIDAD_LLUVIA_DEFAULT,
 ): EvaluacionClimaResultado {
   if (!itemsPronostico || itemsPronostico.length === 0) {
-    // Si no hay datos, asumimos condiciones neutras favorables
     return {
-      favorable: true,
-      descripcion: 'Clima despejado y favorable',
+      favorable: false,
+      descripcion: 'Sin pronóstico meteorológico',
+      motivoPostergacion: 'No hay datos meteorológicos disponibles para evaluar el clima.',
     };
   }
 
@@ -131,4 +131,3 @@ export function evaluarClimaParaLavado(
     descripcion: descripcionClima,
   };
 }
-

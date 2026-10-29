@@ -99,6 +99,12 @@ export class EvaluarRecordatoriosUseCase {
           };
         } else {
           const pronostico = await this.weatherService.obtenerPronostico(lat, lon);
+          if (!pronostico || pronostico.length === 0) {
+            this.logger.warn(
+              `Sin pronóstico meteorológico para cliente ${cliente.nombre} (${cliente.id}) en coordenadas [${lat}, ${lon}]. Omitiendo recordatorio.`,
+            );
+            continue;
+          }
           const rawUmbral = this.configService?.get<string>('UMBRAL_PROBABILIDAD_LLUVIA');
           const umbral =
             rawUmbral !== undefined && rawUmbral !== '' && !isNaN(Number(rawUmbral))
@@ -173,4 +179,3 @@ export class EvaluarRecordatoriosUseCase {
     return resumen;
   }
 }
-

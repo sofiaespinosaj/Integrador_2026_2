@@ -4,13 +4,24 @@
 -- Criterios cubiertos:
 --   1. Agrega la columna `recibir_recordatorios_lavado BOOLEAN NOT NULL DEFAULT TRUE` en `public.clientes`.
 --   2. Garantiza que al registrarse un nuevo cliente el valor por defecto sea `TRUE`.
---   3. Permite que el cliente autenticado consulte y actualice en tiempo real su preferencia `recibir_recordatorios_lavado`.
+--   3. Permite que el cliente autenticado gestione su preferencia mediante el endpoint seguro del backend
+--      (PATCH /recordatorios/preferencia) sin exponer políticas de UPDATE directo en public.clientes.
 --   4. Crea la tabla `public.recordatorios_lavado` con soporte para Supabase Realtime (notificaciones In-App / Push
 --      con deep linking hacia la pantalla de reserva `/solicitar`) y control de envíos.
 --
 -- REVERSIÓN (DOWN):
 -- begin;
--- alter publication supabase_realtime drop table if exists public.recordatorios_lavado;
+-- do $$
+-- begin
+--   if exists (
+--     select 1 from pg_publication_tables
+--      where pubname = 'supabase_realtime'
+--        and schemaname = 'public'
+--        and tablename = 'recordatorios_lavado'
+--   ) then
+--     alter publication supabase_realtime drop table public.recordatorios_lavado;
+--   end if;
+-- end $$;
 -- drop policy if exists hu39_recordatorios_lavado_update_propio on public.recordatorios_lavado;
 -- drop policy if exists hu39_recordatorios_lavado_select_propio on public.recordatorios_lavado;
 -- drop index if exists idx_recordatorios_lavado_user_no_leida;
@@ -39,31 +50,17 @@ alter table public.clientes
 comment on column public.clientes.recibir_recordatorios_lavado is
   'HU39: Preferencia del cliente para recibir recordatorios predictivos de lavado según historial y clima local (true por defecto).';
 
--- 2. Políticas RLS en public.clientes para lectura y actualización en tiempo real desde la App Móvil
+-- 2. Aseguramiento de permisos sobre public.clientes
+-- La consulta y actualización de la preferencia se gestiona de forma centralizada y segura
+-- a través de los endpoints del backend (GET y PATCH /recordatorios/preferencia) con service_role.
+-- Para prevenir que usuarios autenticados ejecuten mutaciones directas sobre public.clientes,
+-- se elimina cualquier política permisiva hu39_clientes_update_recordatorios.
 do $$
 begin
-  if exists (
-    select 1
-      from pg_class c
-      join pg_namespace n on n.oid = c.relnamespace
-     where n.nspname = 'public'
-       and c.relname = 'clientes'
-       and c.relrowsecurity = true
-  ) then
-    drop policy if exists hu39_clientes_select_propio on public.clientes;
-    create policy hu39_clientes_select_propio on public.clientes
-      for select to authenticated
-      using (user_id = auth.uid());
-
-    drop policy if exists hu39_clientes_update_recordatorios on public.clientes;
-    create policy hu39_clientes_update_recordatorios on public.clientes
-      for update to authenticated
-      using (user_id = auth.uid())
-      with check (user_id = auth.uid());
-  end if;
+  drop policy if exists hu39_clientes_update_recordatorios on public.clientes;
+  drop policy if exists hu39_clientes_select_propio on public.clientes;
 end $$;
 
-grant select (recibir_recordatorios_lavado), update (recibir_recordatorios_lavado) on public.clientes to authenticated;
 grant all on public.clientes to service_role;
 
 -- 3. Tabla de recordatorios predictivos enviados (In-App Push + trazabilidad de envíos)
@@ -124,4 +121,3 @@ end $$;
 notify pgrst, 'reload schema';
 
 commit;
-

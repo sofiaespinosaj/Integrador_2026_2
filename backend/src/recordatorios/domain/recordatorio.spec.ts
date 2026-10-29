@@ -61,6 +61,16 @@ describe('HU39 - Reglas de Negocio de Recordatorios Predictivos', () => {
   });
 
   describe('evaluarClimaParaLavado', () => {
+    it('retorna no favorable si la lista de pronóstico es vacía o nula (clima caído o sin datos)', () => {
+      const resultadoVacio = evaluarClimaParaLavado([]);
+      expect(resultadoVacio.favorable).toBe(false);
+      expect(resultadoVacio.motivoPostergacion).toBeDefined();
+
+      const resultadoNulo = evaluarClimaParaLavado(null);
+      expect(resultadoNulo.favorable).toBe(false);
+      expect(resultadoNulo.motivoPostergacion).toBeDefined();
+    });
+
     it('pospone si algún intervalo dentro del horizonte presenta código de lluvia (5xx)', () => {
       const pronosticoConLluvia: PronosticoClimaItem[] = [
         {
@@ -146,7 +156,5 @@ describe('HU39 - Reglas de Negocio de Recordatorios Predictivos', () => {
       // Con umbral estricto de 0.3 (30%), pop de 0.35 (35%) SÍ pospone
       expect(evaluarClimaParaLavado(pronosticoIntermedio, 0.3).favorable).toBe(false);
     });
-
   });
 });
-

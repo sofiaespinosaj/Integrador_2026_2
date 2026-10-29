@@ -36,6 +36,7 @@ import {
   obtenerPreferenciaRecordatorios,
   actualizarPreferenciaRecordatorios,
 } from '@/features/recordatorios/infrastructure/recordatoriosApi';
+import { alternarPreferenciaRecordatorio } from '@/features/recordatorios/application/controladorPreferencia';
 
 
 type Icono = ComponentProps<typeof MaterialCommunityIcons>['name'];
@@ -458,33 +459,48 @@ export default function PerfilScreen() {
   };
 
   // HU39: Preferencia de Recordatorios Predictivos de Lavado
-  const [recibirRecordatorios, setRecibirRecordatorios] = useState(true);
+  const [recibirRecordatorios, setRecibirRecordatorios] = useState<boolean | null>(null);
   const [guardandoRecordatorios, setGuardandoRecordatorios] = useState(false);
+  const [errorCargarRecordatorios, setErrorCargarRecordatorios] = useState(false);
 
   useEffect(() => {
     if (user?.id && !esConductor && !esLavadero) {
-      obtenerPreferenciaRecordatorios().then((activo) => {
-        setRecibirRecordatorios(activo);
-      });
+      let activoLocal = true;
+      obtenerPreferenciaRecordatorios()
+        .then((activo) => {
+          if (activoLocal) {
+            setRecibirRecordatorios(activo);
+            setErrorCargarRecordatorios(false);
+          }
+        })
+        .catch(() => {
+          if (activoLocal) {
+            setErrorCargarRecordatorios(true);
+            Alert.alert(
+              'Error de conexión',
+              'No se pudo consultar tu preferencia de recordatorios de lavado. Revisa tu conexión a internet.',
+            );
+          }
+        });
+      return () => {
+        activoLocal = false;
+      };
     }
   }, [user?.id, esConductor, esLavadero]);
 
   const handleCambiarRecordatorios = async (nuevoValor: boolean) => {
     if (!user?.id) return;
-    setRecibirRecordatorios(nuevoValor);
-    setGuardandoRecordatorios(true);
-    try {
-      const exito = await actualizarPreferenciaRecordatorios(nuevoValor);
-      if (!exito) {
-        setRecibirRecordatorios(!nuevoValor);
-        Alert.alert('Error', 'No se pudo actualizar la preferencia de recordatorios.');
-      }
-    } catch {
-      setRecibirRecordatorios(!nuevoValor);
-      Alert.alert('Error', 'Ocurrió un error al guardar la preferencia.');
-    } finally {
-      setGuardandoRecordatorios(false);
-    }
+    const valorActual = recibirRecordatorios ?? true;
+    await alternarPreferenciaRecordatorio(
+      nuevoValor,
+      valorActual,
+      actualizarPreferenciaRecordatorios,
+      {
+        setValor: setRecibirRecordatorios,
+        setGuardando: setGuardandoRecordatorios,
+        notificarError: (mensaje) => Alert.alert('Error', mensaje),
+      },
+    );
   };
 
   // MODO 1: Perfil ya completado -> Vista con Desplegables de Información Personal y Vehículos
@@ -1061,16 +1077,20 @@ export default function PerfilScreen() {
                   </Text>
                 </View>
                 <Switch
-                  value={recibirRecordatorios}
+                  value={recibirRecordatorios ?? false}
                   onValueChange={handleCambiarRecordatorios}
-                  disabled={guardandoRecordatorios}
+                  disabled={guardandoRecordatorios || recibirRecordatorios === null}
                   trackColor={{ false: '#D1D5DB', true: '#93C5FD' }}
                   thumbColor={recibirRecordatorios ? colores.azul : '#F3F4F6'}
                   accessibilityLabel="Activar o desactivar recordatorios predictivos de lavado"
                 />
               </View>
               <Text style={styles.textoExplicacionRecordatorio}>
-                {recibirRecordatorios
+                {errorCargarRecordatorios
+                  ? 'No se pudo consultar tu preferencia de recordatorios. Revisa tu conexión a internet.'
+                  : recibirRecordatorios === null
+                  ? 'Cargando preferencia de recordatorios…'
+                  : recibirRecordatorios
                   ? 'Activo: Te notificaremos cuando se aproxime tu fecha estimada de lavado y el clima en tu zona sea soleado y sin lluvias.'
                   : 'Desactivado: No recibirás recordatorios automáticos ni sugerencias de lavado.'}
               </Text>

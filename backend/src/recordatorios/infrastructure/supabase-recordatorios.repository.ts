@@ -205,15 +205,18 @@ export class SupabaseRecordatoriosRepository {
 
   /**
    * Actualiza la preferencia `recibir_recordatorios_lavado` de un cliente.
+   * Cuenta como error si la consulta falla o si afecta 0 filas (ej. perfil no encontrado).
    */
   async actualizarPreferencia(userId: string, recibir: boolean): Promise<boolean> {
-    const { error } = await this.admin
+    const { error, count } = await this.admin
       .from('clientes')
-      .update({ recibir_recordatorios_lavado: recibir })
+      .update({ recibir_recordatorios_lavado: recibir }, { count: 'exact' })
       .eq('user_id', userId);
 
-    if (error) {
-      this.logger.error(`Error actualizando preferencia para usuario ${userId}: ${error.message}`);
+    if (error || count === 0) {
+      this.logger.error(
+        `Error actualizando preferencia para usuario ${userId}: ${error?.message ?? '0 filas afectadas'}`,
+      );
       return false;
     }
     return true;

@@ -51,8 +51,11 @@ export class RecordatoriosController {
       user.id,
       dto.recibir_recordatorios_lavado,
     );
+    if (!ok) {
+      throw new BadRequestException('No se pudo actualizar la preferencia de recordatorios');
+    }
     return {
-      exito: ok,
+      exito: true,
       recibir_recordatorios_lavado: dto.recibir_recordatorios_lavado,
     };
   }
@@ -90,4 +93,3 @@ export class RecordatoriosController {
     return { exito: true, resumen };
   }
 }
-

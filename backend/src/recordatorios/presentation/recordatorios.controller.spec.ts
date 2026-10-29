@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { BadRequestException } from '@nestjs/common';
 import { RecordatoriosController } from './recordatorios.controller.js';
 import type { SupabaseRecordatoriosRepository } from '../infrastructure/supabase-recordatorios.repository.js';
 import type { EvaluarRecordatoriosUseCase } from '../application/evaluar-recordatorios.use-case.js';
@@ -54,6 +55,14 @@ describe('RecordatoriosController (HU39)', () => {
       exito: true,
       recibir_recordatorios_lavado: false,
     });
+  });
+
+  it('lanza BadRequestException si actualizarPreferencia devuelve false (ej. 0 filas afectadas)', async () => {
+    repoMock.actualizarPreferencia.mockResolvedValue(false);
+
+    await expect(
+      controller.actualizarPreferencia(mockUser, { recibir_recordatorios_lavado: true }),
+    ).rejects.toThrow(BadRequestException);
   });
 
   it('lista los recordatorios del usuario', async () => {
