@@ -49,7 +49,7 @@ begin
   end if;
 end $$;
 
-grant select, update (recibir_recordatorios_lavado) on public.clientes to authenticated;
+grant select (recibir_recordatorios_lavado), update (recibir_recordatorios_lavado) on public.clientes to authenticated;
 grant all on public.clientes to service_role;
 
 -- 3. Tabla de recordatorios predictivos enviados (In-App Push + trazabilidad de envíos)
@@ -63,7 +63,7 @@ create table if not exists public.recordatorios_lavado (
   clima_descripcion text,
   titulo text not null,
   mensaje text not null,
-  ruta text not null default '/reservar-lavado',
+  ruta text not null default '/solicitar',
   leida boolean not null default false,
   enviado_email boolean not null default false,
   created_at timestamptz not null default now()

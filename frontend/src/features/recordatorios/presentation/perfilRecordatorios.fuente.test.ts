@@ -21,11 +21,11 @@ describe('HU39 - Reglas de Código Fuente e Integración UI', () => {
     expect(contenido).toContain('Activar o desactivar recordatorios predictivos de lavado');
   });
 
-  it('notificaciones.tsx maneja recordatorios predictivos con deep linking a /reservar-lavado', () => {
+  it('notificaciones.tsx maneja recordatorios predictivos con redirección a /solicitar', () => {
     const contenido = fs.readFileSync(rutaNotificaciones, 'utf8');
 
     expect(contenido).toContain('useRecordatorios');
-    expect(contenido).toContain('/reservar-lavado');
+    expect(contenido).toContain('/solicitar');
     expect(contenido).toContain('marcarLeidoRecordatorio');
     expect(contenido).toContain('weather-sunny');
   });

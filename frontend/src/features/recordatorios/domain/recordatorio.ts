@@ -30,7 +30,7 @@ export function parsearRecordatorio(raw: unknown): RecordatorioItem | null {
     climaDescripcion: String(obj.clima_descripcion ?? obj.climaDescripcion ?? ''),
     titulo: String(obj.titulo ?? 'Recordatorio de lavado'),
     mensaje: String(obj.mensaje ?? ''),
-    ruta: String(obj.ruta ?? '/reservar-lavado'),
+    ruta: String(obj.ruta ?? '/solicitar'),
     leida: Boolean(obj.leida),
     enviadoEmail: Boolean(obj.enviado_email ?? obj.enviadoEmail),
     createdAt: String(obj.created_at ?? obj.createdAt ?? new Date().toISOString()),

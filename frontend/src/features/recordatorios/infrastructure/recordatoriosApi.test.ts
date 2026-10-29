@@ -1,4 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { api } from '@/core/api/client';
+import * as supabaseLib from '@/core/lib/supabase';
+import {
+  obtenerPreferenciaRecordatorios,
+  actualizarPreferenciaRecordatorios,
+} from './recordatoriosApi';
 
 const mockedToken = vi.hoisted(() => ({ valor: 'token-123' as string | null }));
 
@@ -14,13 +20,6 @@ vi.mock('@/features/auth/infrastructure/tokenStorage', () => ({
     getAccess: vi.fn(async () => mockedToken.valor),
   },
 }));
-
-import {
-  obtenerPreferenciaRecordatorios,
-  actualizarPreferenciaRecordatorios,
-} from './recordatoriosApi';
-import { api } from '@/core/api/client';
-import * as supabaseLib from '@/core/lib/supabase';
 
 describe('recordatoriosApi (HU39)', () => {
   beforeEach(() => {
@@ -80,14 +79,15 @@ describe('recordatoriosApi (HU39)', () => {
 
   it('usa fallback a la API si la llamada directa a Supabase arroja error', async () => {
     mockedToken.valor = 'token-123';
+    const mockUpdate = vi.fn().mockReturnValue({
+      eq: vi.fn().mockResolvedValue({ error: { message: 'RLS error' } }),
+    });
     const mockSupabase = {
       auth: {
         getUser: vi.fn().mockResolvedValue({ data: { user: { id: 'usr-123' } } }),
       },
       from: vi.fn().mockReturnValue({
-        update: vi.fn().mockReturnValue({
-          eq: vi.fn().mockResolvedValue({ error: { message: 'RLS error' } }),
-        }),
+        update: mockUpdate,
       }),
     };
     vi.spyOn(supabaseLib, 'obtenerSupabaseConToken').mockReturnValue(mockSupabase as any);

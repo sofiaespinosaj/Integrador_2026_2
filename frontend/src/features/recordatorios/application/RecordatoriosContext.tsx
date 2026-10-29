@@ -49,7 +49,7 @@ export function RecordatoriosProvider({ children }: { children: ReactNode }) {
 
   const cargar = useCallback(async () => {
     if (!userId || !esCliente) {
-      setRecordatorios([]);
+      setRecordatorios((prev) => (prev.length > 0 ? [] : prev));
       return;
     }
     try {
@@ -60,19 +60,27 @@ export function RecordatoriosProvider({ children }: { children: ReactNode }) {
     }
   }, [userId, esCliente]);
 
+  // Sincronización inicial y al volver a primer plano
   useEffect(() => {
-    void cargar();
-  }, [cargar]);
+    if (!userId || !esCliente) {
+      queueMicrotask(() => {
+        setRecordatorios((prev) => (prev.length > 0 ? [] : prev));
+      });
+      return;
+    }
 
-  // Sincronizar al volver a primer plano
-  useEffect(() => {
-    if (!userId || !esCliente) return;
+    const timer = setTimeout(() => {
+      void cargar();
+    }, 0);
 
     const sub = AppState.addEventListener('change', (estado) => {
       if (estado === 'active') void cargar();
     });
 
-    return () => sub.remove();
+    return () => {
+      clearTimeout(timer);
+      sub.remove();
+    };
   }, [userId, esCliente, cargar]);
 
   // Canal Supabase Realtime para notificaciones predictivas push in-app inmediatas
@@ -164,4 +172,3 @@ export function RecordatoriosProvider({ children }: { children: ReactNode }) {
     </RecordatoriosContext.Provider>
   );
 }
-

@@ -123,7 +123,7 @@ describe('EvaluarRecordatoriosUseCase (HU39)', () => {
         clienteId: 'cli-1',
         userId: 'usr-1',
         ultimoServicioId: 'svc-2',
-        ruta: '/reservar-lavado',
+        ruta: '/solicitar',
       }),
     );
     expect(twilioMock.notificarRecordatorioLavado).toHaveBeenCalledWith(
@@ -136,4 +136,3 @@ describe('EvaluarRecordatoriosUseCase (HU39)', () => {
     expect(repoMock.marcarEmailEnviado).toHaveBeenCalledWith('rec-uuid-123');
   });
 });
-

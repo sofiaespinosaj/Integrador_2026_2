@@ -118,7 +118,7 @@ export class SupabaseRecordatoriosRepository {
         clima_descripcion: recordatorio.climaDescripcion,
         titulo: recordatorio.titulo,
         mensaje: recordatorio.mensaje,
-        ruta: recordatorio.ruta || '/reservar-lavado',
+        ruta: recordatorio.ruta || '/solicitar',
         leida: Boolean(recordatorio.leida),
         enviado_email: Boolean(recordatorio.enviadoEmail),
       })

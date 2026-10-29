@@ -13,9 +13,6 @@ describe('RecordatoriosController (HU39)', () => {
     id: 'user-uuid-1',
     email: 'cliente@ejemplo.com',
     role: 'cliente',
-    profileCompleted: true,
-    identidadVerificada: true,
-    politicasPendientes: [],
   };
 
   beforeEach(() => {
@@ -65,7 +62,7 @@ describe('RecordatoriosController (HU39)', () => {
         id: 'rec-1',
         titulo: '¡Tiempo de lavar tu auto!',
         mensaje: 'Clima soleado',
-        ruta: '/reservar-lavado',
+        ruta: '/solicitar',
       },
     ];
     repoMock.obtenerRecordatoriosPorUsuario.mockResolvedValue(lista);
@@ -85,4 +82,3 @@ describe('RecordatoriosController (HU39)', () => {
     expect(resultado).toEqual({ exito: true });
   });
 });
-
