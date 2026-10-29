@@ -24,6 +24,7 @@ import { ChatModule } from './chat/chat.module.js';
 import { AdminDashboardModule } from './admin-dashboard/admin-dashboard.module.js';
 import { PqrsModule } from './pqrs/pqrs.module.js';
 import { DatosBancariosModule } from './datos-bancarios/datos-bancarios.module.js';
+import { RecordatoriosModule } from './recordatorios/recordatorios.module.js';
 import { JwtAuthGuard } from './auth/presentation/guards/jwt-auth.guard.js';
 import { RolesGuard } from './auth/presentation/guards/roles.guard.js';
 import { HttpExceptionFilter } from './common/http-exception.filter.js';
@@ -76,6 +77,8 @@ import { validateEnv } from './config/env.validation.js';
     CuentaModule,
     // HU40: Registro de datos bancarios para dispersión de nómina
     DatosBancariosModule,
+    // HU39: Recordatorios predictivos de lavado según historial de uso y clima local
+    RecordatoriosModule,
   ],
   providers: [
     // Registrados aquí (no en main.ts) para que también apliquen en las pruebas e2e.

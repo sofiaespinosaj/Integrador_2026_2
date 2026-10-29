@@ -10,6 +10,7 @@ import {
 } from '@/features/chat/application/ChatNotificacionesContext';
 import { useNotificacionesReporte } from '@/features/reporte-inicial/application/NotificacionesReporteContext';
 import { useNotificacionesLavado } from '@/features/servicios/application/NotificacionesLavadoContext';
+import { useRecordatorios } from '@/features/recordatorios/application/RecordatoriosContext';
 
 export default function NotificacionesScreen() {
   const router = useRouter();
@@ -22,6 +23,11 @@ export default function NotificacionesScreen() {
     recargar: recargarLavado,
     marcarLeida: marcarLeidaLavado,
   } = useNotificacionesLavado();
+  const {
+    recordatorios,
+    recargar: recargarRecordatorios,
+    marcarLeido: marcarLeidoRecordatorio,
+  } = useRecordatorios();
   const volver = () => (router.canGoBack() ? router.back() : router.replace('/' as Href));
 
   useFocusEffect(
@@ -29,7 +35,8 @@ export default function NotificacionesScreen() {
       void recargarNotificaciones();
       void recargarReporte();
       void recargarLavado();
-    }, [recargarNotificaciones, recargarReporte, recargarLavado]),
+      void recargarRecordatorios();
+    }, [recargarNotificaciones, recargarReporte, recargarLavado, recargarRecordatorios]),
   );
 
   const alPresionarNotificacion = (item: NotificacionChatUI) => {
@@ -39,13 +46,56 @@ export default function NotificacionesScreen() {
 
   return (
     <FondoLavado titulo="Notificaciones" subtitulo="Tus avisos de LavaCarTi" encabezadoFijo onVolver={volver}>
-      {notificaciones.length === 0 && notificacionesReporte.length === 0 && notificacionesLavado.length === 0 ? (
+      {recordatorios.length === 0 && notificaciones.length === 0 && notificacionesReporte.length === 0 && notificacionesLavado.length === 0 ? (
         <View style={styles.vacio}>
           <MaterialCommunityIcons name="bell-outline" size={48} color={colores.textoSuave} />
           <Text style={styles.texto}>Aún no tienes notificaciones</Text>
         </View>
       ) : (
         <View style={styles.lista}>
+          {recordatorios.map((item) => (
+            <Pressable
+              key={item.id}
+              onPress={() => {
+                void marcarLeidoRecordatorio(item.id);
+                router.push((item.ruta || '/reservar-lavado') as Href);
+              }}
+              style={[styles.tarjeta, item.leida && styles.tarjetaLeida]}
+              accessibilityRole="button"
+              accessibilityLabel={`${item.titulo}. ${item.mensaje}${item.leida ? ' Leída.' : ''}`}
+            >
+              <View
+                style={[
+                  styles.iconoContenedor,
+                  styles.iconoClima,
+                  item.leida && styles.iconoLeido,
+                ]}
+              >
+                <MaterialCommunityIcons
+                  name="weather-sunny"
+                  size={24}
+                  color={colores.blanco}
+                />
+              </View>
+              <View style={styles.cuerpo}>
+                <View style={styles.filaSuperior}>
+                  <Text style={styles.nombre} numberOfLines={1}>
+                    {item.titulo}
+                  </Text>
+                  <Text style={styles.badgeClima}>
+                    {item.climaDescripcion || 'Soleado'}
+                  </Text>
+                </View>
+                <Text style={styles.contenido}>{item.mensaje}</Text>
+                <Text style={styles.subtexto}>
+                  {item.leida
+                    ? 'Leída · toca para reservar lavado'
+                    : 'Sugerencia · toca para reservar lavado'}
+                </Text>
+              </View>
+              <MaterialCommunityIcons name="chevron-right" size={22} color={colores.textoSuave} />
+            </Pressable>
+          ))}
           {notificacionesLavado.map((item) => (
             <Pressable
               key={item.id}
@@ -162,6 +212,7 @@ const styles = StyleSheet.create({
   },
   iconoAzul: { backgroundColor: colores.azul },
   iconoVerde: { backgroundColor: colores.azulProfundo },
+  iconoClima: { backgroundColor: colores.azulMedio },
   tarjetaLeida: { backgroundColor: colores.fondo, borderStyle: 'dashed' },
   iconoLeido: { backgroundColor: colores.textoSuave },
   cuerpo: { flex: 1, gap: 4 },
@@ -179,6 +230,15 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
     paddingVertical: 2,
     borderRadius: radio.campo,
+  },
+  badgeClima: {
+    ...tipografia.ayuda,
+    color: colores.azulProfundo,
+    backgroundColor: colores.espuma,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: radio.campo,
+    fontWeight: '700',
   },
   contenido: { ...tipografia.detalle, color: colores.textoSuave },
   subtexto: { ...tipografia.ayuda, color: colores.azulMedio },

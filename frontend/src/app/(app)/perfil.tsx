@@ -1,10 +1,11 @@
-import { router, useFocusEffect, useLocalSearchParams, type Href } from 'expo-router';
+﻿import { router, useFocusEffect, useLocalSearchParams, type Href } from 'expo-router';
 import { useCallback, useEffect, useState, type ComponentProps } from 'react';
 import {
   ActivityIndicator,
   Alert,
   Pressable,
   StyleSheet,
+  Switch,
   Text,
   View,
 } from 'react-native';
@@ -30,6 +31,11 @@ import { TarjetaDatosBancarios } from '@/features/cuenta/presentation/TarjetaDat
 import { getMisDatosBancarios } from '@/features/cuenta/infrastructure/datosBancariosApi';
 import { abrirCanalDatosBancarios } from '@/features/cuenta/infrastructure/canalDatosBancarios';
 import type { DatosBancariosRespuesta } from '@/features/cuenta/domain/datosBancarios';
+import {
+  obtenerPreferenciaRecordatorios,
+  actualizarPreferenciaRecordatorios,
+} from '@/features/recordatorios/infrastructure/recordatoriosApi';
+
 
 type Icono = ComponentProps<typeof MaterialCommunityIcons>['name'];
 
@@ -63,7 +69,7 @@ function TarjetaVehiculo({
 }) {
   return (
     <View style={styles.tarjetaVehiculo}>
-      {/* Encabezado: Placa estilo colombiano + Marca/Línea/Modelo */}
+      {/* Encabezado: Placa estilo colombiano + Marca/L├¡nea/Modelo */}
       <View style={styles.vehiculoEncabezado}>
         <View style={styles.placaContenedor}>
           <Text style={styles.placaTexto}>{vehiculo.placa}</Text>
@@ -71,11 +77,11 @@ function TarjetaVehiculo({
         </View>
         <View style={styles.vehiculoInfoPrincipal}>
           <Text style={styles.vehiculoTitulo} numberOfLines={1}>
-            {[vehiculo.marca, vehiculo.linea].filter(Boolean).join(' ') || 'Vehículo'}
+            {[vehiculo.marca, vehiculo.linea].filter(Boolean).join(' ') || 'Veh├¡culo'}
           </Text>
           <Text style={styles.vehiculoSubtitulo} numberOfLines={1}>
             {vehiculo.modelo ? `Mod. ${vehiculo.modelo}` : ''}
-            {vehiculo.modelo && vehiculo.color ? ' • ' : ''}
+            {vehiculo.modelo && vehiculo.color ? ' ÔÇó ' : ''}
             {vehiculo.color ? vehiculo.color : ''}
           </Text>
         </View>
@@ -135,7 +141,7 @@ function TarjetaVehiculo({
           </Text>
         </View>
 
-        {/* Chip Tecnomecánica Vigencia */}
+        {/* Chip Tecnomec├ínica Vigencia */}
         {vehiculo.rtmInfo && (
           <View
             style={[
@@ -174,14 +180,14 @@ function TarjetaVehiculo({
         )}
       </View>
 
-      {/* Botón para alternar ficha técnica detallada */}
+      {/* Bot├│n para alternar ficha t├®cnica detallada */}
       <Pressable
         style={styles.botonDetalles}
         onPress={onToggleDetalles}
         accessibilityRole="button"
       >
         <Text style={styles.botonDetallesTexto}>
-          {expandido ? 'Ocultar ficha técnica' : 'Ver ficha técnica completa'}
+          {expandido ? 'Ocultar ficha t├®cnica' : 'Ver ficha t├®cnica completa'}
         </Text>
         <MaterialCommunityIcons
           name={expandido ? 'chevron-up' : 'chevron-down'}
@@ -192,38 +198,38 @@ function TarjetaVehiculo({
 
       {expandido && (
         <View style={styles.detallesTecnicos}>
-          {/* Documentos RUNT: SOAT y Tecnomecánica */}
+          {/* Documentos RUNT: SOAT y Tecnomec├ínica */}
           <ItemPerfil
             icono="shield-check-outline"
-            etiqueta="Póliza SOAT"
+            etiqueta="P├│liza SOAT"
             valor={
               vehiculo.soatInfo?.estado === 'VIGENTE'
                 ? `Vigente (Vence: ${vehiculo.soatInfo?.fecha_fin_vigencia || 'N/A'})`
-                : (vehiculo.soatInfo?.estado ? `No Vigente (Venció: ${vehiculo.soatInfo?.fecha_fin_vigencia || 'N/A'})` : 'No Registrado')
+                : (vehiculo.soatInfo?.estado ? `No Vigente (Venci├│: ${vehiculo.soatInfo?.fecha_fin_vigencia || 'N/A'})` : 'No Registrado')
             }
           />
           <ItemPerfil
             icono="wrench-check-outline"
-            etiqueta="Revisión Técnico Mecánica (RTM)"
+            etiqueta="Revisi├│n T├®cnico Mec├ínica (RTM)"
             valor={
               vehiculo.rtmInfo?.vigente?.toUpperCase() === 'SI'
                 ? `Vigente (Vence: ${vehiculo.rtmInfo?.fecha_vigencia || 'N/A'})`
-                : (vehiculo.rtmInfo ? `No Vigente (Venció: ${vehiculo.rtmInfo?.fecha_vigencia || 'N/A'})` : 'No Registrado')
+                : (vehiculo.rtmInfo ? `No Vigente (Venci├│: ${vehiculo.rtmInfo?.fecha_vigencia || 'N/A'})` : 'No Registrado')
             }
           />
 
-          <ItemPerfil icono="car-side" etiqueta="Tipo de carrocería" valor={vehiculo.tipoCarroceria ?? undefined} />
-          <ItemPerfil icono="engine-outline" etiqueta="Número de motor" valor={vehiculo.numeroMotor ?? undefined} />
+          <ItemPerfil icono="car-side" etiqueta="Tipo de carrocer├¡a" valor={vehiculo.tipoCarroceria ?? undefined} />
+          <ItemPerfil icono="engine-outline" etiqueta="N├║mero de motor" valor={vehiculo.numeroMotor ?? undefined} />
           <ItemPerfil icono="barcode" etiqueta="VIN / Chasis" valor={vehiculo.vin || vehiculo.chasis || undefined} />
-          <ItemPerfil icono="card-text-outline" etiqueta="Licencia de tránsito" valor={vehiculo.licenciaTransito ?? undefined} />
+          <ItemPerfil icono="card-text-outline" etiqueta="Licencia de tr├ínsito" valor={vehiculo.licenciaTransito ?? undefined} />
           <ItemPerfil icono="car-door" etiqueta="Puertas" valor={vehiculo.puertas ? `${vehiculo.puertas}` : undefined} />
           <ItemPerfil icono="account-tie" etiqueta="Propietario" valor={vehiculo.propietarioNombres ?? undefined} />
-          <ItemPerfil icono="card-account-details-outline" etiqueta="Cédula propietario" valor={vehiculo.cedulaPropietario ?? undefined} />
-          <ItemPerfil icono="bank" etiqueta="Autoridad de tránsito" valor={vehiculo.autoridadTransito ?? undefined} />
-          <ItemPerfil icono="calendar-range" etiqueta="Fecha de matrícula" valor={vehiculo.fechaMatricula ?? undefined} />
-          <ItemPerfil icono="calendar-check" etiqueta="Fecha de expedición" valor={vehiculo.fechaExpedicion ?? undefined} />
+          <ItemPerfil icono="card-account-details-outline" etiqueta="C├®dula propietario" valor={vehiculo.cedulaPropietario ?? undefined} />
+          <ItemPerfil icono="bank" etiqueta="Autoridad de tr├ínsito" valor={vehiculo.autoridadTransito ?? undefined} />
+          <ItemPerfil icono="calendar-range" etiqueta="Fecha de matr├¡cula" valor={vehiculo.fechaMatricula ?? undefined} />
+          <ItemPerfil icono="calendar-check" etiqueta="Fecha de expedici├│n" valor={vehiculo.fechaExpedicion ?? undefined} />
 
-          {/* Botones de acción del vehículo */}
+          {/* Botones de acci├│n del veh├¡culo */}
           <View style={styles.accionesVehiculoFila}>
             <Pressable
               style={styles.botonReescanearVehiculo}
@@ -237,7 +243,7 @@ function TarjetaVehiculo({
                 } as never)
               }
               accessibilityRole="button"
-              accessibilityLabel={`Volver a escanear tarjeta de este vehículo ${vehiculo.placa}`}
+              accessibilityLabel={`Volver a escanear tarjeta de este veh├¡culo ${vehiculo.placa}`}
             >
               <MaterialCommunityIcons name="camera-retake-outline" size={17} color={colores.azul} />
               <Text style={styles.botonReescanearVehiculoTexto}>Re-escanear</Text>
@@ -248,7 +254,7 @@ function TarjetaVehiculo({
               onPress={() => onEliminar(vehiculo.id, vehiculo.placa)}
               disabled={eliminando}
               accessibilityRole="button"
-              accessibilityLabel={`Eliminar vehículo ${vehiculo.placa}`}
+              accessibilityLabel={`Eliminar veh├¡culo ${vehiculo.placa}`}
             >
               {eliminando ? (
                 <ActivityIndicator size="small" color={colores.error} />
@@ -316,7 +322,7 @@ export default function PerfilScreen() {
       const data = await obtenerMisVehiculos();
       setVehiculos(data);
     } catch (e) {
-      console.warn('Error al cargar vehículos:', e);
+      console.warn('Error al cargar veh├¡culos:', e);
       setErrorVehiculos(mensajeDeError(e));
     } finally {
       setCargandoVehiculos(false);
@@ -326,8 +332,8 @@ export default function PerfilScreen() {
   const handleEliminarVehiculo = useCallback(
     (vehiculoId: string, placa: string) => {
       Alert.alert(
-        '¿Eliminar vehículo?',
-        `¿Estás seguro de que deseas eliminar el vehículo con placa ${placa}? Esta acción borrará el vehículo de la base de datos y no se puede deshacer.`,
+        '┬┐Eliminar veh├¡culo?',
+        `┬┐Est├ís seguro de que deseas eliminar el veh├¡culo con placa ${placa}? Esta acci├│n borrar├í el veh├¡culo de la base de datos y no se puede deshacer.`,
         [
           { text: 'Cancelar', style: 'cancel' },
           {
@@ -337,10 +343,10 @@ export default function PerfilScreen() {
               try {
                 setEliminandoVehiculoId(vehiculoId);
                 await eliminarVehiculo(vehiculoId);
-                Alert.alert('Vehículo eliminado', `El vehículo ${placa} ha sido eliminado correctamente.`);
+                Alert.alert('Veh├¡culo eliminado', `El veh├¡culo ${placa} ha sido eliminado correctamente.`);
                 await cargarVehiculos();
               } catch (err) {
-                Alert.alert('Error', mensajeDeError(err) || 'No se pudo eliminar el vehículo.');
+                Alert.alert('Error', mensajeDeError(err) || 'No se pudo eliminar el veh├¡culo.');
               } finally {
                 setEliminandoVehiculoId(null);
               }
@@ -398,7 +404,7 @@ export default function PerfilScreen() {
     }, [user?.profileCompleted, esConductor, esLavadero, cargarDetalleLicencia, cargarDatosBancarios, cargarVehiculos])
   );
 
-  // Escuchar en tiempo real cambios de aprobación/estado en datos_bancarios (HU40)
+  // Escuchar en tiempo real cambios de aprobaci├│n/estado en datos_bancarios (HU40)
   useEffect(() => {
     if (!user?.id || (!esConductor && !esLavadero)) return;
     let activo = true;
@@ -450,7 +456,37 @@ export default function PerfilScreen() {
     await logout();
   };
 
-  // MODO 1: Perfil ya completado -> Vista con Desplegables de Información Personal y Vehículos
+  // HU39: Preferencia de Recordatorios Predictivos de Lavado
+  const [recibirRecordatorios, setRecibirRecordatorios] = useState(true);
+  const [guardandoRecordatorios, setGuardandoRecordatorios] = useState(false);
+
+  useEffect(() => {
+    if (user?.id && !esConductor && !esLavadero) {
+      obtenerPreferenciaRecordatorios().then((activo) => {
+        setRecibirRecordatorios(activo);
+      });
+    }
+  }, [user?.id, esConductor, esLavadero]);
+
+  const handleCambiarRecordatorios = async (nuevoValor: boolean) => {
+    if (!user?.id) return;
+    setRecibirRecordatorios(nuevoValor);
+    setGuardandoRecordatorios(true);
+    try {
+      const exito = await actualizarPreferenciaRecordatorios(nuevoValor);
+      if (!exito) {
+        setRecibirRecordatorios(!nuevoValor);
+        Alert.alert('Error', 'No se pudo actualizar la preferencia de recordatorios.');
+      }
+    } catch {
+      setRecibirRecordatorios(!nuevoValor);
+      Alert.alert('Error', 'Ocurrió un error al guardar la preferencia.');
+    } finally {
+      setGuardandoRecordatorios(false);
+    }
+  };
+
+  // MODO 1: Perfil ya completado -> Vista con Desplegables de Informaci├│n Personal y Veh├¡culos
   if (user?.profileCompleted) {
     const textoGenero =
       user.gender === 'F' ? 'Femenino (F)' : user.gender === 'M' ? 'Masculino (M)' : user.gender;
@@ -461,14 +497,14 @@ export default function PerfilScreen() {
         subtitulo={
           user.identidadVerificada
             ? esConductor
-              ? 'Información verificada del conductor'
+              ? 'Informaci├│n verificada del conductor'
               : esLavadero
-                ? 'Información de tu establecimiento'
-                : 'Información verificada y vehículos'
-            : 'Información de tu cuenta'
+                ? 'Informaci├│n de tu establecimiento'
+                : 'Informaci├│n verificada y veh├¡culos'
+            : 'Informaci├│n de tu cuenta'
         }
       >
-        {/* DESPLEGABLE 1: INFORMACIÓN PERSONAL */}
+        {/* DESPLEGABLE 1: INFORMACI├ôN PERSONAL */}
         <View style={styles.desplegableContenedor}>
           <Pressable
             style={[
@@ -477,13 +513,13 @@ export default function PerfilScreen() {
             ]}
             onPress={() => setSeccionPersonalAbierta((prev) => !prev)}
             accessibilityRole="button"
-            accessibilityLabel="Alternar desplegable de información personal"
+            accessibilityLabel="Alternar desplegable de informaci├│n personal"
           >
             <View style={styles.desplegableIcono}>
               <MaterialCommunityIcons name="account-circle-outline" size={24} color={colores.azul} />
             </View>
             <View style={styles.desplegableTexto}>
-              <Text style={styles.desplegableTitulo}>Información Personal</Text>
+              <Text style={styles.desplegableTitulo}>Informaci├│n Personal</Text>
               <Text style={styles.desplegableSubtitulo}>
                 {user.names ? `${user.names} ${user.lastNames ?? ''}`.trim() : 'Datos registrados'}
               </Text>
@@ -506,19 +542,19 @@ export default function PerfilScreen() {
                   </View>
                 </View>
               ) : (
-                <Aviso tipo="info" texto="Tu identidad todavía no está verificada." />
+                <Aviso tipo="info" texto="Tu identidad todav├¡a no est├í verificada." />
               )}
 
               <View style={styles.seccionDatos}>
-                <ItemPerfil icono="card-account-details" etiqueta="Número de documento" valor={user.documentNumber} />
+                <ItemPerfil icono="card-account-details" etiqueta="N├║mero de documento" valor={user.documentNumber} />
                 <ItemPerfil icono="account" etiqueta="Nombres" valor={user.names} />
                 <ItemPerfil icono="account-outline" etiqueta="Apellidos" valor={user.lastNames} />
-                <ItemPerfil icono="email-outline" etiqueta="Correo electrónico" valor={user.email} />
+                <ItemPerfil icono="email-outline" etiqueta="Correo electr├│nico" valor={user.email} />
                 <ItemPerfil icono="account-badge" etiqueta="Rol de cuenta" valor={user.role ?? undefined} />
                 <ItemPerfil icono="calendar" etiqueta="Fecha de Nacimiento" valor={user.birthDate} />
                 <ItemPerfil icono="water-outline" etiqueta="Tipo de Sangre" valor={user.bloodType} />
-                <ItemPerfil icono="calendar-check" etiqueta="Fecha de Expedición" valor={user.expeditionDate} />
-                <ItemPerfil icono="map-marker-outline" etiqueta="Lugar de Expedición" valor={user.expeditionPlace} />
+                <ItemPerfil icono="calendar-check" etiqueta="Fecha de Expedici├│n" valor={user.expeditionDate} />
+                <ItemPerfil icono="map-marker-outline" etiqueta="Lugar de Expedici├│n" valor={user.expeditionPlace} />
                 <ItemPerfil icono="gender-male-female" etiqueta="Sexo" valor={textoGenero} />
               </View>
 
@@ -529,7 +565,7 @@ export default function PerfilScreen() {
           )}
         </View>
 
-        {/* DESPLEGABLE 2: CONDUCTOR -> LICENCIA DE CONDUCCIÓN | CLIENTE -> VEHÍCULOS REGISTRADOS */}
+        {/* DESPLEGABLE 2: CONDUCTOR -> LICENCIA DE CONDUCCI├ôN | CLIENTE -> VEH├ìCULOS REGISTRADOS */}
         {esConductor ? (
           <View style={[styles.desplegableContenedor, styles.desplegableEspacio]}>
             <Pressable
@@ -539,19 +575,19 @@ export default function PerfilScreen() {
               ]}
               onPress={() => setSeccionLicenciaAbierta((prev) => !prev)}
               accessibilityRole="button"
-              accessibilityLabel="Alternar desplegable de licencia de conducción"
+              accessibilityLabel="Alternar desplegable de licencia de conducci├│n"
             >
               <View style={[styles.desplegableIcono, { backgroundColor: '#EDE7F6' }]}>
                 <MaterialCommunityIcons name="card-account-details-outline" size={24} color="#5E35B1" />
               </View>
               <View style={styles.desplegableTexto}>
-                <Text style={styles.desplegableTitulo}>Licencia de Conducción</Text>
+                <Text style={styles.desplegableTitulo}>Licencia de Conducci├│n</Text>
                 <Text style={styles.desplegableSubtitulo}>
                   {detalleLicencia?.licencia?.numero_licencia
                     ? `No. ${detalleLicencia.licencia.numero_licencia}`
                     : 'Requisito para operar'}
                 </Text>
-                {/* Badge dinámico de estado en la parte inferior de la tarjeta */}
+                {/* Badge din├ímico de estado en la parte inferior de la tarjeta */}
                 <View style={styles.contenedorBadgeInferior}>
                   {(() => {
                     const lic = detalleLicencia?.licencia;
@@ -585,7 +621,7 @@ export default function PerfilScreen() {
                     }
                     return (
                       <View style={[styles.badgeContador, { backgroundColor: '#F57F17' }]}>
-                        <Text style={styles.badgeContadorTexto}>En revisión</Text>
+                        <Text style={styles.badgeContadorTexto}>En revisi├│n</Text>
                       </View>
                     );
                   })()}
@@ -603,7 +639,7 @@ export default function PerfilScreen() {
                 {cargandoLicencia ? (
                   <View style={styles.cargandoContenedor}>
                     <ActivityIndicator size="small" color="#5E35B1" />
-                    <Text style={styles.cargandoTexto}>Cargando información de licencia...</Text>
+                    <Text style={styles.cargandoTexto}>Cargando informaci├│n de licencia...</Text>
                   </View>
                 ) : (
                   <View style={{ gap: 14 }}>
@@ -616,7 +652,7 @@ export default function PerfilScreen() {
                         if (!esVerificado) {
                           Alert.alert(
                             'Disponibilidad Bloqueada',
-                            'Solo podrás activarte para recibir servicios cuando tu licencia y antecedentes hayan sido aprobados (HU04 / HU27).',
+                            'Solo podr├ís activarte para recibir servicios cuando tu licencia y antecedentes hayan sido aprobados (HU04 / HU27).',
                             [{ text: 'Entendido' }],
                           );
                         }
@@ -677,7 +713,7 @@ export default function PerfilScreen() {
                       })()}
                     </Pressable>
 
-                    {/* DETALLE SEGÚN ESTADO DE LA LICENCIA */}
+                    {/* DETALLE SEG├ÜN ESTADO DE LA LICENCIA */}
                     {(() => {
                       const lic = detalleLicencia?.licencia;
                       const estVerif = detalleLicencia?.estado_verificacion || user.estadoVerificacion;
@@ -695,11 +731,11 @@ export default function PerfilScreen() {
                               />
                             </View>
                             <Text style={styles.tituloLicenciaVacia}>
-                              Registra tu Licencia de Conducción
+                              Registra tu Licencia de Conducci├│n
                             </Text>
                             <Text style={styles.textoLicenciaVacia}>
-                              Para poder recibir servicios de lavado y conducir vehículos en LavaCarTi,
-                              debes escanear y validar tu licencia física oficial mediante Didit.
+                              Para poder recibir servicios de lavado y conducir veh├¡culos en LavaCarTi,
+                              debes escanear y validar tu licencia f├¡sica oficial mediante Didit.
                             </Text>
                             <Pressable
                               style={styles.botonEscanearLicencia}
@@ -720,7 +756,7 @@ export default function PerfilScreen() {
                         );
                       }
 
-                      // CASO 2: En revisión / Pendiente (HU27 antecedentes en curso)
+                      // CASO 2: En revisi├│n / Pendiente (HU27 antecedentes en curso)
                       if (estVerif === 'pendiente' || lic?.estado === 'pendiente') {
                         return (
                           <View style={styles.contenedorLicenciaRegistrada}>
@@ -728,11 +764,11 @@ export default function PerfilScreen() {
                               <MaterialCommunityIcons name="clock-outline" size={22} color="#F57F17" />
                               <View style={{ flex: 1 }}>
                                 <Text style={styles.bannerRevisionTitulo}>
-                                  Licencia en Verificación de Antecedentes
+                                  Licencia en Verificaci├│n de Antecedentes
                                 </Text>
                                 <Text style={styles.bannerRevisionTexto}>
                                   Tu documento fue validado por Didit. En este momento se encuentra en
-                                  consulta automática de antecedentes ante las entidades de tránsito (HU27).
+                                  consulta autom├ítica de antecedentes ante las entidades de tr├ínsito (HU27).
                                 </Text>
                               </View>
                             </View>
@@ -740,7 +776,7 @@ export default function PerfilScreen() {
                             <View style={styles.fichaTecnicaLicencia}>
                               <ItemPerfil
                                 icono="card-bulleted-outline"
-                                etiqueta="Número de Licencia"
+                                etiqueta="N├║mero de Licencia"
                                 valor={lic?.numero_licencia || user.numeroLicencia}
                               />
                               <ItemPerfil
@@ -751,14 +787,14 @@ export default function PerfilScreen() {
                               {lic?.fecha_expedicion && (
                                 <ItemPerfil
                                   icono="calendar-check"
-                                  etiqueta="Fecha de Expedición"
+                                  etiqueta="Fecha de Expedici├│n"
                                   valor={lic.fecha_expedicion}
                                 />
                               )}
 
                               {lic?.categorias && lic.categorias.length > 0 && (
                                 <View style={styles.filaCategorias}>
-                                  <Text style={styles.etiquetaCategorias}>Categorías Autorizadas:</Text>
+                                  <Text style={styles.etiquetaCategorias}>Categor├¡as Autorizadas:</Text>
                                   <View style={styles.contenedorChipsCategorias}>
                                     {lic.categorias.map((c) => (
                                       <View
@@ -809,7 +845,7 @@ export default function PerfilScreen() {
                                   Licencia y Antecedentes Aprobados
                                 </Text>
                                 <Text style={styles.bannerAprobadoTexto}>
-                                  Tu cuenta está plenamente autorizada para prestar servicios de conducción en
+                                  Tu cuenta est├í plenamente autorizada para prestar servicios de conducci├│n en
                                   LavaCarTi.
                                 </Text>
                               </View>
@@ -818,7 +854,7 @@ export default function PerfilScreen() {
                             <View style={styles.fichaTecnicaLicencia}>
                               <ItemPerfil
                                 icono="card-bulleted-outline"
-                                etiqueta="Número de Licencia"
+                                etiqueta="N├║mero de Licencia"
                                 valor={lic?.numero_licencia || user.numeroLicencia}
                               />
                               <ItemPerfil
@@ -828,7 +864,7 @@ export default function PerfilScreen() {
                               />
                               {lic?.categorias && lic.categorias.length > 0 && (
                                 <View style={styles.filaCategorias}>
-                                  <Text style={styles.etiquetaCategorias}>Categorías Autorizadas:</Text>
+                                  <Text style={styles.etiquetaCategorias}>Categor├¡as Autorizadas:</Text>
                                   <View style={styles.contenedorChipsCategorias}>
                                     {lic.categorias.map((c) => (
                                       <View
@@ -861,7 +897,7 @@ export default function PerfilScreen() {
                               <Text style={styles.bannerRechazadoTitulo}>Licencia Rechazada</Text>
                               <Text style={styles.bannerRechazadoTexto}>
                                 {lic?.motivo_rechazo ||
-                                  'Tu licencia no pudo ser validada. Se requiere un nuevo escaneo con fotos nítidas.'}
+                                  'Tu licencia no pudo ser validada. Se requiere un nuevo escaneo con fotos n├¡tidas.'}
                               </Text>
                             </View>
                           </View>
@@ -896,22 +932,22 @@ export default function PerfilScreen() {
               ]}
               onPress={() => setSeccionVehiculosAbierta((prev) => !prev)}
               accessibilityRole="button"
-              accessibilityLabel="Alternar desplegable de vehículos"
+              accessibilityLabel="Alternar desplegable de veh├¡culos"
             >
               <View style={[styles.desplegableIcono, { backgroundColor: '#E8F5E9' }]}>
                 <MaterialCommunityIcons name="car-multiple" size={24} color="#2E7D32" />
               </View>
               <View style={styles.desplegableTexto}>
                 <View style={styles.desplegableFilaTitulo}>
-                  <Text style={styles.desplegableTitulo}>Vehículos Registrados</Text>
+                  <Text style={styles.desplegableTitulo}>Veh├¡culos Registrados</Text>
                   <View style={styles.badgeContador}>
                     <Text style={styles.badgeContadorTexto}>{vehiculos.length}</Text>
                   </View>
                 </View>
                 <Text style={styles.desplegableSubtitulo}>
                   {vehiculos.length === 0
-                    ? 'Sin vehículos registrados'
-                    : `${vehiculos.length} vehículo${vehiculos.length === 1 ? '' : 's'} disponible${vehiculos.length === 1 ? '' : 's'}`}
+                    ? 'Sin veh├¡culos registrados'
+                    : `${vehiculos.length} veh├¡culo${vehiculos.length === 1 ? '' : 's'} disponible${vehiculos.length === 1 ? '' : 's'}`}
                 </Text>
               </View>
               <MaterialCommunityIcons
@@ -926,7 +962,7 @@ export default function PerfilScreen() {
                 {cargandoVehiculos ? (
                   <View style={styles.cargandoContenedor}>
                     <ActivityIndicator size="small" color={colores.azul} />
-                    <Text style={styles.cargandoTexto}>Cargando información de vehículos...</Text>
+                    <Text style={styles.cargandoTexto}>Cargando informaci├│n de veh├¡culos...</Text>
                   </View>
                 ) : errorVehiculos ? (
                   <View style={{ gap: 8 }}>
@@ -934,27 +970,27 @@ export default function PerfilScreen() {
                     <Boton texto="Reintentar" variante="secundario" onPress={cargarVehiculos} />
                   </View>
                 ) : vehiculos.length === 0 ? (
-                  /* Estado vacío: Sin vehículos registrados */
+                  /* Estado vac├¡o: Sin veh├¡culos registrados */
                   <View style={styles.vehiculosVacio}>
                     <View style={styles.vehiculosVacioIcono}>
                       <MaterialCommunityIcons name="car-outline" size={42} color={colores.azul} />
                     </View>
-                    <Text style={styles.vehiculosVacioTitulo}>No tienes vehículos registrados</Text>
+                    <Text style={styles.vehiculosVacioTitulo}>No tienes veh├¡culos registrados</Text>
                     <Text style={styles.vehiculosVacioTexto}>
-                      Registra tu vehículo escaneando la tarjeta de propiedad oficial para poder solicitar servicios de lavado.
+                      Registra tu veh├¡culo escaneando la tarjeta de propiedad oficial para poder solicitar servicios de lavado.
                     </Text>
                     <Pressable
                       style={styles.botonAgregarVehiculo}
                       onPress={() => router.push('/escanear-tarjeta' as never)}
                       accessibilityRole="button"
-                      accessibilityLabel="Agregar vehículo"
+                      accessibilityLabel="Agregar veh├¡culo"
                     >
                       <MaterialCommunityIcons name="plus-circle-outline" size={22} color={colores.blanco} />
-                      <Text style={styles.botonAgregarVehiculoTexto}>Agregar vehículo</Text>
+                      <Text style={styles.botonAgregarVehiculoTexto}>Agregar veh├¡culo</Text>
                     </Pressable>
                   </View>
                 ) : (
-                  /* Ya tiene uno o más vehículos registrados */
+                  /* Ya tiene uno o m├ís veh├¡culos registrados */
                   <View style={styles.listaVehiculos}>
                     {vehiculos.map((v) => (
                       <TarjetaVehiculo
@@ -969,15 +1005,15 @@ export default function PerfilScreen() {
                       />
                     ))}
 
-                    {/* Botón para agregar otro vehículo */}
+                    {/* Bot├│n para agregar otro veh├¡culo */}
                     <Pressable
                       style={styles.botonAgregarOtroVehiculo}
                       onPress={() => router.push('/escanear-tarjeta' as never)}
                       accessibilityRole="button"
-                      accessibilityLabel="Agregar otro vehículo"
+                      accessibilityLabel="Agregar otro veh├¡culo"
                     >
                       <MaterialCommunityIcons name="plus-circle-outline" size={20} color={colores.azul} />
-                      <Text style={styles.botonAgregarOtroVehiculoTexto}>Agregar otro vehículo</Text>
+                      <Text style={styles.botonAgregarOtroVehiculoTexto}>Agregar otro veh├¡culo</Text>
                     </Pressable>
                   </View>
                 )}
@@ -986,7 +1022,7 @@ export default function PerfilScreen() {
           </View>
         ) : null}
 
-        {/* SECCIÓN PQRS: Soporte y Atención */}
+        {/* SECCI├ôN PQRS: Soporte y Atenci├│n */}
         <View style={[styles.desplegableContenedor, styles.desplegableEspacio]}>
           <Pressable
             style={styles.desplegableEncabezado}
@@ -1004,12 +1040,44 @@ export default function PerfilScreen() {
             <MaterialCommunityIcons name="chevron-right" size={24} color={colores.textoSuave} />
           </Pressable>
         </View>
+
+        {/* HU39: Recordatorios Predictivos de Lavado (Cliente) */}
+        {!esConductor && !esLavadero && (
+          <View style={[styles.desplegableContenedor, styles.desplegableEspacio]}>
+            <View style={styles.tarjetaPreferenciaRecordatorio}>
+              <View style={styles.filaPreferenciaRecordatorio}>
+                <View style={[styles.desplegableIcono, { backgroundColor: '#FEF3C7' }]}>
+                  <MaterialCommunityIcons name="weather-sunny" size={24} color="#D97706" />
+                </View>
+                <View style={styles.desplegableTexto}>
+                  <Text style={styles.desplegableTitulo}>Recordatorios de Lavado</Text>
+                  <Text style={styles.desplegableSubtitulo}>
+                    Sugerencias predictivas según tu uso y clima local
+                  </Text>
+                </View>
+                <Switch
+                  value={recibirRecordatorios}
+                  onValueChange={handleCambiarRecordatorios}
+                  disabled={guardandoRecordatorios}
+                  trackColor={{ false: '#D1D5DB', true: '#93C5FD' }}
+                  thumbColor={recibirRecordatorios ? colores.azul : '#F3F4F6'}
+                  accessibilityLabel="Activar o desactivar recordatorios predictivos de lavado"
+                />
+              </View>
+              <Text style={styles.textoExplicacionRecordatorio}>
+                {recibirRecordatorios
+                  ? 'Activo: Te notificaremos cuando se aproxime tu fecha estimada de lavado y el clima en tu zona sea soleado y sin lluvias.'
+                  : 'Desactivado: No recibirás recordatorios automáticos ni sugerencias de lavado.'}
+              </Text>
+            </View>
+          </View>
+        )}
         {(esConductor || esLavadero) && (
           <TarjetaDatosBancarios datos={datosBancarios} cargando={cargandoBancarios} />
         )}
 
         <View style={styles.botones}>
-          <Boton texto="Cerrar sesión" variante="secundario" onPress={cerrarSesion} cargando={saliendo} />
+          <Boton texto="Cerrar sesi├│n" variante="secundario" onPress={cerrarSesion} cargando={saliendo} />
           <EnlaceRevocarBiometria />
           <EnlaceEliminarCuenta />
         </View>
@@ -1017,7 +1085,7 @@ export default function PerfilScreen() {
     );
   }
 
-  // MODO 2: Completar perfil (Onboarding inicial por cédula)
+  // MODO 2: Completar perfil (Onboarding inicial por c├®dula)
   return (
     <FondoLavado titulo="Completa tu perfil" subtitulo="Necesitamos tus datos para continuar">
       <Text style={styles.hola}>
@@ -1029,11 +1097,11 @@ export default function PerfilScreen() {
       {autocompletado && (
         <View style={styles.bannerExito}>
           <MaterialCommunityIcons name="check-circle" size={18} color="#2E7D32" />
-          <Text style={styles.bannerTexto}>¡Datos de cédula extraídos! Revisa y confirma.</Text>
+          <Text style={styles.bannerTexto}>┬íDatos de c├®dula extra├¡dos! Revisa y confirma.</Text>
         </View>
       )}
 
-      {/* Botón de verificación de identidad biométrica con Didit */}
+      {/* Bot├│n de verificaci├│n de identidad biom├®trica con Didit */}
       <ConAutorizacionBiometrica>
         <BotonVerificacionDidit
           texto="Verificar identidad con Didit"
@@ -1046,7 +1114,7 @@ export default function PerfilScreen() {
               await refrescarUsuario();
               router.replace('/');
             } catch {
-              // Continuar si la sesión se refresca más adelante
+              // Continuar si la sesi├│n se refresca m├ís adelante
             }
           }}
         />
@@ -1056,7 +1124,7 @@ export default function PerfilScreen() {
       {numeroCedula || nombres || apellidos ? (
         <>
           <CampoTexto
-            etiqueta="Número de cédula"
+            etiqueta="N├║mero de c├®dula"
             icono="card-account-details"
             placeholder="Ej: 1032456789"
             value={numeroCedula}
@@ -1104,7 +1172,7 @@ export default function PerfilScreen() {
           ) : null}
           {fechaExpedicion ? (
             <CampoTexto
-              etiqueta="Fecha de Expedición"
+              etiqueta="Fecha de Expedici├│n"
               icono="calendar-check"
               placeholder="Ej: 05-ENE-2015"
               value={fechaExpedicion}
@@ -1114,7 +1182,7 @@ export default function PerfilScreen() {
           ) : null}
           {lugarExpedicion ? (
             <CampoTexto
-              etiqueta="Lugar de Expedición"
+              etiqueta="Lugar de Expedici├│n"
               icono="map-marker-outline"
               placeholder="Ej: BOGOTA D.C."
               value={lugarExpedicion}
@@ -1137,7 +1205,7 @@ export default function PerfilScreen() {
 
       <View style={styles.botones}>
         <Boton texto="Guardar perfil" onPress={continuar} cargando={enviando} deshabilitado={!valido || saliendo} />
-        <Boton texto="Cerrar sesión" variante="secundario" onPress={cerrarSesion} cargando={saliendo} deshabilitado={enviando} />
+        <Boton texto="Cerrar sesi├│n" variante="secundario" onPress={cerrarSesion} cargando={saliendo} deshabilitado={enviando} />
       </View>
     </FondoLavado>
   );
@@ -1176,6 +1244,22 @@ const styles = StyleSheet.create({
   badgeSubtitulo: { fontSize: 11, color: '#2E7D32', marginTop: 2 },
 
   // Estilos de los Acordeones / Desplegables
+  tarjetaPreferenciaRecordatorio: {
+    padding: 16,
+    backgroundColor: colores.blanco,
+    gap: 10,
+  },
+  filaPreferenciaRecordatorio: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  textoExplicacionRecordatorio: {
+    fontSize: 12,
+    color: colores.textoSuave,
+    lineHeight: 18,
+    marginTop: 2,
+  },
   desplegableContenedor: {
     backgroundColor: colores.blanco,
     borderRadius: 18,
@@ -1279,7 +1363,7 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
 
-  // Cargando vehículos
+  // Cargando veh├¡culos
   cargandoContenedor: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1293,7 +1377,7 @@ const styles = StyleSheet.create({
     fontWeight: '500',
   },
 
-  // Estado vacío: Sin vehículos
+  // Estado vac├¡o: Sin veh├¡culos
   vehiculosVacio: {
     alignItems: 'center',
     paddingVertical: 18,
@@ -1323,7 +1407,7 @@ const styles = StyleSheet.create({
     marginBottom: 18,
   },
 
-  // Botón para agregar vehículo
+  // Bot├│n para agregar veh├¡culo
   botonAgregarVehiculo: {
     backgroundColor: colores.azulMedio,
     flexDirection: 'row',
@@ -1345,7 +1429,7 @@ const styles = StyleSheet.create({
     fontSize: 15,
   },
 
-  // Lista de vehículos
+  // Lista de veh├¡culos
   listaVehiculos: {
     gap: 14,
   },
@@ -1446,7 +1530,7 @@ const styles = StyleSheet.create({
     borderTopColor: colores.borde,
   },
 
-  // Botón Agregar Otro Vehículo
+  // Bot├│n Agregar Otro Veh├¡culo
   botonAgregarOtroVehiculo: {
     backgroundColor: colores.blanco,
     borderWidth: 1.5,
@@ -1507,7 +1591,7 @@ const styles = StyleSheet.create({
     fontSize: 13,
   },
 
-  // HU04: Sección de Licencia de Conducción y Disponibilidad Operativa
+  // HU04: Secci├│n de Licencia de Conducci├│n y Disponibilidad Operativa
   cardDisponibilidad: {
     flexDirection: 'row',
     alignItems: 'center',
