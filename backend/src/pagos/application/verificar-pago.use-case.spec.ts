@@ -150,4 +150,26 @@ describe('VerificarPagoUseCase', () => {
 
     await expect(useCase.execute('user-intruso', 'svc-ajeno')).rejects.toThrow(ForbiddenException);
   });
+
+  it('rechaza con ForbiddenException si la relación clientes es un array y no coincide', async () => {
+    (useCase as unknown as { admin: unknown }).admin = {
+      from: vi.fn().mockReturnValue({
+        select: vi.fn().mockReturnValue({
+          eq: vi.fn().mockReturnValue({
+            maybeSingle: vi.fn().mockResolvedValue({
+              data: {
+                id: 'svc-ajeno',
+                cliente_id: 'cli-otro',
+                precio: 50000,
+                estado_pago: 'pendiente',
+                clientes: [{ user_id: 'user-otro' }],
+              },
+            }),
+          }),
+        }),
+      }),
+    };
+
+    await expect(useCase.execute('user-intruso', 'svc-ajeno')).rejects.toThrow(ForbiddenException);
+  });
 });

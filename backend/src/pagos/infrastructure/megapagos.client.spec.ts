@@ -220,4 +220,41 @@ describe('MegapagosClient', () => {
 
     vi.unstubAllGlobals();
   });
+
+  it('rechaza URLs de retorno con prefijos maliciosos y usa el valor por defecto', async () => {
+    const mockFetch = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({ data: { token: { accessToken: 'token_123' } } }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          data: {
+            pseURL: 'https://registro.pse.com.co/test',
+            transactionId: 'TX-PSE-EVIL',
+          },
+        }),
+      });
+    vi.stubGlobal('fetch', mockFetch);
+
+    await client.crearTransaccionPSE({
+      monto: 50000,
+      descripcion: 'Lavado',
+      referencia: 'REF-EVIL',
+      bancoCodigo: '1007',
+      numeroDocumento: '1053800000',
+      email: 'user@test.com',
+      telefono: '3001234567',
+      urlRetorno: 'https://lavacarti.com.attacker.com/steal-token',
+    });
+
+    const callArgs = (mockCrypto.cifrarPayload as any).mock.calls.at(-1)[0];
+    const externalUrl = callArgs.data.extraData.externalurl;
+    expect(externalUrl).not.toContain('attacker.com');
+    expect(externalUrl).toContain('https://lavacarti.com/pagos/respuesta/');
+
+    vi.unstubAllGlobals();
+  });
 });

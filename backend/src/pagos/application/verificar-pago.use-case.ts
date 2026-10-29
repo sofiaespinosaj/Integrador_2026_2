@@ -18,6 +18,14 @@ export interface ResultadoVerificacionPago {
   mensaje?: string;
 }
 
+function obtenerClienteUserId(clientes: unknown): string | null {
+  if (!clientes) return null;
+  if (Array.isArray(clientes)) {
+    return (clientes[0] as { user_id?: string })?.user_id ?? null;
+  }
+  return (clientes as { user_id?: string })?.user_id ?? null;
+}
+
 @Injectable()
 export class VerificarPagoUseCase {
   private readonly logger = new Logger(VerificarPagoUseCase.name);
@@ -33,8 +41,8 @@ export class VerificarPagoUseCase {
     this.admin = createClient(url, key, { auth: { persistSession: false } });
   }
 
-  async execute(userId: string, servicioId: string): Promise<ResultadoVerificacionPago> {
-    // 1. Validar pertenencia del servicio al cliente
+  async execute(userId: string, servicioId: string, userRole?: string): Promise<ResultadoVerificacionPago> {
+    // 1. Validar pertenencia del servicio al cliente (Fail-Closed)
     const { data: servicio, error } = await this.admin
       .from('servicios')
       .select('id, cliente_id, precio, estado_pago, clientes(user_id)')
@@ -45,8 +53,8 @@ export class VerificarPagoUseCase {
       throw new NotFoundException('Servicio no encontrado');
     }
 
-    const clienteUserId = (servicio.clientes as unknown as { user_id?: string })?.user_id;
-    if (clienteUserId && clienteUserId !== userId) {
+    const clienteUserId = obtenerClienteUserId(servicio.clientes);
+    if (userRole !== 'admin' && (!clienteUserId || clienteUserId !== userId)) {
       throw new ForbiddenException('No tienes permiso para consultar este servicio');
     }
 

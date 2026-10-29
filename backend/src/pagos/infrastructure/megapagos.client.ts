@@ -198,7 +198,32 @@ export class MegapagosClient {
    */
   async crearTransaccionPSE(solicitud: SolicitudPagoPSE): Promise<ResultadoCreacionPSE> {
     const token = await this.obtenerToken();
-    let returnUrl = solicitud.urlRetorno || this.config.get<string>('MEGAPAGOS_RETURN_URL') || 'https://lavacarti.com/pagos/respuesta/';
+
+    // SEC-02: Lista blanca estricta con validación de origen (previene bypass por prefijo)
+    const ORIGENES_PERMITIDOS = [
+      'https://lavacarti.com',
+      'https://qa.lavacarti.com',
+    ];
+
+    let returnUrl = this.config.get<string>('MEGAPAGOS_RETURN_URL') || 'https://lavacarti.com/pagos/respuesta/';
+    if (solicitud.urlRetorno) {
+      try {
+        const parsed = new URL(solicitud.urlRetorno.trim());
+        const esPermitida =
+          ORIGENES_PERMITIDOS.includes(parsed.origin) ||
+          parsed.hostname === 'localhost' ||
+          parsed.hostname === '127.0.0.1';
+
+        if (esPermitida) {
+          returnUrl = solicitud.urlRetorno.trim();
+        } else {
+          this.logger.warn(`urlRetorno no autorizada rechazada: ${solicitud.urlRetorno}`);
+        }
+      } catch {
+        this.logger.warn(`urlRetorno con formato inválido rechazada: ${solicitud.urlRetorno}`);
+      }
+    }
+
     if (!returnUrl.startsWith('http://') && !returnUrl.startsWith('https://')) {
       returnUrl = 'https://lavacarti.com/pagos/respuesta/';
     }

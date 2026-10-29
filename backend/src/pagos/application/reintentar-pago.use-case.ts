@@ -45,6 +45,14 @@ export interface ResultadoReintentoPago {
   expirationDate?: string;
 }
 
+function obtenerClienteUserId(clientes: unknown): string | null {
+  if (!clientes) return null;
+  if (Array.isArray(clientes)) {
+    return (clientes[0] as { user_id?: string })?.user_id ?? null;
+  }
+  return (clientes as { user_id?: string })?.user_id ?? null;
+}
+
 @Injectable()
 export class ReintentarPagoUseCase {
   private readonly logger = new Logger(ReintentarPagoUseCase.name);
@@ -64,6 +72,7 @@ export class ReintentarPagoUseCase {
     userId: string,
     servicioId: string,
     solicitud: DatosReintentoPago,
+    userRole?: string,
   ): Promise<ResultadoReintentoPago> {
     const metodo = solicitud.metodoPago;
     if (metodo !== 'pse' && metodo !== 'breb') {
@@ -74,7 +83,7 @@ export class ReintentarPagoUseCase {
       throw new BadRequestException('Debes seleccionar un banco para pagar con PSE');
     }
 
-    // 1. Validar existencia y pertenencia del servicio
+    // 1. Validar existencia y pertenencia del servicio (Fail-Closed)
     const { data: servicio, error } = await this.admin
       .from('servicios')
       .select('id, cliente_id, precio, estado, estado_pago, direccion_recogida, tipos_lavado(nombre), clientes(user_id)')
@@ -85,13 +94,20 @@ export class ReintentarPagoUseCase {
       throw new NotFoundException('Servicio no encontrado');
     }
 
-    const clienteUserId = (servicio.clientes as unknown as { user_id?: string })?.user_id;
-    if (clienteUserId && clienteUserId !== userId) {
+    const clienteUserId = obtenerClienteUserId(servicio.clientes);
+    if (userRole !== 'admin' && (!clienteUserId || clienteUserId !== userId)) {
       throw new ForbiddenException('No tienes permiso para pagar este servicio');
     }
 
+    // Validar máquina de estados: no permitir pagar servicios ya pagados o cancelados/finalizados
     if (servicio.estado_pago === 'pagado') {
       throw new ConflictException('Este servicio ya se encuentra pagado');
+    }
+
+    if (servicio.estado !== 'solicitado') {
+      throw new ConflictException(
+        `No se puede procesar el pago porque el servicio se encuentra en estado "${servicio.estado}"`,
+      );
     }
 
     // 2. Obtener datos del cliente si faltan en la solicitud

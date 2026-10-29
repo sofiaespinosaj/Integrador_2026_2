@@ -20,5 +20,13 @@ export function validateEnv(config: Record<string, unknown>) {
         'Copia backend/.env.example como backend/.env y complétalo.',
     );
   }
+
+  // SEC-04: Fail-Safe initialization para autenticación con pasarela Megapagos
+  if (!isTest && !config.MEGAPAGOS_PASS && !config.MEGAPAGOS_AUTH_KEY) {
+    throw new Error(
+      'Faltan variables de autenticación de Megapagos: define MEGAPAGOS_PASS o MEGAPAGOS_AUTH_KEY en backend/.env.',
+    );
+  }
+
   return config;
 }

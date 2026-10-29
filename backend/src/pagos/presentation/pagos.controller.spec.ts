@@ -59,7 +59,7 @@ describe('PagosController', () => {
   it('consulta estado del pago delegando al caso de uso', async () => {
     const res = await controller.consultarEstadoPago(mockUser, 'srv-123');
     expect(res.estadoPago).toBe('pagado');
-    expect(mockVerificarPagoUseCase.execute).toHaveBeenCalledWith('user-1', 'srv-123');
+    expect(mockVerificarPagoUseCase.execute).toHaveBeenCalledWith('user-1', 'srv-123', 'cliente');
   });
 
   it('reintenta el pago delegando al caso de uso', async () => {
@@ -68,9 +68,14 @@ describe('PagosController', () => {
       bancoCodigo: '1007',
     });
     expect(res.pseURL).toBe('https://registro.pse.com.co/test');
-    expect(mockReintentarPagoUseCase.execute).toHaveBeenCalledWith('user-1', 'srv-123', {
-      metodoPago: 'pse',
-      bancoCodigo: '1007',
-    });
+    expect(mockReintentarPagoUseCase.execute).toHaveBeenCalledWith(
+      'user-1',
+      'srv-123',
+      {
+        metodoPago: 'pse',
+        bancoCodigo: '1007',
+      },
+      'cliente',
+    );
   });
 });

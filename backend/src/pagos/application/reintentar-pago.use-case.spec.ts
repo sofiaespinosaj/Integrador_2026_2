@@ -197,4 +197,54 @@ describe('ReintentarPagoUseCase', () => {
       expect.any(Object),
     );
   });
+
+  it('lanza ConflictException si el servicio se encuentra cancelado', async () => {
+    (useCase as unknown as { admin: unknown }).admin = {
+      from: vi.fn().mockReturnValue({
+        select: vi.fn().mockReturnValue({
+          eq: vi.fn().mockReturnValue({
+            maybeSingle: vi.fn().mockResolvedValue({
+              data: {
+                id: 'svc-1',
+                precio: 50000,
+                estado: 'cancelado',
+                estado_pago: 'pendiente',
+                clientes: [{ user_id: 'user-1' }],
+              },
+              error: null,
+            }),
+          }),
+        }),
+      }),
+    };
+
+    await expect(
+      useCase.execute('user-1', 'svc-1', { metodoPago: 'pse', bancoCodigo: '1007' }),
+    ).rejects.toThrow(ConflictException);
+  });
+
+  it('soporta relación clientes como array y valida correctamente', async () => {
+    (useCase as unknown as { admin: unknown }).admin = {
+      from: vi.fn().mockReturnValue({
+        select: vi.fn().mockReturnValue({
+          eq: vi.fn().mockReturnValue({
+            maybeSingle: vi.fn().mockResolvedValue({
+              data: {
+                id: 'svc-1',
+                precio: 50000,
+                estado: 'solicitado',
+                estado_pago: 'pendiente',
+                clientes: [{ user_id: 'otro-usuario' }],
+              },
+              error: null,
+            }),
+          }),
+        }),
+      }),
+    };
+
+    await expect(
+      useCase.execute('user-1', 'svc-1', { metodoPago: 'pse', bancoCodigo: '1007' }),
+    ).rejects.toThrow(ForbiddenException);
+  });
 });

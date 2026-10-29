@@ -47,6 +47,9 @@ export class PagosController {
   @Get('megapagos/retorno')
   @Public()
   @Header('Content-Type', 'text/html; charset=utf-8')
+  @Header('Content-Security-Policy', "default-src 'self' 'unsafe-inline' lavavirtual:;")
+  @Header('X-Frame-Options', 'DENY')
+  @Header('X-Content-Type-Options', 'nosniff')
   retornoMegapagos(
     @Query('servicioId') servicioId?: string,
     @Query('idRequest') idRequest?: string,
@@ -61,6 +64,9 @@ export class PagosController {
   @Get('megapagos/retorno/:idRequest')
   @Public()
   @Header('Content-Type', 'text/html; charset=utf-8')
+  @Header('Content-Security-Policy', "default-src 'self' 'unsafe-inline' lavavirtual:;")
+  @Header('X-Frame-Options', 'DENY')
+  @Header('X-Content-Type-Options', 'nosniff')
   retornoMegapagosConPath(
     @Param('idRequest') idRequest: string,
     @Query('servicioId') servicioId?: string,
@@ -77,7 +83,7 @@ export class PagosController {
     @CurrentUser() user: AuthUser,
     @Param('id', idValido) id: string,
   ) {
-    return this.verificarPagoUseCase.execute(user.id, id);
+    return this.verificarPagoUseCase.execute(user.id, id, user.role ?? undefined);
   }
 
   /**
@@ -89,13 +95,15 @@ export class PagosController {
     @Param('id', idValido) id: string,
     @Body() body: ReintentarPagoDto,
   ) {
-    return this.reintentarPagoUseCase.execute(user.id, id, body);
+    return this.reintentarPagoUseCase.execute(user.id, id, body, user.role ?? undefined);
   }
 
   private generarHtmlRetorno(servicioId?: string, idRequest?: string, status?: string): string {
-    const sId = servicioId ? encodeURIComponent(servicioId) : '';
-    const reqId = idRequest ? encodeURIComponent(idRequest) : '';
-    const st = status ? encodeURIComponent(status) : '';
+    // Sanitización preventiva permitiendo únicamente caracteres seguros
+    const sanitizar = (val?: string) => (val || '').replace(/[^a-zA-Z0-9_-]/g, '');
+    const sId = encodeURIComponent(sanitizar(servicioId));
+    const reqId = encodeURIComponent(sanitizar(idRequest));
+    const st = encodeURIComponent(sanitizar(status));
     const deepLink = `lavavirtual://pago-completado?servicioId=${sId}&idRequest=${reqId}&status=${st}`;
 
     return `<!DOCTYPE html>
