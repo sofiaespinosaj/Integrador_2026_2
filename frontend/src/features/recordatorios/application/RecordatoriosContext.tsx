@@ -138,7 +138,7 @@ export function RecordatoriosProvider({ children }: { children: ReactNode }) {
     (item: RecordatorioItem) => {
       setAviso(null);
       void marcarLeido(item.id);
-      const rutaDestino = (item.ruta || '/reservar-lavado') as Href;
+      const rutaDestino = (!item.ruta || item.ruta === '/reservar-lavado' ? '/solicitar' : item.ruta) as Href;
       router.push(rutaDestino);
     },
     [marcarLeido, router],

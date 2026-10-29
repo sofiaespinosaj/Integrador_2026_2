@@ -58,7 +58,8 @@ export default function NotificacionesScreen() {
               key={item.id}
               onPress={() => {
                 void marcarLeidoRecordatorio(item.id);
-                router.push((item.ruta || '/reservar-lavado') as Href);
+                const rutaDestino = !item.ruta || item.ruta === '/reservar-lavado' ? '/solicitar' : item.ruta;
+                router.push(rutaDestino as Href);
               }}
               style={[styles.tarjeta, item.leida && styles.tarjetaLeida]}
               accessibilityRole="button"

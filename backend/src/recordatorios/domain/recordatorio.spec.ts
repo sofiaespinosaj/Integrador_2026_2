@@ -119,6 +119,19 @@ describe('HU39 - Reglas de Negocio de Recordatorios Predictivos', () => {
       expect(resultado.favorable).toBe(true);
       expect(resultado.descripcion).toBe('Cielo claro');
     });
+
+    it('es favorable si la lluvia ligera tiene probabilidad baja menor al umbral (ej: 24%)', () => {
+      const pronosticoLluviaBajaProbabilidad: PronosticoClimaItem[] = [
+        {
+          weather: [{ id: 500, main: 'Rain', description: 'lluvia ligera' }],
+          pop: 0.24,
+        },
+      ];
+
+      const resultado = evaluarClimaParaLavado(pronosticoLluviaBajaProbabilidad, 0.5);
+      expect(resultado.favorable).toBe(true);
+    });
+
   });
 });
 

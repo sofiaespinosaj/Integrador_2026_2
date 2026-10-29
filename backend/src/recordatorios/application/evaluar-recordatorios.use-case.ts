@@ -1,4 +1,5 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, Optional } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import {
   calcularFrecuenciaPromedioDias,
   evaluarClimaParaLavado,
@@ -28,6 +29,7 @@ export class EvaluarRecordatoriosUseCase {
     private readonly repo: SupabaseRecordatoriosRepository,
     private readonly weatherService: OpenWeatherService,
     private readonly twilioService: TwilioNotificationService,
+    @Optional() private readonly configService?: ConfigService,
   ) {}
 
   /**
@@ -86,8 +88,21 @@ export class EvaluarRecordatoriosUseCase {
         const lon = ultimoServicio.longitudRecogida ?? LON_DEFAULT;
 
         // 5. Consultar pronóstico meteorológico y evaluar condición
-        const pronostico = await this.weatherService.obtenerPronostico(lat, lon);
-        const evaluacionClima = evaluarClimaParaLavado(pronostico);
+        let evaluacionClima;
+        const simularClima = this.configService?.get<string>('SIMULAR_CLIMA_FAVORABLE') === 'true';
+
+        if (simularClima) {
+          evaluacionClima = {
+            favorable: true,
+            descripcion: 'Clima simulado soleado y favorable para pruebas',
+          };
+        } else {
+          const pronostico = await this.weatherService.obtenerPronostico(lat, lon);
+          const umbral = Number(
+            this.configService?.get<string>('UMBRAL_PROBABILIDAD_LLUVIA') ?? 0.5,
+          );
+          evaluacionClima = evaluarClimaParaLavado(pronostico, umbral);
+        }
 
         // Regla de negocio: Si se pronostican lluvias o tormentas, posponer el recordatorio
         if (!evaluacionClima.favorable) {
@@ -112,7 +127,7 @@ export class EvaluarRecordatoriosUseCase {
           climaDescripcion: evaluacionClima.descripcion,
           titulo,
           mensaje,
-          ruta: '/reservar-lavado',
+          ruta: '/solicitar',
           leida: false,
           enviadoEmail: false,
         };

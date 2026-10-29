@@ -85,7 +85,12 @@ export function calcularFrecuenciaPromedioDias(servicios: ServicioCompletado[]):
  * Si detecta códigos de lluvia/tormenta (2xx, 3xx, 5xx) o probabilidad alta de precipitaciones (pop >= 0.4),
  * pospone el recordatorio para evitar sugerir el lavado en días lluviosos.
  */
-export function evaluarClimaParaLavado(itemsPronostico: PronosticoClimaItem[]): EvaluacionClimaResultado {
+export const UMBRAL_PROBABILIDAD_LLUVIA_DEFAULT = 0.5; // 50%
+
+export function evaluarClimaParaLavado(
+  itemsPronostico: PronosticoClimaItem[],
+  umbralProbabilidad: number = UMBRAL_PROBABILIDAD_LLUVIA_DEFAULT,
+): EvaluacionClimaResultado {
   if (!itemsPronostico || itemsPronostico.length === 0) {
     // Si no hay datos, asumimos condiciones neutras favorables
     return {
@@ -103,11 +108,19 @@ export function evaluarClimaParaLavado(itemsPronostico: PronosticoClimaItem[]): 
     const pop = item.pop ?? 0;
     const lluviaRegistrada = item.rain && Object.values(item.rain).some((val) => val > 0.1);
 
-    // Códigos 200-599: Tormenta (2xx), Llovizna (3xx), Lluvia (5xx)
-    const esLluviaOTormenta = codigoClima >= 200 && codigoClima < 600;
-    const altaProbabilidadPrecipitacion = pop >= 0.4;
+    // Tormentas (2xx) o lluvia torrencial / intensa (>= 502)
+    const esTormentaOFuerte =
+      (codigoClima >= 200 && codigoClima < 300) || (codigoClima >= 502 && codigoClima < 600);
 
-    if (esLluviaOTormenta || altaProbabilidadPrecipitacion || lluviaRegistrada) {
+    // Lluvia ligera (500, 501) o llovizna (3xx)
+    const esLluviaLigera =
+      (codigoClima >= 300 && codigoClima < 400) || codigoClima === 500 || codigoClima === 501;
+
+    const posponerPorTormenta = esTormentaOFuerte && pop >= 0.3;
+    const posponerPorLluviaLigera = esLluviaLigera && pop >= umbralProbabilidad;
+    const posponerPorAltaProbabilidad = pop >= umbralProbabilidad;
+
+    if (posponerPorTormenta || posponerPorLluviaLigera || posponerPorAltaProbabilidad || lluviaRegistrada) {
       const descLluvia = weather?.description || 'lluvias previstas';
       return {
         favorable: false,
