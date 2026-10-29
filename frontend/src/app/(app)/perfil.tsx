@@ -15,6 +15,7 @@ import { useAuth } from '@/features/auth/application/AuthContext';
 import { Aviso } from '@/core/ui/Aviso';
 import { Boton } from '@/core/ui/Boton';
 import { CampoTexto } from '@/core/ui/CampoTexto';
+import { CampoTelefonoPerfil } from '@/features/auth/presentation/CampoTelefonoPerfil';
 import { FondoLavado } from '@/core/ui/FondoLavado';
 import { colores } from '@/core/ui/tema';
 import { BotonVerificacionDidit } from '@/features/didit/presentation/BotonVerificacionDidit';
@@ -557,6 +558,10 @@ export default function PerfilScreen() {
                 <ItemPerfil icono="map-marker-outline" etiqueta="Lugar de Expedici├│n" valor={user.expeditionPlace} />
                 <ItemPerfil icono="gender-male-female" etiqueta="Sexo" valor={textoGenero} />
               </View>
+
+              {user.role === 'cliente' || user.role === 'conductor' ? (
+                <CampoTelefonoPerfil key={user.telefono ?? ''} actual={user.telefono} alGuardar={refrescarUsuario} />
+              ) : null}
 
               <Text style={styles.avisoBloqueado}>
                 <MaterialCommunityIcons name="lock-outline" size={14} color={colores.textoSuave} /> Los datos oficiales de identidad no pueden ser modificados.

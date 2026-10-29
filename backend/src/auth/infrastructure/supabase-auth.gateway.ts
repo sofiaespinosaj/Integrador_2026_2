@@ -5,6 +5,7 @@ import {
   HttpStatus,
   Injectable,
   Logger,
+  NotFoundException,
   UnauthorizedException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
@@ -252,6 +253,16 @@ export class SupabaseAuthGateway extends AuthGateway {
     if (error) throw traducirError(error);
   }
 
+  async updateTelefono(userId: string, rol: 'cliente' | 'conductor', telefono: string | null): Promise<void> {
+    const { data, error } = await this.admin
+      .from(rol === 'conductor' ? 'conductores' : 'clientes')
+      .update({ telefono })
+      .eq('user_id', userId)
+      .select('id');
+    if (error) throw new Error(`No se pudo guardar el teléfono (${error.code})`);
+    if (!data || data.length === 0) throw new NotFoundException('Primero completa tus datos personales.');
+  }
+
   async getPerfil(userId: string, rol: Rol): Promise<PerfilGuardado | null> {
     if (rol === 'admin') return null;
     const texto = (v: unknown) => (typeof v === 'string' && v !== '' ? v : undefined);
@@ -276,7 +287,7 @@ export class SupabaseAuthGateway extends AuthGateway {
       const { data, error } = await this.admin
         .from('conductores')
         .select(
-          'nombre, apellido, cedula, fecha_nacimiento, tipo_sangre, fecha_expedicion, lugar_expedicion, sexo, rostro_verificado, licencia_conduccion, vencimiento_licencia, foto_licencia_url, estado_verificacion, estado_disponibilidad',
+          'nombre, apellido, cedula, fecha_nacimiento, tipo_sangre, fecha_expedicion, lugar_expedicion, sexo, telefono, rostro_verificado, licencia_conduccion, vencimiento_licencia, foto_licencia_url, estado_verificacion, estado_disponibilidad',
         )
         .eq('user_id', userId)
         .maybeSingle();
@@ -295,6 +306,7 @@ export class SupabaseAuthGateway extends AuthGateway {
         expeditionDate: texto(d.fecha_expedicion),
         expeditionPlace: texto(d.lugar_expedicion),
         gender: texto(d.sexo),
+        telefono: texto(d.telefono),
         numeroLicencia: texto(d.licencia_conduccion),
         vencimientoLicencia: texto(d.vencimiento_licencia),
         fotoLicenciaUrl: texto(d.foto_licencia_url),
@@ -306,7 +318,7 @@ export class SupabaseAuthGateway extends AuthGateway {
     const { data, error } = await this.admin
       .from('clientes')
       .select(
-        'nombre, apellido, cedula, fecha_nacimiento, tipo_sangre, fecha_expedicion, lugar_expedicion, sexo, rostro_verificado',
+        'nombre, apellido, cedula, fecha_nacimiento, tipo_sangre, fecha_expedicion, lugar_expedicion, sexo, telefono, rostro_verificado',
       )
       .eq('user_id', userId)
       .maybeSingle();
@@ -324,6 +336,7 @@ export class SupabaseAuthGateway extends AuthGateway {
       expeditionDate: texto(data.fecha_expedicion),
       expeditionPlace: texto(data.lugar_expedicion),
       gender: texto(data.sexo),
+      telefono: texto(data.telefono),
     };
   }
 
