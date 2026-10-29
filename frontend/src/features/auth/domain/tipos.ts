@@ -26,6 +26,7 @@ export interface AuthUser {
   expeditionDate?: string;
   expeditionPlace?: string;
   gender?: string;
+  telefono?: string;
   // HU04: Datos de licencia y disponibilidad operativa (conductor)
   numeroLicencia?: string;
   vencimientoLicencia?: string;

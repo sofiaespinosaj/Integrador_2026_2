@@ -110,6 +110,7 @@ export const ConductoresPage: FC = () => {
               <tr>
                 <th>Nombre del Conductor</th>
                 <th>Cédula</th>
+                <th>Teléfono</th>
                 <th>Estado Verificación</th>
                 <th>Disponibilidad</th>
                 <th>Biometría Facial</th>
@@ -120,13 +121,13 @@ export const ConductoresPage: FC = () => {
             <tbody>
               {loading ? (
                 <tr>
-                  <td colSpan={7} style={{ textAlign: 'center', padding: '40px', color: 'var(--text-sub)' }}>
+                  <td colSpan={8} style={{ textAlign: 'center', padding: '40px', color: 'var(--text-sub)' }}>
                     Cargando listado de conductores...
                   </td>
                 </tr>
               ) : conductores.length === 0 ? (
                 <tr>
-                  <td colSpan={7} style={{ textAlign: 'center', padding: '40px', color: 'var(--text-sub)' }}>
+                  <td colSpan={8} style={{ textAlign: 'center', padding: '40px', color: 'var(--text-sub)' }}>
                     No se encontraron conductores bajo este filtro.
                   </td>
                 </tr>
@@ -139,6 +140,7 @@ export const ConductoresPage: FC = () => {
                       <td>
                         <code>{c.cedula || 'N/A'}</code>
                       </td>
+                      <td>{c.telefono || 'Sin registrar'}</td>
                       <td>
                         <span className={`badge ${c.estadoVerificacion === 'pendiente' ? 'badge-warning' : esVerificado ? 'badge-success' : 'badge-neutral'}`}>
                           {c.estadoVerificacion || 'Sin registrar'}

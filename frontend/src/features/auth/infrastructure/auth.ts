@@ -38,5 +38,9 @@ export const authApi = {
   updateProfile: (datos: DatosPerfil) =>
     api.post<void>('/auth/profile', datos).then((r) => r.data),
 
+  // Cliente y conductor. Cadena vacía = quitar el teléfono.
+  updateTelefono: (telefono: string) =>
+    api.patch<void>('/auth/profile/telefono', { telefono }).then(() => undefined),
+
   adminPing: () => api.get<{ ok: boolean }>('/admin/ping').then((r) => r.data),
 };

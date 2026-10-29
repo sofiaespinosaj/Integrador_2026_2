@@ -69,15 +69,8 @@ export default function DetalleServicioScreen() {
   // HU19: el reporte comparativo (antes y después) que espera la respuesta del cliente en ESTE servicio.
   const { estado: estadoComparativo } = useEstadoReporteComparativo(String(id), !esConductor);
 
-  const volverALista = useCallback(() => {
-    if (esConductor) {
-      router.replace('/servicios' as Href);
-    } else if (router.canGoBack()) {
-      router.back();
-    } else {
-      router.replace('/servicios' as Href);
-    }
-  }, [router, esConductor]);
+  // `dismissTo` regresa a la lista que ya está en la pila (sin apilar una copia); si se entró directo al detalle, la abre.
+  const volverALista = useCallback(() => router.dismissTo('/servicios' as Href), [router]);
 
   // El 404 es igual para un servicio ajeno y uno inexistente.
   const mostrarNoEncontrado = useCallback(() => {

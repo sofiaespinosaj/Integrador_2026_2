@@ -26,6 +26,8 @@ export abstract class AuthGateway {
   abstract getUserRole(userId: string): Promise<Rol | null>;
   abstract setUserRole(userId: string, rol: RolRegistrable): Promise<void>;
   abstract updateUserProfile(user: AuthUser, perfil: PerfilUsuario): Promise<void>;
+  // Teléfono de contacto de un cliente o conductor ya registrado; null lo borra. Es un dato que la persona sí puede editar (no es de identidad).
+  abstract updateTelefono(userId: string, rol: 'cliente' | 'conductor', telefono: string | null): Promise<void>;
   // Perfil desde clientes/conductores según el rol; null si aún no tiene fila (DD-8).
   abstract getPerfil(userId: string, rol: Rol): Promise<PerfilGuardado | null>;
 }

@@ -88,6 +88,7 @@ export const ClientesPage: FC = () => {
                 <th>Nombre Completo</th>
                 <th>Correo Electrónico</th>
                 <th>Cédula</th>
+                <th>Teléfono</th>
                 <th>Estado</th>
                 <th>Acción</th>
               </tr>
@@ -95,13 +96,13 @@ export const ClientesPage: FC = () => {
             <tbody>
               {loading && clientes.length === 0 ? (
                 <tr>
-                  <td colSpan={5} style={{ textAlign: 'center', padding: '40px', color: 'var(--text-sub)' }}>
+                  <td colSpan={6} style={{ textAlign: 'center', padding: '40px', color: 'var(--text-sub)' }}>
                     Cargando listado de clientes...
                   </td>
                 </tr>
               ) : clientes.length === 0 ? (
                 <tr>
-                  <td colSpan={5} style={{ textAlign: 'center', padding: '40px', color: 'var(--text-sub)' }}>
+                  <td colSpan={6} style={{ textAlign: 'center', padding: '40px', color: 'var(--text-sub)' }}>
                     No hay clientes registrados en la plataforma.
                   </td>
                 </tr>
@@ -115,6 +116,7 @@ export const ClientesPage: FC = () => {
                       <td>
                         <code>{c.cedula || 'N/A'}</code>
                       </td>
+                      <td>{c.telefono || 'Sin registrar'}</td>
                       <td>
                         {estaVerificado ? (
                           <span
