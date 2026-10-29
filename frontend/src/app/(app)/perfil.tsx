@@ -464,7 +464,7 @@ export default function PerfilScreen() {
   const [errorCargarRecordatorios, setErrorCargarRecordatorios] = useState(false);
 
   useEffect(() => {
-    if (user?.id && !esConductor && !esLavadero) {
+    if (user?.id && user?.profileCompleted && !esConductor && !esLavadero) {
       let activoLocal = true;
       obtenerPreferenciaRecordatorios()
         .then((activo) => {
@@ -486,7 +486,7 @@ export default function PerfilScreen() {
         activoLocal = false;
       };
     }
-  }, [user?.id, esConductor, esLavadero]);
+  }, [user?.id, user?.profileCompleted, esConductor, esLavadero]);
 
   const handleCambiarRecordatorios = async (nuevoValor: boolean) => {
     if (!user?.id) return;
