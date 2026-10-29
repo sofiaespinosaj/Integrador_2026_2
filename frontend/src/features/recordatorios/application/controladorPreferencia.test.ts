@@ -58,3 +58,4 @@ describe('alternarPreferenciaRecordatorio (HU39)', () => {
     expect(errores).toContain('Ocurrió un error al guardar la preferencia.');
   });
 });
+
