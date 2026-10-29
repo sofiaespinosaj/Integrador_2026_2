@@ -132,6 +132,21 @@ describe('HU39 - Reglas de Negocio de Recordatorios Predictivos', () => {
       expect(resultado.favorable).toBe(true);
     });
 
+    it('obedece estrictamente el umbral configurado por parámetro (sin valores quemados)', () => {
+      const pronosticoIntermedio: PronosticoClimaItem[] = [
+        {
+          weather: [{ id: 200, main: 'Thunderstorm', description: 'tormenta' }],
+          pop: 0.35,
+        },
+      ];
+
+      // Con umbral de 0.5 (50%), pop de 0.35 (35%) NO pospone
+      expect(evaluarClimaParaLavado(pronosticoIntermedio, 0.5).favorable).toBe(true);
+
+      // Con umbral estricto de 0.3 (30%), pop de 0.35 (35%) SÍ pospone
+      expect(evaluarClimaParaLavado(pronosticoIntermedio, 0.3).favorable).toBe(false);
+    });
+
   });
 });
 

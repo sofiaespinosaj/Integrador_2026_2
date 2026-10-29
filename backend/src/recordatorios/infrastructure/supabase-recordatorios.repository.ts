@@ -29,7 +29,9 @@ export class SupabaseRecordatoriosRepository {
     const { data, error } = await this.admin
       .from('clientes')
       .select('id, user_id, nombre, apellido, correo, recibir_recordatorios_lavado')
-      .eq('recibir_recordatorios_lavado', true);
+      .eq('recibir_recordatorios_lavado', true)
+      .not('correo', 'like', '%@anon.lavacarti.local')
+      .not('correo', 'like', '%@eliminada.invalid');
 
     if (error) {
       this.logger.error(`Error consultando clientes activos: ${error.message}`);
@@ -82,24 +84,33 @@ export class SupabaseRecordatoriosRepository {
     ultimoServicioId?: string | null,
     diasMinimos = 5,
   ): Promise<boolean> {
-    const query = this.admin
-      .from('recordatorios_lavado')
-      .select('id, ultimo_servicio_id, created_at')
-      .eq('cliente_id', clienteId);
-
-    const { data, error } = await query;
-    if (error || !data || data.length === 0) return false;
-
     const fechaLimite = new Date();
     fechaLimite.setDate(fechaLimite.getDate() - diasMinimos);
 
-    return data.some((rec) => {
-      // Si ya se notificó exactamente sobre este último servicio
-      if (ultimoServicioId && rec.ultimo_servicio_id === ultimoServicioId) return true;
-      // O si se le envió otro recordatorio en los últimos días
-      const fechaCreacion = new Date(rec.created_at);
-      return fechaCreacion >= fechaLimite;
-    });
+    const { data, error } = await this.admin
+      .from('recordatorios_lavado')
+      .select('id, ultimo_servicio_id, created_at')
+      .eq('cliente_id', clienteId)
+      .gte('created_at', fechaLimite.toISOString());
+
+    if (!error && data && data.length > 0) {
+      return true;
+    }
+
+    if (ultimoServicioId) {
+      const { data: porServicio } = await this.admin
+        .from('recordatorios_lavado')
+        .select('id')
+        .eq('cliente_id', clienteId)
+        .eq('ultimo_servicio_id', ultimoServicioId)
+        .limit(1);
+
+      if (porServicio && porServicio.length > 0) {
+        return true;
+      }
+    }
+
+    return false;
   }
 
   /**

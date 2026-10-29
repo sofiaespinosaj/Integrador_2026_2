@@ -6,7 +6,21 @@
 --   2. Garantiza que al registrarse un nuevo cliente el valor por defecto sea `TRUE`.
 --   3. Permite que el cliente autenticado consulte y actualice en tiempo real su preferencia `recibir_recordatorios_lavado`.
 --   4. Crea la tabla `public.recordatorios_lavado` con soporte para Supabase Realtime (notificaciones In-App / Push
---      con deep linking hacia la pantalla de reserva `/reservar-lavado`) y control de envíos.
+--      con deep linking hacia la pantalla de reserva `/solicitar`) y control de envíos.
+--
+-- REVERSIÓN (DOWN):
+-- begin;
+-- alter publication supabase_realtime drop table if exists public.recordatorios_lavado;
+-- drop policy if exists hu39_recordatorios_lavado_update_propio on public.recordatorios_lavado;
+-- drop policy if exists hu39_recordatorios_lavado_select_propio on public.recordatorios_lavado;
+-- drop index if exists idx_recordatorios_lavado_user_no_leida;
+-- drop index if exists idx_recordatorios_lavado_cliente_fecha;
+-- drop table if exists public.recordatorios_lavado cascade;
+-- drop policy if exists hu39_clientes_update_recordatorios on public.clientes;
+-- drop policy if exists hu39_clientes_select_propio on public.clientes;
+-- alter table public.clientes drop column if exists recibir_recordatorios_lavado;
+-- notify pgrst, 'reload schema';
+-- commit;
 -- ============================================================
 begin;
 

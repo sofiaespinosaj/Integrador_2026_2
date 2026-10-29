@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import {
   calcularFrecuenciaPromedioDias,
   evaluarClimaParaLavado,
+  UMBRAL_PROBABILIDAD_LLUVIA_DEFAULT,
   type RecordatorioLavado,
 } from '../domain/recordatorio.js';
 import { SupabaseRecordatoriosRepository } from '../infrastructure/supabase-recordatorios.repository.js';
@@ -84,8 +85,8 @@ export class EvaluarRecordatoriosUseCase {
         }
 
         // 4. Obtener coordenadas del último punto de recogida o habitual
-        const lat = ultimoServicio.latitudRecogida ?? LAT_DEFAULT;
-        const lon = ultimoServicio.longitudRecogida ?? LON_DEFAULT;
+        const lat = ultimoServicio.latitudRecogida ? ultimoServicio.latitudRecogida : LAT_DEFAULT;
+        const lon = ultimoServicio.longitudRecogida ? ultimoServicio.longitudRecogida : LON_DEFAULT;
 
         // 5. Consultar pronóstico meteorológico y evaluar condición
         let evaluacionClima;
@@ -98,9 +99,11 @@ export class EvaluarRecordatoriosUseCase {
           };
         } else {
           const pronostico = await this.weatherService.obtenerPronostico(lat, lon);
-          const umbral = Number(
-            this.configService?.get<string>('UMBRAL_PROBABILIDAD_LLUVIA') ?? 0.5,
-          );
+          const rawUmbral = this.configService?.get<string>('UMBRAL_PROBABILIDAD_LLUVIA');
+          const umbral =
+            rawUmbral !== undefined && rawUmbral !== '' && !isNaN(Number(rawUmbral))
+              ? Number(rawUmbral)
+              : UMBRAL_PROBABILIDAD_LLUVIA_DEFAULT;
           evaluacionClima = evaluarClimaParaLavado(pronostico, umbral);
         }
 

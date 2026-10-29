@@ -82,8 +82,8 @@ export function calcularFrecuenciaPromedioDias(servicios: ServicioCompletado[]):
 
 /**
  * Evalúa si el pronóstico meteorológico es favorable para el lavado en los próximos días.
- * Si detecta códigos de lluvia/tormenta (2xx, 3xx, 5xx) o probabilidad alta de precipitaciones (pop >= 0.4),
- * pospone el recordatorio para evitar sugerir el lavado en días lluviosos.
+ * El porcentaje de probabilidad de precipitación (pop) se evalúa estrictamente contra el umbral
+ * inyectado (controlado de forma única por la variable de entorno UMBRAL_PROBABILIDAD_LLUVIA, por defecto 0.5 / 50%).
  */
 export const UMBRAL_PROBABILIDAD_LLUVIA_DEFAULT = 0.5; // 50%
 
@@ -104,23 +104,13 @@ export function evaluarClimaParaLavado(
 
   for (const item of horizonte) {
     const weather = item.weather?.[0];
-    const codigoClima = weather?.id ?? 800;
     const pop = item.pop ?? 0;
     const lluviaRegistrada = item.rain && Object.values(item.rain).some((val) => val > 0.1);
 
-    // Tormentas (2xx) o lluvia torrencial / intensa (>= 502)
-    const esTormentaOFuerte =
-      (codigoClima >= 200 && codigoClima < 300) || (codigoClima >= 502 && codigoClima < 600);
+    // La variable UMBRAL_PROBABILIDAD_LLUVIA es la única que controla el umbral de probabilidad de lluvia
+    const posponerPorProbabilidadLluvia = pop >= umbralProbabilidad;
 
-    // Lluvia ligera (500, 501) o llovizna (3xx)
-    const esLluviaLigera =
-      (codigoClima >= 300 && codigoClima < 400) || codigoClima === 500 || codigoClima === 501;
-
-    const posponerPorTormenta = esTormentaOFuerte && pop >= 0.3;
-    const posponerPorLluviaLigera = esLluviaLigera && pop >= umbralProbabilidad;
-    const posponerPorAltaProbabilidad = pop >= umbralProbabilidad;
-
-    if (posponerPorTormenta || posponerPorLluviaLigera || posponerPorAltaProbabilidad || lluviaRegistrada) {
+    if (posponerPorProbabilidadLluvia || lluviaRegistrada) {
       const descLluvia = weather?.description || 'lluvias previstas';
       return {
         favorable: false,

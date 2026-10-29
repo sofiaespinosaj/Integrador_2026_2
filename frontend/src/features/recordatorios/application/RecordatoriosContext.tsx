@@ -116,6 +116,11 @@ export function RecordatoriosProvider({ children }: { children: ReactNode }) {
         )
         .subscribe();
 
+      if (!vivo) {
+        void supabase.removeChannel(canal);
+        return;
+      }
+
       canalRef.current = canal;
     };
 

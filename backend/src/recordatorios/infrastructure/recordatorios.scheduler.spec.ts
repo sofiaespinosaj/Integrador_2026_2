@@ -37,12 +37,26 @@ describe('RecordatoriosScheduler (HU39)', () => {
     expect(useCaseMock.ejecutar).toHaveBeenCalledTimes(1);
   });
 
-  it('onApplicationBootstrap dispara la primera evaluación al inicio', () => {
+  it('onApplicationBootstrap dispara la primera evaluación al inicio en entornos no productivos', () => {
     const spy = vi.spyOn(scheduler, 'ejecutar').mockResolvedValue(undefined);
 
     scheduler.onApplicationBootstrap();
 
     expect(spy).toHaveBeenCalledTimes(1);
+  });
+
+  it('onApplicationBootstrap omite la evaluación en producción para evitar envíos en reinicios o despliegues nocturnos', () => {
+    const envOriginal = process.env.NODE_ENV;
+    process.env.NODE_ENV = 'production';
+    try {
+      const spy = vi.spyOn(scheduler, 'ejecutar').mockResolvedValue(undefined);
+
+      scheduler.onApplicationBootstrap();
+
+      expect(spy).not.toHaveBeenCalled();
+    } finally {
+      process.env.NODE_ENV = envOriginal;
+    }
   });
 });
 

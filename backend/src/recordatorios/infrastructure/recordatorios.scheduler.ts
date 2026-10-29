@@ -9,8 +9,10 @@ export class RecordatoriosScheduler implements OnApplicationBootstrap {
   constructor(private readonly evaluarUseCase: EvaluarRecordatoriosUseCase) {}
 
   onApplicationBootstrap(): void {
-    // Al levantar el servidor, programa la primera evaluación sin bloquear el arranque HTTP
-    void this.ejecutar();
+    // Solo dispara en bootstrap durante desarrollo/pruebas locales; en producción rige el cron a las 8:00 a.m.
+    if (process.env.NODE_ENV !== 'production') {
+      void this.ejecutar();
+    }
   }
 
   /**
