@@ -48,6 +48,19 @@ describe('SelectorMetodoPago (criterios HU21)', () => {
     expect(codigo).toContain('accessibilityLabel="Pagar con Bre-B"');
     expect(codigo).toContain('accessibilityLabel="Selector de banco para PSE"');
   });
+
+  it('renderiza los campos de facturación obligatorios para la pasarela PSE', () => {
+    expect(codigo).toContain('Datos del pagador (Facturación PSE)');
+    expect(codigo).toContain('Tipo de persona *');
+    expect(codigo).toContain('Persona Natural');
+    expect(codigo).toContain('Persona Jurídica');
+    expect(codigo).toContain('Tipo de documento *');
+    expect(codigo).toContain('Número de documento *');
+    expect(codigo).toContain('Nombre y apellidos del titular *');
+    expect(codigo).toContain('Correo electrónico *');
+    expect(codigo).toContain('Teléfono celular *');
+    expect(codigo).toContain('Dirección de facturación *');
+  });
 });
 
 describe('ModalPagoBreb (criterios HU21 Bre-B)', () => {

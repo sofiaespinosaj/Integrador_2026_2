@@ -109,4 +109,76 @@ describe('pagos.api', () => {
       expect(res).toEqual(mockEstado);
     });
   });
+
+  describe('reintentarPago', () => {
+    it('llama a POST /pagos/servicio/:id/reintentar con el cuerpo correspondiente', async () => {
+      const mockRes = {
+        servicioId: 'srv-123',
+        estadoPago: 'pendiente',
+        metodoPago: 'pse',
+        monto: 55000,
+        pseURL: 'https://registro.pse.com.co/test',
+        transactionId: 'TX-RETRY',
+      };
+      (api.post as ReturnType<typeof vi.fn>).mockResolvedValueOnce({ data: mockRes });
+
+      const { reintentarPago } = await import('./pagos.api');
+      const res = await reintentarPago('srv-123', {
+        metodoPago: 'pse',
+        bancoCodigo: '1007',
+      });
+
+      expect(api.post).toHaveBeenCalledWith('/pagos/servicio/srv-123/reintentar', {
+        metodoPago: 'pse',
+        bancoCodigo: '1007',
+      });
+      expect(res).toEqual(mockRes);
+    });
+  });
+
+  describe('validarDatosPagadorPSE', () => {
+    it('rechaza si falta el banco o es 0', async () => {
+      const { validarDatosPagadorPSE } = await import('../domain/pagos');
+      expect(validarDatosPagadorPSE({ bank: '' }).valido).toBe(false);
+      expect(validarDatosPagadorPSE({ bank: '0' }).valido).toBe(false);
+    });
+
+    it('rechaza nombres inválidos o con números', async () => {
+      const { validarDatosPagadorPSE } = await import('../domain/pagos');
+      expect(validarDatosPagadorPSE({ bank: '1007', fullname: 'Juan123' }).valido).toBe(false);
+      expect(validarDatosPagadorPSE({ bank: '1007', fullname: '' }).valido).toBe(false);
+    });
+
+    it('rechaza correos inválidos', async () => {
+      const { validarDatosPagadorPSE } = await import('../domain/pagos');
+      expect(validarDatosPagadorPSE({ bank: '1007', fullname: 'Juan Perez', email: 'correo-invalido' }).valido).toBe(false);
+    });
+
+    it('rechaza teléfonos que no tengan exactamente 10 dígitos', async () => {
+      const { validarDatosPagadorPSE } = await import('../domain/pagos');
+      expect(validarDatosPagadorPSE({
+        bank: '1007',
+        fullname: 'Juan Perez',
+        email: 'juan@correo.com',
+        documentNumber: '1020304050',
+        phone: '12345',
+      }).valido).toBe(false);
+    });
+
+    it('valida exitosamente cuando todos los campos requeridos cumplen el formato', async () => {
+      const { validarDatosPagadorPSE } = await import('../domain/pagos');
+      const resultado = validarDatosPagadorPSE({
+        bank: '1007',
+        fullname: 'Juan Pérez Gómez',
+        email: 'juan.perez@correo.com',
+        documentNumber: '1020304050',
+        phone: '3001234567',
+        address: 'Calle 10 # 20-30',
+        personType: 'person',
+        documentType: 'CedulaDeCiudadania',
+      });
+      expect(resultado.valido).toBe(true);
+      expect(resultado.error).toBeUndefined();
+    });
+  });
 });

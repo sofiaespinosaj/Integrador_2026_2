@@ -57,6 +57,7 @@ describe('filaADetalle', () => {
     expect(filaADetalle(FILA)).toEqual({
       id: FILA.id,
       estado: 'solicitado',
+      estadoPago: 'pendiente',
       clienteId: 'cli-1',
       tipoLavado: { id: FILA.tipo_lavado_id, nombre: 'Lavado Premium' },
       precio: 60000,

@@ -5,6 +5,7 @@ import { SupabasePagosRepositorio } from './infrastructure/supabase-pagos.reposi
 import { CryptoMegapagosService } from './infrastructure/crypto-megapagos.service.js';
 import { MegapagosClient } from './infrastructure/megapagos.client.js';
 import { VerificarPagoUseCase } from './application/verificar-pago.use-case.js';
+import { ReintentarPagoUseCase } from './application/reintentar-pago.use-case.js';
 import { PagosController } from './presentation/pagos.controller.js';
 
 @Module({
@@ -14,6 +15,7 @@ import { PagosController } from './presentation/pagos.controller.js';
     CryptoMegapagosService,
     MegapagosClient,
     VerificarPagoUseCase,
+    ReintentarPagoUseCase,
     {
       provide: PagosRepositorio,
       useClass: SupabasePagosRepositorio,
@@ -24,6 +26,7 @@ import { PagosController } from './presentation/pagos.controller.js';
     CryptoMegapagosService,
     MegapagosClient,
     VerificarPagoUseCase,
+    ReintentarPagoUseCase,
   ],
 })
 export class PagosModule {}

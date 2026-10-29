@@ -15,11 +15,16 @@ export interface SolicitudNuevoServicioConPago extends SolicitudNuevoServicio {
   metodoPago: 'pse' | 'breb';
   bancoCodigo?: string;
   tipoCliente?: '0' | '1';
+  personType?: 'person' | 'company';
+  tipoDocumento?: string;
+  documentType?: 'CedulaDeCiudadania' | 'TarjetaDeIdentidad' | 'Pasaporte' | 'NIT';
   numeroDocumento?: string;
+  fullname?: string;
   nombres?: string;
   apellidos?: string;
   email?: string;
   telefono?: string;
+  address?: string;
   urlRetorno?: string;
 }
 
@@ -121,11 +126,16 @@ export class CrearServicioConPagoUseCase {
           referencia,
           bancoCodigo: solicitud.bancoCodigo!,
           tipoCliente: solicitud.tipoCliente ?? '0',
+          personType: solicitud.personType,
+          tipoDocumento: solicitud.tipoDocumento,
+          documentType: solicitud.documentType,
           numeroDocumento,
+          fullname: solicitud.fullname,
           nombres,
           apellidos,
           email,
           telefono,
+          address: solicitud.address || servicio.direccion,
           urlRetorno: solicitud.urlRetorno,
         });
 

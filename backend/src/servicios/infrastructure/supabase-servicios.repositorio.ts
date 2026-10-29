@@ -139,6 +139,7 @@ export function filaADetalle(fila: FilaDetalle): ServicioDetalleGuardado {
   return {
     id: fila.id,
     estado: fila.estado,
+    estadoPago: (fila.estado_pago as 'pendiente' | 'pagado' | 'fallido' | 'reembolsado') || 'pendiente',
     clienteId: fila.cliente_id,
     tipoLavado: { id: fila.tipo_lavado_id, nombre: tipo?.nombre ?? '' },
     precio: Number(fila.precio),

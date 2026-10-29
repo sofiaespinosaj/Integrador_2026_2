@@ -7,6 +7,7 @@ import { Boton } from '@/core/ui/Boton';
 import { FondoLavado } from '@/core/ui/FondoLavado';
 import { colores } from '@/core/ui/tema';
 import { mensajeDeError } from '@/core/api/client';
+import { useAuth } from '@/features/auth/application/AuthContext';
 import { useSolicitud } from '@/features/servicios/application/SolicitudContext';
 import { useLavaderoAsignado } from '@/features/lavaderos/application/LavaderoAsignadoContext';
 import { useExigirSeleccion } from '@/features/servicios/application/useExigirSeleccion';
@@ -14,7 +15,13 @@ import { usePoliticaServicio } from '@/features/servicios/application/usePolitic
 import { esFranjaValida, formatearFechaHora } from '@/features/servicios/domain/horario';
 import { esPoliticaPendiente } from '@/features/servicios/domain/politica-servicio';
 import { esPrecioValido, formatearCop } from '@/features/servicios/domain/precio';
-import type { BancoPSE, DetallePagoIniciado, SubMetodoVirtual } from '@/features/servicios/domain/pagos';
+import type {
+  BancoPSE,
+  DatosPagadorPSE,
+  DetallePagoIniciado,
+  SubMetodoVirtual,
+} from '@/features/servicios/domain/pagos';
+import { validarDatosPagadorPSE } from '@/features/servicios/domain/pagos';
 import type { ReglasSolicitud, ServicioCreado } from '@/features/servicios/domain/solicitud';
 import type { TipoLavado } from '@/features/servicios/domain/tipos';
 import { normalizarDireccion, normalizarIndicaciones, validarDireccion } from '@/features/servicios/domain/validaciones';
@@ -39,6 +46,7 @@ export default function ResumenScreen() {
   const router = useRouter();
   const seleccion = useExigirSeleccion();
   const { lavadero } = useLavaderoAsignado();
+  const { user } = useAuth();
   const { datos, asegurarId, registrarFalloDeEnvio, registrarCreado } = useSolicitud();
   // HU28: aceptación de la política de servicio (casilla sin marcar al empezar; se registra al solicitar).
   const politica = usePoliticaServicio();
@@ -62,6 +70,34 @@ export default function ResumenScreen() {
   const [modalBrebVisible, setModalBrebVisible] = useState(false);
   const [verificandoBreb, setVerificandoBreb] = useState(false);
   const servicioCreadoRef = useRef<ServicioCreado | null>(null);
+
+  const [datosPagadorPse, setDatosPagadorPse] = useState<DatosPagadorPSE>(() => {
+    const nombreCompleto = [user?.names, user?.lastNames].filter(Boolean).join(' ').trim();
+    const tel = (user?.telefono || '').replace(/\D/g, '').slice(-10);
+    const doc = (user?.documentNumber || '').replace(/\D/g, '').slice(0, 15);
+    return {
+      fullname: nombreCompleto,
+      email: user?.email || '',
+      documentType: 'CedulaDeCiudadania',
+      documentNumber: doc,
+      phone: tel,
+      address: normalizarDireccion(datos.direccion) || '',
+      personType: 'person',
+      bank: '',
+    };
+  });
+
+  const handleCambioBanco = (codigo: string) => {
+    setBancoSeleccionado(codigo);
+    setDatosPagadorPse((prev) => ({ ...prev, bank: codigo }));
+  };
+
+  const handleCambioDatosPagador = (nuevos: DatosPagadorPSE) => {
+    setDatosPagadorPse(nuevos);
+    if (nuevos.bank !== bancoSeleccionado) {
+      setBancoSeleccionado(nuevos.bank);
+    }
+  };
 
   const hayDatos = useRef(false);
   // Un doble toque no debe enviar dos veces: el estado tarda un ciclo en reflejarse, la referencia no.
@@ -167,8 +203,9 @@ export default function ResumenScreen() {
   const precioCambio = precioValido && esPrecioValido(precioAntes) && precioVigente !== precioAntes;
   const faltaAceptarPrecio = precioCambio && precioAceptado !== precioVigente;
 
-  // HU21: Banco obligatorio si el método es PSE
-  const bancoValido = subMetodo !== 'pse' || Boolean(bancoSeleccionado.trim());
+  // HU21: Si el método es PSE, los datos del pagador deben ser válidos según las reglas de Megapagos
+  const validacionPse = validarDatosPagadorPSE(datosPagadorPse);
+  const metodoValido = subMetodo !== 'pse' || validacionPse.valido;
 
   // HU28: además, la política de servicio debe estar aceptada o la casilla marcada.
   const puedeConfirmar =
@@ -179,7 +216,7 @@ export default function ResumenScreen() {
     precioValido &&
     !faltaAceptarPrecio &&
     politica.puedeSolicitar &&
-    bancoValido &&
+    metodoValido &&
     !enviando;
 
   const confirmar = async () => {
@@ -218,8 +255,15 @@ export default function ResumenScreen() {
         fechaHoraRecogida: horaElegida,
         indicacionesAcceso: normalizarIndicaciones(datos.indicaciones),
         metodoPago: subMetodo,
-        bancoCodigo: subMetodo === 'pse' ? bancoSeleccionado : undefined,
-        urlRetorno: 'lavavirtual://pago-completado',
+        bancoCodigo: subMetodo === 'pse' ? datosPagadorPse.bank : undefined,
+        personType: subMetodo === 'pse' ? datosPagadorPse.personType : undefined,
+        documentType: subMetodo === 'pse' ? datosPagadorPse.documentType : undefined,
+        numeroDocumento: subMetodo === 'pse' ? datosPagadorPse.documentNumber : undefined,
+        fullname: subMetodo === 'pse' ? datosPagadorPse.fullname : undefined,
+        email: subMetodo === 'pse' ? datosPagadorPse.email : undefined,
+        telefono: subMetodo === 'pse' ? datosPagadorPse.phone : undefined,
+        address: subMetodo === 'pse' ? (datosPagadorPse.address || normalizarDireccion(datos.direccion)) : undefined,
+        urlRetorno: 'https://lavacarti.com/pagos/respuesta/',
       });
 
       const { servicio, pago } = resultado;
@@ -246,16 +290,24 @@ export default function ResumenScreen() {
         }
       }
 
-      // Sincronizar estado en tiempo real tras volver de la pasarela
+      // Sincronizar estado en tiempo real tras volver de la pasarela con sondeo inteligente
       let servicioFinal = servicio;
-      try {
-        const estadoActualizado = await consultarEstadoPago(servicio.id);
-        servicioFinal = {
-          ...servicio,
-          estadoPago: estadoActualizado.estadoPago,
-        };
-      } catch {
-        // Mantener el estado conocido si falla la verificación de red
+      for (let intento = 0; intento < 3; intento++) {
+        try {
+          const estadoActualizado = await consultarEstadoPago(servicio.id);
+          servicioFinal = {
+            ...servicio,
+            estadoPago: estadoActualizado.estadoPago,
+          };
+          if (estadoActualizado.estadoPago === 'pagado' || estadoActualizado.estadoPago === 'fallido') {
+            break;
+          }
+        } catch {
+          // Mantener el estado conocido si falla la verificación de red
+        }
+        if (intento < 2) {
+          await new Promise((resolve) => setTimeout(resolve, 2000));
+        }
       }
 
       terminando.current = true;
@@ -385,7 +437,9 @@ export default function ResumenScreen() {
             onCambioSubMetodo={setSubMetodo}
             bancos={bancos}
             bancoSeleccionado={bancoSeleccionado}
-            onCambioBanco={setBancoSeleccionado}
+            onCambioBanco={handleCambioBanco}
+            datosPagadorPse={datosPagadorPse}
+            onCambioDatosPagadorPse={handleCambioDatosPagador}
             cargandoBancos={cargandoBancos}
             onReintentarBancos={cargar}
           />

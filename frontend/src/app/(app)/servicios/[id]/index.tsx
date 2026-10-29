@@ -39,6 +39,9 @@ import {
   tieneEvidenciasVisibles,
   useEvidenciasCliente,
 } from '@/features/servicios/application/useEvidenciasCliente';
+import { BannerEstadoPago } from '@/features/servicios/presentation/BannerEstadoPago';
+import { ModalReintentarPago } from '@/features/servicios/presentation/ModalReintentarPago';
+import { consultarEstadoPago } from '@/features/servicios/infrastructure/pagos.api';
 
 type Fase = 'cargando' | 'error' | 'noEncontrado' | 'listo';
 
@@ -61,6 +64,8 @@ export default function DetalleServicioScreen() {
   const [recargaFallida, setRecargaFallida] = useState(false);
   // La hoja de confirmación de la cancelación (HU29) cotiza al abrirse y envía la cancelación ella misma.
   const [hojaAbierta, setHojaAbierta] = useState(false);
+  const [verificandoPago, setVerificandoPago] = useState(false);
+  const [modalReintentarPagoVisible, setModalReintentarPagoVisible] = useState(false);
   const trazabilidad = useTrazabilidad(String(id));
   const hayDatos = useRef(false);
   // HU15: el reporte del estado del vehículo que espera la respuesta del cliente en ESTE servicio (banner).
@@ -178,6 +183,36 @@ export default function DetalleServicioScreen() {
     setHojaAbierta(true);
   };
 
+  const handleVerificarPago = async () => {
+    if (!servicio) return;
+    setVerificandoPago(true);
+    try {
+      const res = await consultarEstadoPago(servicio.id);
+      if (res.estadoPago === 'pagado') {
+        Alert.alert(
+          '¡Pago Aprobado!',
+          'Tu pago ha sido validado con éxito. Se procederá con la asignación del conductor.',
+        );
+        void recargarTodo();
+      } else if (res.estadoPago === 'fallido') {
+        Alert.alert(
+          'Pago No Aprobado',
+          'La transacción fue cancelada o rechazada por la pasarela.',
+        );
+        void recargarTodo();
+      } else {
+        Alert.alert(
+          'Pago Pendiente',
+          'Megapagos indica que el pago aún está en proceso de confirmación por tu entidad bancaria.',
+        );
+      }
+    } catch {
+      Alert.alert('Error', 'No pudimos verificar el estado del pago en este momento.');
+    } finally {
+      setVerificandoPago(false);
+    }
+  };
+
   const botones = servicio ? botonesDetalle(servicio) : null;
   // El mismo «Paso N de 10» que la tarjeta de Inicio (`progresoServicio`); la trazabilidad es más fresca que el detalle.
   const paso = progresoServicio(estadoActual)?.texto ?? null;
@@ -212,6 +247,15 @@ export default function DetalleServicioScreen() {
         <>
           {recargaFallida ? (
             <Aviso tipo="info" texto="No pudimos actualizar el detalle. Revisa tu conexión; te mostramos lo último que conocíamos" />
+          ) : null}
+          {!esConductor ? (
+            <BannerEstadoPago
+              estadoServicio={servicio.estado}
+              estadoPago={servicio.estadoPago}
+              onReintentar={() => setModalReintentarPagoVisible(true)}
+              onVerificar={handleVerificarPago}
+              verificando={verificandoPago}
+            />
           ) : null}
           <BannerReportePendiente pendiente={pendienteDeEste} onAbrir={() => router.push(`/servicios/${encodeURIComponent(String(id))}/reporte` as Href)} />
           <BannerReporteFinal estado={estadoComparativo} onAbrir={() => router.push(`/servicios/${encodeURIComponent(String(id))}/reporte-final` as Href)} />
@@ -277,6 +321,17 @@ export default function DetalleServicioScreen() {
         onCancelado={alCancelar}
         onNoEncontrado={alNoEncontrado}
       />
+      {servicio ? (
+        <ModalReintentarPago
+          visible={modalReintentarPagoVisible}
+          servicioId={servicio.id}
+          precio={servicio.precio}
+          tipoLavado={servicio.tipoLavado.nombre}
+          direccion={servicio.direccion}
+          onCerrar={() => setModalReintentarPagoVisible(false)}
+          onPagoCompletado={() => void recargarTodo()}
+        />
+      ) : null}
     </FondoLavado>
   );
 }

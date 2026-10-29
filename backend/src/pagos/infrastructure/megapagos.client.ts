@@ -1,5 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import crypto from 'node:crypto';
 import { CryptoMegapagosService } from './crypto-megapagos.service.js';
 
 export interface BancoPSE {
@@ -7,18 +8,25 @@ export interface BancoPSE {
   bankName: string;
 }
 
+export type TipoDocumentoPSE = 'CedulaDeCiudadania' | 'TarjetaDeIdentidad' | 'Pasaporte' | 'NIT';
+export type TipoPersonaPSE = 'person' | 'company';
+
 export interface SolicitudPagoPSE {
   monto: number;
   descripcion: string;
   referencia: string;
   bancoCodigo: string;
   tipoCliente?: '0' | '1'; // '0': Natural, '1': Jurídica
-  tipoDocumento?: string; // Por defecto 'CC'
+  personType?: TipoPersonaPSE;
+  tipoDocumento?: string;
+  documentType?: TipoDocumentoPSE;
   numeroDocumento: string;
-  nombres: string;
-  apellidos: string;
+  fullname?: string;
+  nombres?: string;
+  apellidos?: string;
   email: string;
   telefono: string;
+  address?: string;
   urlRetorno?: string;
 }
 
@@ -55,6 +63,7 @@ export class MegapagosClient {
   private readonly logger = new Logger(MegapagosClient.name);
   private token: string | null = null;
   private tokenExpiresAt: number = 0;
+  private idUsuarioComercio: number | string = 3464;
   private bancosCache: BancoPSE[] | null = null;
   private bancosCachedAt: number = 0;
   private readonly TTL_BANCOS_MS = 6 * 60 * 60 * 1000; // 6 horas
@@ -119,6 +128,15 @@ export class MegapagosClient {
       throw new Error('La respuesta de Megapagos no contiene accessToken');
     }
 
+    const idUsuario =
+      json?.data?.comercio?.idusuario ??
+      json?.comercio?.idusuario ??
+      json?.data?.comercio?.idcomercio ??
+      json?.comercio?.idcomercio;
+    if (idUsuario) {
+      this.idUsuarioComercio = idUsuario;
+    }
+
     this.token = token;
     // Si viene expiresAt (string fecha) se calcula, sino 2 horas por omisión
     this.tokenExpiresAt = json?.data?.token?.expiresAt
@@ -180,23 +198,66 @@ export class MegapagosClient {
    */
   async crearTransaccionPSE(solicitud: SolicitudPagoPSE): Promise<ResultadoCreacionPSE> {
     const token = await this.obtenerToken();
-    const returnUrl = solicitud.urlRetorno || this.config.get<string>('MEGAPAGOS_RETURN_URL') || 'lavavirtual://pago-completado';
+    let returnUrl = solicitud.urlRetorno || this.config.get<string>('MEGAPAGOS_RETURN_URL') || 'https://lavacarti.com/pagos/respuesta/';
+    if (!returnUrl.startsWith('http://') && !returnUrl.startsWith('https://')) {
+      returnUrl = 'https://lavacarti.com/pagos/respuesta/';
+    }
+
+    const idRequest = crypto.randomBytes(9).toString('hex').toUpperCase();
+
+    const fullname = (
+      solicitud.fullname ||
+      `${solicitud.nombres || ''} ${solicitud.apellidos || ''}`
+    ).trim() || 'Cliente Lavacarti';
+
+    const documentType = solicitud.documentType || 'CedulaDeCiudadania';
+    const personType = solicitud.personType || (solicitud.tipoCliente === '1' ? 'company' : 'person');
+    const cleanPhone = (solicitud.telefono || '3001234567').replace(/\D/g, '').slice(-10);
+    const cleanDoc = (solicitud.numeroDocumento || '1020304050').replace(/\D/g, '');
+    const address = (solicitud.address || 'Calle 10 # 20-30').trim();
+
+    const baseUrlRedirect = returnUrl.endsWith('/') ? returnUrl : `${returnUrl}/`;
+    const externalurl = returnUrl.includes('/retorno')
+      ? `${returnUrl.replace(/\/$/, '')}/${idRequest}?servicioId=${encodeURIComponent(solicitud.referencia)}`
+      : `${baseUrlRedirect}${idRequest}?servicioId=${encodeURIComponent(solicitud.referencia)}`;
 
     const payloadNegocio = {
-      payment_method: 'pse',
-      amount: solicitud.monto,
-      currency: 'COP',
-      description: solicitud.descripcion,
-      reference: solicitud.referencia,
-      bank_code: solicitud.bancoCodigo,
-      client_type: solicitud.tipoCliente ?? '0',
-      doc_type: solicitud.tipoDocumento ?? 'CC',
-      doc_number: solicitud.numeroDocumento,
-      first_name: solicitud.nombres,
-      last_name: solicitud.apellidos,
-      email: solicitud.email,
-      phone: solicitud.telefono,
-      url_response: returnUrl,
+      data: {
+        extraData: {
+          idtiposolicitud: 5,
+          idtipooperacion: 5,
+          linkcode: '-1',
+          idusuario: String(this.idUsuarioComercio),
+          solicitudenvio: 'N',
+          externalurl,
+        },
+        step1: {
+          name: `Solicitud ${idRequest}`,
+          description: solicitud.descripcion || `Pago en solicitud con identificacion ${idRequest}`,
+          value: Math.round(solicitud.monto),
+          in_stock: true,
+          idimpuesto: 21,
+          shipping_cost: 0,
+          requested_units: 1,
+          total_amount: Math.round(solicitud.monto),
+          payment_amount: 0,
+        },
+        step3: {
+          terms_and_conditions: true,
+          payment_method: 'pse',
+          biller_name: fullname,
+          biller_email: solicitud.email,
+          biller_address: address,
+          payment_info: {
+            pse_bank: solicitud.bancoCodigo,
+            pse_person_type: personType,
+            pse_document: cleanDoc,
+            pse_name: fullname,
+            pse_phone: cleanPhone,
+            pse_document_type: documentType,
+          },
+        },
+      },
     };
 
     const envelopeBase64 = await this.cryptoService.cifrarPayload(payloadNegocio);
@@ -304,8 +365,21 @@ export class MegapagosClient {
     const token = await this.obtenerToken();
     const url = `${this.baseUrl}/transaction/get-info`;
 
-    const payloadCifrado = await this.cryptoService.cifrarPayload({ transactionId });
+    // 1. Limpiar/decodificar el transactionId si viene en Base64 (ej: 'MTcyODg=' -> '17288')
+    let idLimpio = transactionId;
+    try {
+      const dec = Buffer.from(transactionId, 'base64').toString('utf8');
+      if (/^\d+$/.test(dec.trim())) {
+        idLimpio = dec.trim();
+      }
+    } catch {
+      // Usar tal cual si no es base64
+    }
 
+    // 2. Cifrar la cadena directa del transactionId con RSA + AES (Sección 7 del Manual Oficial)
+    const envelopeCifrado = await this.cryptoService.cifrarPayload(idLimpio);
+
+    // 3. El cuerpo debe ser { "transactionId": "<ENVELOPE>" }
     const resp = await fetch(url, {
       method: 'POST',
       headers: {
@@ -313,7 +387,7 @@ export class MegapagosClient {
         'Content-Type': 'application/json',
         'Authorization': `Bearer ${token}`,
       },
-      body: JSON.stringify({ data: payloadCifrado }),
+      body: JSON.stringify({ transactionId: envelopeCifrado }),
     });
 
     if (!resp.ok) {
@@ -323,11 +397,11 @@ export class MegapagosClient {
 
     const json = await resp.json().catch(() => ({}));
     const data = json?.data || json;
-    const codEstado = Number(data?.estado ?? data?.status ?? data?.code);
+    const codEstado = Number(data?.status ?? data?.estado ?? data?.code);
 
     // Mapeo exacto de códigos Megapagos:
     // 1: Aprobada
-    // 9: Rechazada / Fondos insuficientes
+    // 9: Rechazada / Fondos insuficientes / Sin actividad
     // 11: Pendiente
     // 109: Fallida / Error técnico
     // 12: Reembolsada / Devuelta
@@ -345,7 +419,7 @@ export class MegapagosClient {
     return {
       estado,
       codigoMegapagos: codEstado,
-      mensaje: data?.error?.mensaje || data?.mensaje || undefined,
+      mensaje: data?.message || data?.error?.mensaje || data?.mensaje || undefined,
     };
   }
 }

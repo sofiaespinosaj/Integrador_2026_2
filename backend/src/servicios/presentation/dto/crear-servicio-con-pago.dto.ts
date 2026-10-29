@@ -15,8 +15,22 @@ export class CrearServicioConPagoDto extends CrearServicioDto implements Solicit
   tipoCliente?: '0' | '1';
 
   @IsOptional()
+  @IsIn(['person', 'company'], { message: 'El tipo de persona debe ser "person" o "company"' })
+  personType?: 'person' | 'company';
+
+  @IsOptional()
+  @IsIn(['CedulaDeCiudadania', 'TarjetaDeIdentidad', 'Pasaporte', 'NIT'], {
+    message: 'El tipo de documento debe ser CedulaDeCiudadania, TarjetaDeIdentidad, Pasaporte o NIT',
+  })
+  documentType?: 'CedulaDeCiudadania' | 'TarjetaDeIdentidad' | 'Pasaporte' | 'NIT';
+
+  @IsOptional()
   @IsString({ message: 'El número de documento no es válido' })
   numeroDocumento?: string;
+
+  @IsOptional()
+  @IsString({ message: 'El nombre completo no es válido' })
+  fullname?: string;
 
   @IsOptional()
   @IsString({ message: 'Los nombres no son válidos' })
@@ -33,6 +47,10 @@ export class CrearServicioConPagoDto extends CrearServicioDto implements Solicit
   @IsOptional()
   @IsString({ message: 'El teléfono no es válido' })
   telefono?: string;
+
+  @IsOptional()
+  @IsString({ message: 'La dirección de facturación no es válida' })
+  address?: string;
 
   @IsOptional()
   @IsString({ message: 'La URL de retorno no es válida' })

@@ -13,7 +13,20 @@ import {
   View,
 } from 'react-native';
 import { colores, radio, tipografia } from '@/core/ui/tema';
-import type { BancoPSE, SubMetodoVirtual } from '../domain/pagos';
+import type {
+  BancoPSE,
+  DatosPagadorPSE,
+  SubMetodoVirtual,
+  TipoDocumentoPSE,
+} from '../domain/pagos';
+import { REGEX_NOMBRE_PSE } from '../domain/pagos';
+
+const TIPOS_DOCUMENTO: { id: TipoDocumentoPSE; abreviatura: string; etiqueta: string }[] = [
+  { id: 'CedulaDeCiudadania', abreviatura: 'CC', etiqueta: 'Cédula de Ciudadanía' },
+  { id: 'TarjetaDeIdentidad', abreviatura: 'TI', etiqueta: 'Tarjeta de Identidad' },
+  { id: 'Pasaporte', abreviatura: 'PAS', etiqueta: 'Pasaporte' },
+  { id: 'NIT', abreviatura: 'NIT', etiqueta: 'NIT' },
+];
 
 interface Props {
   subMetodo: SubMetodoVirtual;
@@ -21,6 +34,8 @@ interface Props {
   bancos: BancoPSE[];
   bancoSeleccionado: string;
   onCambioBanco: (codigo: string) => void;
+  datosPagadorPse?: DatosPagadorPSE;
+  onCambioDatosPagadorPse?: (datos: DatosPagadorPSE) => void;
   cargandoBancos?: boolean;
   onReintentarBancos?: () => void;
 }
@@ -31,6 +46,8 @@ export function SelectorMetodoPago({
   bancos,
   bancoSeleccionado,
   onCambioBanco,
+  datosPagadorPse,
+  onCambioDatosPagadorPse,
   cargandoBancos,
   onReintentarBancos,
 }: Props) {
@@ -42,6 +59,26 @@ export function SelectorMetodoPago({
   const bancosFiltrados = bancos.filter((b) =>
     b.bankName.toLowerCase().includes(busquedaBanco.toLowerCase()),
   );
+
+  const datosPse: DatosPagadorPSE = datosPagadorPse ?? {
+    fullname: '',
+    email: '',
+    documentType: 'CedulaDeCiudadania',
+    documentNumber: '',
+    phone: '',
+    address: '',
+    personType: 'person',
+    bank: bancoSeleccionado,
+  };
+
+  const actualizarCampo = <K extends keyof DatosPagadorPSE>(campo: K, valor: DatosPagadorPSE[K]) => {
+    if (!onCambioDatosPagadorPse) return;
+    onCambioDatosPagadorPse({
+      ...datosPse,
+      bank: bancoSeleccionado,
+      [campo]: valor,
+    });
+  };
 
   return (
     <View style={styles.contenedor}>
@@ -108,7 +145,7 @@ export function SelectorMetodoPago({
             accessibilityLabel="Pagar con Bre-B"
           >
             <MaterialCommunityIcons
-              name="qrcode-scan"
+              name="qrcode"
               size={20}
               color={subMetodo === 'breb' ? colores.azul : colores.textoSuave}
             />
@@ -126,7 +163,7 @@ export function SelectorMetodoPago({
         {/* Contenido según sub-método seleccionado */}
         {subMetodo === 'pse' ? (
           <View style={styles.detallePse}>
-            <Text style={styles.etiquetaCampo}>Selecciona tu banco:</Text>
+            <Text style={styles.etiquetaCampo}>Entidad bancaria *</Text>
             <Pressable
               onPress={() => {
                 if (bancos.length === 0 && onReintentarBancos) {
@@ -160,6 +197,150 @@ export function SelectorMetodoPago({
                 color={colores.textoSuave}
               />
             </Pressable>
+
+            {/* Formulario con campos del pagador PSE */}
+            {onCambioDatosPagadorPse ? (
+              <View style={styles.contenedorFormularioPse}>
+                <View style={styles.divisorFormulario} />
+                <Text style={styles.subtituloFormulario}>Datos del pagador (Facturación PSE)</Text>
+
+                {/* Tipo de persona */}
+                <Text style={styles.etiquetaCampo}>Tipo de persona *</Text>
+                <View style={styles.filaPills}>
+                  <Pressable
+                    onPress={() => {
+                      actualizarCampo('personType', 'person');
+                      if (datosPse.documentType === 'NIT') {
+                        actualizarCampo('documentType', 'CedulaDeCiudadania');
+                      }
+                    }}
+                    style={[
+                      styles.botonPill,
+                      datosPse.personType === 'person' && styles.botonPillActivo,
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.textoPill,
+                        datosPse.personType === 'person' && styles.textoPillActivo,
+                      ]}
+                    >
+                      Persona Natural
+                    </Text>
+                  </Pressable>
+                  <Pressable
+                    onPress={() => {
+                      actualizarCampo('personType', 'company');
+                      actualizarCampo('documentType', 'NIT');
+                    }}
+                    style={[
+                      styles.botonPill,
+                      datosPse.personType === 'company' && styles.botonPillActivo,
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.textoPill,
+                        datosPse.personType === 'company' && styles.textoPillActivo,
+                      ]}
+                    >
+                      Persona Jurídica
+                    </Text>
+                  </Pressable>
+                </View>
+
+                {/* Tipo de Documento */}
+                <Text style={styles.etiquetaCampo}>Tipo de documento *</Text>
+                <View style={styles.filaDocumentos}>
+                  {TIPOS_DOCUMENTO.map((doc) => {
+                    const seleccionado = datosPse.documentType === doc.id;
+                    return (
+                      <Pressable
+                        key={doc.id}
+                        onPress={() => actualizarCampo('documentType', doc.id)}
+                        style={[
+                          styles.botonTipoDoc,
+                          seleccionado && styles.botonTipoDocActivo,
+                        ]}
+                      >
+                        <Text
+                          style={[
+                            styles.textoTipoDoc,
+                            seleccionado && styles.textoTipoDocActivo,
+                          ]}
+                        >
+                          {doc.abreviatura}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+
+                {/* Número de Documento */}
+                <Text style={styles.etiquetaCampo}>Número de documento *</Text>
+                <TextInput
+                  style={styles.inputPse}
+                  placeholder="Ej. 1020304050"
+                  placeholderTextColor={colores.textoSuave}
+                  value={datosPse.documentNumber}
+                  onChangeText={(val) => actualizarCampo('documentNumber', val.replace(/\D/g, ''))}
+                  keyboardType="numeric"
+                  maxLength={15}
+                />
+
+                {/* Nombre Completo */}
+                <Text style={styles.etiquetaCampo}>Nombre y apellidos del titular *</Text>
+                <TextInput
+                  style={styles.inputPse}
+                  placeholder="Como aparece en tu cuenta bancaria"
+                  placeholderTextColor={colores.textoSuave}
+                  value={datosPse.fullname}
+                  onChangeText={(val) => {
+                    if (val === '' || REGEX_NOMBRE_PSE.test(val)) {
+                      actualizarCampo('fullname', val);
+                    }
+                  }}
+                  maxLength={60}
+                />
+
+                {/* Correo Electrónico */}
+                <Text style={styles.etiquetaCampo}>Correo electrónico *</Text>
+                <TextInput
+                  style={styles.inputPse}
+                  placeholder="ejemplo@correo.com"
+                  placeholderTextColor={colores.textoSuave}
+                  value={datosPse.email}
+                  onChangeText={(val) => actualizarCampo('email', val.trim())}
+                  keyboardType="email-address"
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  maxLength={120}
+                />
+
+                {/* Teléfono Celular */}
+                <Text style={styles.etiquetaCampo}>Teléfono celular *</Text>
+                <TextInput
+                  style={styles.inputPse}
+                  placeholder="10 dígitos (ej. 3001234567)"
+                  placeholderTextColor={colores.textoSuave}
+                  value={datosPse.phone}
+                  onChangeText={(val) => actualizarCampo('phone', val.replace(/\D/g, ''))}
+                  keyboardType="phone-pad"
+                  maxLength={10}
+                />
+
+                {/* Dirección de Facturación */}
+                <Text style={styles.etiquetaCampo}>Dirección de facturación *</Text>
+                <TextInput
+                  style={styles.inputPse}
+                  placeholder="Calle, carrera o dirección"
+                  placeholderTextColor={colores.textoSuave}
+                  value={datosPse.address}
+                  onChangeText={(val) => actualizarCampo('address', val)}
+                  maxLength={60}
+                />
+              </View>
+            ) : null}
           </View>
         ) : (
           <View style={styles.detalleBreb}>
@@ -556,5 +737,87 @@ const styles = StyleSheet.create({
   textoReintentarModal: {
     ...tipografia.cuerpoFuerte,
     color: colores.azul,
+  },
+  contenedorFormularioPse: {
+    marginTop: 16,
+    gap: 6,
+  },
+  divisorFormulario: {
+    height: 1,
+    backgroundColor: colores.borde,
+    marginVertical: 8,
+  },
+  subtituloFormulario: {
+    ...tipografia.cuerpoFuerte,
+    color: colores.texto,
+    marginBottom: 4,
+  },
+  filaPills: {
+    flexDirection: 'row',
+    gap: 8,
+    marginBottom: 6,
+  },
+  botonPill: {
+    flex: 1,
+    paddingVertical: 8,
+    paddingHorizontal: 10,
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: colores.borde,
+    backgroundColor: colores.blanco,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  botonPillActivo: {
+    borderColor: colores.azul,
+    backgroundColor: colores.espuma,
+  },
+  textoPill: {
+    ...tipografia.ayuda,
+    color: colores.textoSuave,
+    fontWeight: '600',
+  },
+  textoPillActivo: {
+    color: colores.azul,
+    fontWeight: '700',
+  },
+  filaDocumentos: {
+    flexDirection: 'row',
+    gap: 6,
+    marginBottom: 6,
+  },
+  botonTipoDoc: {
+    flex: 1,
+    paddingVertical: 6,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: colores.borde,
+    backgroundColor: colores.blanco,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  botonTipoDocActivo: {
+    borderColor: colores.azul,
+    backgroundColor: colores.azul,
+  },
+  textoTipoDoc: {
+    ...tipografia.ayuda,
+    color: colores.textoSuave,
+    fontWeight: '600',
+  },
+  textoTipoDocActivo: {
+    color: colores.blanco,
+    fontWeight: '700',
+  },
+  inputPse: {
+    borderWidth: 1,
+    borderColor: colores.borde,
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    backgroundColor: colores.blanco,
+    color: colores.texto,
+    ...tipografia.cuerpo,
+    marginBottom: 6,
   },
 });

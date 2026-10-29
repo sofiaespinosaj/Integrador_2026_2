@@ -114,7 +114,37 @@ describe('MegapagosClient', () => {
 
     expect(resultado.pseURL).toBe('https://registro.pse.com.co/iniciar-sesion');
     expect(resultado.transactionId).toBe('TX-PSE-7890');
-    expect(mockCrypto.cifrarPayload).toHaveBeenCalled();
+    expect(mockCrypto.cifrarPayload).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          extraData: expect.objectContaining({
+            idtiposolicitud: 5,
+            idtipooperacion: 5,
+            linkcode: '-1',
+            solicitudenvio: 'N',
+          }),
+          step1: expect.objectContaining({
+            value: 55000,
+            total_amount: 55000,
+            requested_units: 1,
+            idimpuesto: 21,
+          }),
+          step3: expect.objectContaining({
+            payment_method: 'pse',
+            biller_name: 'Natalia Ceballos',
+            biller_email: 'natalia@gmail.com',
+            payment_info: expect.objectContaining({
+              pse_bank: '1007',
+              pse_person_type: 'person',
+              pse_document: '1053800000',
+              pse_name: 'Natalia Ceballos',
+              pse_phone: '3001234567',
+              pse_document_type: 'CedulaDeCiudadania',
+            }),
+          }),
+        }),
+      }),
+    );
 
     vi.unstubAllGlobals();
   });
