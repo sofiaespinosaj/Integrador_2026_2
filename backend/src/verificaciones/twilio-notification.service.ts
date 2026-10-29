@@ -77,6 +77,14 @@ export interface NotificacionNuevaPqrsPayload {
   servicioResumen?: string | null;
 }
 
+// HU30 & HU39 Payloads
+export interface NotificacionRecordatorioLavadoPayload {
+  destinatarioEmail: string;
+  destinatarioNombre: string;
+  diasDesdeUltimoLavado: number;
+  pronosticoClima: string;
+}
+
 export interface NotificacionActualizacionPqrsPayload {
   radicado: number;
   tipo: string;
@@ -821,5 +829,90 @@ export class TwilioNotificationService {
       return false;
     }
   }
-}
 
+  /**
+   * HU39 – Recordatorio predictivo de lavado según historial de uso y clima local.
+   */
+  async notificarRecordatorioLavado(payload: NotificacionRecordatorioLavadoPayload): Promise<boolean> {
+    if (!payload.destinatarioEmail) {
+      this.logger.warn('[HU39] El cliente no tiene email registrado; no se envía el recordatorio.');
+      return false;
+    }
+    const e = escaparHtml;
+    const subject = '☀️ ¡Día ideal para lavar tu vehículo en LavaCarTi!';
+    const text =
+      `Hola ${payload.destinatarioNombre},\n\n` +
+      `Han pasado ${payload.diasDesdeUltimoLavado} días desde tu último lavado y se prevé un clima favorable (${payload.pronosticoClima}). ¿Agendamos el nuevo servicio?\n\n` +
+      `Ingresa a la aplicación móvil de LavaCarTi para reservar tu próximo lavado de forma rápida y segura.\n\n` +
+      `Equipo LavaCarTi Colombia.`;
+
+    const mjmlString = `
+      <mjml>
+        <mj-head>
+          <mj-title>${e(subject)}</mj-title>
+          <mj-attributes>
+            <mj-all font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" />
+            <mj-text font-size="14px" color="#334155" line-height="22px" padding="0" />
+            <mj-section padding="0" />
+          </mj-attributes>
+        </mj-head>
+        <mj-body background-color="#f8fafc">
+          <mj-section background-color="#0284c7" padding="28px 24px" border-radius="12px 12px 0 0">
+            <mj-column>
+              <mj-text font-size="12px" font-weight="700" letter-spacing="1.5px" text-transform="uppercase" color="#e0f2fe" padding-bottom="6px">
+                Lavacarti — Recordatorio Inteligente
+              </mj-text>
+              <mj-text font-size="22px" font-weight="700" color="#ffffff" line-height="28px">
+                ☀️ ¡Es un buen momento para lavar tu vehículo!
+              </mj-text>
+            </mj-column>
+          </mj-section>
+
+          <mj-section background-color="#ffffff" padding="24px 24px 16px 24px">
+            <mj-column>
+              <mj-text font-size="16px" font-weight="600" color="#0f172a" padding-bottom="8px">
+                Hola ${e(payload.destinatarioNombre)},
+              </mj-text>
+              <mj-text color="#475569" line-height="22px">
+                Notamos que han transcurrido <strong>${payload.diasDesdeUltimoLavado} días</strong> desde tu último servicio de lavado.
+              </mj-text>
+            </mj-column>
+          </mj-section>
+
+          <mj-section background-color="#ffffff" padding="0 24px 20px 24px">
+            <mj-column background-color="#eff6ff" border="1px solid #bfdbfe" border-radius="10px" padding="16px 18px">
+              <mj-text font-size="12px" font-weight="700" letter-spacing="1px" text-transform="uppercase" color="#0284c7" padding-bottom="6px">
+                Pronóstico del Clima en tu Zona
+              </mj-text>
+              <mj-text font-size="15px" color="#1e3a8a" font-weight="500">
+                🌤️ Se prevén condiciones favorables: <strong>${e(payload.pronosticoClima)}</strong>
+              </mj-text>
+              <mj-text font-size="13px" color="#475569" padding-top="8px">
+                Aprovecha el buen tiempo para mantener tu vehículo impecable y protegido.
+              </mj-text>
+            </mj-column>
+          </mj-section>
+
+          <mj-section background-color="#ffffff" padding="6px 24px 24px 24px" border-radius="0 0 12px 12px">
+            <mj-column>
+              <mj-text font-size="13px" color="#64748b" padding-top="10px">
+                Atentamente,<br /><strong style="color: #1e293b;">Equipo LavaCarTi Colombia</strong>
+              </mj-text>
+            </mj-column>
+          </mj-section>
+        </mj-body>
+      </mjml>
+    `;
+
+    try {
+      const { html, errors } = await mjml2html(mjmlString);
+      if (errors && errors.length > 0) {
+        this.logger.warn(`[MJML] Advertencias al compilar recordatorio: ${JSON.stringify(errors)}`);
+      }
+      return this.enviarEmail({ to: payload.destinatarioEmail, from: this.fromEmail, subject, text, html });
+    } catch (err) {
+      this.logger.error(`Error generando plantilla de recordatorio: ${(err as Error).message}`);
+      return false;
+    }
+  }
+}
