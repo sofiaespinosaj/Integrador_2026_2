@@ -224,6 +224,7 @@ export class SupabaseRecordatoriosRepository {
 
   /**
    * Consulta la preferencia actual `recibir_recordatorios_lavado` de un cliente.
+   * Lanza un error si la consulta a la base de datos falla o si no se encuentra el registro del cliente.
    */
   async obtenerPreferencia(userId: string): Promise<boolean> {
     const { data, error } = await this.admin
@@ -232,8 +233,17 @@ export class SupabaseRecordatoriosRepository {
       .eq('user_id', userId)
       .maybeSingle();
 
-    if (error || !data) return true; // Por defecto true
-    return data.recibir_recordatorios_lavado ?? true;
+    if (error) {
+      this.logger.error(`Error consultando preferencia para usuario ${userId}: ${error.message}`);
+      throw new Error(`Error consultando preferencia de recordatorios: ${error.message}`);
+    }
+
+    if (!data) {
+      this.logger.warn(`No se encontró el registro de cliente para el usuario ${userId}`);
+      throw new Error(`No se encontró el perfil de cliente para el usuario ${userId}`);
+    }
+
+    return Boolean(data.recibir_recordatorios_lavado);
   }
 }
 
