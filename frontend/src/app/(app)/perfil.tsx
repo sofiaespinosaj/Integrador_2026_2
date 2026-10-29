@@ -5,6 +5,7 @@ import {
   Alert,
   Pressable,
   StyleSheet,
+  Switch,
   Text,
   View,
 } from 'react-native';
@@ -31,6 +32,12 @@ import { TarjetaDatosBancarios } from '@/features/cuenta/presentation/TarjetaDat
 import { getMisDatosBancarios } from '@/features/cuenta/infrastructure/datosBancariosApi';
 import { abrirCanalDatosBancarios } from '@/features/cuenta/infrastructure/canalDatosBancarios';
 import type { DatosBancariosRespuesta } from '@/features/cuenta/domain/datosBancarios';
+import {
+  obtenerPreferenciaRecordatorios,
+  actualizarPreferenciaRecordatorios,
+} from '@/features/recordatorios/infrastructure/recordatoriosApi';
+import { alternarPreferenciaRecordatorio } from '@/features/recordatorios/application/controladorPreferencia';
+
 
 type Icono = ComponentProps<typeof MaterialCommunityIcons>['name'];
 
@@ -449,6 +456,51 @@ export default function PerfilScreen() {
   const cerrarSesion = async () => {
     setSaliendo(true);
     await logout();
+  };
+
+  // HU39: Preferencia de Recordatorios Predictivos de Lavado
+  const [recibirRecordatorios, setRecibirRecordatorios] = useState<boolean | null>(null);
+  const [guardandoRecordatorios, setGuardandoRecordatorios] = useState(false);
+  const [errorCargarRecordatorios, setErrorCargarRecordatorios] = useState(false);
+
+  useEffect(() => {
+    if (user?.id && user?.profileCompleted && !esConductor && !esLavadero) {
+      let activoLocal = true;
+      obtenerPreferenciaRecordatorios()
+        .then((activo) => {
+          if (activoLocal) {
+            setRecibirRecordatorios(activo);
+            setErrorCargarRecordatorios(false);
+          }
+        })
+        .catch(() => {
+          if (activoLocal) {
+            setErrorCargarRecordatorios(true);
+            Alert.alert(
+              'Error de conexión',
+              'No se pudo consultar tu preferencia de recordatorios de lavado. Revisa tu conexión a internet.',
+            );
+          }
+        });
+      return () => {
+        activoLocal = false;
+      };
+    }
+  }, [user?.id, user?.profileCompleted, esConductor, esLavadero]);
+
+  const handleCambiarRecordatorios = async (nuevoValor: boolean) => {
+    if (!user?.id) return;
+    const valorActual = recibirRecordatorios ?? true;
+    await alternarPreferenciaRecordatorio(
+      nuevoValor,
+      valorActual,
+      actualizarPreferenciaRecordatorios,
+      {
+        setValor: setRecibirRecordatorios,
+        setGuardando: setGuardandoRecordatorios,
+        notificarError: (mensaje) => Alert.alert('Error', mensaje),
+      },
+    );
   };
 
   // MODO 1: Perfil ya completado -> Vista con Desplegables de Información Personal y Vehículos
@@ -1009,6 +1061,42 @@ export default function PerfilScreen() {
             <MaterialCommunityIcons name="chevron-right" size={24} color={colores.textoSuave} />
           </Pressable>
         </View>
+
+        {/* HU39: Recordatorios Predictivos de Lavado (Cliente) */}
+        {!esConductor && !esLavadero && (
+          <View style={[styles.desplegableContenedor, styles.desplegableEspacio]}>
+            <View style={styles.tarjetaPreferenciaRecordatorio}>
+              <View style={styles.filaPreferenciaRecordatorio}>
+                <View style={[styles.desplegableIcono, { backgroundColor: '#FEF3C7' }]}>
+                  <MaterialCommunityIcons name="weather-sunny" size={24} color="#D97706" />
+                </View>
+                <View style={styles.desplegableTexto}>
+                  <Text style={styles.desplegableTitulo}>Recordatorios de Lavado</Text>
+                  <Text style={styles.desplegableSubtitulo}>
+                    Sugerencias predictivas según tu uso y clima local
+                  </Text>
+                </View>
+                <Switch
+                  value={recibirRecordatorios ?? false}
+                  onValueChange={handleCambiarRecordatorios}
+                  disabled={guardandoRecordatorios || recibirRecordatorios === null}
+                  trackColor={{ false: '#D1D5DB', true: '#93C5FD' }}
+                  thumbColor={recibirRecordatorios ? colores.azul : '#F3F4F6'}
+                  accessibilityLabel="Activar o desactivar recordatorios predictivos de lavado"
+                />
+              </View>
+              <Text style={styles.textoExplicacionRecordatorio}>
+                {errorCargarRecordatorios
+                  ? 'No se pudo consultar tu preferencia de recordatorios. Revisa tu conexión a internet.'
+                  : recibirRecordatorios === null
+                  ? 'Cargando preferencia de recordatorios…'
+                  : recibirRecordatorios
+                  ? 'Activo: Te notificaremos cuando se aproxime tu fecha estimada de lavado y el clima en tu zona sea soleado y sin lluvias.'
+                  : 'Desactivado: No recibirás recordatorios automáticos ni sugerencias de lavado.'}
+              </Text>
+            </View>
+          </View>
+        )}
         {(esConductor || esLavadero) && (
           <TarjetaDatosBancarios datos={datosBancarios} cargando={cargandoBancarios} />
         )}
@@ -1181,6 +1269,22 @@ const styles = StyleSheet.create({
   badgeSubtitulo: { fontSize: 11, color: '#2E7D32', marginTop: 2 },
 
   // Estilos de los Acordeones / Desplegables
+  tarjetaPreferenciaRecordatorio: {
+    padding: 16,
+    backgroundColor: colores.blanco,
+    gap: 10,
+  },
+  filaPreferenciaRecordatorio: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  textoExplicacionRecordatorio: {
+    fontSize: 12,
+    color: colores.textoSuave,
+    lineHeight: 18,
+    marginTop: 2,
+  },
   desplegableContenedor: {
     backgroundColor: colores.blanco,
     borderRadius: 18,
