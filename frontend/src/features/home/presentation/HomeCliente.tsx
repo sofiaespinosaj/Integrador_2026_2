@@ -5,6 +5,7 @@ import { RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colores } from '@/core/ui/tema';
 import { useChatNotificaciones } from '@/features/chat/application/ChatNotificacionesContext';
+import { ChatbotWidget } from '@/features/chatbot/presentation/ChatbotWidget';
 import { usePendientesReporte } from '@/features/reporte-inicial/application/usePendientesReporte';
 import { useNotificacionesReporte } from '@/features/reporte-inicial/application/NotificacionesReporteContext';
 import { useRecordatorioReporte } from '@/features/reporte-inicial/application/useRecordatorioReporte';
@@ -50,7 +51,7 @@ export function HomeCliente() {
             onAvatar={() => router.navigate('/perfil' as Href)}
           />
 
-          <View style={[styles.cuerpo, { paddingBottom: insets.bottom + 24 }]}>
+          <View style={[styles.cuerpo, { paddingBottom: insets.bottom + 88 }]}>
             <BannerReportePendiente pendiente={pendientes[0] ?? null} onAbrir={() => pendientes[0] && abrirReporte(pendientes[0].servicioId)} />
 
             <BannerSuperior
@@ -80,6 +81,8 @@ export function HomeCliente() {
           </View>
         </View>
       </ScrollView>
+
+      <ChatbotWidget />
     </View>
   );
 }
