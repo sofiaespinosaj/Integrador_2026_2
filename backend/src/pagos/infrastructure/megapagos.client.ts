@@ -256,15 +256,10 @@ export class MegapagosClient {
 
     const json = await resp.json().catch(() => ({}));
     if (!resp.ok) {
-      this.logger.error(
-        `Megapagos rechazó la creación PSE (HTTP ${resp.status}):\n${JSON.stringify(json, null, 2)}`,
-      );
+      const errorMsg = json?.message || json?.error || 'Error desconocido';
+      this.logger.error(`Megapagos rechazó la creación PSE (HTTP ${resp.status}): ${errorMsg}`);
       throw new Error('Megapagos rechazó la creación PSE');
     }
-
-    this.logger.log(
-      `Megapagos creación PSE exitosa (HTTP ${resp.status}):\n${JSON.stringify(json, null, 2)}`,
-    );
 
     const data = json?.data || json;
     const pseURL = data?.pseURL || data?.url;
@@ -272,6 +267,8 @@ export class MegapagosClient {
     if (!pseURL || !transactionId) {
       throw new Error('Respuesta de creación PSE incompleta: faltan pseURL o transactionId');
     }
+
+    this.logger.log(`Megapagos creación PSE exitosa (HTTP ${resp.status}, tx: ${transactionId})`);
 
     return { pseURL, transactionId };
   }
@@ -321,21 +318,18 @@ export class MegapagosClient {
 
     const json = await resp.json().catch(() => ({}));
     if (!resp.ok) {
-      this.logger.error(
-        `Megapagos rechazó la creación Bre-B (HTTP ${resp.status}):\n${JSON.stringify(json, null, 2)}`,
-      );
+      const errorMsg = json?.message || json?.error || 'Error desconocido';
+      this.logger.error(`Megapagos rechazó la creación Bre-B (HTTP ${resp.status}): ${errorMsg}`);
       throw new Error('Megapagos rechazó la creación Bre-B');
     }
-
-    this.logger.log(
-      `Megapagos creación Bre-B exitosa (HTTP ${resp.status}):\n${JSON.stringify(json, null, 2)}`,
-    );
 
     const data = json?.data || json;
     const transactionId = data?.transactionId ? normalizarIdTransaccion(String(data.transactionId)) : '';
     if (!transactionId) {
       throw new Error('Respuesta de creación Bre-B incompleta: falta transactionId');
     }
+
+    this.logger.log(`Megapagos creación Bre-B exitosa (HTTP ${resp.status}, tx: ${transactionId})`);
 
     return {
       key: data?.key || data?.llave || '',

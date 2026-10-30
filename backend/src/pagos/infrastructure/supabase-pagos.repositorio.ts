@@ -15,7 +15,7 @@ import {
 
 // Error propio de registrar_intento_pago_hu21: el pago ya estaba pagado o reembolsado.
 const SQLSTATE_PAGO_CERRADO = 'ES409';
-const COLUMNAS_INTENTO = 'id, pago_id, metodo_pago, id_request, transaccion_id, estado, created_at, pagos(servicio_id)';
+const COLUMNAS_INTENTO = 'id, pago_id, metodo_pago, id_request, transaccion_id, estado, created_at, payload_respuesta, expira_en, pagos(servicio_id)';
 
 type RelacionUno<T> = T | T[] | null;
 
@@ -40,6 +40,8 @@ interface FilaIntento {
   transaccion_id: string;
   estado: string;
   created_at: string;
+  payload_respuesta?: Record<string, unknown> | null;
+  expira_en?: string | null;
   pagos: RelacionUno<{ servicio_id: string }>;
 }
 
@@ -74,6 +76,8 @@ export function filaAIntento(fila: FilaIntento): IntentoPago {
     transaccionId: fila.transaccion_id,
     estado: fila.estado as EstadoPago,
     creadoAt: new Date(fila.created_at).toISOString(),
+    payloadRespuesta: (fila.payload_respuesta as Record<string, unknown>) ?? null,
+    expiraEn: fila.expira_en ?? null,
   };
 }
 

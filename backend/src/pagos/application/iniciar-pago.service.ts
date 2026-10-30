@@ -171,16 +171,36 @@ export class IniciarPagoService {
       throw new ConflictException('El pago de este servicio fue reembolsado');
     }
 
-    // Prevención de concurrencia: bloquea reintentos simultáneos (< 30s) con el mismo método para evitar crear transacciones duplicadas
+    // Prevención de duplicados: si hay un intento pendiente activo con el mismo método, lo devuelve directamente
     if (pagoActual?.estado === 'pendiente') {
       const pendientes = await this.pagosRepositorio.listarIntentosPendientes(pagoActual.id);
-      const intentoConcurrente = pendientes.find(
-        (i) => i.metodoPago === pagador.metodo && Date.now() - new Date(i.creadoAt).getTime() < 30_000,
-      );
-      if (intentoConcurrente) {
-        throw new ConflictException(
-          'Ya hay una transacción de pago en proceso para este servicio. Por favor espera un momento antes de reintentar.',
+      const reusable = pendientes.find((i) => {
+        if (i.metodoPago !== pagador.metodo) return false;
+        if (i.metodoPago === 'breb' && i.expiraEn && new Date(i.expiraEn).getTime() > Date.now()) {
+          return true;
+        }
+        const edadMs = Date.now() - new Date(i.creadoAt).getTime();
+        return (
+          i.metodoPago === 'pse' &&
+          edadMs < 2 * 60 * 1000 &&
+          Boolean((i.payloadRespuesta as Record<string, unknown> | null)?.pseURL)
         );
+      });
+
+      if (reusable) {
+        this.logger.log(
+          `Reutilizando intento de pago activo ${reusable.id} (tx: ${reusable.transaccionId}) para el servicio ${servicio.id}`,
+        );
+        const payload = (reusable.payloadRespuesta as Record<string, unknown>) || {};
+        return {
+          estado: 'pendiente',
+          metodo: reusable.metodoPago,
+          transactionId: reusable.transaccionId,
+          pseURL: (payload.pseURL as string) || undefined,
+          key: (payload.key as string) || undefined,
+          base64Qr: (payload.base64Qr as string) || undefined,
+          expirationDate: reusable.expiraEn || undefined,
+        };
       }
     }
 

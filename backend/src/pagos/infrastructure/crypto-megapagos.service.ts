@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import crypto from 'node:crypto';
+import { TIMEOUT_MEGAPAGOS_MS } from './megapagos.client.js';
 
 export interface EnvelopeMegapagos {
   encryptedKey: string;
@@ -30,7 +31,7 @@ export class CryptoMegapagosService {
     const url = `${apiUrl.replace(/\/$/, '')}/key/public`;
 
     try {
-      const resp = await fetch(url, { method: 'GET', signal: AbortSignal.timeout(15000) });
+      const resp = await fetch(url, { method: 'GET', signal: AbortSignal.timeout(TIMEOUT_MEGAPAGOS_MS) });
       if (!resp.ok) {
         throw new Error(`Error HTTP ${resp.status} al consultar la llave pública de Megapagos`);
       }

@@ -1,7 +1,6 @@
 -- ============================================================
--- HU21 · Pago anticipado con Megapagos (PSE y Bre-B)   (APLICADA el 2026-10-29 en la base del equipo; esta es la versión
--- revisada. Antes se había aplicado una versión anterior: sus datos se corrigen con
--- specs/HU21-pagos-megapagos/sql/limpieza-datos.sql. Cualquier cambio nuevo va en una migración NUEVA, no aquí.)
+-- HU21 · Pago anticipado con Megapagos (PSE y Bre-B)   (APLICADA el 2026-10-29 en la base del equipo.
+-- Cualquier cambio nuevo va en una migración NUEVA, no aquí.)
 --
 -- Parte del esquema REAL (no versionado; ver specs/HU33-eliminacion-cuenta/diagnostico.md §47): public.pagos ya existe
 -- (monto numeric NOT NULL, concepto, estado del enum estado_pago, referencia_pasarela…). No crea pagos: si no existe, aborta.

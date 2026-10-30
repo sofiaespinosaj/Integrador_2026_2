@@ -23,6 +23,8 @@ export interface IntentoPago {
   transaccionId: string;
   estado: EstadoPago;
   creadoAt: string;
+  payloadRespuesta?: Record<string, unknown> | null;
+  expiraEn?: string | null;
 }
 
 export interface ServicioParaPago {

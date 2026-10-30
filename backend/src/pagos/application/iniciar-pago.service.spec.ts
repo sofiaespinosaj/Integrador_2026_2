@@ -156,7 +156,36 @@ describe('IniciarPagoService', () => {
     expect(megapagos.crearTransaccionBreb).not.toHaveBeenCalled();
   });
 
-  it('prevención de doble cobro: bloquea reintentos simultáneos (< 30s) con el mismo método (409)', async () => {
+  it('prevención de doble cobro PSE: reutiliza el enlace si tiene menos de 2 minutos', async () => {
+    const pagoPendiente: Pago = { id: 'p-1', servicioId: SERVICIO.id, monto: 45000, estado: 'pendiente', metodoPago: 'pse', transaccionId: '1' };
+    const { servicio, repo, megapagos } = crear(pagoPendiente);
+    vi.mocked(repo.listarIntentosPendientes).mockResolvedValue([
+      {
+        id: 'int-pse',
+        pagoId: 'p-1',
+        servicioId: SERVICIO.id,
+        metodoPago: 'pse',
+        idRequest: 'REQ123',
+        transaccionId: 'tx-pse',
+        estado: 'pendiente',
+        creadoAt: new Date(Date.now() - 30 * 1000).toISOString(),
+        payloadRespuesta: { pseURL: 'https://pse.test/activo' },
+      },
+    ]);
+
+    const res = await servicio.iniciar(SERVICIO, PSE);
+    expect(res).toEqual(
+      expect.objectContaining({
+        estado: 'pendiente',
+        metodo: 'pse',
+        transactionId: 'tx-pse',
+        pseURL: 'https://pse.test/activo',
+      }),
+    );
+    expect(megapagos.crearTransaccionPSE).not.toHaveBeenCalled();
+  });
+
+  it('prevención de doble cobro: reutiliza el intento pendiente activo sin crear otra transacción en Megapagos', async () => {
     const pagoPendiente: Pago = { id: 'p-1', servicioId: SERVICIO.id, monto: 45000, estado: 'pendiente', metodoPago: 'breb', transaccionId: '1' };
     const { servicio, repo, megapagos } = crear(pagoPendiente);
     vi.mocked(repo.listarIntentosPendientes).mockResolvedValue([
@@ -169,11 +198,50 @@ describe('IniciarPagoService', () => {
         transaccionId: 'tx-previa',
         estado: 'pendiente',
         creadoAt: new Date().toISOString(),
+        expiraEn: new Date(Date.now() + 10 * 60 * 1000).toISOString(),
+        payloadRespuesta: { key: '@LLAVE_PREVIA', base64Qr: 'qr_previo' },
       },
     ]);
 
-    await expect(servicio.iniciar(SERVICIO, BREB)).rejects.toThrow(ConflictException);
+    const res = await servicio.iniciar(SERVICIO, BREB);
+    expect(res).toEqual(
+      expect.objectContaining({
+        estado: 'pendiente',
+        metodo: 'breb',
+        transactionId: 'tx-previa',
+        key: '@LLAVE_PREVIA',
+      }),
+    );
     expect(megapagos.crearTransaccionBreb).not.toHaveBeenCalled();
+  });
+
+  it('prevención de doble cobro PSE: reutiliza el enlace si tiene menos de 2 minutos', async () => {
+    const pagoPendiente: Pago = { id: 'p-1', servicioId: SERVICIO.id, monto: 45000, estado: 'pendiente', metodoPago: 'pse', transaccionId: '1' };
+    const { servicio, repo, megapagos } = crear(pagoPendiente);
+    vi.mocked(repo.listarIntentosPendientes).mockResolvedValue([
+      {
+        id: 'int-pse',
+        pagoId: 'p-1',
+        servicioId: SERVICIO.id,
+        metodoPago: 'pse',
+        idRequest: 'REQ123',
+        transaccionId: 'tx-pse',
+        estado: 'pendiente',
+        creadoAt: new Date(Date.now() - 30 * 1000).toISOString(),
+        payloadRespuesta: { pseURL: 'https://pse.test/activo' },
+      },
+    ]);
+
+    const res = await servicio.iniciar(SERVICIO, PSE);
+    expect(res).toEqual(
+      expect.objectContaining({
+        estado: 'pendiente',
+        metodo: 'pse',
+        transactionId: 'tx-pse',
+        pseURL: 'https://pse.test/activo',
+      }),
+    );
+    expect(megapagos.crearTransaccionPSE).not.toHaveBeenCalled();
   });
 
   it('un pago reembolsado no se vuelve a cobrar (409)', async () => {

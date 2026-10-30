@@ -126,6 +126,8 @@ describe('SupabasePagosRepositorio', () => {
       transaccionId: '17288',
       estado: 'pendiente',
       creadoAt: '2026-10-29T11:00:00.000Z',
+      payloadRespuesta: null,
+      expiraEn: null,
     });
     expect(q.llamadasDe('order')).toEqual([['created_at', { ascending: true }]]);
     expect(q.llamadasDe('limit')).toEqual([[50]]);

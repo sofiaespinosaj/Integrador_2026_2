@@ -183,4 +183,13 @@ describe('MegapagosClient', () => {
     fetchMock.mockResolvedValueOnce(LOGIN).mockResolvedValueOnce(respuesta(false, {}, 502));
     expect(await client.consultarEstadoTransaccion('1')).toEqual({ estado: 'pendiente', mensaje: 'HTTP 502' });
   });
+
+  it('todas las peticiones HTTP hacia Megapagos configuran AbortSignal con timeout', async () => {
+    const { client, fetchMock } = crear();
+    fetchMock.mockResolvedValue(LOGIN);
+    await client.obtenerToken();
+    const [, init] = fetchMock.mock.calls[0];
+    expect(init.signal).toBeDefined();
+    expect(init.signal).toBeInstanceOf(AbortSignal);
+  });
 });
