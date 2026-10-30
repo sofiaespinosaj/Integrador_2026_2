@@ -292,17 +292,6 @@ begin
      where id = v_pago.id;
     update servicios set estado_pago = 'pagado' where id = v_pago.servicio_id;
     return 'pagado';
-  elsif p_estado = 'pagado' and v_pago.estado = 'pagado' and v_pago.transaccion_id is distinct from v_intento.transaccion_id then
-    update pagos_intentos
-       set payload_respuesta = coalesce(payload_respuesta, '{}'::jsonb) || jsonb_build_object(
-             'alerta_doble_cobro', true,
-             'transaccion_pagada_original', v_pago.transaccion_id,
-             'detectado_en', now()
-           )
-     where id = p_intento_id;
-    raise warning 'ALERTA_DOBLE_COBRO: Intento % (tx %) pagado cuando el pago % ya fue pagado con tx %',
-      p_intento_id, v_intento.transaccion_id, v_pago.id, v_pago.transaccion_id;
-    return 'alerta_doble_cobro';
   elsif p_estado = 'reembolsado' and v_pago.transaccion_id = v_intento.transaccion_id then
     update pagos set estado = 'reembolsado', payload_respuesta = p_payload, updated_at = now() where id = v_pago.id;
     update servicios set estado_pago = 'reembolsado' where id = v_pago.servicio_id;

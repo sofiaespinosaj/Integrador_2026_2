@@ -219,11 +219,12 @@ describe('MegapagosClient', () => {
     expect(fetchMock.mock.calls[4][1].signal).toBeInstanceOf(AbortSignal);
   });
 
-  it('si fetch aborta por timeout en una petición a Megapagos, la llamada falla con error de timeout', async () => {
+  it('las peticiones configuran AbortSignal.timeout con la constante de 15s', async () => {
+    const timeoutSpy = vi.spyOn(AbortSignal, 'timeout');
     const { client, fetchMock } = crear();
-    const abortErr = new DOMException('The operation was aborted due to timeout', 'TimeoutError');
-    fetchMock.mockRejectedValueOnce(abortErr);
-
-    await expect(client.obtenerToken()).rejects.toThrow();
+    fetchMock.mockResolvedValue(LOGIN);
+    await client.obtenerToken();
+    expect(timeoutSpy).toHaveBeenCalledWith(15000);
+    timeoutSpy.mockRestore();
   });
 });

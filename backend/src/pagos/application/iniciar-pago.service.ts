@@ -194,6 +194,7 @@ export class IniciarPagoService {
       if (pagoActual?.estado === 'pendiente') {
         const pendientes = await this.pagosRepositorio.listarIntentosPendientes(pagoActual.id);
         const reusable = pendientes.find((i) => {
+          if (i.metodoPago !== pagador.metodo) return false;
           if (i.metodoPago === 'breb' && i.expiraEn && new Date(i.expiraEn).getTime() > Date.now()) {
             return true;
           }
@@ -222,82 +223,82 @@ export class IniciarPagoService {
         }
       }
 
-    const referencia = referenciaDeServicio(servicio.id);
-    const descripcion = `Pago lavado: ${servicio.tipoLavadoNombre || 'Lavado'} - ${referencia}`;
-    const idempotencyKey = crypto.randomUUID();
+      const referencia = referenciaDeServicio(servicio.id);
+      const descripcion = `Pago lavado: ${servicio.tipoLavadoNombre || 'Lavado'} - ${referencia}`;
+      const idempotencyKey = crypto.randomUUID();
 
-    let detalle: DetallePagoIniciado;
-    let idRequest: string | null = null;
-    let expiraEn: string | null = null;
-    let payload: Record<string, unknown>;
+      let detalle: DetallePagoIniciado;
+      let idRequest: string | null = null;
+      let expiraEn: string | null = null;
+      let payload: Record<string, unknown>;
 
-    try {
-      if (pagador.metodo === 'pse') {
-        idRequest = crypto.randomBytes(9).toString('hex').toUpperCase();
-        const res = await this.megapagosClient.crearTransaccionPSE({
+      try {
+        if (pagador.metodo === 'pse') {
+          idRequest = crypto.randomBytes(9).toString('hex').toUpperCase();
+          const res = await this.megapagosClient.crearTransaccionPSE({
+            monto: servicio.precio,
+            descripcion,
+            idRequest,
+            bancoCodigo: pagador.bancoCodigo,
+            personType: pagador.personType,
+            documentType: pagador.documentType,
+            numeroDocumento: pagador.numeroDocumento,
+            fullname: pagador.fullname,
+            email: pagador.email,
+            telefono: pagador.telefono,
+            address: pagador.address,
+          });
+          detalle = { estado: 'pendiente', metodo: 'pse', pseURL: res.pseURL, transactionId: res.transactionId };
+          payload = { pseURL: res.pseURL };
+        } else {
+          const res = await this.megapagosClient.crearTransaccionBreb({
+            monto: servicio.precio,
+            descripcion,
+            idempotencyKey,
+            nombre: pagador.nombre,
+            email: pagador.email,
+          });
+          detalle = {
+            estado: 'pendiente',
+            metodo: 'breb',
+            key: res.key,
+            base64Qr: res.base64Qr,
+            expirationDate: res.expirationDate,
+            transactionId: res.transactionId,
+          };
+          expiraEn = res.expirationDate;
+          payload = { key: res.key, base64Qr: res.base64Qr, expirationDate: res.expirationDate };
+        }
+      } catch (error) {
+        this.logger.error(`Megapagos no creó la transacción del servicio ${servicio.id}: ${(error as Error).message}`);
+        throw new ServiceUnavailableException(MSG_PASARELA_NO_DISPONIBLE);
+      }
+
+      try {
+        await this.pagosRepositorio.registrarIntento({
+          servicioId: servicio.id,
           monto: servicio.precio,
-          descripcion,
+          metodoPago: pagador.metodo,
+          referencia,
           idRequest,
-          bancoCodigo: pagador.bancoCodigo,
-          personType: pagador.personType,
-          documentType: pagador.documentType,
-          numeroDocumento: pagador.numeroDocumento,
-          fullname: pagador.fullname,
-          email: pagador.email,
-          telefono: pagador.telefono,
-          address: pagador.address,
-        });
-        detalle = { estado: 'pendiente', metodo: 'pse', pseURL: res.pseURL, transactionId: res.transactionId };
-        payload = { pseURL: res.pseURL };
-      } else {
-        const res = await this.megapagosClient.crearTransaccionBreb({
-          monto: servicio.precio,
-          descripcion,
           idempotencyKey,
-          nombre: pagador.nombre,
-          email: pagador.email,
+          transaccionId: detalle.transactionId,
+          payload,
+          expiraEn,
         });
-        detalle = {
-          estado: 'pendiente',
-          metodo: 'breb',
-          key: res.key,
-          base64Qr: res.base64Qr,
-          expirationDate: res.expirationDate,
-          transactionId: res.transactionId,
-        };
-        expiraEn = res.expirationDate;
-        payload = { key: res.key, base64Qr: res.base64Qr, expirationDate: res.expirationDate };
+      } catch (error) {
+        if (error instanceof PagoYaCerradoError) {
+          throw new ConflictException(MSG_YA_PAGADO);
+        }
+        // La transacción existe en Megapagos pero no quedó registrada: el id queda en el log para conciliarla a mano.
+        this.logger.error(
+          `Transacción ${detalle.transactionId} creada sin registrar para el servicio ${servicio.id}: ${(error as Error).message}`,
+        );
+        throw new InternalServerErrorException(MSG_NO_REGISTRADO);
       }
-    } catch (error) {
-      this.logger.error(`Megapagos no creó la transacción del servicio ${servicio.id}: ${(error as Error).message}`);
-      throw new ServiceUnavailableException(MSG_PASARELA_NO_DISPONIBLE);
-    }
 
-    try {
-      await this.pagosRepositorio.registrarIntento({
-        servicioId: servicio.id,
-        monto: servicio.precio,
-        metodoPago: pagador.metodo,
-        referencia,
-        idRequest,
-        idempotencyKey,
-        transaccionId: detalle.transactionId,
-        payload,
-        expiraEn,
-      });
-    } catch (error) {
-      if (error instanceof PagoYaCerradoError) {
-        throw new ConflictException(MSG_YA_PAGADO);
-      }
-      // La transacción existe en Megapagos pero no quedó registrada: el id queda en el log para conciliarla a mano.
-      this.logger.error(
-        `Transacción ${detalle.transactionId} creada sin registrar para el servicio ${servicio.id}: ${(error as Error).message}`,
-      );
-      throw new InternalServerErrorException(MSG_NO_REGISTRADO);
-    }
-
-    this.logger.log(`Transacción ${detalle.transactionId} (${pagador.metodo}) registrada para el servicio ${servicio.id}`);
-    return detalle;
+      this.logger.log(`Transacción ${detalle.transactionId} (${pagador.metodo}) registrada para el servicio ${servicio.id}`);
+      return detalle;
     });
   }
 }

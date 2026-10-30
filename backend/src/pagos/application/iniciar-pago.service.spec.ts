@@ -217,7 +217,7 @@ describe('IniciarPagoService', () => {
 
 
 
-  it('concurrencia: dos peticiones simultáneas (PSE y Bre-B) usan el lock por servicio y solo crean una transacción', async () => {
+  it('concurrencia: dos peticiones simultáneas usan el lock por servicio y solo crean una transacción en Megapagos', async () => {
     const pagoPendiente: Pago = { id: 'p-1', servicioId: SERVICIO.id, monto: 45000, estado: 'pendiente', metodoPago: 'pse', transaccionId: '1' };
     const { servicio, megapagos, repo } = crear(pagoPendiente);
     const intentosEnRepo: any[] = [];
@@ -240,14 +240,37 @@ describe('IniciarPagoService', () => {
 
     const [res1, res2] = await Promise.all([
       servicio.iniciar(SERVICIO, PSE),
-      servicio.iniciar(SERVICIO, BREB),
+      servicio.iniciar(SERVICIO, PSE),
     ]);
 
     expect(megapagos.crearTransaccionPSE).toHaveBeenCalledTimes(1);
-    expect(megapagos.crearTransaccionBreb).not.toHaveBeenCalled();
     expect(res1.transactionId).toBe('17288');
     expect(res2.transactionId).toBe('17288');
     expect(res2.pseURL).toBe('https://pse.test/pagar');
+  });
+
+  it('permite cambiar de método si el intento pendiente era de otro método (ej. Bre-B a PSE)', async () => {
+    const pagoPendiente: Pago = { id: 'p-1', servicioId: SERVICIO.id, monto: 45000, estado: 'pendiente', metodoPago: 'breb', transaccionId: '1' };
+    const { servicio, megapagos, repo } = crear(pagoPendiente);
+    vi.mocked(repo.listarIntentosPendientes).mockResolvedValue([
+      {
+        id: 'int-breb',
+        pagoId: 'p-1',
+        servicioId: SERVICIO.id,
+        metodoPago: 'breb',
+        idRequest: null,
+        transaccionId: 'tx-breb',
+        estado: 'pendiente',
+        creadoAt: new Date().toISOString(),
+        expiraEn: new Date(Date.now() + 10 * 60 * 1000).toISOString(),
+        payloadRespuesta: { key: '@k', base64Qr: 'qr' },
+      },
+    ]);
+
+    const res = await servicio.iniciar(SERVICIO, PSE);
+    expect(res.metodo).toBe('pse');
+    expect(res.transactionId).toBe('17288');
+    expect(megapagos.crearTransaccionPSE).toHaveBeenCalledTimes(1);
   });
 
   it('un pago reembolsado no se vuelve a cobrar (409)', async () => {

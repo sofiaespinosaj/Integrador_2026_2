@@ -1,6 +1,7 @@
 // Los mismos 4 estados de los CHECK de servicios.estado_pago, pagos.estado y pagos_intentos.estado.
 export const CODIGOS_ESTADO_PAGO = ['pendiente', 'pagado', 'fallido', 'reembolsado'] as const;
 export type EstadoPago = (typeof CODIGOS_ESTADO_PAGO)[number];
+export type ResultadoSincronizacion = EstadoPago | 'alerta_doble_cobro';
 export type MetodoPagoPasarela = 'pse' | 'breb';
 
 // Pago de concepto «servicio» (uno por servicio). transaccionId es el del último intento o, si se pagó, el aprobado.
@@ -74,7 +75,7 @@ export abstract class PagosRepositorio {
     intentoId: string,
     estado: EstadoPago,
     payload: Record<string, unknown>,
-  ): Promise<EstadoPago>;
+  ): Promise<ResultadoSincronizacion>;
 }
 
 // El admin ve y paga cualquier servicio; el cliente, solo los suyos (sin dueño conocido: nadie más que el admin).

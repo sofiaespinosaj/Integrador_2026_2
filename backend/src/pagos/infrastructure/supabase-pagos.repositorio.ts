@@ -11,6 +11,7 @@ import {
   type MetodoPagoPasarela,
   type Pago,
   type ServicioParaPago,
+  type ResultadoSincronizacion,
 } from '../domain/pago.js';
 
 // Error propio de registrar_intento_pago_hu21: el pago ya estaba pagado o reembolsado.
@@ -195,14 +196,14 @@ export class SupabasePagosRepositorio implements PagosRepositorio {
     intentoId: string,
     estado: EstadoPago,
     payload: Record<string, unknown>,
-  ): Promise<EstadoPago> {
+  ): Promise<ResultadoSincronizacion> {
     const { data, error } = await this.admin.rpc('sincronizar_intento_pago_hu21', {
       p_intento_id: intentoId,
       p_estado: estado,
       p_payload: payload,
     });
     if (error) this.fallar('sincronizar el intento de pago', error.message);
-    return data as EstadoPago;
+    return data as ResultadoSincronizacion;
   }
 
   // El detalle queda en el log; hacia arriba sale un mensaje sin datos internos.

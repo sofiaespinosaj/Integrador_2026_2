@@ -1,5 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { PagosRepositorio, type EstadoPago, type IntentoPago, type Pago } from '../domain/pago.js';
+import { PagosRepositorio, type IntentoPago, type Pago } from '../domain/pago.js';
 import { MegapagosClient } from '../infrastructure/megapagos.client.js';
 
 // Un intento que sigue pendiente después de esto se da por vencido (PSE y Bre-B expiran mucho antes).
@@ -28,7 +28,7 @@ export class SincronizarPagoService {
         };
         if (consulta.estado !== 'pendiente') {
           const estadoPago = await this.pagosRepositorio.sincronizarIntento(intento.id, consulta.estado, verificacion);
-          if (estadoPago === ('alerta_doble_cobro' as EstadoPago)) {
+          if (estadoPago === 'alerta_doble_cobro') {
             this.logger.error(
               `[ALERTA DOBLE COBRO] Intento ${intento.id} (tx: ${intento.transaccionId}) confirmado como PAGADO ` +
                 `pero el pago ${intento.pagoId} ya fue pagado previamente con otra transacción. ` +

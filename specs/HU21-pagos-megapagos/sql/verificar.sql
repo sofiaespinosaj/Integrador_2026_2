@@ -62,7 +62,23 @@ begin
     raise exception 'permitió un intento nuevo sobre un pago ya pagado';
   exception when sqlstate 'ES409' then null;
   end;
-  raise notice 'OK flujo de pago';
+
+  -- 2.1 Alerta de doble cobro: intento concurrente pagado cuando el pago principal ya estaba pagado
+  insert into public.pagos_intentos (pago_id, monto, metodo_pago, referencia, idempotency_key, transaccion_id, estado)
+  values (
+    (select id from public.pagos where servicio_id = v_servicio and concepto = 'servicio'),
+    1000, 'breb', 'LAVA-PRUEBA', gen_random_uuid(), 'TX-PRUEBA-CONCURRENTE', 'pendiente'
+  ) returning id into v_intento;
+
+  v_estado := public.sincronizar_intento_pago_hu21(v_intento, 'pagado', '{"codigo":1}'::jsonb);
+  if v_estado <> 'alerta_doble_cobro' then
+    raise exception 'segundo intento pagado no retorno alerta_doble_cobro (retorno: %)', v_estado;
+  end if;
+  if not ((select payload_respuesta->>'alerta_doble_cobro' from public.pagos_intentos where id = v_intento) = 'true') then
+    raise exception 'el intento secundario no guardó la marca alerta_doble_cobro';
+  end if;
+
+  raise notice 'OK flujo de pago y alerta doble cobro';
 end $$;
 reset role;
 
