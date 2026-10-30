@@ -25,6 +25,7 @@ export interface ExtrasTarjeta {
 export interface ModeloTarjetaActiva {
   id: string;
   estadoTexto: string;
+  esPendientePago?: boolean;
   tipoLavado: string;
   vehiculo: string;
   fechaHora: string;
@@ -50,6 +51,7 @@ export function modeloTarjetaActiva(
   return {
     id: servicio.id,
     estadoTexto: datos.estado,
+    esPendientePago: datos.esPendientePago,
     tipoLavado: datos.tipoLavado,
     vehiculo: datos.vehiculo,
     fechaHora: datos.fechaHora,

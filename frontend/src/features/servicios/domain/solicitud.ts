@@ -54,6 +54,7 @@ export interface CrearServicioReq {
 export interface ServicioCreado {
   id: string;
   estado: string;
+  estadoPago?: 'pendiente' | 'pagado' | 'fallido' | 'reembolsado';
   tipoLavado: { id: string; nombre: string };
   precio: number;
   vehiculoId: string;

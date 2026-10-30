@@ -25,3 +25,25 @@ const ESTADOS_NO_ACTIVOS = ['servicio_finalizado', 'cancelado'];
 export function esEstadoActivo(estado: string): boolean {
   return !ESTADOS_NO_ACTIVOS.includes(estado);
 }
+
+export interface InfoEstadoVisual {
+  texto: string;
+  esPendientePago: boolean;
+}
+
+// HU21: mientras espera conductor («solicitado»), el estado que ve el cliente depende del pago: «Pendiente de pago»
+// (no se asigna conductor), «Pago no aprobado» o, ya pagado, «Servicio confirmado · Buscando conductor». Desde que hay
+// conductor manda el estado del servicio.
+export const TEXTO_PENDIENTE_PAGO = 'Pendiente de pago';
+export const TEXTO_PAGO_FALLIDO = 'Pago no aprobado';
+export const TEXTO_CONFIRMADO = 'Servicio confirmado · Buscando conductor';
+
+export function etiquetaEstadoServicio(estado: string, estadoPago?: string): InfoEstadoVisual {
+  if (estado === 'solicitado') {
+    if (estadoPago === 'pendiente') return { texto: TEXTO_PENDIENTE_PAGO, esPendientePago: true };
+    if (estadoPago === 'fallido') return { texto: TEXTO_PAGO_FALLIDO, esPendientePago: true };
+    if (estadoPago === 'pagado') return { texto: TEXTO_CONFIRMADO, esPendientePago: false };
+  }
+  return { texto: nombreEstado(estado), esPendientePago: false };
+}
+

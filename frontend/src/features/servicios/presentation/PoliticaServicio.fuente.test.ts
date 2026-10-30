@@ -36,10 +36,11 @@ describe('PoliticaServicio (código del componente)', () => {
     expect(codigo).not.toMatch(/Mercado Pago|reporte de estado inicial|tarifa de desplazamiento/i);
   });
 
-  it('la pantalla del resumen la usa y el botón dice «Solicitar servicio» (cuando se integre)', () => {
+  // HU21: el botón del resumen pasó de «Solicitar servicio» a «Pagar y Agendar (precio)».
+  it('la pantalla del resumen la usa y el botón dice «Pagar y Agendar»', () => {
     const resumen = leer('../../../app/solicitar/resumen.tsx');
-    if (!resumen.includes('PoliticaServicio')) return; // se integra en la tarea siguiente
-    expect(resumen).toContain('Solicitar servicio');
+    expect(resumen).toContain('<PoliticaServicio politica={politica} />');
+    expect(resumen).toContain('Pagar y Agendar');
     expect(resumen).not.toContain('Confirmar solicitud');
   });
 });

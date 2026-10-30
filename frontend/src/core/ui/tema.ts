@@ -16,6 +16,16 @@ export const colores = {
   errorFondo: '#FDECEA',
   info: '#0D47A1',
   infoFondo: '#E3F2FD',
+  alerta: '#D97706',
+  alertaFondo: '#FEF3C7',
+  alertaBorde: '#F59E0B',
+  alertaTexto: '#B45309',
+  // HU21: estado del pago (aprobado / rechazado).
+  exito: '#059669',
+  exitoFondo: '#ECFDF5',
+  exitoBorde: '#A7F3D0',
+  exitoTexto: '#065F46',
+  errorBorde: '#FECACA',
 } as const;
 
 export const degradado = [colores.azulProfundo, colores.azul, '#29B6F6'] as const;

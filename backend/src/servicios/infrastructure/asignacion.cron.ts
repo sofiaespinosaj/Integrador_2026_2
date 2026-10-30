@@ -75,6 +75,7 @@ export class AsignacionCron {
           'precio, clientes(nombre, apellido), vehiculos(placa, marca, linea)',
       )
       .eq('estado', 'solicitado')
+      .eq('estado_pago', 'pagado')
       .gte('fecha_hora_recogida', lower.toISOString())
       .lte('fecha_hora_recogida', upper.toISOString()); // Se asegura de incluir servicios programados en los próximos 2h
 

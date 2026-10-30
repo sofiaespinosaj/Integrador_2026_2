@@ -130,7 +130,7 @@ export class TransicionServicioController {
   @HttpCode(HttpStatus.OK)
   @Roles('conductor', 'admin', 'cliente')
   @UseGuards(ThrottlerGuard)
-  @SkipThrottle({ login: true, registro: true, didit_session: true, simit_consultar: true, runt_consultar: true, chat_envio: true })
+  @SkipThrottle({ login: true, registro: true, didit_session: true, simit_consultar: true, runt_consultar: true, chat_envio: true, pagos_iniciar: true, pagos_consulta: true })
   @Throttle({ tracking_servicio: { ttl: 60_000, limit: 60 } })
   async listarEvidencias(
     @CurrentUser() user: AuthUser,

@@ -85,6 +85,7 @@ describe('SupabaseServiciosRepositorio', () => {
       expect(filaAServicio(FILA)).toEqual({
         id: FILA.id,
         estado: 'solicitado',
+        estadoPago: 'pendiente',
         clienteId: 'cli-1',
         tipoLavado: { id: 'tipo-1', nombre: 'Estándar' },
         precio: 45000,

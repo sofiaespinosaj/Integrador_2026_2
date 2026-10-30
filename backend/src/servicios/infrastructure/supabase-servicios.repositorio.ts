@@ -20,12 +20,12 @@ import {
 
 // Columnas que devuelve el INSERT y las lecturas (el INSERT devuelve el precio que dejó el trigger).
 const COLUMNAS_SERVICIO =
-  'id, estado, cliente_id, vehiculo_id, tipo_lavado_id, fecha_hora_recogida, direccion_recogida, ' +
+  'id, estado, estado_pago, cliente_id, vehiculo_id, tipo_lavado_id, fecha_hora_recogida, direccion_recogida, ' +
   'latitud_recogida, longitud_recogida, indicaciones_acceso, precio, created_at, tipos_lavado(nombre)';
 
 // Columnas de la lista y el detalle (HU06, ampliación): sin coordenadas ni conductor ni lavadero.
 const COLUMNAS_DETALLE =
-  'id, estado, cliente_id, vehiculo_id, tipo_lavado_id, fecha_hora_recogida, direccion_recogida, ' +
+  'id, estado, estado_pago, cliente_id, vehiculo_id, tipo_lavado_id, fecha_hora_recogida, direccion_recogida, ' +
   'indicaciones_acceso, precio, created_at, tipos_lavado(nombre), vehiculos(placa, marca, linea)';
 
 const POSTGRES_CLAVE_DUPLICADA = '23505';
@@ -35,6 +35,7 @@ const POSTGRES_EXCEPCION_DE_TRIGGER = 'P0001';
 interface FilaServicio {
   id: string;
   estado: string;
+  estado_pago?: string;
   cliente_id: string;
   vehiculo_id: string;
   tipo_lavado_id: string;
@@ -54,6 +55,7 @@ type RelacionUno<T> = T | T[] | null;
 export interface FilaDetalle {
   id: string;
   estado: string;
+  estado_pago?: string;
   cliente_id: string;
   vehiculo_id: string;
   tipo_lavado_id: string;
@@ -114,6 +116,7 @@ export function filaAServicio(fila: FilaServicio): ServicioGuardado {
   return {
     id: fila.id,
     estado: fila.estado,
+    estadoPago: (fila.estado_pago as 'pendiente' | 'pagado' | 'fallido' | 'reembolsado') || 'pendiente',
     clienteId: fila.cliente_id,
     tipoLavado: { id: fila.tipo_lavado_id, nombre: tipo?.nombre ?? '' },
     precio: Number(fila.precio),
@@ -136,6 +139,7 @@ export function filaADetalle(fila: FilaDetalle): ServicioDetalleGuardado {
   return {
     id: fila.id,
     estado: fila.estado,
+    estadoPago: (fila.estado_pago as 'pendiente' | 'pagado' | 'fallido' | 'reembolsado') || 'pendiente',
     clienteId: fila.cliente_id,
     tipoLavado: { id: fila.tipo_lavado_id, nombre: tipo?.nombre ?? '' },
     precio: Number(fila.precio),

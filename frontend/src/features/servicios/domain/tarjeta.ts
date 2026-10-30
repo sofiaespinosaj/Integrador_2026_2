@@ -1,6 +1,6 @@
 import { formatearCop } from './precio';
 import type { ServicioDetalle } from './detalle';
-import { nombreEstado } from './estados';
+import { etiquetaEstadoServicio } from './estados';
 import { formatearFechaHora } from './horario';
 
 // Colombia no tiene horario de verano: siempre UTC-5. Es un dato fijo de la zona, no el reloj del teléfono
@@ -24,15 +24,18 @@ export interface DatosTarjeta {
   vehiculo: string;
   fechaHora: string;
   direccion: string;
+  esPendientePago?: boolean;
 }
 
 export function datosTarjeta(servicio: ServicioDetalle): DatosTarjeta {
+  const visual = etiquetaEstadoServicio(servicio.estado, servicio.estadoPago);
   return {
-    estado: nombreEstado(servicio.estado),
+    estado: visual.texto,
     tipoLavado: servicio.tipoLavado.nombre,
     vehiculo: etiquetaVehiculoDeServicio(servicio.vehiculo),
     fechaHora: formatearFechaHora(servicio.fechaHoraRecogida, UTC_OFFSET_COLOMBIA_MINUTOS),
     direccion: servicio.direccion,
+    ...(visual.esPendientePago ? { esPendientePago: true } : {}),
   };
 }
 

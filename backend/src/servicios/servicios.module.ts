@@ -63,9 +63,11 @@ import { InspeccionesModule } from '../inspecciones/inspecciones.module.js';
 import { PrecondicionReporteComparativoValidado } from '../reportes-comparativo/infrastructure/precondicion-reporte-comparativo-validado.js';
 import { ReportesComparativoModule } from '../reportes-comparativo/reportes-comparativo.module.js';
 import { AdminDashboardModule } from '../admin-dashboard/admin-dashboard.module.js';
+import { PagosModule } from '../pagos/pagos.module.js';
+import { CrearServicioConPagoUseCase } from './application/crear-servicio-con-pago.use-case.js';
 
 @Module({
-  imports: [ConfigModule, VerificacionesModule, ReportesInicialModule, InspeccionesModule, ReportesComparativoModule, AdminDashboardModule],
+  imports: [ConfigModule, VerificacionesModule, ReportesInicialModule, InspeccionesModule, ReportesComparativoModule, AdminDashboardModule, PagosModule],
   controllers: [ServiciosController, CancelacionServicioController, TransicionServicioController, AdminTrazabilidadController, AsignacionController],
   providers: [
     {
@@ -76,6 +78,7 @@ import { AdminDashboardModule } from '../admin-dashboard/admin-dashboard.module.
     ListarVehiculosSeleccionablesUseCase,
     ObtenerReglasUseCase,
     CrearServicioUseCase,
+    CrearServicioConPagoUseCase,
     ListarServiciosUseCase,
     ObtenerServicioUseCase,
     ActualizarServicioUseCase,
@@ -125,5 +128,6 @@ import { AdminDashboardModule } from '../admin-dashboard/admin-dashboard.module.
     { provide: AsignacionBroadcastGateway, useClass: SupabaseAsignacionBroadcastGateway },
     AsignacionCron,
   ],
+  exports: [CrearServicioUseCase, CrearServicioConPagoUseCase],
 })
 export class ServiciosModule {}
