@@ -1,185 +1,130 @@
-# Diseño Técnico de Flujo n8n: Chatbot RAG y Asistente Virtual (HU38 / HU30)
+# Diseño Técnico de Flujo n8n: Chatbot y Asistente Virtual (HU38 / HU30)
 
-> **Documento de Arquitectura de Integración n8n**  
-> **Versión:** 1.0.0  
-> **Componente:** Orquestación IA conversacional, Memoria de Sesión, Recuperación Vectorial (RAG), Auditoría en Supabase y Escalamiento a PQRS.
-
----
+**Documento de Arquitectura de Integración n8n**
+* **Versión:** 1.1.0 (Actualizada para chat efímero)
+* **Componente:** Orquestación IA conversacional, Memoria Simple de Sesión, Consulta en vivo a Google Drive (Base de conocimiento) y Escalamiento a PQRS.
 
 ## 1. Diagrama de Arquitectura del Flujo
 
 ```mermaid
 flowchart LR
-    A[App Móvil FlashWash] -->|POST /webhook/chat-asistente| B[1. Webhook Trigger]
-    B --> C[4. AI Agent / LLM Chain]
+    A[App Móvil / Interfaz Pública] -->|POST /webhook/chat-asistente| B[1. Webhook Trigger]
+    B --> C[4. AI Agent]
     
     subgraph Sub-Nodos del AI Agent
-        D[2. Window Buffer Memory] -.->|session_id| C
-        E[3. Vector Store Supabase pgvector] -.->|Contexto RAG| C
-        F[OpenAI / Anthropic Model] -.->|Inferencia| C
+        D[2. Simple Memory] -.->|session_id| C
+        E[3. Google Drive Tool] -.->|Lectura de Documento MD| C
+        F[OpenAI / Gemini / Anthropic] -.->|Inferencia| C
     end
     
-    C -->|JSON estructurado| G[5. Supabase Node INSERT]
-    G --> H[6. Respond to Webhook]
+    C -->|Salida Texto Plano| G[5. Code Node Parser]
+    G -->|JSON estructurado| H[6. Respond to Webhook]
     H -->|"{ respuesta, requiere_humano }"| A
 ```
-
----
 
 ## 2. Especificación Detallada de los Nodos en n8n
 
 ### Nodo 1: Webhook Trigger (Entrada del Chat)
-- **Tipo de Nodo en n8n:** `n8n-nodes-base.webhook`
-- **Nombre sugerido:** `Webhook - Entrada App Chat`
-- **Método HTTP:** `POST`
-- **Path:** `chat-asistente`
-- **Authentication:** `Header Auth` (validación de token Bearer/API Key entre la App Móvil/BFF y n8n).
-- **Response Mode:** `Using 'Respond to Webhook' Node` (permite responder asíncronamente al final de la cadena de procesamiento).
-- **Esquema de Payload esperado (`body`):**
+* **Tipo de Nodo en n8n:** `n8n-nodes-base.webhook`
+* **Nombre:** Webhook
+* **Método HTTP:** POST
+* **Path:** `chat-asistente`
+* **Response Mode:** Using 'Respond to Webhook' Node (Espera a que termine el flujo para contestar).
+* **Esquema de Payload esperado (body):**
+  
   ```json
   {
-    "usuario_id": "4b6e8284-55cf-4df5-8c76-353d2dcf3519",
-    "session_id": "sess_user_4b6e8284_20261028",
+    "usuario_id": "anonimo_o_uuid",
+    "session_id": "uuid-generado-localmente",
     "mensaje_usuario": "¿Cuánto cuesta lavar una camioneta en Manizales?"
   }
   ```
+  *(Nota: El chat es accesible incluso antes del login. Si no hay sesión, la app móvil genera un `session_id` temporal para mantener el contexto de la conversación mientras la app esté abierta).*
 
----
+### Nodo 2: Simple Memory (Memoria Conversacional Efímera)
+* **Tipo de Nodo en n8n:** Simple Memory (LangChain)
+* **Conexión en n8n:** Conectado al pin **Memory** del nodo AI Agent.
+* **Parámetros de Configuración:**
+  * **Session ID:** `={{ String($('Webhook').item.json.body.session_id) }}` (Se fuerza la conversión a String para evitar errores del nodo).
+  * **Context Window Length:** 6 (mantiene los últimos 6 turnos de conversación en la memoria RAM de n8n).
 
-### Nodo 2: Window Buffer Memory (Memoria Conversacional)
-- **Tipo de Nodo en n8n:** `@n8n/n8n-nodes-langchain.memoryBufferWindow`
-- **Nombre sugerido:** `Window Buffer Memory`
-- **Conexión en n8n:** Conectado al pin `Memory` del nodo `AI Agent`.
-- **Parámetros de Configuración:**
-  - **Session Key:** `={{ $json.body.session_id }}` (vinculado al identificador de sesión enviado por la app).
-  - **Context Window Length:** `6` (mantiene los últimos 6 turnos de conversación: 3 del usuario y 3 del bot para balancear relevancia y consumo de tokens).
-  - **Input Key:** `chat_input`
-  - **Output Key:** `chat_output`
+### Nodo 3: Base de Conocimiento (Herramienta Google Drive)
+* **Tipo de Nodo en n8n:** Google Drive (Conectado como Tool).
+* **Nombre:** Download file in Google Drive
+* **Conexión en n8n:** Conectado al pin **Tool** del agente.
+* **Configuración:**
+  * **Resource:** File
+  * **Operation:** Download
+  * **File:** `chatbot-base-conocimiento.md`
+  * **Tool Description:** Utiliza esta herramienta para consultar y descargar la base de conocimiento oficial sobre cobertura, tarifas, formas de pedir servicio, proceso de inicio de sesión y políticas de PQRS.
 
----
+### Nodo 4: Agente IA (AI Agent)
+* **Tipo de Nodo en n8n:** `@n8n/n8n-nodes-langchain.agent`
+* **Conexión:** Recibe el input del Webhook, usa el modelo de Chat, la Simple Memory y la Herramienta de Google Drive.
+* **Prompt (System Message):**
 
-### Nodo 3: Vector Store - Recuperador RAG (Supabase / pgvector)
-- **Tipo de Nodo en n8n:** `@n8n/n8n-nodes-langchain.vectorStoreSupabase` (o Tool de Recuperación Vectorial `Vector Store Tool`).
-- **Nombre sugerido:** `Supabase pgvector Knowledge Base`
-- **Conexión en n8n:** Conectado al pin `Tool` o `Vector Store` del agente.
-- **Configuración de Conexión:**
-  - **Credential:** `Supabase API Credential` (URL del proyecto y Service Role Key / Anon Key).
-  - **Table Name:** `documentos_vector_rag`
-  - **Query Name / RPC:** `match_documents`
-  - **Top K (Resultados a recuperar):** `4` fragmentos más relevantes.
-  - **Score Threshold (Umbral de similitud de coseno):** `0.72`
-- **Embeddings Sub-Node:**
-  - `@n8n/n8n-nodes-langchain.embeddingsOpenAI`
-  - Modelo: `text-embedding-3-small` (o `text-embedding-3-large`).
-- **Contenido Indexado:** Chunks del archivo [`docs/chatbot-base-conocimiento.md`](file:///c:/Carpeta/Universidad/proyectointegrador/Integrador_2026_2/docs/chatbot-base-conocimiento.md).
+  ```text
+  Eres el Asistente Virtual Oficial de FlashWash, la plataforma tecnológica de lavado de vehículos.
+  Tu objetivo es resolver dudas frecuentes de los usuarios con un tono cordial, empático, profesional y conciso.
 
----
+  REGLAS DE SEGURIDAD Y NEGOCIO OBLIGATORIAS:
+  1. BASE DE CONOCIMIENTO: Responde basándote en el archivo descargado de Google Drive. Si la información no existe, no la inventes.
+  2. REGLA DE PRECIOS Y NAVEGACIÓN: Nunca digas simplemente "ve a la aplicación para ver los precios". Si un usuario pregunta por costos, tarifas o cómo iniciar sesión, DEBES entregarle siempre el paso a paso numerado de cómo encontrar esa información dentro de la interfaz de la app FlashWash, basándote en la base de conocimiento.
+  3. DETECCIÓN DE ESCALAMIENTO HUMANO (requiere_humano):
+     Establece "requiere_humano": true si:
+     a) El usuario manifiesta enojo o insatisfacción.
+     b) Solicita hablar con un humano.
+     c) Reporta un daño o problema grave.
+     d) La duda no pudo ser resuelta.
+     En cualquier otro caso, establece "requiere_humano": false.
+  4. EXPLICACIÓN DE PQRS: Siempre que "requiere_humano" sea true, explica que puede radicar su caso en "Perfil > PQRS y Soporte".
 
-### Nodo 4: Agente IA (Advanced AI / LLM)
-- **Tipo de Nodo en n8n:** `@n8n/n8n-nodes-langchain.agent` (o `Chain LLM with Output Parser`).
-- **Nombre sugerido:** `Agente IA Soporte FlashWash`
-- **Modelo LLM conectado:** `@n8n/n8n-nodes-langchain.lmChatOpenAI` (ej. `gpt-4o-mini` o `gpt-4o`) con `temperature: 0.1` (baja temperatura para evitar alucinaciones).
-- **Prompt (User Message):** `={{ $('Webhook - Entrada App Chat').item.json.body.mensaje_usuario }}`
-
-#### System Prompt Estricto del Agente
-
-```text
-Eres el Asistente Virtual Oficial de FlashWash, la plataforma tecnológica de lavado de vehículos que conecta usuarios con lavaderos aliados y conductores valet en Colombia.
-
-Tu objetivo es resolver dudas frecuentes de los usuarios con un tono cordial, empático, profesional y conciso.
-
-REGLAS DE SEGURIDAD Y NEGOCIO OBLIGATORIAS (CERO ALUCINACIÓN):
-1. BASE DE CONOCIMIENTO EXCLUSIVA: Responde ÚNICAMENTE basándote en los fragmentos de contexto provistos por la herramienta RAG. Si la información solicitada no existe o es insuficiente en el contexto recuperado, NO inventes, NO supongas y activa la transferencia a soporte humano.
-2. CERO ACCESO A DATOS TRANSACCIONALES:
-   - NO tienes acceso a bases de datos en vivo de tarifas, órdenes activas ni disponibilidad de cupos.
-   - PRECIOS Y TARIFAS: Si te preguntan por precios, aclara firmemente que los valores varían según el lavadero aliado, la categoría del vehículo y el tipo de lavado contratado. Nunca des valores fijos o inventados; indica que pueden cotizar con exactitud dentro de la app explorando el catálogo del lavadero.
-   - ESTADO DEL SERVICIO: Si preguntan por el estado de su vehículo o lavado, indícales que ingresen al módulo "Mis Servicios" en la barra inferior de la app, donde verán la línea de tiempo en vivo, fotos de inspección y GPS del conductor.
-3. COBERTURA LIMITADA: La cobertura autorizada se limita EXCLUSIVAMENTE a los municipios de Manizales y Villamaría (Caldas, Colombia). Si preguntan por otra ciudad, aclara que por ahora solo operamos en esa área.
-4. DETECCIÓN DE ESCALAMIENTO HUMANO (requiere_humano):
-   Debes evaluar si la situación amerita atención por parte del equipo administrativo (vía PQRS - HU30). Establece "requiere_humano": true en cualquiera de los siguientes casos:
-   a) El usuario manifiesta enojo, frustración o insatisfacción explícita.
-   b) El usuario solicita hablar con una persona, operador, asesor o agente humano.
-   c) El usuario reporta un daño, rayón, pérdida de objetos, cobro indebido o incumplimiento grave en su vehículo.
-   d) La duda o problema del usuario NO pudo ser resuelta con la base de conocimiento RAG.
-   En cualquier otro caso de consulta informativa resuelta con éxito, establece "requiere_humano": false.
-5. EXPLICACIÓN DE PQRS: Siempre que "requiere_humano" sea true, explica brevemente en tu respuesta que puede formalizar su requerimiento en la app ingresando a "Menú > Soporte y Ayuda > Radicar PQRS" para obtener un número de radicado oficial.
-
-FORMATO DE SALIDA OBLIGATORIO:
-Debes responder EXCLUSIVAMENTE con un objeto JSON válido, sin bloques de código markdown tipo ```json, sin texto introductorio ni despedidas fuera del JSON:
-{
-  "respuesta": "Texto redactado para el usuario con lenguaje claro y emojis moderados si aplica",
-  "requiere_humano": true | false
-}
-```
-
----
-
-### Nodo 5: Base de Datos - Auditoría y Supervisión (Supabase / Postgres)
-- **Tipo de Nodo en n8n:** `n8n-nodes-base.supabase` (o `Postgres Node`).
-- **Nombre sugerido:** `Registrar Auditoria en Supabase`
-- **Operación:** `Database > Row > Create (INSERT)`
-- **Tabla Destino:** `mensajes_chatbot`
-- **Propósito:** Cumplir con la HU26 / HU38, garantizando que el administrador pueda supervisar en el Dashboard Web las conversaciones y detectar alertas de insatisfacción.
-- **Campos a Insertar:**
-  ```json
+  FORMATO DE SALIDA OBLIGATORIO (SOLO JSON VÁLIDO):
   {
-    "usuario_id": "={{ $('Webhook - Entrada App Chat').item.json.body.usuario_id }}",
-    "session_id": "={{ $('Webhook - Entrada App Chat').item.json.body.session_id }}",
-    "mensaje_usuario": "={{ $('Webhook - Entrada App Chat').item.json.body.mensaje_usuario }}",
-    "respuesta_ia": "={{ $json.respuesta }}",
-    "requiere_humano": "={{ $json.requiere_humano }}",
-    "created_at": "={{ $now.toISO() }}"
+    "respuesta": "Texto redactado para el usuario con lenguaje claro y emojis moderados",
+    "requiere_humano": true | false
   }
   ```
 
----
+### Nodo 5: Code Node (Parseador y Limpiador JSON)
+* **Tipo de Nodo en n8n:** Code (JavaScript)
+* **Propósito:** Recibe la salida en texto del Agente IA, limpia cualquier marca de formato Markdown (como ```json ```) y lo convierte en un objeto estructurado utilizable por los siguientes nodos.
+* **Código:**
+
+  ```javascript
+  const rawText = $input.first().json.output;
+  const cleanJson = rawText.replace(/```json|```/g, '').trim();
+  return JSON.parse(cleanJson);
+  ```
 
 ### Nodo 6: Respond to Webhook (Respuesta al Frontend)
-- **Tipo de Nodo en n8n:** `n8n-nodes-base.respondToWebhook`
-- **Nombre sugerido:** `Responder a App Movil`
-- **Response Code:** `200`
-- **Response Headers:** `Content-Type: application/json`
-- **Response Body:**
+* **Tipo de Nodo en n8n:** `n8n-nodes-base.respondToWebhook`
+* **Nombre:** Respond to Webhook
+* **Respond With:** JSON
+* **Response Body:** Mapea directamente los valores limpios entregados por el nodo de código.
+
   ```json
   {
     "ok": true,
-    "session_id": "={{ $('Webhook - Entrada App Chat').item.json.body.session_id }}",
-    "respuesta": "={{ $('Agente IA Soporte FlashWash').item.json.respuesta }}",
-    "requiere_humano": "={{ $('Agente IA Soporte FlashWash').item.json.requiere_humano }}"
+    "respuesta": "={{ $('Code').item.json.respuesta }}",
+    "requiere_humano": "={{ $('Code').item.json.requiere_humano }}"
   }
   ```
 
----
+## 3. Arquitectura de Almacenamiento (Chat Efímero)
 
-## 3. Esquema SQL para la Tabla de Auditoría en Supabase
-
-Para soportar la persistencia de los registros del Nodo 5, se define la siguiente migración en Supabase:
-
-```sql
--- Tabla para registrar historial y supervisión del Chatbot (HU38 / HU26)
-CREATE TABLE IF NOT EXISTS public.mensajes_chatbot (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    usuario_id UUID REFERENCES auth.users(id) ON DELETE SET NULL,
-    session_id VARCHAR(100) NOT NULL,
-    mensaje_usuario TEXT NOT NULL,
-    respuesta_ia TEXT NOT NULL,
-    requiere_humano BOOLEAN DEFAULT FALSE,
-    created_at TIMESTAMPTZ DEFAULT NOW()
-);
-
--- Índices para optimizar consultas en el panel de administración
-CREATE INDEX IF NOT EXISTS idx_mensajes_chatbot_usuario ON public.mensajes_chatbot(usuario_id);
-CREATE INDEX IF NOT EXISTS idx_mensajes_chatbot_session ON public.mensajes_chatbot(session_id);
-CREATE INDEX IF NOT EXISTS idx_mensajes_chatbot_requiere_humano ON public.mensajes_chatbot(requiere_humano);
-```
-
----
+**Eliminación de la Base de Datos:**
+Por decisión de arquitectura y privacidad, no se guardará ningún registro de las conversaciones en bases de datos (Supabase).
+* El chat funciona de manera 100% efímera.
+* La memoria de contexto a corto plazo se mantiene viva únicamente en el nodo Simple Memory de n8n gracias al `session_id` temporal que envía la aplicación.
+* Una vez el usuario cierra la aplicación o recarga la sesión, el historial del chat se descarta automáticamente.
 
 ## 4. Comportamiento en la App Móvil (Frontend Handling)
 
-Al recibir la respuesta de n8n:
-1. La app renderiza la burbuja con el contenido de `respuesta`.
-2. Si `requiere_humano === true`:
-   - Se muestra debajo de la burbuja un botón destacado:  
-     **`[ 📝 Radicar PQRS Oficial ]`**
-   - Al pulsar el botón, la app redirige inmediatamente a la pantalla `app/pqrs/nueva.tsx` (HU30), pre-cargando opcionalmente el asunto como *"Solicitud escalada desde Asistente Virtual"*.
+Al abrir la aplicación (incluso en la pantalla pública de Login/Registro):
+1. La app genera un `session_id` temporal (UUID) y lo guarda en el estado local.
+2. Al enviar un mensaje, se hace la petición al webhook de n8n.
+3. La app renderiza la burbuja de chat con el contenido extraído de la variable `respuesta`.
+4. Si `requiere_humano === true`:
+   * Si el usuario está autenticado, muestra un botón: **[ 📝 Radicar PQRS Oficial ]** que redirige a `app/pqrs/nueva.tsx`.
+   * Si el usuario no está autenticado (pantalla de login), muestra un aviso indicando que debe iniciar sesión para poder radicar una PQRS formal en su perfil.

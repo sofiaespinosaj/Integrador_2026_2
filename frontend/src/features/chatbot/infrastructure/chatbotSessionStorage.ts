@@ -2,9 +2,9 @@ import * as Crypto from 'expo-crypto';
 import * as SecureStore from 'expo-secure-store';
 import { Platform } from 'react-native';
 
-const CHATBOT_SESSION_KEY = 'fw.chatbot.sessionId';
+export const CHATBOT_SESSION_KEY = 'fw.chatbot.sessionId';
 
-function generarUuid(): string {
+export function generarUuid(): string {
   if (typeof Crypto.randomUUID === 'function') {
     return Crypto.randomUUID();
   }
@@ -50,15 +50,6 @@ export const chatbotSessionStorage = {
     const existente = await leerStorage(CHATBOT_SESSION_KEY);
     if (existente) return existente;
 
-    const nuevoId = generarUuid();
-    await escribirStorage(CHATBOT_SESSION_KEY, nuevoId);
-    return nuevoId;
-  },
-
-  /**
-   * Permite reiniciar el contexto de conversación generando un nuevo UUID.
-   */
-  async reiniciarSessionId(): Promise<string> {
     const nuevoId = generarUuid();
     await escribirStorage(CHATBOT_SESSION_KEY, nuevoId);
     return nuevoId;

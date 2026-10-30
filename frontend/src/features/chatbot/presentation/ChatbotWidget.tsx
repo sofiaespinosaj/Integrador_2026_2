@@ -17,24 +17,17 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colores, degradado, radio, tipografia } from '@/core/ui/tema';
 import { useAuth } from '@/features/auth/application/AuthContext';
-import { chatbotApi } from '../infrastructure/chatbotApi';
+import {
+  construirMensajeErrorChatbot,
+  construirMensajesRespuestaChatbot,
+  esVisibleChatbotParaUsuario,
+  MENSAJE_BIENVENIDA,
+  puedeEnviarMensajeChatbot,
+  resolverAccionPqrsChatbot,
+  type MensajeChatUI,
+} from '../domain/conversacionChatbot';
+import { chatbotApi, MAX_LONGITUD_MENSAJE_CHATBOT } from '../infrastructure/chatbotApi';
 import { chatbotSessionStorage } from '../infrastructure/chatbotSessionStorage';
-
-export interface MensajeChatUI {
-  id: string;
-  emisor: 'usuario' | 'asistente' | 'sistema';
-  texto: string;
-  mostrarBotonPqrs?: boolean;
-  creadoAt: string;
-}
-
-const MENSAJE_BIENVENIDA: MensajeChatUI = {
-  id: 'msg-bienvenida',
-  emisor: 'asistente',
-  texto:
-    '¡Hola! Soy el asistente virtual de FlashWash. ¿Tienes dudas sobre cómo iniciar sesión, registrarte o solicitar un lavado en Manizales y Villamaría?',
-  creadoAt: new Date().toISOString(),
-};
 
 export function ChatbotWidget() {
   const insets = useSafeAreaInsets();
@@ -48,32 +41,46 @@ export function ChatbotWidget() {
   const [avisoPqrsSinSesion, setAvisoPqrsSinSesion] = useState(false);
 
   const flatListRef = useRef<FlatList<MensajeChatUI>>(null);
+  const contadorIdRef = useRef(0);
+  const scrollTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  // Asegura que el UUID anónimo (session_id) exista desde que se monta el widget
+  const siguienteId = (prefijo: string): string => {
+    contadorIdRef.current += 1;
+    return `${prefijo}-${contadorIdRef.current}`;
+  };
+
+  // Asegura que el UUID anónimo (session_id) exista desde que se monta el widget y limpia timers al desmontar
   useEffect(() => {
     void chatbotSessionStorage.obtenerOCrearSessionId();
+    return () => {
+      if (scrollTimeoutRef.current) {
+        clearTimeout(scrollTimeoutRef.current);
+      }
+    };
   }, []);
 
   // Cuando el usuario tiene sesión activa, el asistente solo debe mostrarse para el rol 'cliente'
-  if (estado === 'conSesion' && user?.role !== 'cliente') {
+  if (!esVisibleChatbotParaUsuario(estado, user?.role)) {
     return null;
   }
 
   const desplazarAlFinal = () => {
-    setTimeout(() => {
+    if (scrollTimeoutRef.current) {
+      clearTimeout(scrollTimeoutRef.current);
+    }
+    scrollTimeoutRef.current = setTimeout(() => {
       flatListRef.current?.scrollToEnd({ animated: true });
     }, 100);
   };
 
   const enviar = async () => {
+    if (!puedeEnviarMensajeChatbot(texto, enviando)) return;
     const limpio = texto.trim();
-    if (!limpio || enviando) return;
 
     const mensajeUsuario: MensajeChatUI = {
-      id: `usr-${Date.now()}`,
+      id: siguienteId('usr'),
       emisor: 'usuario',
       texto: limpio,
-      creadoAt: new Date().toISOString(),
     };
 
     setTexto('');
@@ -83,44 +90,12 @@ export function ChatbotWidget() {
     desplazarAlFinal();
 
     try {
-      const res = await chatbotApi.enviarMensaje(limpio, user?.id);
-
-      const nuevosMensajes: MensajeChatUI[] = [
-        {
-          id: `bot-${Date.now()}`,
-          emisor: 'asistente',
-          texto: res.respuesta,
-          creadoAt: new Date().toISOString(),
-        },
-      ];
-
-      if (res.requiere_humano) {
-        nuevosMensajes.push({
-          id: `sys-${Date.now() + 1}`,
-          emisor: 'sistema',
-          texto:
-            'Tu consulta requiere atención personalizada de nuestro equipo humano. Puedes radicar una solicitud oficial en el módulo de PQRS.',
-          mostrarBotonPqrs: true,
-          creadoAt: new Date().toISOString(),
-        });
-      }
-
+      const res = await chatbotApi.enviarMensaje(limpio, user?.id ?? null);
+      const nuevosMensajes = construirMensajesRespuestaChatbot(res, siguienteId);
       setMensajes((prev) => [...prev, ...nuevosMensajes]);
     } catch (error) {
-      const detalle =
-        error instanceof Error && error.message
-          ? error.message
-          : 'No pudimos conectar con el asistente en este momento. Intenta de nuevo en unos segundos.';
-
-      setMensajes((prev) => [
-        ...prev,
-        {
-          id: `err-${Date.now()}`,
-          emisor: 'sistema',
-          texto: detalle,
-          creadoAt: new Date().toISOString(),
-        },
-      ]);
+      const mensajeError = construirMensajeErrorChatbot(error, siguienteId);
+      setMensajes((prev) => [...prev, mensajeError]);
     } finally {
       setEnviando(false);
       desplazarAlFinal();
@@ -128,11 +103,12 @@ export function ChatbotWidget() {
   };
 
   const irAPqrs = () => {
-    if (estado === 'conSesion') {
+    const accion = resolverAccionPqrsChatbot(estado);
+    if (accion.rutaDestino) {
       setAbierto(false);
-      router.push('/pqrs/nueva' as Href);
+      router.push(accion.rutaDestino as Href);
     } else {
-      setAvisoPqrsSinSesion(true);
+      setAvisoPqrsSinSesion(accion.mostrarAvisoSinSesion);
       desplazarAlFinal();
     }
   };
@@ -174,7 +150,7 @@ export function ChatbotWidget() {
                   <MaterialCommunityIcons name="information-outline" size={16} color={colores.info} />
                   <Text style={styles.textoAvisoLoginPqrs}>
                     Para radicar una PQRS asociada a tu cuenta, primero inicia sesión y luego entra a{' '}
-                    <Text style={styles.negrita}>Perfil &gt; Soporte y Ayuda (PQRS)</Text>.
+                    <Text style={styles.negrita}>Perfil &gt; PQRS y Soporte</Text>.
                   </Text>
                 </View>
               ) : null}
@@ -264,7 +240,7 @@ export function ChatbotWidget() {
                     <ActivityIndicator size="small" color={colores.azul} />
                     <Text style={styles.textoEscribiendo}>El asistente está escribiendo...</Text>
                   </View>
-                ) : null
+                ) : undefined
               }
             />
 
@@ -273,19 +249,19 @@ export function ChatbotWidget() {
               <TextInput
                 style={styles.input}
                 placeholder="Escribe tu pregunta aquí..."
-                placeholderTextColor="#9AA8B8"
+                placeholderTextColor={colores.textoSuave}
                 value={texto}
                 onChangeText={setTexto}
                 multiline
-                maxLength={500}
+                maxLength={MAX_LONGITUD_MENSAJE_CHATBOT}
                 editable={!enviando}
                 returnKeyType="send"
                 onSubmitEditing={() => void enviar()}
               />
               <Pressable
-                style={[styles.botonEnviar, (!texto.trim() || enviando) && styles.botonEnviarDeshabilitado]}
+                style={[styles.botonEnviar, !puedeEnviarMensajeChatbot(texto, enviando) && styles.botonEnviarDeshabilitado]}
                 onPress={() => void enviar()}
-                disabled={!texto.trim() || enviando}
+                disabled={!puedeEnviarMensajeChatbot(texto, enviando)}
                 accessibilityRole="button"
                 accessibilityLabel="Enviar mensaje"
               >
@@ -357,7 +333,6 @@ const styles = StyleSheet.create({
   },
   encabezadoTitulo: {
     ...tipografia.cuerpoFuerte,
-    fontSize: 17,
     color: colores.blanco,
   },
   encabezadoSubtitulo: {
@@ -514,6 +489,7 @@ const styles = StyleSheet.create({
     borderTopColor: colores.borde,
   },
   input: {
+    ...tipografia.cuerpo,
     flex: 1,
     minHeight: 44,
     maxHeight: 110,
@@ -523,7 +499,6 @@ const styles = StyleSheet.create({
     borderRadius: radio.campo,
     paddingHorizontal: 14,
     paddingVertical: 10,
-    fontSize: 15,
     color: colores.texto,
   },
   botonEnviar: {
@@ -535,7 +510,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   botonEnviarDeshabilitado: {
-    backgroundColor: '#9AA8B8',
+    backgroundColor: colores.textoSuave,
+    opacity: 0.45,
   },
 });
 

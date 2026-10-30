@@ -123,7 +123,7 @@ const styles = StyleSheet.create({
   separador: { flexDirection: 'row', alignItems: 'center', gap: 12, marginVertical: 18 },
   linea: { flex: 1, height: 1, backgroundColor: colores.borde },
   separadorTexto: { fontSize: 14, color: colores.textoSuave },
-  pie: { flexDirection: 'row', justifyContent: 'center', marginTop: 20 },
+  pie: { flexDirection: 'row', justifyContent: 'center', marginTop: 20, marginBottom: 64 },
   pieTexto: { fontSize: 14, color: colores.textoSuave },
   enlace: { fontSize: 14, color: colores.azul, fontWeight: '700' },
 });

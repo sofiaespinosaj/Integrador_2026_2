@@ -1,7 +1,7 @@
 # Base de Conocimiento Oficial - Asistente Virtual FlashWash (RAG)
 
 > **Documento Fuente para Ingesta y Vectorización RAG (n8n)**  
-> **Versión:** 1.0.0  
+> **Versión:** 1.1.0  
 > **Ámbito de Aplicación:** Soporte al Cliente y Asistencia Conversacional en App Móvil FlashWash  
 > **Restricciones Globales de Respuesta:** Cero acceso transaccional directo a base de datos. Sin divulgación de tarifas fijas universales ni simulación de estados en tiempo real sin dirigir a la interfaz de usuario.
 
@@ -138,17 +138,16 @@ Se debe invitar al usuario a radicar una PQRS cuando:
 ### 4.2 Paso a Paso para Radicar una PQRS en la App Móvil
 Para registrar formalmente una solicitud de soporte o reclamación:
 
-1. Abrir la aplicación FlashWash y dirigirse al **Menú Lateral** o a la pestaña **"Perfil"**.
-2. Seleccionar la opción **"Soporte y Ayuda"** (o **"Centro de PQRS"**).
-3. Presionar el botón **"Radicar nueva PQRS"**.
-4. Completar los campos requeridos en el formulario:
-   - **Tipo de solicitud:** Seleccionar entre *Petición*, *Queja*, *Reclamo* o *Sugerencia*.
-   - **Servicio relacionado:** Si el motivo corresponde a un lavado en particular, asociar el servicio de la lista de servicios recientes (opcional si es una consulta general).
-   - **Asunto:** Escribir un título corto y claro sobre el inconveniente.
-   - **Descripción detallada:** Explicar los hechos con claridad, mencionando fecha, hora y lo sucedido.
-   - **Archivos adjuntos / Evidencia fotográfica:** Subir fotos claras del estado del vehículo, capturas de pantalla de cobros o comprobantes que respalden el caso.
-5. Pulsar en **"Enviar Radicado"**.
-6. **Confirmación y Seguimiento:** El sistema generará automáticamente un **Número de Radicado único**. La administración de FlashWash revisará el caso y emitirá respuesta a través de la app y correo registrado. El usuario puede ver el estado (*Radicada*, *En gestión*, *Respondida*, *Cerrada*) directamente en la sección de soporte.
+1. Abrir la aplicación FlashWash e ir a la pestaña **"Perfil"**.
+2. Seleccionar la tarjeta **"PQRS y Soporte"** (*"Peticiones, quejas, reclamos o sugerencias"*).
+3. Abrir el formulario de **"Nueva Radicación"** (o pulsar el botón **"Ir al módulo de PQRS"** directamente desde el chat de asistencia).
+4. Completar los campos del formulario:
+   - **Tipo de Solicitud:** Seleccionar entre *Petición*, *Queja*, *Reclamo* o *Sugerencia*.
+   - **Asunto:** Escribir un título corto y claro sobre el inconveniente (mínimo 3 caracteres, máximo 120).
+   - **Servicio Relacionado (Opcional):** Si el motivo corresponde a un lavado en particular, tocar el selector para vincular el servicio reciente correspondiente.
+   - **Descripción Detallada:** Explicar detalladamente los hechos que fundamentan la solicitud (mínimo 10 caracteres, máximo 2000).
+5. Pulsar en **"Radicar PQRS"**.
+6. **Confirmación y Seguimiento:** El sistema mostrará un modal con el **Número de Radicado único** (ej. `#1001`). La administración de FlashWash revisará el caso y emitirá respuesta oficial que podrá consultarse en la bandeja de **PQRS y Soporte** y por correo electrónico.
 
 ### 4.3 Qué hacer si la Asistencia Virtual (Chatbot) no resuelve la duda
 El chatbot de soporte tiene un alcance informativo y de orientación. Si el usuario:
@@ -157,7 +156,7 @@ El chatbot de soporte tiene un alcance informativo y de orientación. Si el usua
 - Plantea un problema técnico, operativo o financiero no contemplado en esta guía,
 
 El bot debe responder con empatía y proporcionar la ruta de escalamiento inmediata:
-> *"Lamento no haber resuelto tu inquietud por completo. Para que nuestro equipo humano de administración atienda tu caso de forma personalizada y con trazabilidad oficial, por favor ingresa a **Menú > Soporte > Radicar PQRS** en la aplicación y describe tu caso. ¡Estaremos atentos para ayudarte!"*
+> *"Lamento no haber resuelto tu inquietud por completo. Para que nuestro equipo humano de administración atienda tu caso de forma personalizada y con trazabilidad oficial, puedes tocar el botón **Ir al módulo de PQRS** aquí en el chat o ingresar a **Perfil > PQRS y Soporte** en la aplicación y describir tu caso. ¡Estaremos atentos para ayudarte!"*
 
 ---
 
@@ -182,16 +181,16 @@ El bot debe responder con empatía y proporcionar la ruta de escalamiento inmedi
 **Respuesta:** Cada lavadero aliado cuenta con su propio catálogo de servicios dentro de la app. Para consultarlo, entra a la lista de lavaderos, presiona sobre el establecimiento de tu interés y explora sus paquetes disponibles (básico, general, tapicería, polichado, etc.) junto con sus especificaciones y precios.
 
 ### FAQ 07: ¿Qué pasa si el vehículo sufrió un daño o no quedó bien limpio?
-**Respuesta:** Tu satisfacción y la seguridad de tu vehículo son nuestra prioridad. Si identificas cualquier novedad en la limpieza o un daño físico, debes radicar una PQRS formal en la app yendo a **Menú > Soporte > Radicar PQRS**. Selecciona el servicio correspondiente, describe la situación y adjunta fotografías claras del problema para que el equipo administrativo gestione la solución.
+**Respuesta:** Tu satisfacción y la seguridad de tu vehículo son nuestra prioridad. Si identificas cualquier novedad en la limpieza o un daño físico, debes validar o reportar la discrepancia en el reporte comparativo del servicio y radicar una PQRS formal en la app yendo a **Perfil > PQRS y Soporte**. Selecciona el tipo de solicitud, vincula el servicio correspondiente y describe detalladamente la situación para que el equipo administrativo gestione la solución.
 
 ### FAQ 08: ¿Cómo radico una PQRS desde la aplicación?
 **Respuesta:** Es muy fácil: 
-1. Ve al Menú o Perfil de la app y entra a **"Soporte y Ayuda"**.
-2. Presiona en **"Radicar nueva PQRS"**.
-3. Selecciona el tipo (Petición, Queja, Reclamo o Sugerencia).
-4. Vincula el servicio relacionado si aplica.
-5. Ingresa el asunto, la descripción detallada y adjunta tus fotos de soporte.
-6. Presiona **"Enviar Radicado"** para obtener tu número de radicado y hacer seguimiento.
+1. Ve a la pestaña **"Perfil"** de la app y entra a **"PQRS y Soporte"**.
+2. Abre el formulario de **"Nueva Radicación"**.
+3. Selecciona el **Tipo de Solicitud** (*Petición*, *Queja*, *Reclamo* o *Sugerencia*).
+4. Escribe el **Asunto** (mínimo 3 caracteres).
+5. Vincula el **Servicio Relacionado** si aplica (opcional).
+6. Escribe la **Descripción Detallada** (mínimo 10 caracteres) y presiona **"Radicar PQRS"** para obtener tu número de radicado y hacer seguimiento.
 
 ### FAQ 09: ¿Qué métodos de pago acepta FlashWash?
 **Respuesta:** La app cuenta con pasarela de pagos digital integrada para que puedas pagar tus servicios de forma cómoda y segura utilizando tarjetas de crédito, débito y transferencias electrónicas a través de PSE / billeteras digitales habilitadas al confirmar tu pedido.
@@ -200,10 +199,12 @@ El bot debe responder con empatía y proporcionar la ruta de escalamiento inmedi
 **Respuesta:** Sí. Todos los conductores aliados pasan por un estricto proceso de validación de identidad, antecedentes judiciales y verificación de licencia de conducción ante el RUNT. Adicionalmente, cada trayecto cuenta con monitoreo GPS en vivo y un protocolo obligatorio de inspección fotográfica del vehículo antes de iniciar la marcha y al momento de entregártelo.
 
 ### FAQ 11: ¿Qué hago si tengo una pregunta que este chat no puede responder?
-**Respuesta:** Si requieres asistencia personalizada o este chat no resolvió tu inquietud, puedes comunicarte directamente con nuestro equipo de atención humana radicando una PQRS o solicitud de asistencia desde **Menú > Soporte > Radicar PQRS** en la app. Nuestro equipo revisará tu caso y te brindará respuesta directa.
+**Respuesta:** Si requieres asistencia personalizada o este chat no resolvió tu inquietud, puedes comunicarte directamente con nuestro equipo de atención humana tocando el botón **"Ir al módulo de PQRS"** o ingresando a **Perfil > PQRS y Soporte** en la app. Nuestro equipo revisará tu caso y te brindará respuesta directa.
 
-### FAQ 12: ¿Puedo cancelar un servicio si ya lo solicité?
-**Respuesta:** Puedes gestionar la cancelación de un servicio directamente desde la pantalla de detalle en el módulo **"Mis Servicios"**. Ten presente que las condiciones de cancelación dependen de la fase operativa en la que se encuentre el servicio (por ejemplo, si el conductor ya se desplazó a tu ubicación o si el vehículo ya ingresó a la bahía de lavado).
+### FAQ 12: ¿Puedo cancelar un servicio si ya lo solicité y cuál es la política de cancelación?
+**Respuesta:** Sí, puedes cancelar un servicio solicitado desde la pantalla de detalle en el módulo **"Mis Servicios"** antes de que el conductor inicie el traslado del vehículo, sujeto a la siguiente política de tiempos (HU29):
+- **Cancelación con 2 horas o más ($\ge 2$ horas) de anticipación** a la hora programada de recogida: **sin penalización** (sin cobro de desplazamiento y devolución del $100\%$).
+- **Cancelación con menos de 2 horas ($< 2$ horas) de anticipación:** se aplica el **cobro de la tarifa de desplazamiento** como compensación operativa. Antes de confirmar la cancelación, la app te mostrará el tiempo restante exacto y si aplica o no dicho cobro.
 
 ### FAQ 13: ¿FlashWash presta servicio en Pereira, Armenia o Chinchiná?
 **Respuesta:** No. En este momento FlashWash opera exclusivamente dentro de los municipios de **Manizales** y **Villamaría** (Caldas). Te invitamos a estar atento a nuestras actualizaciones para cuando habilitemos nuevas zonas de cobertura en el Eje Cafetero.

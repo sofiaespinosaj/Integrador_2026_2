@@ -116,6 +116,6 @@ const styles = StyleSheet.create({
   contenedor: { flex: 1 },
   enlace: { color: colores.azul, fontWeight: '700' },
   boton: { marginTop: 8 },
-  pie: { flexDirection: 'row', justifyContent: 'center', marginTop: 20 },
+  pie: { flexDirection: 'row', justifyContent: 'center', marginTop: 20, marginBottom: 64 },
   pieTexto: { fontSize: 14, color: colores.textoSuave },
 });
