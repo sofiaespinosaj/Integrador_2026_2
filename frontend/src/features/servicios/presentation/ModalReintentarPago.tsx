@@ -27,7 +27,7 @@ import {
   reintentarPago,
 } from '../infrastructure/pagos.api';
 import { SelectorMetodoPago } from './SelectorMetodoPago';
-import { ModalPagoBreb } from './ModalPagoBreb';
+import { ContenidoPagoBreb } from './ModalPagoBreb';
 
 interface Props {
   visible: boolean;
@@ -55,10 +55,16 @@ export function ModalReintentarPago({
   const [bancoSeleccionado, setBancoSeleccionado] = useState('');
   const [procesando, setProcesando] = useState(false);
 
-  // Datos Bre-B modal secundario
-  const [modalBrebVisible, setModalBrebVisible] = useState(false);
+  // Datos Bre-B modal interactivo
   const [pagoBrebIniciado, setPagoBrebIniciado] = useState<DetallePagoIniciado | null>(null);
   const [verificandoBreb, setVerificandoBreb] = useState(false);
+
+  const cerrarModal = () => {
+    setPagoBrebIniciado(null);
+    setVerificandoBreb(false);
+    setProcesando(false);
+    onCerrar();
+  };
 
   // Datos pagador PSE con inicialización perezosa a partir del usuario actual
   const [datosPagadorPse, setDatosPagadorPse] = useState<DatosPagadorPSE>(() => {
@@ -135,7 +141,13 @@ export function ModalReintentarPago({
               telefono: datosPagadorPse.phone.trim(),
               address: datosPagadorPse.address.trim(),
             }
-          : {}),
+          : {
+              numeroDocumento: datosPagadorPse.documentNumber?.trim(),
+              nombres: user?.names || '',
+              apellidos: user?.lastNames || '',
+              email: (datosPagadorPse.email || user?.email || '').trim(),
+              telefono: (datosPagadorPse.phone || '').trim(),
+            }),
       });
 
       if (subMetodo === 'pse' && res.pseURL) {
@@ -186,7 +198,6 @@ export function ModalReintentarPago({
           expirationDate: res.expirationDate || '',
           transactionId: res.transactionId || '',
         });
-        setModalBrebVisible(true);
       }
     } catch (err) {
       Alert.alert('Error al iniciar pago', (err as Error).message || 'No se pudo contactar a la pasarela');
@@ -201,7 +212,7 @@ export function ModalReintentarPago({
       const consulta = await consultarEstadoPago(servicioId);
       if (consulta.estadoPago === 'pagado') {
         Alert.alert('¡Pago Aprobado!', 'Tu pago con Bre-B ha sido validado exitosamente.');
-        setModalBrebVisible(false);
+        setPagoBrebIniciado(null);
         onCerrar();
         onPagoCompletado();
       } else {
@@ -215,16 +226,26 @@ export function ModalReintentarPago({
   };
 
   return (
-    <>
-      <Modal visible={visible} animationType="slide" transparent onRequestClose={onCerrar}>
-        <View style={styles.overlay}>
+    <Modal visible={visible} animationType="slide" transparent onRequestClose={cerrarModal}>
+      <View style={pagoBrebIniciado ? styles.overlayCentrado : styles.overlay}>
+        {pagoBrebIniciado ? (
+          <ContenidoPagoBreb
+            pago={pagoBrebIniciado}
+            verificando={verificandoBreb}
+            onVerificarPago={verificarBrebYTerminar}
+            onCerrar={() => {
+              cerrarModal();
+              onPagoCompletado();
+            }}
+          />
+        ) : (
           <View style={styles.tarjetaModal}>
             <View style={styles.encabezado}>
               <View style={styles.iconoTitulo}>
                 <MaterialCommunityIcons name="credit-card-outline" size={26} color={colores.azul} />
                 <Text style={styles.titulo}>Completar Pago</Text>
               </View>
-              <Pressable onPress={onCerrar} hitSlop={12} accessibilityLabel="Cerrar modal">
+              <Pressable onPress={cerrarModal} hitSlop={12} accessibilityLabel="Cerrar modal">
                 <MaterialCommunityIcons name="close" size={24} color={colores.textoSuave} />
               </Pressable>
             </View>
@@ -255,21 +276,9 @@ export function ModalReintentarPago({
               />
             </View>
           </View>
-        </View>
-      </Modal>
-
-      <ModalPagoBreb
-        visible={modalBrebVisible}
-        pago={pagoBrebIniciado}
-        verificando={verificandoBreb}
-        onVerificarPago={verificarBrebYTerminar}
-        onCerrar={() => {
-          setModalBrebVisible(false);
-          onCerrar();
-          onPagoCompletado();
-        }}
-      />
-    </>
+        )}
+      </View>
+    </Modal>
   );
 }
 
@@ -278,6 +287,12 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: 'rgba(0, 0, 0, 0.55)',
     justifyContent: 'flex-end',
+  },
+  overlayCentrado: {
+    flex: 1,
+    backgroundColor: 'rgba(0, 0, 0, 0.6)',
+    justifyContent: 'center',
+    padding: 20,
   },
   tarjetaModal: {
     backgroundColor: colores.blanco,

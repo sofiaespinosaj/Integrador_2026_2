@@ -322,25 +322,57 @@ export class MegapagosClient {
 
   /**
    * Crea una transacción de cobro inmediato vía Bre-B (llave dinámica / QR).
+   * Según la Sección 9.1 del manual oficial de Megapagos, el payload cifrado
+   * requiere merchant (userId, operationTypeId: 5, requestTypeId: 12, linkCode: '-1'),
+   * item (unitPrice, amount, etc.), payer (name alfanumérico, email) y termsAccepted: true.
    */
   async crearTransaccionBreb(solicitud: SolicitudPagoBreb): Promise<ResultadoCreacionBreb> {
     const token = await this.obtenerToken();
 
+    const rawName = `${solicitud.nombres || ''} ${solicitud.apellidos || ''}`.trim() || 'Cliente Lavacarti';
+    const cleanName =
+      rawName
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/[^a-zA-Z0-9 ]/g, '')
+        .trim() || 'Cliente Lavacarti';
+
+    const cleanEmail = (solicitud.email || 'cliente@lavacarti.com').trim().toLowerCase();
+    const itemName = (solicitud.descripcion || 'Servicio de Lavado Lavacarti').slice(0, 250);
+    const itemDescription = (solicitud.descripcion || `Pago de servicio ${solicitud.referencia}`).slice(0, 250);
+    const totalAmount = Math.round(solicitud.monto);
+
+    const envUserId = this.config.get<string>('MEGAPAGOS_USER_ID');
+    const merchantUserId = envUserId ? envUserId.trim() : String(this.idUsuarioComercio);
+
     const payloadNegocio = {
-      amount: solicitud.monto,
-      currency: 'COP',
-      description: solicitud.descripcion,
-      reference: solicitud.referencia,
-      doc_type: solicitud.tipoDocumento ?? 'CC',
-      doc_number: solicitud.numeroDocumento,
-      first_name: solicitud.nombres,
-      last_name: solicitud.apellidos,
-      email: solicitud.email,
-      phone: solicitud.telefono,
+      merchant: {
+        userId: merchantUserId,
+        operationTypeId: 5,
+        requestTypeId: 12,
+        linkCode: '-1',
+      },
+      item: {
+        name: itemName,
+        description: itemDescription,
+        unitPrice: totalAmount,
+        quantity: 1,
+        amount: totalAmount,
+      },
+      payer: {
+        name: cleanName,
+        email: cleanEmail,
+      },
+      termsAccepted: true,
     };
 
     const envelopeBase64 = await this.cryptoService.cifrarPayload(payloadNegocio);
     const url = `${this.baseUrl}/transaction/breb/create`;
+
+    const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+    const idempotencyKey = uuidRegex.test(solicitud.idempotencyKey)
+      ? solicitud.idempotencyKey
+      : crypto.randomUUID();
 
     const resp = await fetch(url, {
       method: 'POST',
@@ -348,7 +380,7 @@ export class MegapagosClient {
         'Accept': 'application/json',
         'Content-Type': 'application/json',
         'Authorization': `Bearer ${token}`,
-        'Idempotency-Key': solicitud.idempotencyKey,
+        'Idempotency-Key': idempotencyKey,
       },
       body: JSON.stringify({ data: envelopeBase64 }),
     });

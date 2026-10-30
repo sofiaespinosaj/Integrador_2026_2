@@ -21,13 +21,19 @@ interface Props {
   onCerrar: () => void;
 }
 
-export function ModalPagoBreb({
-  visible,
+export interface ContenidoPagoBrebProps {
+  pago: DetallePagoIniciado | null;
+  verificando?: boolean;
+  onVerificarPago: () => void;
+  onCerrar: () => void;
+}
+
+export function ContenidoPagoBreb({
   pago,
   verificando,
   onVerificarPago,
   onCerrar,
-}: Props) {
+}: ContenidoPagoBrebProps) {
   const [copiado, setCopiado] = useState(false);
 
   if (!pago || pago.metodo !== 'breb') return null;
@@ -39,91 +45,110 @@ export function ModalPagoBreb({
   };
 
   return (
-    <Modal visible={visible} animationType="slide" transparent onRequestClose={onCerrar}>
-      <View style={styles.overlay}>
-        <View style={styles.tarjetaModal}>
-          <View style={styles.encabezado}>
-            <View style={styles.iconoTitulo}>
-              <MaterialCommunityIcons name="qrcode-scan" size={28} color={colores.azul} />
-              <Text style={styles.titulo}>Pago con Bre-B</Text>
-            </View>
-            <Pressable onPress={onCerrar} hitSlop={12} accessibilityLabel="Cerrar modal">
-              <MaterialCommunityIcons name="close" size={24} color={colores.textoSuave} />
-            </Pressable>
+    <View style={styles.tarjetaModal}>
+      <View style={styles.encabezado}>
+        <View style={styles.iconoTitulo}>
+          <MaterialCommunityIcons name="qrcode-scan" size={28} color={colores.azul} />
+          <Text style={styles.titulo}>Pago con Bre-B</Text>
+        </View>
+        <Pressable onPress={onCerrar} hitSlop={12} accessibilityLabel="Cerrar modal">
+          <MaterialCommunityIcons name="close" size={24} color={colores.textoSuave} />
+        </Pressable>
+      </View>
+
+      <Text style={styles.instrucciones}>
+        Escanea el código QR desde tu app bancaria o copia la llave dinámica de cobro:
+      </Text>
+
+      {/* Imagen QR */}
+      <View style={styles.contenedorQr}>
+        {pago.base64Qr ? (
+          <Image
+            source={{
+              uri: pago.base64Qr.startsWith('data:')
+                ? pago.base64Qr
+                : `data:image/png;base64,${pago.base64Qr}`,
+            }}
+            style={styles.imagenQr}
+            resizeMode="contain"
+            accessibilityLabel="Código QR para pago Bre-B"
+          />
+        ) : (
+          <View style={styles.placeholderQr}>
+            <ActivityIndicator size="large" color={colores.azul} />
           </View>
+        )}
+      </View>
 
-          <Text style={styles.instrucciones}>
-            Escanea el código QR desde tu app bancaria o copia la llave dinámica de cobro:
-          </Text>
-
-          {/* Imagen QR */}
-          <View style={styles.contenedorQr}>
-            {pago.base64Qr ? (
-              <Image
-                source={{
-                  uri: pago.base64Qr.startsWith('data:')
-                    ? pago.base64Qr
-                    : `data:image/png;base64,${pago.base64Qr}`,
-                }}
-                style={styles.imagenQr}
-                resizeMode="contain"
-                accessibilityLabel="Código QR para pago Bre-B"
-              />
-            ) : (
-              <View style={styles.placeholderQr}>
-                <ActivityIndicator size="large" color={colores.azul} />
-              </View>
-            )}
-          </View>
-
-          {/* Llave dinámica copiable */}
-          {pago.key ? (
-            <View style={styles.cajaLlave}>
-              <View style={styles.textosLlave}>
-                <Text style={styles.etiquetaLlave}>Llave dinámica Bre-B:</Text>
-                <Text style={styles.valorLlave} numberOfLines={1} selectable>
-                  {pago.key}
-                </Text>
-              </View>
-              <Pressable
-                onPress={copiarLlave}
-                style={({ pressed }) => [
-                  styles.botonCopiar,
-                  copiado && styles.botonCopiado,
-                  pressed && styles.presionado,
-                ]}
-              >
-                <MaterialCommunityIcons
-                  name={copiado ? 'check' : 'content-copy'}
-                  size={18}
-                  color={copiado ? '#059669' : colores.azul}
-                />
-                <Text style={[styles.textoCopiar, copiado && styles.textoCopiado]}>
-                  {copiado ? 'Copiado' : 'Copiar'}
-                </Text>
-              </Pressable>
-            </View>
-          ) : null}
-
-          <View style={styles.avisoExpiracion}>
-            <MaterialCommunityIcons name="clock-outline" size={16} color={colores.textoSuave} />
-            <Text style={styles.textoExpiracion}>
-              Esta transacción es válida por 15 minutos.
+      {/* Llave dinámica copiable */}
+      {pago.key ? (
+        <View style={styles.cajaLlave}>
+          <View style={styles.textosLlave}>
+            <Text style={styles.etiquetaLlave}>Llave dinámica Bre-B:</Text>
+            <Text style={styles.valorLlave} numberOfLines={1} selectable>
+              {pago.key}
             </Text>
           </View>
-
-          {/* Botones de acción */}
-          <View style={styles.acciones}>
-            <Boton
-              texto="Ya realicé la transferencia"
-              onPress={onVerificarPago}
-              cargando={verificando}
+          <Pressable
+            onPress={copiarLlave}
+            style={({ pressed }) => [
+              styles.botonCopiar,
+              copiado && styles.botonCopiado,
+              pressed && styles.presionado,
+            ]}
+          >
+            <MaterialCommunityIcons
+              name={copiado ? 'check' : 'content-copy'}
+              size={18}
+              color={copiado ? '#059669' : colores.azul}
             />
-            <Pressable onPress={onCerrar} style={styles.botonDespues}>
-              <Text style={styles.textoDespues}>Pagar más tarde</Text>
-            </Pressable>
-          </View>
+            <Text style={[styles.textoCopiar, copiado && styles.textoCopiado]}>
+              {copiado ? 'Copiado' : 'Copiar'}
+            </Text>
+          </Pressable>
         </View>
+      ) : null}
+
+      <View style={styles.avisoExpiracion}>
+        <MaterialCommunityIcons name="clock-outline" size={16} color={colores.textoSuave} />
+        <Text style={styles.textoExpiracion}>
+          Esta transacción es válida por 15 minutos.
+        </Text>
+      </View>
+
+      {/* Botones de acción */}
+      <View style={styles.acciones}>
+        <Boton
+          texto="Ya realicé la transferencia"
+          onPress={onVerificarPago}
+          cargando={verificando}
+        />
+        <Pressable onPress={onCerrar} style={styles.botonDespues}>
+          <Text style={styles.textoDespues}>Pagar más tarde</Text>
+        </Pressable>
+      </View>
+    </View>
+  );
+}
+
+export function ModalPagoBreb({
+  visible,
+  pago,
+  verificando,
+  onVerificarPago,
+  onCerrar,
+}: Props) {
+  if (!pago || pago.metodo !== 'breb') return null;
+
+  return (
+    <Modal visible={visible} animationType="slide" transparent onRequestClose={onCerrar}>
+      <View style={styles.overlay}>
+        <ContenidoPagoBreb
+          pago={pago}
+          verificando={verificando}
+          onVerificarPago={onVerificarPago}
+          onCerrar={onCerrar}
+        />
       </View>
     </Modal>
   );

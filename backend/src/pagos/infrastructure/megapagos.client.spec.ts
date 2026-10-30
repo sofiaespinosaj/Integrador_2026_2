@@ -185,6 +185,27 @@ describe('MegapagosClient', () => {
     expect(resultado.base64Qr).toContain('base64');
     expect(resultado.transactionId).toBe('TX-BREB-1234');
 
+    expect(mockCrypto.cifrarPayload).toHaveBeenCalledWith(
+      expect.objectContaining({
+        merchant: {
+          userId: '3464',
+          operationTypeId: 5,
+          requestTypeId: 12,
+          linkCode: '-1',
+        },
+        item: expect.objectContaining({
+          unitPrice: 35000,
+          quantity: 1,
+          amount: 35000,
+        }),
+        payer: {
+          name: 'Natalia Ceballos',
+          email: 'natalia@gmail.com',
+        },
+        termsAccepted: true,
+      }),
+    );
+
     vi.unstubAllGlobals();
   });
 
