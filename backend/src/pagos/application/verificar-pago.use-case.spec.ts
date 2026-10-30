@@ -1,175 +1,67 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { ForbiddenException } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
+import { ForbiddenException, NotFoundException } from '@nestjs/common';
+import type { PagosRepositorio, ServicioParaPago } from '../domain/pago.js';
+import type { SincronizarPagoService } from './sincronizar-pago.service.js';
 import { VerificarPagoUseCase } from './verificar-pago.use-case.js';
-import { PagosRepositorio } from '../domain/pago.js';
-import { MegapagosClient } from '../infrastructure/megapagos.client.js';
 
-describe('VerificarPagoUseCase', () => {
-  let useCase: VerificarPagoUseCase;
-  let mockConfig: ConfigService;
-  let mockPagosRepositorio: PagosRepositorio;
-  let mockMegapagosClient: MegapagosClient;
+const SERVICIO: ServicioParaPago = {
+  id: 'svc-1',
+  clienteUserId: 'user-1',
+  precio: 45000,
+  estado: 'solicitado',
+  estadoPago: 'pendiente',
+  direccion: 'Calle 1',
+  tipoLavadoNombre: 'General',
+};
 
-  beforeEach(() => {
-    mockConfig = {
-      getOrThrow: vi.fn((key: string) => {
-        if (key === 'SUPABASE_URL') return 'https://test.supabase.co';
-        if (key === 'SUPABASE_SERVICE_ROLE_KEY') return 'test-key';
-        return '';
-      }),
-    } as unknown as ConfigService;
-
-    mockPagosRepositorio = {
-      buscarPorServicioId: vi.fn(),
-      actualizarEstadoServicioYPago: vi.fn().mockResolvedValue(undefined),
-      crear: vi.fn(),
-      buscarPorTransaccionId: vi.fn(),
-      actualizarEstado: vi.fn(),
-    } as unknown as PagosRepositorio;
-
-    mockMegapagosClient = {
-      consultarEstadoTransaccion: vi.fn(),
-    } as unknown as MegapagosClient;
-
-    useCase = new VerificarPagoUseCase(
-      mockConfig,
-      mockPagosRepositorio,
-      mockMegapagosClient,
-    );
-  });
-
-  it('retorna estado pagado directamente si el pago ya estaba aprobado en base de datos', async () => {
-    (useCase as unknown as { admin: unknown }).admin = {
-      from: vi.fn().mockReturnValue({
-        select: vi.fn().mockReturnValue({
-          eq: vi.fn().mockReturnValue({
-            maybeSingle: vi.fn().mockResolvedValue({
-              data: {
-                id: 'svc-1',
-                cliente_id: 'cli-1',
-                precio: 50000,
-                estado_pago: 'pagado',
-                clientes: { user_id: 'user-1' },
-              },
-            }),
-          }),
-        }),
-      }),
-    };
-
-    vi.mocked(mockPagosRepositorio.buscarPorServicioId).mockResolvedValue({
+function crear(servicio: ServicioParaPago | null = SERVICIO) {
+  const repo = { buscarServicio: vi.fn().mockResolvedValue(servicio) } as unknown as PagosRepositorio;
+  const sincronizar = {
+    sincronizarServicio: vi.fn().mockResolvedValue({
       id: 'pago-1',
       servicioId: 'svc-1',
-      concepto: 'servicio',
-      monto: 50000,
+      monto: 45000,
       estado: 'pagado',
-      pasarela: 'megapagos',
-      metodoPago: 'pse',
-      referenciaPasarela: 'REF-1',
-      transaccionId: 'TX-1',
-      payloadRespuesta: null,
-      createdAt: '2026-10-28T10:00:00Z',
-      updatedAt: '2026-10-28T10:05:00Z',
+      metodoPago: 'breb',
+      transaccionId: '17288',
+    }),
+  } as unknown as SincronizarPagoService;
+  return { useCase: new VerificarPagoUseCase(repo, sincronizar), sincronizar };
+}
+
+describe('VerificarPagoUseCase', () => {
+  it('sincroniza con Megapagos y devuelve el estado, el método y el id de transacción', async () => {
+    const { useCase, sincronizar } = crear();
+    expect(await useCase.execute('user-1', 'svc-1', 'cliente')).toEqual({
+      servicioId: 'svc-1',
+      estadoPago: 'pagado',
+      metodoPago: 'breb',
+      monto: 45000,
+      transaccionId: '17288',
     });
-
-    const res = await useCase.execute('user-1', 'svc-1');
-
-    expect(res.estadoPago).toBe('pagado');
-    expect(mockMegapagosClient.consultarEstadoTransaccion).not.toHaveBeenCalled();
+    expect(sincronizar.sincronizarServicio).toHaveBeenCalledWith('svc-1');
   });
 
-  it('sincroniza con Megapagos si está pendiente y actualiza a pagado cuando la pasarela confirma aprobación', async () => {
-    (useCase as unknown as { admin: unknown }).admin = {
-      from: vi.fn().mockReturnValue({
-        select: vi.fn().mockReturnValue({
-          eq: vi.fn().mockReturnValue({
-            maybeSingle: vi.fn().mockResolvedValue({
-              data: {
-                id: 'svc-2',
-                cliente_id: 'cli-1',
-                precio: 50000,
-                estado_pago: 'pendiente',
-                clientes: { user_id: 'user-1' },
-              },
-            }),
-          }),
-        }),
-      }),
-    };
-
-    vi.mocked(mockPagosRepositorio.buscarPorServicioId).mockResolvedValue({
-      id: 'pago-2',
-      servicioId: 'svc-2',
-      concepto: 'servicio',
-      monto: 50000,
-      estado: 'pendiente',
-      pasarela: 'megapagos',
-      metodoPago: 'pse',
-      referenciaPasarela: 'REF-2',
-      transaccionId: 'TX-2',
-      payloadRespuesta: null,
-      createdAt: '2026-10-28T10:00:00Z',
-      updatedAt: '2026-10-28T10:00:00Z',
+  it('sin pago iniciado devuelve el estado del servicio y su precio', async () => {
+    const { useCase, sincronizar } = crear();
+    vi.mocked(sincronizar.sincronizarServicio).mockResolvedValue(null);
+    expect(await useCase.execute('user-1', 'svc-1')).toEqual({
+      servicioId: 'svc-1',
+      estadoPago: 'pendiente',
+      metodoPago: null,
+      monto: 45000,
     });
-
-    vi.mocked(mockMegapagosClient.consultarEstadoTransaccion).mockResolvedValue({
-      estado: 'pagado',
-      codigoMegapagos: 1,
-    });
-
-    const res = await useCase.execute('user-1', 'svc-2');
-
-    expect(res.estadoPago).toBe('pagado');
-    expect(mockPagosRepositorio.actualizarEstadoServicioYPago).toHaveBeenCalledWith(
-      'svc-2',
-      'pagado',
-      'TX-2',
-      expect.anything(),
-    );
   });
 
-  it('rechaza con ForbiddenException si el servicio pertenece a otro cliente', async () => {
-    (useCase as unknown as { admin: unknown }).admin = {
-      from: vi.fn().mockReturnValue({
-        select: vi.fn().mockReturnValue({
-          eq: vi.fn().mockReturnValue({
-            maybeSingle: vi.fn().mockResolvedValue({
-              data: {
-                id: 'svc-ajeno',
-                cliente_id: 'cli-otro',
-                precio: 50000,
-                estado_pago: 'pendiente',
-                clientes: { user_id: 'user-otro' },
-              },
-            }),
-          }),
-        }),
-      }),
-    };
-
-    await expect(useCase.execute('user-intruso', 'svc-ajeno')).rejects.toThrow(ForbiddenException);
+  it('404 si el servicio no existe; 403 si es de otro cliente (sin consultar la pasarela)', async () => {
+    await expect(crear(null).useCase.execute('user-1', 'svc-1')).rejects.toThrow(NotFoundException);
+    const ajeno = crear();
+    await expect(ajeno.useCase.execute('otro', 'svc-1', 'cliente')).rejects.toThrow(ForbiddenException);
+    expect(ajeno.sincronizar.sincronizarServicio).not.toHaveBeenCalled();
   });
 
-  it('rechaza con ForbiddenException si la relación clientes es un array y no coincide', async () => {
-    (useCase as unknown as { admin: unknown }).admin = {
-      from: vi.fn().mockReturnValue({
-        select: vi.fn().mockReturnValue({
-          eq: vi.fn().mockReturnValue({
-            maybeSingle: vi.fn().mockResolvedValue({
-              data: {
-                id: 'svc-ajeno',
-                cliente_id: 'cli-otro',
-                precio: 50000,
-                estado_pago: 'pendiente',
-                clientes: [{ user_id: 'user-otro' }],
-              },
-            }),
-          }),
-        }),
-      }),
-    };
-
-    await expect(useCase.execute('user-intruso', 'svc-ajeno')).rejects.toThrow(ForbiddenException);
+  it('un servicio sin dueño conocido solo lo consulta el admin', async () => {
+    const huerfano = crear({ ...SERVICIO, clienteUserId: null });
+    await expect(huerfano.useCase.execute('user-1', 'svc-1', 'cliente')).rejects.toThrow(ForbiddenException);
+    await expect(huerfano.useCase.execute('admin-1', 'svc-1', 'admin')).resolves.toBeDefined();
   });
 });

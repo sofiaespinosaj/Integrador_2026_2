@@ -61,6 +61,43 @@ describe('SelectorMetodoPago (criterios HU21)', () => {
     expect(codigo).toContain('Teléfono celular *');
     expect(codigo).toContain('Dirección de facturación *');
   });
+
+  it('el cambio de tipo de persona es UN solo cambio de estado (persona y documento juntos)', () => {
+    expect(codigo).toContain("onCambioDatosPagadorPse(cambiarTipoPersona(datosPse, 'company'))");
+    expect(codigo).toContain("onCambioDatosPagadorPse(cambiarTipoPersona(datosPse, 'person'))");
+    expect(codigo).not.toContain("actualizarCampo('personType'");
+  });
+
+  it('si los bancos no cargan, lo dice y ofrece reintentar', () => {
+    expect(codigo).toContain('No pudimos cargar los bancos. Toca para reintentar.');
+  });
+});
+
+describe('Regreso desde la pasarela (HU21)', () => {
+  it('la sesión del navegador espera exactamente el deep link del backend, con el esquema de app.json', () => {
+    // Sin quitar comentarios: el filtro de «//» también cortaría «lavacarti://».
+    const pasarela = leer('../infrastructure/pasarela.ts');
+    const backend = leer('../../../../../backend/src/pagos/presentation/pagos.controller.ts');
+    const { expo } = JSON.parse(leer('../../../../app.json')) as { expo: { scheme: string } };
+
+    expect(pasarela).toContain(`URL_PAGO_COMPLETADO = '${expo.scheme}://pago-completado'`);
+    expect(backend).toContain(`DEEP_LINK_PAGO = '${expo.scheme}://pago-completado'`);
+    expect(pasarela).toContain('openAuthSessionAsync(pseURL, URL_PAGO_COMPLETADO)');
+    expect(sinComentarios(pasarela)).not.toContain('createURL(');
+  });
+});
+
+describe('Pantallas de pago (HU21)', () => {
+  const pantallas = ['../../../app/solicitar/resumen.tsx', './ModalReintentarPago.tsx'].map((r) => sinComentarios(leer(r)));
+
+  it('no envían URL de retorno ni datos inventados: la URL la fija el backend y los datos salen del formulario o del perfil', () => {
+    for (const codigo of pantallas) {
+      expect(codigo).not.toMatch(/urlRetorno|lavavirtual:|lavacarti\.com|Cliente Lavacarti|Calle 10 # 20-30/);
+      expect(codigo).toContain('datosPagadorIniciales(');
+      expect(codigo).toContain('abrirPasarelaPSE(');
+      expect(codigo).toContain('sondearEstadoPago(');
+    }
+  });
 });
 
 describe('ModalPagoBreb (criterios HU21 Bre-B)', () => {
@@ -75,7 +112,7 @@ describe('ModalPagoBreb (criterios HU21 Bre-B)', () => {
   });
 
   it('provee botón para copiar la llave y botón de confirmación de pago realizado', () => {
-    expect(codigoBreb).toContain('copiarLlave');
+    expect(codigoBreb).toContain('Clipboard.setStringAsync(pago.key)');
     expect(codigoBreb).toContain('Ya realicé la transferencia');
     expect(codigoBreb).toContain('onVerificarPago');
   });

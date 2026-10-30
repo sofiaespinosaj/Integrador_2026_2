@@ -51,7 +51,7 @@ export class ChatController {
 
   @Post('mensajes')
   @UseGuards(ThrottlerGuard)
-  @SkipThrottle({ login: true, registro: true, didit_session: true, simit_consultar: true, runt_consultar: true })
+  @SkipThrottle({ login: true, registro: true, didit_session: true, simit_consultar: true, runt_consultar: true, pagos_iniciar: true, pagos_consulta: true })
   @Throttle({ chat_envio: { ttl: 60_000, limit: 30 } })
   enviarMensaje(
     @Param('id', idValido) servicioId: string,

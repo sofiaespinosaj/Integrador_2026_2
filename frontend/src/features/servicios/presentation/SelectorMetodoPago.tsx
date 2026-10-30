@@ -19,7 +19,7 @@ import type {
   SubMetodoVirtual,
   TipoDocumentoPSE,
 } from '../domain/pagos';
-import { REGEX_NOMBRE_PSE } from '../domain/pagos';
+import { cambiarTipoPersona, REGEX_NOMBRE_PSE } from '../domain/pagos';
 
 const TIPOS_DOCUMENTO: { id: TipoDocumentoPSE; abreviatura: string; etiqueta: string }[] = [
   { id: 'CedulaDeCiudadania', abreviatura: 'CC', etiqueta: 'Cédula de Ciudadanía' },
@@ -32,11 +32,11 @@ interface Props {
   subMetodo: SubMetodoVirtual;
   onCambioSubMetodo: (metodo: SubMetodoVirtual) => void;
   bancos: BancoPSE[];
-  bancoSeleccionado: string;
-  onCambioBanco: (codigo: string) => void;
-  datosPagadorPse?: DatosPagadorPSE;
-  onCambioDatosPagadorPse?: (datos: DatosPagadorPSE) => void;
+  // El banco elegido vive en datosPagadorPse.bank: una sola fuente de verdad para el formulario PSE.
+  datosPagadorPse: DatosPagadorPSE;
+  onCambioDatosPagadorPse: (datos: DatosPagadorPSE) => void;
   cargandoBancos?: boolean;
+  errorBancos?: boolean;
   onReintentarBancos?: () => void;
 }
 
@@ -44,40 +44,24 @@ export function SelectorMetodoPago({
   subMetodo,
   onCambioSubMetodo,
   bancos,
-  bancoSeleccionado,
-  onCambioBanco,
-  datosPagadorPse,
+  datosPagadorPse: datosPse,
   onCambioDatosPagadorPse,
   cargandoBancos,
+  errorBancos,
   onReintentarBancos,
 }: Props) {
   const [modalBancosVisible, setModalBancosVisible] = useState(false);
   const [busquedaBanco, setBusquedaBanco] = useState('');
 
+  const bancoSeleccionado = datosPse.bank;
   const bancoActual = bancos.find((b) => b.bankCode === bancoSeleccionado);
 
   const bancosFiltrados = bancos.filter((b) =>
     b.bankName.toLowerCase().includes(busquedaBanco.toLowerCase()),
   );
 
-  const datosPse: DatosPagadorPSE = datosPagadorPse ?? {
-    fullname: '',
-    email: '',
-    documentType: 'CedulaDeCiudadania',
-    documentNumber: '',
-    phone: '',
-    address: '',
-    personType: 'person',
-    bank: bancoSeleccionado,
-  };
-
   const actualizarCampo = <K extends keyof DatosPagadorPSE>(campo: K, valor: DatosPagadorPSE[K]) => {
-    if (!onCambioDatosPagadorPse) return;
-    onCambioDatosPagadorPse({
-      ...datosPse,
-      bank: bancoSeleccionado,
-      [campo]: valor,
-    });
+    onCambioDatosPagadorPse({ ...datosPse, [campo]: valor });
   };
 
   return (
@@ -198,149 +182,145 @@ export function SelectorMetodoPago({
               />
             </Pressable>
 
+            {errorBancos && bancos.length === 0 ? (
+              <Pressable onPress={onReintentarBancos} accessibilityRole="button">
+                <Text style={styles.textoErrorBancos}>No pudimos cargar los bancos. Toca para reintentar.</Text>
+              </Pressable>
+            ) : null}
+
             {/* Formulario con campos del pagador PSE */}
-            {onCambioDatosPagadorPse ? (
-              <View style={styles.contenedorFormularioPse}>
-                <View style={styles.divisorFormulario} />
-                <Text style={styles.subtituloFormulario}>Datos del pagador (Facturación PSE)</Text>
+            <View style={styles.contenedorFormularioPse}>
+              <View style={styles.divisorFormulario} />
+              <Text style={styles.subtituloFormulario}>Datos del pagador (Facturación PSE)</Text>
 
-                {/* Tipo de persona */}
-                <Text style={styles.etiquetaCampo}>Tipo de persona *</Text>
-                <View style={styles.filaPills}>
-                  <Pressable
-                    onPress={() => {
-                      actualizarCampo('personType', 'person');
-                      if (datosPse.documentType === 'NIT') {
-                        actualizarCampo('documentType', 'CedulaDeCiudadania');
-                      }
-                    }}
+              {/* Tipo de persona */}
+              <Text style={styles.etiquetaCampo}>Tipo de persona *</Text>
+              <View style={styles.filaPills}>
+                <Pressable
+                  onPress={() => onCambioDatosPagadorPse(cambiarTipoPersona(datosPse, 'person'))}
+                  style={[
+                    styles.botonPill,
+                    datosPse.personType === 'person' && styles.botonPillActivo,
+                  ]}
+                >
+                  <Text
                     style={[
-                      styles.botonPill,
-                      datosPse.personType === 'person' && styles.botonPillActivo,
+                      styles.textoPill,
+                      datosPse.personType === 'person' && styles.textoPillActivo,
                     ]}
                   >
-                    <Text
-                      style={[
-                        styles.textoPill,
-                        datosPse.personType === 'person' && styles.textoPillActivo,
-                      ]}
-                    >
-                      Persona Natural
-                    </Text>
-                  </Pressable>
-                  <Pressable
-                    onPress={() => {
-                      actualizarCampo('personType', 'company');
-                      actualizarCampo('documentType', 'NIT');
-                    }}
+                    Persona Natural
+                  </Text>
+                </Pressable>
+                <Pressable
+                  onPress={() => onCambioDatosPagadorPse(cambiarTipoPersona(datosPse, 'company'))}
+                  style={[
+                    styles.botonPill,
+                    datosPse.personType === 'company' && styles.botonPillActivo,
+                  ]}
+                >
+                  <Text
                     style={[
-                      styles.botonPill,
-                      datosPse.personType === 'company' && styles.botonPillActivo,
+                      styles.textoPill,
+                      datosPse.personType === 'company' && styles.textoPillActivo,
                     ]}
                   >
-                    <Text
+                    Persona Jurídica
+                  </Text>
+                </Pressable>
+              </View>
+
+              {/* Tipo de Documento */}
+              <Text style={styles.etiquetaCampo}>Tipo de documento *</Text>
+              <View style={styles.filaDocumentos}>
+                {TIPOS_DOCUMENTO.map((doc) => {
+                  const seleccionado = datosPse.documentType === doc.id;
+                  return (
+                    <Pressable
+                      key={doc.id}
+                      onPress={() => actualizarCampo('documentType', doc.id)}
                       style={[
-                        styles.textoPill,
-                        datosPse.personType === 'company' && styles.textoPillActivo,
+                        styles.botonTipoDoc,
+                        seleccionado && styles.botonTipoDocActivo,
                       ]}
                     >
-                      Persona Jurídica
-                    </Text>
-                  </Pressable>
-                </View>
-
-                {/* Tipo de Documento */}
-                <Text style={styles.etiquetaCampo}>Tipo de documento *</Text>
-                <View style={styles.filaDocumentos}>
-                  {TIPOS_DOCUMENTO.map((doc) => {
-                    const seleccionado = datosPse.documentType === doc.id;
-                    return (
-                      <Pressable
-                        key={doc.id}
-                        onPress={() => actualizarCampo('documentType', doc.id)}
+                      <Text
                         style={[
-                          styles.botonTipoDoc,
-                          seleccionado && styles.botonTipoDocActivo,
+                          styles.textoTipoDoc,
+                          seleccionado && styles.textoTipoDocActivo,
                         ]}
                       >
-                        <Text
-                          style={[
-                            styles.textoTipoDoc,
-                            seleccionado && styles.textoTipoDocActivo,
-                          ]}
-                        >
-                          {doc.abreviatura}
-                        </Text>
-                      </Pressable>
-                    );
-                  })}
-                </View>
-
-                {/* Número de Documento */}
-                <Text style={styles.etiquetaCampo}>Número de documento *</Text>
-                <TextInput
-                  style={styles.inputPse}
-                  placeholder="Ej. 1020304050"
-                  placeholderTextColor={colores.textoSuave}
-                  value={datosPse.documentNumber}
-                  onChangeText={(val) => actualizarCampo('documentNumber', val.replace(/\D/g, ''))}
-                  keyboardType="numeric"
-                  maxLength={15}
-                />
-
-                {/* Nombre Completo */}
-                <Text style={styles.etiquetaCampo}>Nombre y apellidos del titular *</Text>
-                <TextInput
-                  style={styles.inputPse}
-                  placeholder="Como aparece en tu cuenta bancaria"
-                  placeholderTextColor={colores.textoSuave}
-                  value={datosPse.fullname}
-                  onChangeText={(val) => {
-                    if (val === '' || REGEX_NOMBRE_PSE.test(val)) {
-                      actualizarCampo('fullname', val);
-                    }
-                  }}
-                  maxLength={60}
-                />
-
-                {/* Correo Electrónico */}
-                <Text style={styles.etiquetaCampo}>Correo electrónico *</Text>
-                <TextInput
-                  style={styles.inputPse}
-                  placeholder="ejemplo@correo.com"
-                  placeholderTextColor={colores.textoSuave}
-                  value={datosPse.email}
-                  onChangeText={(val) => actualizarCampo('email', val.trim())}
-                  keyboardType="email-address"
-                  autoCapitalize="none"
-                  autoCorrect={false}
-                  maxLength={120}
-                />
-
-                {/* Teléfono Celular */}
-                <Text style={styles.etiquetaCampo}>Teléfono celular *</Text>
-                <TextInput
-                  style={styles.inputPse}
-                  placeholder="10 dígitos (ej. 3001234567)"
-                  placeholderTextColor={colores.textoSuave}
-                  value={datosPse.phone}
-                  onChangeText={(val) => actualizarCampo('phone', val.replace(/\D/g, ''))}
-                  keyboardType="phone-pad"
-                  maxLength={10}
-                />
-
-                {/* Dirección de Facturación */}
-                <Text style={styles.etiquetaCampo}>Dirección de facturación *</Text>
-                <TextInput
-                  style={styles.inputPse}
-                  placeholder="Calle, carrera o dirección"
-                  placeholderTextColor={colores.textoSuave}
-                  value={datosPse.address}
-                  onChangeText={(val) => actualizarCampo('address', val)}
-                  maxLength={60}
-                />
+                        {doc.abreviatura}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
               </View>
-            ) : null}
+
+              {/* Número de Documento */}
+              <Text style={styles.etiquetaCampo}>Número de documento *</Text>
+              <TextInput
+                style={styles.inputPse}
+                placeholder="Ej. 1020304050"
+                placeholderTextColor={colores.textoSuave}
+                value={datosPse.documentNumber}
+                onChangeText={(val) => actualizarCampo('documentNumber', val.replace(/\D/g, ''))}
+                keyboardType="numeric"
+                maxLength={15}
+              />
+
+              {/* Nombre Completo */}
+              <Text style={styles.etiquetaCampo}>Nombre y apellidos del titular *</Text>
+              <TextInput
+                style={styles.inputPse}
+                placeholder="Como aparece en tu cuenta bancaria"
+                placeholderTextColor={colores.textoSuave}
+                value={datosPse.fullname}
+                onChangeText={(val) => {
+                  if (val === '' || REGEX_NOMBRE_PSE.test(val)) {
+                    actualizarCampo('fullname', val);
+                  }
+                }}
+                maxLength={60}
+              />
+
+              {/* Correo Electrónico */}
+              <Text style={styles.etiquetaCampo}>Correo electrónico *</Text>
+              <TextInput
+                style={styles.inputPse}
+                placeholder="ejemplo@correo.com"
+                placeholderTextColor={colores.textoSuave}
+                value={datosPse.email}
+                onChangeText={(val) => actualizarCampo('email', val.trim())}
+                keyboardType="email-address"
+                autoCapitalize="none"
+                autoCorrect={false}
+                maxLength={120}
+              />
+
+              {/* Teléfono Celular */}
+              <Text style={styles.etiquetaCampo}>Teléfono celular *</Text>
+              <TextInput
+                style={styles.inputPse}
+                placeholder="10 dígitos (ej. 3001234567)"
+                placeholderTextColor={colores.textoSuave}
+                value={datosPse.phone}
+                onChangeText={(val) => actualizarCampo('phone', val.replace(/\D/g, ''))}
+                keyboardType="phone-pad"
+                maxLength={10}
+              />
+
+              {/* Dirección de Facturación */}
+              <Text style={styles.etiquetaCampo}>Dirección de facturación *</Text>
+              <TextInput
+                style={styles.inputPse}
+                placeholder="Calle, carrera o dirección"
+                placeholderTextColor={colores.textoSuave}
+                value={datosPse.address}
+                onChangeText={(val) => actualizarCampo('address', val)}
+                maxLength={60}
+              />
+            </View>
           </View>
         ) : (
           <View style={styles.detalleBreb}>
@@ -419,7 +399,7 @@ export function SelectorMetodoPago({
                 return (
                   <Pressable
                     onPress={() => {
-                      onCambioBanco(item.bankCode);
+                      actualizarCampo('bank', item.bankCode);
                       setModalBancosVisible(false);
                       setBusquedaBanco('');
                     }}
@@ -478,6 +458,11 @@ export function SelectorMetodoPago({
 }
 
 const styles = StyleSheet.create({
+  textoErrorBancos: {
+    ...tipografia.ayuda,
+    color: colores.error,
+    marginTop: 6,
+  },
   contenedor: {
     marginVertical: 12,
   },

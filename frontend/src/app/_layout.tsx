@@ -77,6 +77,8 @@ function Navegacion() {
         <Stack.Screen name="solicitar" />
         <Stack.Screen name="notificaciones" />
         <Stack.Screen name="pqrs" />
+        {/* HU21: destino del deep link lavacarti://pago-completado al volver de la pasarela */}
+        <Stack.Screen name="pago-completado" />
       </Stack.Protected>
       {/* HU20: Rutas de registro y catálogo del lavadero; van después de (app) para que la pantalla por defecto al entrar con sesión sea el panel principal */}
       <Stack.Protected guard={estado === 'sinRol' || estado === 'conSesion'}>

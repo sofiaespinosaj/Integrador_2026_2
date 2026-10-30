@@ -26,7 +26,7 @@ export class CryptoMegapagosService {
       return this.cachedPublicKeyPem;
     }
 
-    const apiUrl = this.config.get<string>('MEGAPAGOS_API_URL') || 'https://qaapi.megapagos.co:50443/api';
+    const apiUrl = this.config.getOrThrow<string>('MEGAPAGOS_API_URL');
     const url = `${apiUrl.replace(/\/$/, '')}/key/public`;
 
     try {
@@ -104,35 +104,5 @@ export class CryptoMegapagosService {
     };
 
     return Buffer.from(JSON.stringify(envelope)).toString('base64');
-  }
-
-  /**
-   * Descifra un sobre Base64 de Megapagos (usado para validar firmas y en pruebas).
-   */
-  descifrarSobre(envelopeBase64: string, privateKeyPem: string): string {
-    const envelopeJson = Buffer.from(envelopeBase64, 'base64').toString('utf8');
-    const envelope: EnvelopeMegapagos = JSON.parse(envelopeJson);
-
-    // 1. Descifrar clave AES con la llave privada RSA
-    const aesKey = crypto.privateDecrypt(
-      {
-        key: privateKeyPem,
-        padding: crypto.constants.RSA_PKCS1_OAEP_PADDING,
-        oaepHash: 'sha1',
-      },
-      Buffer.from(envelope.encryptedKey, 'base64'),
-    );
-
-    // 2. Extraer datos cifrados y vector IV
-    const encryptedDataJson = Buffer.from(envelope.encryptedData, 'base64').toString('utf8');
-    const encryptedDataObj = JSON.parse(encryptedDataJson);
-    const iv = Buffer.from(encryptedDataObj.iv, 'base64');
-
-    // 3. Descifrar contenido con AES-256-CBC
-    const decipher = crypto.createDecipheriv('aes-256-cbc', aesKey, iv);
-    let plaintext = decipher.update(encryptedDataObj.value, 'base64', 'utf8');
-    plaintext += decipher.final('utf8');
-
-    return plaintext;
   }
 }

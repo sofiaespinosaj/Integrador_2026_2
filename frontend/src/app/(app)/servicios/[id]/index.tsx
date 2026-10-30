@@ -253,7 +253,7 @@ export default function DetalleServicioScreen() {
               estadoServicio={servicio.estado}
               estadoPago={servicio.estadoPago}
               onReintentar={() => setModalReintentarPagoVisible(true)}
-              onVerificar={handleVerificarPago}
+              onVerificar={() => void handleVerificarPago()}
               verificando={verificandoPago}
             />
           ) : null}

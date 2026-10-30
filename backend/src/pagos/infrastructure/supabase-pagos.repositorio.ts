@@ -1,37 +1,79 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
-import { DatosCrearPago, EstadoPago, Pago, PagosRepositorio } from '../domain/pago.js';
+import {
+  PagoYaCerradoError,
+  PagosRepositorio,
+  type DatosPagadorRegistrados,
+  type DatosRegistrarIntento,
+  type EstadoPago,
+  type IntentoPago,
+  type MetodoPagoPasarela,
+  type Pago,
+  type ServicioParaPago,
+} from '../domain/pago.js';
+
+// Error propio de registrar_intento_pago_hu21: el pago ya estaba pagado o reembolsado.
+const SQLSTATE_PAGO_CERRADO = 'ES409';
+const COLUMNAS_INTENTO = 'id, pago_id, metodo_pago, id_request, transaccion_id, estado, created_at, pagos(servicio_id)';
+
+type RelacionUno<T> = T | T[] | null;
+
+function uno<T>(relacion: RelacionUno<T>): T | null {
+  return Array.isArray(relacion) ? (relacion[0] ?? null) : relacion;
+}
 
 interface FilaPago {
   id: string;
   servicio_id: string;
-  concepto: string;
   monto: number | string;
   estado: string;
-  pasarela: string;
   metodo_pago: string | null;
-  referencia_pasarela: string | null;
   transaccion_id: string | null;
-  payload_respuesta: unknown | null;
-  created_at: string;
-  updated_at: string;
 }
 
-function filaAPago(fila: FilaPago): Pago {
+interface FilaIntento {
+  id: string;
+  pago_id: string;
+  metodo_pago: string;
+  id_request: string | null;
+  transaccion_id: string;
+  estado: string;
+  created_at: string;
+  pagos: RelacionUno<{ servicio_id: string }>;
+}
+
+interface FilaServicio {
+  id: string;
+  precio: number | string;
+  estado: string;
+  estado_pago: string;
+  direccion_recogida: string;
+  tipos_lavado: RelacionUno<{ nombre: string }>;
+  clientes: RelacionUno<{ user_id: string }>;
+}
+
+export function filaAPago(fila: FilaPago): Pago {
   return {
     id: fila.id,
     servicioId: fila.servicio_id,
-    concepto: fila.concepto,
     monto: Number(fila.monto),
     estado: fila.estado as EstadoPago,
-    pasarela: fila.pasarela,
-    metodoPago: (fila.metodo_pago as 'pse' | 'breb') || 'pse',
-    referenciaPasarela: fila.referencia_pasarela,
+    metodoPago: (fila.metodo_pago as MetodoPagoPasarela | null) ?? null,
     transaccionId: fila.transaccion_id,
-    payloadRespuesta: fila.payload_respuesta,
-    createdAt: new Date(fila.created_at).toISOString(),
-    updatedAt: new Date(fila.updated_at).toISOString(),
+  };
+}
+
+export function filaAIntento(fila: FilaIntento): IntentoPago {
+  return {
+    id: fila.id,
+    pagoId: fila.pago_id,
+    servicioId: uno(fila.pagos)?.servicio_id ?? '',
+    metodoPago: fila.metodo_pago as MetodoPagoPasarela,
+    idRequest: fila.id_request,
+    transaccionId: fila.transaccion_id,
+    estado: fila.estado as EstadoPago,
+    creadoAt: new Date(fila.created_at).toISOString(),
   };
 }
 
@@ -46,122 +88,122 @@ export class SupabasePagosRepositorio implements PagosRepositorio {
     this.admin = createClient(url, key, { auth: { persistSession: false } });
   }
 
-  async crear(datos: DatosCrearPago): Promise<Pago> {
-    const fila = {
-      servicio_id: datos.servicioId,
-      concepto: datos.concepto ?? 'servicio',
-      monto: datos.monto,
-      estado: 'pendiente',
-      pasarela: datos.pasarela ?? 'megapagos',
-      metodo_pago: datos.metodoPago,
-      referencia_pasarela: datos.referenciaPasarela ?? null,
-      transaccion_id: datos.transaccionId ?? null,
-      payload_respuesta: datos.payloadRespuesta ?? null,
-    };
-
+  async buscarServicio(servicioId: string): Promise<ServicioParaPago | null> {
     const { data, error } = await this.admin
-      .from('pagos')
-      .insert(fila)
-      .select('*')
-      .single();
-
-    if (error) {
-      this.logger.error(`Error al insertar pago para servicio ${datos.servicioId}: ${error.message}`);
-      throw new Error(`Error en base de datos al registrar pago: ${error.message}`);
-    }
-
-    return filaAPago(data as unknown as FilaPago);
-  }
-
-  async buscarPorServicioId(servicioId: string): Promise<Pago | null> {
-    const { data, error } = await this.admin
-      .from('pagos')
-      .select('*')
-      .eq('servicio_id', servicioId)
-      .order('created_at', { ascending: false })
-      .limit(1)
-      .maybeSingle();
-
-    if (error) {
-      this.logger.error(`Error al buscar pago de servicio ${servicioId}: ${error.message}`);
-      throw new Error(`Error al buscar pago: ${error.message}`);
-    }
-
-    return data ? filaAPago(data as unknown as FilaPago) : null;
-  }
-
-  async buscarPorTransaccionId(transaccionId: string): Promise<Pago | null> {
-    const { data, error } = await this.admin
-      .from('pagos')
-      .select('*')
-      .eq('transaccion_id', transaccionId)
-      .maybeSingle();
-
-    if (error) {
-      this.logger.error(`Error al buscar pago por transaccionId ${transaccionId}: ${error.message}`);
-      throw new Error(`Error al buscar pago: ${error.message}`);
-    }
-
-    return data ? filaAPago(data as unknown as FilaPago) : null;
-  }
-
-  async actualizarEstado(
-    id: string,
-    estado: EstadoPago,
-    transaccionId?: string,
-    payload?: unknown,
-  ): Promise<void> {
-    const updates: Record<string, unknown> = {
-      estado,
-      updated_at: new Date().toISOString(),
-    };
-    if (transaccionId) updates.transaccion_id = transaccionId;
-    if (payload !== undefined) updates.payload_respuesta = payload;
-
-    const { error } = await this.admin
-      .from('pagos')
-      .update(updates)
-      .eq('id', id);
-
-    if (error) {
-      this.logger.error(`Error al actualizar estado de pago ${id}: ${error.message}`);
-      throw new Error(`Error al actualizar estado de pago: ${error.message}`);
-    }
-  }
-
-  async actualizarEstadoServicioYPago(
-    servicioId: string,
-    estado: EstadoPago,
-    transaccionId?: string,
-    payload?: unknown,
-  ): Promise<void> {
-    // 1. Actualizar servicios.estado_pago
-    const { error: errSvc } = await this.admin
       .from('servicios')
-      .update({ estado_pago: estado })
-      .eq('id', servicioId);
-
-    if (errSvc) {
-      this.logger.error(`Error al actualizar estado_pago en servicio ${servicioId}: ${errSvc.message}`);
-      throw new Error(`Error al actualizar estado_pago en servicio: ${errSvc.message}`);
-    }
-
-    // 2. Actualizar pagos.estado
-    const updatesPago: Record<string, unknown> = {
-      estado,
-      updated_at: new Date().toISOString(),
+      .select('id, precio, estado, estado_pago, direccion_recogida, tipos_lavado(nombre), clientes(user_id)')
+      .eq('id', servicioId)
+      .maybeSingle();
+    if (error) this.fallar('buscar el servicio', error.message);
+    if (!data) return null;
+    const fila = data as unknown as FilaServicio;
+    return {
+      id: fila.id,
+      clienteUserId: uno(fila.clientes)?.user_id ?? null,
+      precio: Number(fila.precio),
+      estado: fila.estado,
+      estadoPago: fila.estado_pago as EstadoPago,
+      direccion: fila.direccion_recogida,
+      tipoLavadoNombre: uno(fila.tipos_lavado)?.nombre ?? '',
     };
-    if (transaccionId) updatesPago.transaccion_id = transaccionId;
-    if (payload !== undefined) updatesPago.payload_respuesta = payload;
+  }
 
-    const { error: errPago } = await this.admin
+  async buscarDatosPagador(userId: string): Promise<DatosPagadorRegistrados> {
+    const { data, error } = await this.admin
+      .from('clientes')
+      .select('nombre, apellido, cedula, telefono')
+      .eq('user_id', userId)
+      .maybeSingle();
+    if (error) this.fallar('buscar los datos del cliente', error.message);
+    const { data: usuario } = await this.admin.auth.admin.getUserById(userId);
+    return {
+      nombre: data?.nombre ?? null,
+      apellido: data?.apellido ?? null,
+      cedula: data?.cedula ?? null,
+      telefono: data?.telefono ?? null,
+      email: usuario?.user?.email ?? null,
+    };
+  }
+
+  async buscarPagoDeServicio(servicioId: string): Promise<Pago | null> {
+    const { data, error } = await this.admin
       .from('pagos')
-      .update(updatesPago)
-      .eq('servicio_id', servicioId);
+      .select('id, servicio_id, monto, estado, metodo_pago, transaccion_id')
+      .eq('servicio_id', servicioId)
+      .eq('concepto', 'servicio')
+      .maybeSingle();
+    if (error) this.fallar('buscar el pago', error.message);
+    return data ? filaAPago(data as FilaPago) : null;
+  }
 
-    if (errPago) {
-      this.logger.error(`Error al actualizar estado en pagos para servicio ${servicioId}: ${errPago.message}`);
-      throw new Error(`Error al actualizar pagos: ${errPago.message}`);
+  async listarIntentosPendientes(pagoId: string): Promise<IntentoPago[]> {
+    const { data, error } = await this.admin
+      .from('pagos_intentos')
+      .select(COLUMNAS_INTENTO)
+      .eq('pago_id', pagoId)
+      .eq('estado', 'pendiente')
+      .order('created_at', { ascending: false });
+    if (error) this.fallar('listar los intentos de pago', error.message);
+    return ((data ?? []) as unknown as FilaIntento[]).map(filaAIntento);
+  }
+
+  async buscarIntentoPorIdRequest(idRequest: string): Promise<IntentoPago | null> {
+    const { data, error } = await this.admin
+      .from('pagos_intentos')
+      .select(COLUMNAS_INTENTO)
+      .eq('id_request', idRequest)
+      .maybeSingle();
+    if (error) this.fallar('buscar el intento de pago', error.message);
+    return data ? filaAIntento(data as unknown as FilaIntento) : null;
+  }
+
+  async listarIntentosPendientesGlobal(limite: number): Promise<IntentoPago[]> {
+    const { data, error } = await this.admin
+      .from('pagos_intentos')
+      .select(COLUMNAS_INTENTO)
+      .eq('estado', 'pendiente')
+      .order('created_at', { ascending: true })
+      .limit(limite);
+    if (error) this.fallar('listar los intentos pendientes', error.message);
+    return ((data ?? []) as unknown as FilaIntento[]).map(filaAIntento);
+  }
+
+  async registrarIntento(datos: DatosRegistrarIntento): Promise<string> {
+    const { data, error } = await this.admin.rpc('registrar_intento_pago_hu21', {
+      p_servicio_id: datos.servicioId,
+      p_monto: datos.monto,
+      p_metodo: datos.metodoPago,
+      p_referencia: datos.referencia,
+      p_id_request: datos.idRequest,
+      p_idempotency_key: datos.idempotencyKey,
+      p_transaccion_id: datos.transaccionId,
+      p_payload: datos.payload,
+      p_expira_en: datos.expiraEn,
+    });
+    if (error) {
+      if (error.code === SQLSTATE_PAGO_CERRADO) throw new PagoYaCerradoError(error.message);
+      this.fallar('registrar el intento de pago', error.message);
     }
+    return data as string;
+  }
+
+  async sincronizarIntento(
+    intentoId: string,
+    estado: EstadoPago,
+    payload: Record<string, unknown>,
+  ): Promise<EstadoPago> {
+    const { data, error } = await this.admin.rpc('sincronizar_intento_pago_hu21', {
+      p_intento_id: intentoId,
+      p_estado: estado,
+      p_payload: payload,
+    });
+    if (error) this.fallar('sincronizar el intento de pago', error.message);
+    return data as EstadoPago;
+  }
+
+  // El detalle queda en el log; hacia arriba sale un mensaje sin datos internos.
+  private fallar(accion: string, detalle: string): never {
+    this.logger.error(`Pagos: no se pudo ${accion}: ${detalle}`);
+    throw new Error(`No se pudo ${accion}`);
   }
 }

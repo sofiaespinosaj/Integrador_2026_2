@@ -1,281 +1,186 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { ConfigService } from '@nestjs/config';
-import { MegapagosClient } from './megapagos.client.js';
-import { CryptoMegapagosService } from './crypto-megapagos.service.js';
+import type { ConfigService } from '@nestjs/config';
+import type { CryptoMegapagosService } from './crypto-megapagos.service.js';
+import { MegapagosClient, normalizarIdTransaccion, type SolicitudPagoPSE } from './megapagos.client.js';
+
+const ENV: Record<string, string> = {
+  MEGAPAGOS_API_URL: 'https://pasarela.test/api/',
+  MEGAPAGOS_USER: '"comercio"',
+  MEGAPAGOS_PASS: 'clave$$segura',
+  MEGAPAGOS_RETURN_URL: 'https://backend.test/pagos/megapagos/retorno/',
+};
+
+const PSE: SolicitudPagoPSE = {
+  monto: 45000.4,
+  descripcion: 'Pago lavado: General - LAVA-1',
+  idRequest: 'ABCDEF0123456789AB',
+  bancoCodigo: '1007',
+  personType: 'person',
+  documentType: 'CedulaDeCiudadania',
+  numeroDocumento: '1000000000',
+  fullname: 'Ana Pérez',
+  email: 'ana@correo.test',
+  telefono: '3000000000',
+  address: 'Calle 1 # 2-3',
+};
+
+function respuesta(ok: boolean, json: unknown, status = ok ? 200 : 500) {
+  return { ok, status, json: async () => json };
+}
+
+const LOGIN = respuesta(true, { data: { token: { accessToken: 'jwt' }, comercio: { idusuario: 777 } } });
+
+function crear(env: Record<string, string> = ENV) {
+  const config = {
+    get: vi.fn((k: string) => env[k]),
+    getOrThrow: vi.fn((k: string) => {
+      if (!env[k]) throw new Error(`falta ${k}`);
+      return env[k];
+    }),
+  } as unknown as ConfigService;
+  const crypto = { cifrarPayload: vi.fn().mockResolvedValue('SOBRE') } as unknown as CryptoMegapagosService;
+  const fetchMock = vi.fn();
+  vi.stubGlobal('fetch', fetchMock);
+  return { client: new MegapagosClient(config, crypto), crypto, fetchMock };
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+describe('normalizarIdTransaccion', () => {
+  it('decodifica el id cuando llega en base64 y deja los numéricos tal cual', () => {
+    expect(normalizarIdTransaccion('MTcyODg=')).toBe('17288');
+    expect(normalizarIdTransaccion('17288')).toBe('17288');
+    expect(normalizarIdTransaccion('TX-ABC')).toBe('TX-ABC');
+  });
+});
 
 describe('MegapagosClient', () => {
-  let client: MegapagosClient;
-  let mockConfig: ConfigService;
-  let mockCrypto: CryptoMegapagosService;
-
-  beforeEach(() => {
-    mockConfig = {
-      get: vi.fn((key: string) => {
-        if (key === 'MEGAPAGOS_API_URL') return 'https://qaapi.megapagos.co:50443/api';
-        if (key === 'MEGAPAGOS_USER') return 'nataliaceballos1703@gmail.com';
-        if (key === 'MEGAPAGOS_PASS') return 'T3x5@FR$Ei';
-        if (key === 'MEGAPAGOS_RETURN_URL') return 'lavavirtual://pago-completado';
-        return undefined;
-      }),
-    } as unknown as ConfigService;
-
-    mockCrypto = {
-      cifrarPayload: vi.fn().mockResolvedValue('cifrado_base64_mock'),
-      obtenerLlavePublica: vi.fn().mockResolvedValue('mock_pem'),
-    } as unknown as CryptoMegapagosService;
-
-    client = new MegapagosClient(mockConfig, mockCrypto);
+  it('login: limpia comillas, convierte «$$» en «$», guarda el token y no repite el login', async () => {
+    const { client, fetchMock } = crear();
+    fetchMock.mockResolvedValue(LOGIN);
+    expect(await client.obtenerToken()).toBe('jwt');
+    expect(await client.obtenerToken()).toBe('jwt');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe('https://pasarela.test/api/user/login-comercio');
+    expect(JSON.parse(init.body)).toEqual(expect.objectContaining({ user: 'comercio', pass: 'clave$segura' }));
   });
 
-  it('inicia sesión en Megapagos y almacena el token en memoria', async () => {
-    const mockFetch = vi.fn().mockResolvedValue({
-      ok: true,
-      json: async () => ({
-        data: {
-          token: {
-            accessToken: 'token_jwt_valido_123',
-            expiresAt: new Date(Date.now() + 3600_000).toISOString(),
-          },
-        },
-      }),
-    });
-    vi.stubGlobal('fetch', mockFetch);
-
-    const token = await client.obtenerToken();
-    expect(token).toBe('token_jwt_valido_123');
-
-    // Segunda llamada debe salir de la caché
-    const token2 = await client.obtenerToken();
-    expect(token2).toBe('token_jwt_valido_123');
-    expect(mockFetch).toHaveBeenCalledTimes(1);
-
-    vi.unstubAllGlobals();
+  it('login fallido: error sin el detalle de la pasarela', async () => {
+    const { client, fetchMock } = crear();
+    fetchMock.mockResolvedValue(respuesta(false, { error: 'usuario bloqueado 123' }, 401));
+    await expect(client.obtenerToken()).rejects.toThrow('Fallo de autenticación en Megapagos');
   });
 
-  it('obtiene la lista de bancos PSE y filtra la opción por defecto (código 0)', async () => {
-    const mockFetch = vi
-      .fn()
-      // Primera llamada: login
-      .mockResolvedValueOnce({
-        ok: true,
-        json: async () => ({ data: { token: { accessToken: 'token_123' } } }),
-      })
-      // Segunda llamada: get-banks
-      .mockResolvedValueOnce({
-        ok: true,
-        json: async () => ({
-          data: [
-            { financialInstitutionCode: '0', financialInstitutionName: 'Seleccione su banco' },
-            { financialInstitutionCode: '1007', financialInstitutionName: 'BANCOLOMBIA' },
-            { financialInstitutionCode: '1051', financialInstitutionName: 'DAVIPLATA' },
-          ],
-        }),
-      });
-    vi.stubGlobal('fetch', mockFetch);
-
-    const bancos = await client.obtenerBancosPSE();
-    expect(bancos).toHaveLength(2);
-    expect(bancos[0]).toEqual({ bankCode: '1007', bankName: 'BANCOLOMBIA' });
-    expect(bancos[1]).toEqual({ bankCode: '1051', bankName: 'DAVIPLATA' });
-
-    vi.unstubAllGlobals();
+  it('sin MEGAPAGOS_API_URL no usa ninguna URL por defecto', async () => {
+    const { client } = crear({ ...ENV, MEGAPAGOS_API_URL: '' });
+    await expect(client.obtenerToken()).rejects.toThrow('falta MEGAPAGOS_API_URL');
   });
 
-  it('crea una transacción PSE y retorna pseURL y transactionId', async () => {
-    const mockFetch = vi
-      .fn()
-      .mockResolvedValueOnce({
-        ok: true,
-        json: async () => ({ data: { token: { accessToken: 'token_123' } } }),
-      })
-      .mockResolvedValueOnce({
-        ok: true,
-        json: async () => ({
-          data: {
-            pseURL: 'https://registro.pse.com.co/iniciar-sesion',
-            transactionId: 'TX-PSE-7890',
-            trazabilityCode: '0001234',
-          },
-        }),
-      });
-    vi.stubGlobal('fetch', mockFetch);
-
-    const resultado = await client.crearTransaccionPSE({
-      monto: 55000,
-      descripcion: 'Lavado general',
-      referencia: 'REF-001',
-      bancoCodigo: '1007',
-      numeroDocumento: '1053800000',
-      nombres: 'Natalia',
-      apellidos: 'Ceballos',
-      email: 'natalia@gmail.com',
-      telefono: '3001234567',
-    });
-
-    expect(resultado.pseURL).toBe('https://registro.pse.com.co/iniciar-sesion');
-    expect(resultado.transactionId).toBe('TX-PSE-7890');
-    expect(mockCrypto.cifrarPayload).toHaveBeenCalledWith(
-      expect.objectContaining({
-        data: expect.objectContaining({
-          extraData: expect.objectContaining({
-            idtiposolicitud: 5,
-            idtipooperacion: 5,
-            linkcode: '-1',
-            solicitudenvio: 'N',
-          }),
-          step1: expect.objectContaining({
-            value: 55000,
-            total_amount: 55000,
-            requested_units: 1,
-            idimpuesto: 21,
-          }),
-          step3: expect.objectContaining({
-            payment_method: 'pse',
-            biller_name: 'Natalia Ceballos',
-            biller_email: 'natalia@gmail.com',
-            payment_info: expect.objectContaining({
-              pse_bank: '1007',
-              pse_person_type: 'person',
-              pse_document: '1053800000',
-              pse_name: 'Natalia Ceballos',
-              pse_phone: '3001234567',
-              pse_document_type: 'CedulaDeCiudadania',
-            }),
-          }),
-        }),
+  it('bancos: filtra la opción 0 y usa la caché', async () => {
+    const { client, fetchMock } = crear();
+    fetchMock.mockResolvedValueOnce(LOGIN).mockResolvedValueOnce(
+      respuesta(true, {
+        data: [
+          { financialInstitutionCode: '0', financialInstitutionName: 'Seleccione' },
+          { financialInstitutionCode: '1007', financialInstitutionName: ' BANCOLOMBIA ' },
+        ],
       }),
     );
-
-    vi.unstubAllGlobals();
+    expect(await client.obtenerBancosPSE()).toEqual([{ bankCode: '1007', bankName: 'BANCOLOMBIA' }]);
+    expect(await client.obtenerBancosPSE()).toHaveLength(1);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
-  it('crea una transacción Bre-B y retorna key, base64Qr y transactionId', async () => {
-    const mockFetch = vi
-      .fn()
-      .mockResolvedValueOnce({
-        ok: true,
-        json: async () => ({ data: { token: { accessToken: 'token_123' } } }),
-      })
-      .mockResolvedValueOnce({
-        ok: true,
-        json: async () => ({
-          data: {
-            key: 'BREB-KEY-9988',
-            base64Qr: 'data:image/png;base64,iVBORw0KGgo...',
-            expirationDate: '2026-10-28T10:00:00Z',
-            transactionId: 'TX-BREB-1234',
-          },
-        }),
-      });
-    vi.stubGlobal('fetch', mockFetch);
-
-    const resultado = await client.crearTransaccionBreb({
-      monto: 35000,
-      descripcion: 'Lavado express',
-      referencia: 'REF-BREB-001',
-      idempotencyKey: 'd1982b6c-1342-4f38-bc02-0e5a953e5e49',
-      numeroDocumento: '1053800000',
-      nombres: 'Natalia',
-      apellidos: 'Ceballos',
-      email: 'natalia@gmail.com',
-      telefono: '3001234567',
-    });
-
-    expect(resultado.key).toBe('BREB-KEY-9988');
-    expect(resultado.base64Qr).toContain('base64');
-    expect(resultado.transactionId).toBe('TX-BREB-1234');
-
-    expect(mockCrypto.cifrarPayload).toHaveBeenCalledWith(
-      expect.objectContaining({
-        merchant: {
-          userId: '3464',
-          operationTypeId: 5,
-          requestTypeId: 12,
-          linkCode: '-1',
-        },
-        item: expect.objectContaining({
-          unitPrice: 35000,
-          quantity: 1,
-          amount: 35000,
-        }),
-        payer: {
-          name: 'Natalia Ceballos',
-          email: 'natalia@gmail.com',
-        },
-        termsAccepted: true,
-      }),
+  it('PSE: la URL de retorno sale SOLO de MEGAPAGOS_RETURN_URL + idRequest, con el id de comercio del login', async () => {
+    const { client, crypto, fetchMock } = crear();
+    fetchMock.mockResolvedValueOnce(LOGIN).mockResolvedValueOnce(
+      respuesta(true, { data: { pseURL: 'https://pse.test/pagar', transactionId: 'MTcyODg=' } }),
     );
 
-    vi.unstubAllGlobals();
-  });
+    expect(await client.crearTransaccionPSE(PSE)).toEqual({ pseURL: 'https://pse.test/pagar', transactionId: '17288' });
 
-  it('consulta el estado de transacción y mapea correctamente a los 4 estados exactos', async () => {
-    const mockFetch = vi
-      .fn()
-      .mockResolvedValueOnce({
-        ok: true,
-        json: async () => ({ data: { token: { accessToken: 'token_123' } } }),
-      })
-      .mockResolvedValueOnce({
-        ok: true,
-        json: async () => ({ data: { estado: 1 } }), // Aprobada
-      })
-      .mockResolvedValueOnce({
-        ok: true,
-        json: async () => ({ data: { estado: 9 } }), // Rechazada
-      })
-      .mockResolvedValueOnce({
-        ok: true,
-        json: async () => ({ data: { estado: 11 } }), // Pendiente
-      });
-    vi.stubGlobal('fetch', mockFetch);
-
-    const res1 = await client.consultarEstadoTransaccion('TX-1');
-    expect(res1.estado).toBe('pagado');
-
-    const res2 = await client.consultarEstadoTransaccion('TX-2');
-    expect(res2.estado).toBe('fallido');
-
-    const res3 = await client.consultarEstadoTransaccion('TX-3');
-    expect(res3.estado).toBe('pendiente');
-
-    vi.unstubAllGlobals();
-  });
-
-  it('rechaza URLs de retorno con prefijos maliciosos y usa el valor por defecto', async () => {
-    const mockFetch = vi
-      .fn()
-      .mockResolvedValueOnce({
-        ok: true,
-        json: async () => ({ data: { token: { accessToken: 'token_123' } } }),
-      })
-      .mockResolvedValueOnce({
-        ok: true,
-        json: async () => ({
-          data: {
-            pseURL: 'https://registro.pse.com.co/test',
-            transactionId: 'TX-PSE-EVIL',
-          },
-        }),
-      });
-    vi.stubGlobal('fetch', mockFetch);
-
-    await client.crearTransaccionPSE({
-      monto: 50000,
-      descripcion: 'Lavado',
-      referencia: 'REF-EVIL',
-      bancoCodigo: '1007',
-      numeroDocumento: '1053800000',
-      email: 'user@test.com',
-      telefono: '3001234567',
-      urlRetorno: 'https://lavacarti.com.attacker.com/steal-token',
+    const payload = vi.mocked(crypto.cifrarPayload).mock.calls[0][0] as {
+      data: { extraData: Record<string, string>; step1: Record<string, number>; step3: Record<string, unknown> };
+    };
+    expect(payload.data.extraData.externalurl).toBe('https://backend.test/pagos/megapagos/retorno/ABCDEF0123456789AB');
+    expect(payload.data.extraData.idusuario).toBe('777');
+    expect(payload.data.step1.value).toBe(45000);
+    expect(payload.data.step3.biller_email).toBe('ana@correo.test');
+    expect(payload.data.step3.biller_name).toBe('Ana Perez');
+    expect(payload.data.step3.payment_info).toEqual({
+      pse_bank: '1007',
+      pse_person_type: 'person',
+      pse_document: '1000000000',
+      pse_name: 'Ana Perez',
+      pse_phone: '3000000000',
+      pse_document_type: 'CedulaDeCiudadania',
     });
+    const [url, init] = fetchMock.mock.calls[1];
+    expect(url).toBe('https://pasarela.test/api/transaction/create');
+    expect(JSON.parse(init.body)).toEqual({ data: 'SOBRE' });
+  });
 
-    const callArgs = (mockCrypto.cifrarPayload as any).mock.calls.at(-1)[0];
-    const externalUrl = callArgs.data.extraData.externalurl;
-    expect(externalUrl).not.toContain('attacker.com');
-    expect(externalUrl).toContain('https://lavacarti.com/pagos/respuesta/');
+  it('MEGAPAGOS_USER_ID manda sobre el id del login', async () => {
+    const { client, crypto, fetchMock } = crear({ ...ENV, MEGAPAGOS_USER_ID: ' 4242 ' });
+    fetchMock.mockResolvedValueOnce(LOGIN).mockResolvedValueOnce(respuesta(true, { data: { pseURL: 'u', transactionId: '1' } }));
+    await client.crearTransaccionPSE(PSE);
+    const payload = vi.mocked(crypto.cifrarPayload).mock.calls[0][0] as { data: { extraData: { idusuario: string } } };
+    expect(payload.data.extraData.idusuario).toBe('4242');
+  });
 
-    vi.unstubAllGlobals();
+  it('sin id de comercio (ni env ni login) no crea la transacción', async () => {
+    const { client, fetchMock } = crear();
+    fetchMock.mockResolvedValueOnce(respuesta(true, { data: { token: { accessToken: 'jwt' } } }));
+    await expect(client.crearTransaccionPSE(PSE)).rejects.toThrow('id de comercio');
+  });
+
+  it('PSE rechazado o incompleto → error sin detalle de la pasarela', async () => {
+    const { client, fetchMock } = crear();
+    fetchMock.mockResolvedValueOnce(LOGIN).mockResolvedValueOnce(respuesta(false, { message: 'detalle interno' }, 400));
+    await expect(client.crearTransaccionPSE(PSE)).rejects.toThrow('Megapagos rechazó la creación PSE');
+    fetchMock.mockResolvedValueOnce(respuesta(true, { data: { pseURL: 'u' } }));
+    await expect(client.crearTransaccionPSE(PSE)).rejects.toThrow('incompleta');
+  });
+
+  it('Bre-B: manda el Idempotency-Key recibido y el nombre sin tildes', async () => {
+    const { client, crypto, fetchMock } = crear();
+    fetchMock.mockResolvedValueOnce(LOGIN).mockResolvedValueOnce(
+      respuesta(true, { data: { key: '@LLAVE', base64Qr: 'qr', expirationDate: '2026-10-29T10:15:00Z', transactionId: 17289 } }),
+    );
+    const res = await client.crearTransaccionBreb({
+      monto: 45000,
+      descripcion: 'Pago lavado',
+      idempotencyKey: '7f1b5f8e-0a4c-4c1e-9d5a-2b9c1d3e4f50',
+      nombre: 'José Ñuñez',
+      email: ' ANA@Correo.test ',
+    });
+    expect(res).toEqual({ key: '@LLAVE', base64Qr: 'qr', expirationDate: '2026-10-29T10:15:00Z', transactionId: '17289' });
+    expect(fetchMock.mock.calls[1][1].headers['Idempotency-Key']).toBe('7f1b5f8e-0a4c-4c1e-9d5a-2b9c1d3e4f50');
+    const payload = vi.mocked(crypto.cifrarPayload).mock.calls[0][0] as { payer: { name: string; email: string } };
+    expect(payload.payer).toEqual({ name: 'Jose Nunez', email: 'ana@correo.test' });
+  });
+
+  it.each([
+    [1, 'pagado'],
+    [9, 'fallido'],
+    [109, 'fallido'],
+    [11, 'pendiente'],
+    [12, 'reembolsado'],
+    [77, 'pendiente'],
+  ])('get-info: el código %i se normaliza a «%s»', async (codigo, estado) => {
+    const { client, crypto, fetchMock } = crear();
+    fetchMock.mockResolvedValueOnce(LOGIN).mockResolvedValueOnce(respuesta(true, { data: { status: codigo } }));
+    expect((await client.consultarEstadoTransaccion('MTcyODg=')).estado).toBe(estado);
+    // La consulta va cifrada y con el id ya normalizado.
+    expect(crypto.cifrarPayload).toHaveBeenCalledWith('17288');
+    expect(JSON.parse(fetchMock.mock.calls[1][1].body)).toEqual({ transactionId: 'SOBRE' });
+  });
+
+  it('get-info con error HTTP nunca da por pagado: queda pendiente', async () => {
+    const { client, fetchMock } = crear();
+    fetchMock.mockResolvedValueOnce(LOGIN).mockResolvedValueOnce(respuesta(false, {}, 502));
+    expect(await client.consultarEstadoTransaccion('1')).toEqual({ estado: 'pendiente', mensaje: 'HTTP 502' });
   });
 });

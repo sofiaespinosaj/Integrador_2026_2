@@ -11,6 +11,8 @@ interface Props {
   verificando?: boolean;
 }
 
+// HU21: el pago solo se gestiona mientras el servicio espera conductor («solicitado»). En un servicio cancelado, en curso
+// o finalizado no hay nada que pagar ni reintentar, así que el banner no aparece.
 export function BannerEstadoPago({
   estadoServicio,
   estadoPago = 'pendiente',
@@ -18,15 +20,17 @@ export function BannerEstadoPago({
   onVerificar,
   verificando,
 }: Props) {
+  if (estadoServicio !== 'solicitado' || estadoPago === 'reembolsado') return null;
+
   if (estadoPago === 'pagado') {
     return (
       <View style={[styles.contenedor, styles.contenedorExito]}>
         <View style={styles.filaEncabezado}>
-          <MaterialCommunityIcons name="check-circle" size={24} color="#059669" />
+          <MaterialCommunityIcons name="check-circle" size={24} color={colores.exito} />
           <View style={styles.textos}>
-            <Text style={[styles.titulo, styles.tituloExito]}>Pago Confirmado</Text>
+            <Text style={[styles.titulo, styles.tituloExito]}>Servicio confirmado</Text>
             <Text style={styles.descripcion}>
-              El pago fue procesado con éxito. Tu servicio está confirmado y listo para asignación.
+              El pago fue aprobado. Estamos buscando un conductor para tu servicio.
             </Text>
           </View>
         </View>
@@ -42,7 +46,7 @@ export function BannerEstadoPago({
         <MaterialCommunityIcons
           name={esFallido ? 'alert-circle' : 'clock-alert-outline'}
           size={24}
-          color={esFallido ? '#DC2626' : '#D97706'}
+          color={esFallido ? colores.error : colores.alerta}
         />
         <View style={styles.textos}>
           <Text style={[styles.titulo, esFallido ? styles.tituloFallido : styles.tituloAlerta]}>
@@ -64,7 +68,7 @@ export function BannerEstadoPago({
             accessibilityRole="button"
             accessibilityLabel="Reintentar pago"
           >
-            <MaterialCommunityIcons name="credit-card-refresh-outline" size={18} color="#FFFFFF" />
+            <MaterialCommunityIcons name="credit-card-refresh-outline" size={18} color={colores.blanco} />
             <Text style={styles.textoBotonPrimario}>Reintentar pago</Text>
           </Pressable>
         ) : null}
@@ -100,8 +104,8 @@ const styles = StyleSheet.create({
     borderWidth: 1,
   },
   contenedorExito: {
-    backgroundColor: '#ECFDF5',
-    borderColor: '#A7F3D0',
+    backgroundColor: colores.exitoFondo,
+    borderColor: colores.exitoBorde,
   },
   contenedorAlerta: {
     backgroundColor: colores.alertaFondo,
@@ -109,7 +113,7 @@ const styles = StyleSheet.create({
   },
   contenedorFallido: {
     backgroundColor: colores.errorFondo,
-    borderColor: '#FECACA',
+    borderColor: colores.errorBorde,
   },
   filaEncabezado: {
     flexDirection: 'row',
@@ -125,7 +129,7 @@ const styles = StyleSheet.create({
     marginBottom: 4,
   },
   tituloExito: {
-    color: '#065F46',
+    color: colores.exitoTexto,
   },
   tituloAlerta: {
     color: colores.alertaTexto,

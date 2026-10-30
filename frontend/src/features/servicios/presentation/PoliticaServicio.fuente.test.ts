@@ -1,13 +1,11 @@
 import { readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { TEXTO_CANCELACION } from '../domain/politica-servicio';
 
 // No hay librería de pruebas de componentes: estas pruebas leen el código del componente y de la pantalla para fijar
 // reglas de la HU28 que no deben romperse por descuido (la línea fija sale de UNA constante, la casilla no se
 // premarca, el enlace tiene área táctil, y nada usa el reloj del teléfono).
-const leer = (relativa: string): string =>
-  readFileSync(fileURLToPath(new URL(relativa, import.meta.url).href), 'utf8');
+const leer = (relativa: string) => readFileSync(new URL(relativa, import.meta.url), 'utf8');
 const sinComentarios = (codigo: string) => codigo.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
 
 describe('PoliticaServicio (código del componente)', () => {
@@ -38,10 +36,11 @@ describe('PoliticaServicio (código del componente)', () => {
     expect(codigo).not.toMatch(/Mercado Pago|reporte de estado inicial|tarifa de desplazamiento/i);
   });
 
-  it('la pantalla del resumen la usa y el botón dice «Pagar y Agendar» o «Solicitar servicio»', () => {
+  // HU21: el botón del resumen pasó de «Solicitar servicio» a «Pagar y Agendar (precio)».
+  it('la pantalla del resumen la usa y el botón dice «Pagar y Agendar»', () => {
     const resumen = leer('../../../app/solicitar/resumen.tsx');
-    if (!resumen.includes('PoliticaServicio')) return;
-    expect(resumen.includes('Pagar y Agendar') || resumen.includes('Solicitar servicio')).toBe(true);
+    expect(resumen).toContain('<PoliticaServicio politica={politica} />');
+    expect(resumen).toContain('Pagar y Agendar');
     expect(resumen).not.toContain('Confirmar solicitud');
   });
 });

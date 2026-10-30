@@ -1,250 +1,78 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { BadRequestException, ConflictException, ForbiddenException, NotFoundException } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
+import type { PagosRepositorio, ServicioParaPago } from '../domain/pago.js';
+import type { IniciarPagoService } from './iniciar-pago.service.js';
 import { ReintentarPagoUseCase } from './reintentar-pago.use-case.js';
-import { PagosRepositorio } from '../domain/pago.js';
-import { MegapagosClient } from '../infrastructure/megapagos.client.js';
+
+const SERVICIO: ServicioParaPago = {
+  id: 'svc-1',
+  clienteUserId: 'user-1',
+  precio: 45000,
+  estado: 'solicitado',
+  estadoPago: 'fallido',
+  direccion: 'Calle 1 # 2-3',
+  tipoLavadoNombre: 'General',
+};
+const PAGADOR = { metodo: 'breb' as const, nombre: 'Ana Prueba', email: 'ana@correo.test' };
+
+function crear(servicio: ServicioParaPago | null = SERVICIO) {
+  const repo = { buscarServicio: vi.fn().mockResolvedValue(servicio) } as unknown as PagosRepositorio;
+  const iniciar = {
+    prepararPagador: vi.fn().mockResolvedValue(PAGADOR),
+    iniciar: vi.fn().mockResolvedValue({
+      estado: 'pendiente',
+      metodo: 'breb',
+      key: '@LLAVE',
+      base64Qr: 'qr',
+      expirationDate: '2026-10-29T10:15:00.000Z',
+      transactionId: '17289',
+    }),
+  } as unknown as IniciarPagoService;
+  return { useCase: new ReintentarPagoUseCase(repo, iniciar), iniciar };
+}
 
 describe('ReintentarPagoUseCase', () => {
-  let useCase: ReintentarPagoUseCase;
-  let mockConfig: ConfigService;
-  let mockPagosRepositorio: PagosRepositorio;
-  let mockMegapagosClient: MegapagosClient;
-
-  beforeEach(() => {
-    mockConfig = {
-      getOrThrow: vi.fn((key: string) => {
-        if (key === 'SUPABASE_URL') return 'https://test.supabase.co';
-        if (key === 'SUPABASE_SERVICE_ROLE_KEY') return 'test-key';
-        return '';
-      }),
-    } as unknown as ConfigService;
-
-    mockPagosRepositorio = {
-      buscarPorServicioId: vi.fn(),
-      actualizarEstadoServicioYPago: vi.fn().mockResolvedValue(undefined),
-      crear: vi.fn().mockResolvedValue({ id: 'pago-1' } as any),
-      buscarPorTransaccionId: vi.fn(),
-      actualizarEstado: vi.fn(),
-    } as unknown as PagosRepositorio;
-
-    mockMegapagosClient = {
-      crearTransaccionPSE: vi.fn().mockResolvedValue({
-        pseURL: 'https://registro.pse.com.co/test',
-        transactionId: 'TX-PSE-RETRY',
-      }),
-      crearTransaccionBreb: vi.fn().mockResolvedValue({
-        key: 'BREB-KEY',
-        base64Qr: 'base64-qr',
-        expirationDate: '2026-10-29T12:00:00Z',
-        transactionId: 'TX-BREB-RETRY',
-      }),
-    } as unknown as MegapagosClient;
-
-    useCase = new ReintentarPagoUseCase(
-      mockConfig,
-      mockPagosRepositorio,
-      mockMegapagosClient,
-    );
-  });
-
-  it('lanza BadRequestException si el método de pago no es pse ni breb', async () => {
-    await expect(
-      useCase.execute('user-1', 'svc-1', { metodoPago: 'tarjeta' as any }),
-    ).rejects.toThrow(BadRequestException);
-  });
-
-  it('lanza BadRequestException si el método es pse pero falta bancoCodigo', async () => {
-    await expect(
-      useCase.execute('user-1', 'svc-1', { metodoPago: 'pse' }),
-    ).rejects.toThrow(BadRequestException);
-  });
-
-  it('lanza NotFoundException si el servicio no existe', async () => {
-    (useCase as unknown as { admin: unknown }).admin = {
-      from: vi.fn().mockReturnValue({
-        select: vi.fn().mockReturnValue({
-          eq: vi.fn().mockReturnValue({
-            maybeSingle: vi.fn().mockResolvedValue({ data: null, error: null }),
-          }),
-        }),
-      }),
-    };
-
-    await expect(
-      useCase.execute('user-1', 'svc-1', { metodoPago: 'pse', bancoCodigo: '1007' }),
-    ).rejects.toThrow(NotFoundException);
-  });
-
-  it('lanza ForbiddenException si el servicio pertenece a otro usuario', async () => {
-    (useCase as unknown as { admin: unknown }).admin = {
-      from: vi.fn().mockReturnValue({
-        select: vi.fn().mockReturnValue({
-          eq: vi.fn().mockReturnValue({
-            maybeSingle: vi.fn().mockResolvedValue({
-              data: {
-                id: 'svc-1',
-                precio: 50000,
-                estado_pago: 'pendiente',
-                clientes: { user_id: 'otro-usuario' },
-              },
-              error: null,
-            }),
-          }),
-        }),
-      }),
-    };
-
-    await expect(
-      useCase.execute('user-1', 'svc-1', { metodoPago: 'pse', bancoCodigo: '1007' }),
-    ).rejects.toThrow(ForbiddenException);
-  });
-
-  it('lanza ConflictException si el servicio ya se encuentra pagado', async () => {
-    (useCase as unknown as { admin: unknown }).admin = {
-      from: vi.fn().mockReturnValue({
-        select: vi.fn().mockReturnValue({
-          eq: vi.fn().mockReturnValue({
-            maybeSingle: vi.fn().mockResolvedValue({
-              data: {
-                id: 'svc-1',
-                precio: 50000,
-                estado_pago: 'pagado',
-                clientes: { user_id: 'user-1' },
-              },
-              error: null,
-            }),
-          }),
-        }),
-      }),
-    };
-
-    await expect(
-      useCase.execute('user-1', 'svc-1', { metodoPago: 'pse', bancoCodigo: '1007' }),
-    ).rejects.toThrow(ConflictException);
-  });
-
-  it('inicia reintento PSE exitosamente y actualiza pago y servicio', async () => {
-    (useCase as unknown as { admin: unknown }).admin = {
-      from: vi.fn().mockImplementation((table: string) => {
-        if (table === 'servicios') {
-          return {
-            select: vi.fn().mockReturnValue({
-              eq: vi.fn().mockReturnValue({
-                maybeSingle: vi.fn().mockResolvedValue({
-                  data: {
-                    id: 'svc-1',
-                    precio: 50000,
-                    estado: 'solicitado',
-                    estado_pago: 'pendiente',
-                    direccion_recogida: 'Calle 10 # 20-30',
-                    tipos_lavado: { nombre: 'Lavado Premium' },
-                    clientes: { user_id: 'user-1' },
-                  },
-                  error: null,
-                }),
-              }),
-            }),
-          };
-        }
-        if (table === 'clientes') {
-          return {
-            select: vi.fn().mockReturnValue({
-              eq: vi.fn().mockReturnValue({
-                maybeSingle: vi.fn().mockResolvedValue({
-                  data: {
-                    nombre: 'Natalia',
-                    apellido: 'Ceballos',
-                    cedula: '1053800000',
-                    telefono: '3001234567',
-                  },
-                }),
-              }),
-            }),
-          };
-        }
-        return {};
-      }),
-      auth: {
-        admin: {
-          getUserById: vi.fn().mockResolvedValue({ data: { user: { email: 'nat@test.com' } } }),
-        },
-      },
-    };
-
-    (mockPagosRepositorio.buscarPorServicioId as any).mockResolvedValueOnce({
-      id: 'pago-1',
-      estado: 'pendiente',
+  it('inicia un intento nuevo con los datos del dueño del servicio y devuelve lo que la app necesita', async () => {
+    const { useCase, iniciar } = crear();
+    const res = await useCase.execute('user-1', 'svc-1', { metodoPago: 'breb' }, 'cliente');
+    expect(iniciar.prepararPagador).toHaveBeenCalledWith('user-1', { metodoPago: 'breb' }, 'Calle 1 # 2-3');
+    expect(iniciar.iniciar).toHaveBeenCalledWith(SERVICIO, PAGADOR);
+    expect(res).toEqual({
+      servicioId: 'svc-1',
+      estadoPago: 'pendiente',
+      metodoPago: 'breb',
+      monto: 45000,
+      transactionId: '17289',
+      key: '@LLAVE',
+      base64Qr: 'qr',
+      expirationDate: '2026-10-29T10:15:00.000Z',
     });
-
-    const res = await useCase.execute('user-1', 'svc-1', {
-      metodoPago: 'pse',
-      bancoCodigo: '1007',
-    });
-
-    expect(res.pseURL).toBe('https://registro.pse.com.co/test');
-    expect(res.transactionId).toBe('TX-PSE-RETRY');
-    expect(mockMegapagosClient.crearTransaccionPSE).toHaveBeenCalledWith(
-      expect.objectContaining({
-        bancoCodigo: '1007',
-        monto: 50000,
-      }),
-    );
-    expect(mockPagosRepositorio.actualizarEstadoServicioYPago).toHaveBeenCalledWith(
-      'svc-1',
-      'pendiente',
-      'TX-PSE-RETRY',
-      expect.any(Object),
-    );
   });
 
-  it('lanza ConflictException si el servicio se encuentra cancelado', async () => {
-    (useCase as unknown as { admin: unknown }).admin = {
-      from: vi.fn().mockReturnValue({
-        select: vi.fn().mockReturnValue({
-          eq: vi.fn().mockReturnValue({
-            maybeSingle: vi.fn().mockResolvedValue({
-              data: {
-                id: 'svc-1',
-                precio: 50000,
-                estado: 'cancelado',
-                estado_pago: 'pendiente',
-                clientes: [{ user_id: 'user-1' }],
-              },
-              error: null,
-            }),
-          }),
-        }),
-      }),
-    };
-
-    await expect(
-      useCase.execute('user-1', 'svc-1', { metodoPago: 'pse', bancoCodigo: '1007' }),
-    ).rejects.toThrow(ConflictException);
+  it('cuando reintenta un admin, los datos que falten salen del perfil del cliente dueño', async () => {
+    const { useCase, iniciar } = crear();
+    await useCase.execute('admin-1', 'svc-1', { metodoPago: 'breb' }, 'admin');
+    expect(iniciar.prepararPagador).toHaveBeenCalledWith('user-1', expect.anything(), expect.anything());
   });
 
-  it('soporta relación clientes como array y valida correctamente', async () => {
-    (useCase as unknown as { admin: unknown }).admin = {
-      from: vi.fn().mockReturnValue({
-        select: vi.fn().mockReturnValue({
-          eq: vi.fn().mockReturnValue({
-            maybeSingle: vi.fn().mockResolvedValue({
-              data: {
-                id: 'svc-1',
-                precio: 50000,
-                estado: 'solicitado',
-                estado_pago: 'pendiente',
-                clientes: [{ user_id: 'otro-usuario' }],
-              },
-              error: null,
-            }),
-          }),
-        }),
-      }),
-    };
+  it('404 inexistente · 403 ajeno · 409 ya pagado · 409 cancelado, sin tocar la pasarela', async () => {
+    await expect(crear(null).useCase.execute('user-1', 'svc-1', { metodoPago: 'pse' })).rejects.toThrow(NotFoundException);
 
-    await expect(
-      useCase.execute('user-1', 'svc-1', { metodoPago: 'pse', bancoCodigo: '1007' }),
-    ).rejects.toThrow(ForbiddenException);
+    const ajeno = crear();
+    await expect(ajeno.useCase.execute('otro', 'svc-1', { metodoPago: 'pse' }, 'cliente')).rejects.toThrow(ForbiddenException);
+
+    const pagado = crear({ ...SERVICIO, estadoPago: 'pagado' });
+    await expect(pagado.useCase.execute('user-1', 'svc-1', { metodoPago: 'pse' })).rejects.toThrow('ya se encuentra pagado');
+
+    const cancelado = crear({ ...SERVICIO, estado: 'cancelado' });
+    await expect(cancelado.useCase.execute('user-1', 'svc-1', { metodoPago: 'pse' })).rejects.toThrow(ConflictException);
+
+    for (const caso of [ajeno, pagado, cancelado]) expect(caso.iniciar.iniciar).not.toHaveBeenCalled();
+  });
+
+  it('propaga el 400 de datos faltantes del pagador', async () => {
+    const { useCase, iniciar } = crear();
+    vi.mocked(iniciar.prepararPagador).mockRejectedValue(new BadRequestException('Para pagar con PSE completa: x'));
+    await expect(useCase.execute('user-1', 'svc-1', { metodoPago: 'pse', bancoCodigo: '1' })).rejects.toThrow(BadRequestException);
+    expect(iniciar.iniciar).not.toHaveBeenCalled();
   });
 });

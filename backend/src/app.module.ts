@@ -51,6 +51,9 @@ import { validateEnv } from './config/env.validation.js';
         { name: 'runt_consultar', ttl: 15 * 60_000, limit: 5 },
         { name: 'chat_envio', ttl: 60_000, limit: 30 },
         { name: 'tracking_servicio', ttl: 60_000, limit: 60 },
+        // HU21: crear transacciones en Megapagos y consultar su estado.
+        { name: 'pagos_iniciar', ttl: 15 * 60_000, limit: 10 },
+        { name: 'pagos_consulta', ttl: 60_000, limit: 30 },
       ],
       errorMessage: 'Demasiados intentos. Intenta de nuevo en unos minutos',
     }),

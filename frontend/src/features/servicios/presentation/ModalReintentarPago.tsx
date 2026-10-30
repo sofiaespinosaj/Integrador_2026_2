@@ -1,5 +1,4 @@
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import * as WebBrowser from 'expo-web-browser';
 import { useEffect, useState } from 'react';
 import {
   Alert,
@@ -10,9 +9,11 @@ import {
   Text,
   View,
 } from 'react-native';
+import { mensajeDeError } from '@/core/api/client';
 import { Boton } from '@/core/ui/Boton';
 import { colores, radio, tipografia } from '@/core/ui/tema';
 import { useAuth } from '@/features/auth/application/AuthContext';
+import { sondearEstadoPago } from '../application/sondeoPago';
 import { formatearCop } from '../domain/precio';
 import type {
   BancoPSE,
@@ -20,12 +21,13 @@ import type {
   DetallePagoIniciado,
   SubMetodoVirtual,
 } from '../domain/pagos';
-import { validarDatosPagadorPSE } from '../domain/pagos';
+import { datosPagadorIniciales, datosPagoReq, validarDatosPagadorPSE } from '../domain/pagos';
 import {
   consultarEstadoPago,
   getBancosPSE,
   reintentarPago,
 } from '../infrastructure/pagos.api';
+import { abrirPasarelaPSE } from '../infrastructure/pasarela';
 import { SelectorMetodoPago } from './SelectorMetodoPago';
 import { ContenidoPagoBreb } from './ModalPagoBreb';
 
@@ -39,6 +41,7 @@ interface Props {
   onPagoCompletado: () => void;
 }
 
+// HU21: reintentar el pago de un servicio pendiente o fallido (mismo servicio, intento nuevo en Megapagos).
 export function ModalReintentarPago({
   visible,
   servicioId,
@@ -51,13 +54,14 @@ export function ModalReintentarPago({
   const { user } = useAuth();
   const [subMetodo, setSubMetodo] = useState<SubMetodoVirtual>('pse');
   const [bancos, setBancos] = useState<BancoPSE[]>([]);
-  const [cargandoBancos, setCargandoBancos] = useState(false);
-  const [bancoSeleccionado, setBancoSeleccionado] = useState('');
+  const [errorBancos, setErrorBancos] = useState(false);
   const [procesando, setProcesando] = useState(false);
-
-  // Datos Bre-B modal interactivo
   const [pagoBrebIniciado, setPagoBrebIniciado] = useState<DetallePagoIniciado | null>(null);
   const [verificandoBreb, setVerificandoBreb] = useState(false);
+  // Prellenado con el perfil; lo que falte lo completa la persona (nunca se inventa).
+  const [datosPagadorPse, setDatosPagadorPse] = useState<DatosPagadorPSE>(() =>
+    datosPagadorIniciales(user, direccion),
+  );
 
   const cerrarModal = () => {
     setPagoBrebIniciado(null);
@@ -66,141 +70,77 @@ export function ModalReintentarPago({
     onCerrar();
   };
 
-  // Datos pagador PSE con inicialización perezosa a partir del usuario actual
-  const [datosPagadorPse, setDatosPagadorPse] = useState<DatosPagadorPSE>(() => {
-    const nombreCompleto = [user?.names, user?.lastNames]
-      .map((p) => (p || '').trim())
-      .filter(Boolean)
-      .join(' ');
-
-    return {
-      personType: 'person',
-      documentType: 'CedulaDeCiudadania',
-      documentNumber: user?.documentNumber || '',
-      fullname: nombreCompleto || 'Cliente Lavacarti',
-      email: user?.email || '',
-      phone: (user as { telefono?: string } | null)?.telefono || '',
-      address: direccion || 'Calle 10 # 20-30',
-      bank: '',
-    };
-  });
-
-  const handleCambioBanco = (codigo: string) => {
-    setBancoSeleccionado(codigo);
-    setDatosPagadorPse((prev) => ({ ...prev, bank: codigo }));
-  };
-
-  // Cargar bancos si se abre el modal y no se han cargado previamente
+  // Los bancos se piden al abrir el modal; tras un error, «reintentar» limpia el error y se vuelven a pedir.
+  const cargandoBancos = visible && bancos.length === 0 && !errorBancos;
   useEffect(() => {
-    if (!visible || bancos.length > 0) return;
-
+    if (!visible || bancos.length > 0 || errorBancos) return;
     let cancelado = false;
-    const fetchBancos = async () => {
-      try {
-        const lista = await getBancosPSE();
-        if (!cancelado) setBancos(lista);
-      } catch {
-        // Fallback silencioso
-      } finally {
-        if (!cancelado) setCargandoBancos(false);
-      }
-    };
-
-    void fetchBancos();
-
+    getBancosPSE()
+      .then((lista) => {
+        if (cancelado) return;
+        // Una lista vacía no deja pagar con PSE: se trata como error para ofrecer reintentar.
+        if (lista.length === 0) setErrorBancos(true);
+        else setBancos(lista);
+      })
+      .catch(() => {
+        if (!cancelado) setErrorBancos(true);
+      });
     return () => {
       cancelado = true;
     };
-  }, [visible, bancos.length]);
+  }, [visible, bancos.length, errorBancos]);
+
+  const avisarResultado = (estado: string | null) => {
+    if (estado === 'pagado') {
+      Alert.alert('¡Pago aprobado!', 'Tu servicio quedó confirmado. Estamos buscando conductor.');
+    } else if (estado === 'fallido') {
+      Alert.alert('Pago no aprobado', 'La transacción fue rechazada por tu entidad bancaria. Puedes intentarlo de nuevo.');
+    } else {
+      Alert.alert('Pago en verificación', 'Tu banco aún no confirma el pago. Te mostraremos el resultado en el servicio.');
+    }
+  };
 
   const handlePagar = async () => {
     if (subMetodo === 'pse') {
-      const validacion = validarDatosPagadorPSE({
-        ...datosPagadorPse,
-        bank: bancoSeleccionado,
-      });
+      const validacion = validarDatosPagadorPSE(datosPagadorPse);
       if (!validacion.valido) {
-        Alert.alert('Datos requeridos', validacion.error || 'Verifica los datos del pagador.');
+        Alert.alert('Datos requeridos', validacion.error ?? 'Verifica los datos del pagador.');
         return;
       }
     }
 
     setProcesando(true);
     try {
-      const res = await reintentarPago(servicioId, {
-        metodoPago: subMetodo,
-        ...(subMetodo === 'pse'
-          ? {
-              bancoCodigo: bancoSeleccionado,
-              personType: datosPagadorPse.personType,
-              tipoCliente: datosPagadorPse.personType === 'company' ? '1' : '0',
-              documentType: datosPagadorPse.documentType,
-              numeroDocumento: datosPagadorPse.documentNumber.trim(),
-              fullname: datosPagadorPse.fullname.trim(),
-              email: datosPagadorPse.email.trim(),
-              telefono: datosPagadorPse.phone.trim(),
-              address: datosPagadorPse.address.trim(),
-            }
-          : {
-              numeroDocumento: datosPagadorPse.documentNumber?.trim(),
-              nombres: user?.names || '',
-              apellidos: user?.lastNames || '',
-              email: (datosPagadorPse.email || user?.email || '').trim(),
-              telefono: (datosPagadorPse.phone || '').trim(),
-            }),
-      });
+      const res = await reintentarPago(servicioId, datosPagoReq(subMetodo, datosPagadorPse));
 
-      if (subMetodo === 'pse' && res.pseURL) {
-        // Abrir Safari con WebBrowser.openAuthSessionAsync
-        try {
-          await WebBrowser.openAuthSessionAsync(
-            res.pseURL,
-            'lavavirtual://pago-completado',
-          );
-        } catch {
-          // Si el usuario canceló manualmente
-        }
+      if (res.estadoPago === 'pagado') {
+        avisarResultado('pagado');
+        cerrarModal();
+        onPagoCompletado();
+        return;
+      }
 
-        // Sondeo inteligente de verificación (hasta 3 intentos)
-        let estadoFinal = 'pendiente';
-        for (let i = 0; i < 3; i++) {
-          try {
-            const consulta = await consultarEstadoPago(servicioId);
-            estadoFinal = consulta.estadoPago;
-            if (consulta.estadoPago === 'pagado' || consulta.estadoPago === 'fallido') {
-              break;
-            }
-          } catch {
-            // Reintento
-          }
-          if (i < 2) {
-            await new Promise((r) => setTimeout(r, 2000));
-          }
-        }
-
-        if (estadoFinal === 'pagado') {
-          Alert.alert('¡Pago Aprobado!', 'Tu pago ha sido confirmado exitosamente.');
-          onCerrar();
-          onPagoCompletado();
-        } else if (estadoFinal === 'fallido') {
-          Alert.alert('Pago No Completado', 'La transacción fue rechazada por tu entidad bancaria.');
-        } else {
-          Alert.alert('Pago en Proceso', 'Tu transacción está en proceso de verificación por la red bancaria.');
-          onCerrar();
-          onPagoCompletado();
-        }
-      } else if (subMetodo === 'breb') {
+      if (res.metodoPago === 'breb') {
         setPagoBrebIniciado({
           estado: 'pendiente',
           metodo: 'breb',
-          key: res.key || '',
-          base64Qr: res.base64Qr || '',
-          expirationDate: res.expirationDate || '',
-          transactionId: res.transactionId || '',
+          key: res.key ?? '',
+          base64Qr: res.base64Qr ?? '',
+          expirationDate: res.expirationDate ?? '',
+          transactionId: res.transactionId ?? '',
         });
+        return;
+      }
+
+      if (res.pseURL) await abrirPasarelaPSE(res.pseURL);
+      const estado = await sondearEstadoPago(() => consultarEstadoPago(servicioId));
+      avisarResultado(estado);
+      if (estado !== 'fallido') {
+        cerrarModal();
+        onPagoCompletado();
       }
     } catch (err) {
-      Alert.alert('Error al iniciar pago', (err as Error).message || 'No se pudo contactar a la pasarela');
+      Alert.alert('No pudimos iniciar el pago', mensajeDeError(err));
     } finally {
       setProcesando(false);
     }
@@ -208,20 +148,14 @@ export function ModalReintentarPago({
 
   const verificarBrebYTerminar = async () => {
     setVerificandoBreb(true);
-    try {
-      const consulta = await consultarEstadoPago(servicioId);
-      if (consulta.estadoPago === 'pagado') {
-        Alert.alert('¡Pago Aprobado!', 'Tu pago con Bre-B ha sido validado exitosamente.');
-        setPagoBrebIniciado(null);
-        onCerrar();
-        onPagoCompletado();
-      } else {
-        Alert.alert('Pago Pendiente', 'Aún no detectamos la confirmación del pago. Por favor intenta en unos segundos.');
-      }
-    } catch {
-      Alert.alert('Error', 'No pudimos verificar el pago en este momento.');
-    } finally {
-      setVerificandoBreb(false);
+    const estado = await sondearEstadoPago(() => consultarEstadoPago(servicioId), { intentos: 1 });
+    setVerificandoBreb(false);
+    if (estado === 'pagado') {
+      avisarResultado('pagado');
+      cerrarModal();
+      onPagoCompletado();
+    } else {
+      Alert.alert('Pago pendiente', 'Aún no detectamos la transferencia. Intenta de nuevo en unos segundos.');
     }
   };
 
@@ -232,7 +166,7 @@ export function ModalReintentarPago({
           <ContenidoPagoBreb
             pago={pagoBrebIniciado}
             verificando={verificandoBreb}
-            onVerificarPago={verificarBrebYTerminar}
+            onVerificarPago={() => void verificarBrebYTerminar()}
             onCerrar={() => {
               cerrarModal();
               onPagoCompletado();
@@ -260,9 +194,9 @@ export function ModalReintentarPago({
                 subMetodo={subMetodo}
                 onCambioSubMetodo={setSubMetodo}
                 bancos={bancos}
-                bancoSeleccionado={bancoSeleccionado}
-                onCambioBanco={handleCambioBanco}
                 cargandoBancos={cargandoBancos}
+                errorBancos={errorBancos}
+                onReintentarBancos={() => setErrorBancos(false)}
                 datosPagadorPse={datosPagadorPse}
                 onCambioDatosPagadorPse={setDatosPagadorPse}
               />
@@ -272,7 +206,7 @@ export function ModalReintentarPago({
               <Boton
                 texto={procesando ? 'Conectando con pasarela...' : 'Ir a pagar'}
                 cargando={procesando}
-                onPress={handlePagar}
+                onPress={() => void handlePagar()}
               />
             </View>
           </View>

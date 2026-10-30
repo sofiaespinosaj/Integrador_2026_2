@@ -1,4 +1,5 @@
 import { MaterialCommunityIcons } from '@expo/vector-icons';
+import * as Clipboard from 'expo-clipboard';
 import { useState } from 'react';
 import {
   ActivityIndicator,
@@ -38,10 +39,16 @@ export function ContenidoPagoBreb({
 
   if (!pago || pago.metodo !== 'breb') return null;
 
-  const copiarLlave = () => {
-    // Si la plataforma tiene Clipboard o estado local
-    setCopiado(true);
-    setTimeout(() => setCopiado(false), 2500);
+  // Solo dice «Copiado» si de verdad quedó en el portapapeles.
+  const copiarLlave = async () => {
+    if (!pago.key) return;
+    try {
+      await Clipboard.setStringAsync(pago.key);
+      setCopiado(true);
+      setTimeout(() => setCopiado(false), 2500);
+    } catch {
+      setCopiado(false);
+    }
   };
 
   return (
@@ -90,7 +97,9 @@ export function ContenidoPagoBreb({
             </Text>
           </View>
           <Pressable
-            onPress={copiarLlave}
+            onPress={() => void copiarLlave()}
+            accessibilityRole="button"
+            accessibilityLabel="Copiar llave Bre-B"
             style={({ pressed }) => [
               styles.botonCopiar,
               copiado && styles.botonCopiado,

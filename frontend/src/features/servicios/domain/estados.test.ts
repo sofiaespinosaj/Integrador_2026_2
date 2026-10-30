@@ -48,31 +48,30 @@ describe('esEstadoActivo', () => {
   });
 });
 
-describe('etiquetaEstadoServicio', () => {
-  it('devuelve "Pendiente de pago" en ámbar cuando solicitado y pago pendiente', () => {
-    const visual = etiquetaEstadoServicio('solicitado', 'pendiente');
-    expect(visual.texto).toBe('Pendiente de pago');
-    expect(visual.color).toBe('#D97706');
-    expect(visual.esPendientePago).toBe(true);
+describe('etiquetaEstadoServicio (HU21)', () => {
+  it('solicitado + pendiente → «Pendiente de pago» (sin conductor)', () => {
+    expect(etiquetaEstadoServicio('solicitado', 'pendiente')).toEqual({ texto: 'Pendiente de pago', esPendientePago: true });
   });
 
-  it('devuelve "Pago fallido" en rojo cuando el pago es fallido', () => {
-    const visual = etiquetaEstadoServicio('solicitado', 'fallido');
-    expect(visual.texto).toBe('Pago fallido');
-    expect(visual.color).toBe('#DC2626');
-    expect(visual.esPendientePago).toBe(false);
+  it('solicitado + fallido → «Pago no aprobado» (sigue pendiente de pago)', () => {
+    expect(etiquetaEstadoServicio('solicitado', 'fallido')).toEqual({ texto: 'Pago no aprobado', esPendientePago: true });
   });
 
-  it('devuelve el nombre normal del estado cuando está pagado', () => {
-    const visual = etiquetaEstadoServicio('solicitado', 'pagado');
-    expect(visual.texto).toBe('Solicitado');
-    expect(visual.color).toBe('#059669');
-    expect(visual.esPendientePago).toBe(false);
+  it('solicitado + pagado → «Servicio confirmado · Buscando conductor»', () => {
+    expect(etiquetaEstadoServicio('solicitado', 'pagado')).toEqual({
+      texto: 'Servicio confirmado · Buscando conductor',
+      esPendientePago: false,
+    });
   });
 
-  it('respeta otros estados del servicio cuando ya avanzó', () => {
-    const visual = etiquetaEstadoServicio('en_lavadero', 'pagado');
-    expect(visual.texto).toBe('En el lavadero');
-    expect(visual.esPendientePago).toBe(false);
+  it('fuera de «solicitado» manda el estado del servicio, aunque el pago diga otra cosa', () => {
+    expect(etiquetaEstadoServicio('en_lavadero', 'pagado').texto).toBe('En el lavadero');
+    // Un servicio cancelado con el pago pendiente o fallido no se muestra como «pendiente de pago».
+    expect(etiquetaEstadoServicio('cancelado', 'pendiente')).toEqual({ texto: 'Cancelado', esPendientePago: false });
+    expect(etiquetaEstadoServicio('cancelado', 'fallido')).toEqual({ texto: 'Cancelado', esPendientePago: false });
+  });
+
+  it('sin estado de pago (servicio antiguo) muestra el nombre del estado', () => {
+    expect(etiquetaEstadoServicio('solicitado').texto).toBe('Solicitado');
   });
 });

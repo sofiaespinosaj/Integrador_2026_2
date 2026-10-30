@@ -1,16 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { api } from '@/core/api/client';
-import {
-  consultarEstadoPago,
-  crearServicioConPago,
-  getBancosPSE,
-} from './pagos.api';
-import type {
-  BancoPSE,
-  CrearServicioConPagoReq,
-  ResultadoConsultaPago,
-  ResultadoCrearServicioConPago,
-} from '../domain/pagos';
+import { consultarEstadoPago, crearServicioConPago, getBancosPSE, reintentarPago } from './pagos.api';
+import type { CrearServicioConPagoReq } from '../domain/pagos';
 
 vi.mock('@/core/api/client', () => ({
   api: {
@@ -19,166 +10,53 @@ vi.mock('@/core/api/client', () => ({
   },
 }));
 
+const REQ: CrearServicioConPagoReq = {
+  id: '3f2b8c1e-6d4a-4b8e-9c1d-2a7e5f0b9d41',
+  tipoLavadoId: '622b0ea0-ee12-421c-8f54-bb1ee48dc6ca',
+  vehiculoId: '11111111-1111-4111-8111-111111111111',
+  direccion: 'Cra 23 # 45-12',
+  latitud: 5.0703,
+  longitud: -75.5138,
+  fechaHoraRecogida: '2026-10-30T14:00:00.000Z',
+  pago: { metodoPago: 'breb' },
+};
+
 describe('pagos.api', () => {
   beforeEach(() => {
     vi.clearAllMocks();
   });
 
-  describe('getBancosPSE', () => {
-    it('consulta GET /pagos/megapagos/bancos y retorna lista de entidades', async () => {
-      const mockBancos: BancoPSE[] = [
-        { bankCode: '1077', bankName: 'BANCO COLPATRIA' },
-        { bankCode: '1001', bankName: 'BANCO DE BOGOTA' },
-      ];
-      (api.get as ReturnType<typeof vi.fn>).mockResolvedValueOnce({ data: mockBancos });
-
-      const resultado = await getBancosPSE();
-
-      expect(api.get).toHaveBeenCalledWith('/pagos/megapagos/bancos');
-      expect(resultado).toEqual(mockBancos);
-    });
+  it('getBancosPSE consulta GET /pagos/megapagos/bancos', async () => {
+    vi.mocked(api.get).mockResolvedValueOnce({ data: [{ bankCode: '1007', bankName: 'BANCOLOMBIA' }] });
+    expect(await getBancosPSE()).toEqual([{ bankCode: '1007', bankName: 'BANCOLOMBIA' }]);
+    expect(api.get).toHaveBeenCalledWith('/pagos/megapagos/bancos');
   });
 
-  describe('crearServicioConPago', () => {
-    const req: CrearServicioConPagoReq = {
-      id: 'd9b7f8c0-1111-4444-8888-abcdef123456',
-      tipoLavadoId: 't1',
-      vehiculoId: 'v1',
-      direccion: 'Calle 100 # 15-20',
-      latitud: 4.685,
-      longitud: -74.055,
-      fechaHoraRecogida: '2026-10-29T10:00:00.000Z',
-      metodoPago: 'pse',
-      bancoCodigo: '1077',
-      urlRetorno: 'lavavirtual://pago-completado',
-    };
+  it('crearServicioConPago envía la solicitud de HU06 más `pago`, y nada que se cuele (precio, urlRetorno…)', async () => {
+    const respuesta = { servicio: { id: REQ.id }, creado: true, pago: { estado: 'pendiente', metodo: 'breb', transactionId: '1' } };
+    vi.mocked(api.post).mockResolvedValueOnce({ data: respuesta });
+    const conExtras = { ...REQ, precio: 1, urlRetorno: 'https://otro.sitio' } as CrearServicioConPagoReq;
 
-    it('envía POST /servicios/con-pago con el payload estructurado', async () => {
-      const mockRespuesta: ResultadoCrearServicioConPago = {
-        creado: true,
-        servicio: {
-          id: req.id,
-          estado: 'solicitado',
-          estadoPago: 'pendiente',
-          tipoLavado: { id: 't1', nombre: 'Lavado Premium' },
-          precio: 55000,
-          vehiculoId: 'v1',
-          direccion: req.direccion,
-          latitud: req.latitud,
-          longitud: req.longitud,
-          fechaHoraRecogida: req.fechaHoraRecogida,
-          indicacionesAcceso: null,
-          creadoAt: '2026-10-28T16:00:00.000Z',
-        },
-        pago: {
-          estado: 'pendiente',
-          metodo: 'pse',
-          pseURL: 'https://registro.pse.com.co/iniciar?token=abc',
-          transactionId: 'TX-998877',
-        },
-      };
-
-      (api.post as ReturnType<typeof vi.fn>).mockResolvedValueOnce({ data: mockRespuesta });
-
-      const res = await crearServicioConPago(req);
-
-      expect(api.post).toHaveBeenCalledWith('/servicios/con-pago', expect.objectContaining({
-        id: req.id,
-        metodoPago: 'pse',
-        bancoCodigo: '1077',
-        urlRetorno: 'lavavirtual://pago-completado',
-      }));
-      expect(res).toEqual(mockRespuesta);
-    });
+    expect(await crearServicioConPago(conExtras)).toEqual(respuesta);
+    expect(api.post).toHaveBeenCalledWith('/servicios/con-pago', REQ);
   });
 
-  describe('consultarEstadoPago', () => {
-    it('consulta GET /pagos/servicio/:id/estado y codifica el id', async () => {
-      const mockEstado: ResultadoConsultaPago = {
-        servicioId: 'srv-123',
-        estadoPago: 'pagado',
-        metodoPago: 'pse',
-        monto: 55000,
-        transaccionId: 'TX-998877',
-      };
-      (api.get as ReturnType<typeof vi.fn>).mockResolvedValueOnce({ data: mockEstado });
-
-      const res = await consultarEstadoPago('srv-123');
-
-      expect(api.get).toHaveBeenCalledWith('/pagos/servicio/srv-123/estado');
-      expect(res).toEqual(mockEstado);
-    });
+  it('crearServicioConPago incluye lavaderoId e indicaciones solo si vienen', async () => {
+    vi.mocked(api.post).mockResolvedValueOnce({ data: {} });
+    await crearServicioConPago({ ...REQ, lavaderoId: 'lav-1', indicacionesAcceso: 'Portería' });
+    const [, cuerpo] = vi.mocked(api.post).mock.calls[0] as [string, Record<string, unknown>];
+    expect(cuerpo).toEqual(expect.objectContaining({ lavaderoId: 'lav-1', indicacionesAcceso: 'Portería' }));
   });
 
-  describe('reintentarPago', () => {
-    it('llama a POST /pagos/servicio/:id/reintentar con el cuerpo correspondiente', async () => {
-      const mockRes = {
-        servicioId: 'srv-123',
-        estadoPago: 'pendiente',
-        metodoPago: 'pse',
-        monto: 55000,
-        pseURL: 'https://registro.pse.com.co/test',
-        transactionId: 'TX-RETRY',
-      };
-      (api.post as ReturnType<typeof vi.fn>).mockResolvedValueOnce({ data: mockRes });
-
-      const { reintentarPago } = await import('./pagos.api');
-      const res = await reintentarPago('srv-123', {
-        metodoPago: 'pse',
-        bancoCodigo: '1007',
-      });
-
-      expect(api.post).toHaveBeenCalledWith('/pagos/servicio/srv-123/reintentar', {
-        metodoPago: 'pse',
-        bancoCodigo: '1007',
-      });
-      expect(res).toEqual(mockRes);
-    });
+  it('consultarEstadoPago codifica el id en la URL', async () => {
+    vi.mocked(api.get).mockResolvedValueOnce({ data: { estadoPago: 'pagado' } });
+    await consultarEstadoPago('id/raro');
+    expect(api.get).toHaveBeenCalledWith('/pagos/servicio/id%2Fraro/estado');
   });
 
-  describe('validarDatosPagadorPSE', () => {
-    it('rechaza si falta el banco o es 0', async () => {
-      const { validarDatosPagadorPSE } = await import('../domain/pagos');
-      expect(validarDatosPagadorPSE({ bank: '' }).valido).toBe(false);
-      expect(validarDatosPagadorPSE({ bank: '0' }).valido).toBe(false);
-    });
-
-    it('rechaza nombres inválidos o con números', async () => {
-      const { validarDatosPagadorPSE } = await import('../domain/pagos');
-      expect(validarDatosPagadorPSE({ bank: '1007', fullname: 'Juan123' }).valido).toBe(false);
-      expect(validarDatosPagadorPSE({ bank: '1007', fullname: '' }).valido).toBe(false);
-    });
-
-    it('rechaza correos inválidos', async () => {
-      const { validarDatosPagadorPSE } = await import('../domain/pagos');
-      expect(validarDatosPagadorPSE({ bank: '1007', fullname: 'Juan Perez', email: 'correo-invalido' }).valido).toBe(false);
-    });
-
-    it('rechaza teléfonos que no tengan exactamente 10 dígitos', async () => {
-      const { validarDatosPagadorPSE } = await import('../domain/pagos');
-      expect(validarDatosPagadorPSE({
-        bank: '1007',
-        fullname: 'Juan Perez',
-        email: 'juan@correo.com',
-        documentNumber: '1020304050',
-        phone: '12345',
-      }).valido).toBe(false);
-    });
-
-    it('valida exitosamente cuando todos los campos requeridos cumplen el formato', async () => {
-      const { validarDatosPagadorPSE } = await import('../domain/pagos');
-      const resultado = validarDatosPagadorPSE({
-        bank: '1007',
-        fullname: 'Juan Pérez Gómez',
-        email: 'juan.perez@correo.com',
-        documentNumber: '1020304050',
-        phone: '3001234567',
-        address: 'Calle 10 # 20-30',
-        personType: 'person',
-        documentType: 'CedulaDeCiudadania',
-      });
-      expect(resultado.valido).toBe(true);
-      expect(resultado.error).toBeUndefined();
-    });
+  it('reintentarPago envía los datos del pago a POST /pagos/servicio/:id/reintentar', async () => {
+    vi.mocked(api.post).mockResolvedValueOnce({ data: { estadoPago: 'pendiente' } });
+    await reintentarPago(REQ.id, { metodoPago: 'pse', bancoCodigo: '1007' });
+    expect(api.post).toHaveBeenCalledWith(`/pagos/servicio/${REQ.id}/reintentar`, { metodoPago: 'pse', bancoCodigo: '1007' });
   });
 });

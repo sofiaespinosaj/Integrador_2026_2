@@ -4,11 +4,14 @@ import {
   Controller,
   Get,
   Header,
+  Logger,
   Param,
   ParseUUIDPipe,
   Post,
   Query,
+  UseGuards,
 } from '@nestjs/common';
+import { SkipThrottle, Throttle, ThrottlerGuard } from '@nestjs/throttler';
 import { CurrentUser } from '../../auth/presentation/decorators/current-user.decorator.js';
 import { Roles } from '../../auth/presentation/decorators/roles.decorator.js';
 import { Public } from '../../auth/presentation/decorators/public.decorator.js';
@@ -16,159 +19,146 @@ import type { AuthUser } from '../../auth/domain/auth-user.js';
 import { MegapagosClient } from '../infrastructure/megapagos.client.js';
 import { VerificarPagoUseCase } from '../application/verificar-pago.use-case.js';
 import { ReintentarPagoUseCase } from '../application/reintentar-pago.use-case.js';
-import { ReintentarPagoDto } from './dto/reintentar-pago.dto.js';
+import { ProcesarRetornoUseCase, type ResultadoRetorno } from '../application/procesar-retorno.use-case.js';
+import { DatosPagoDto } from './dto/datos-pago.dto.js';
+
+// Esquema de la app móvil (frontend/app.json → expo.scheme). La ruta pago-completado existe en frontend/src/app.
+export const DEEP_LINK_PAGO = 'lavacarti://pago-completado';
 
 const idValido = new ParseUUIDPipe({
   exceptionFactory: () => new BadRequestException('Identificador de servicio no válido'),
 });
 
+const TEXTOS_RETORNO: Record<ResultadoRetorno['estado'], { titulo: string; detalle: string }> = {
+  pagado: { titulo: '¡Pago aprobado!', detalle: 'Tu servicio quedó confirmado. Estamos buscando conductor.' },
+  pendiente: { titulo: 'Pago en verificación', detalle: 'Tu banco aún no confirma el pago. Te avisaremos en la app.' },
+  fallido: { titulo: 'Pago no aprobado', detalle: 'La transacción no se completó. Puedes reintentar desde la app.' },
+  reembolsado: { titulo: 'Pago reembolsado', detalle: 'Revisa el detalle del servicio en la app.' },
+  desconocido: { titulo: 'Volviendo a LavaVirtual', detalle: 'Revisa el estado de tu pago en la app.' },
+};
+
+// Sin <script>: el meta refresh y el enlace bastan para volver a la app.
+const CSP_RETORNO = "default-src 'none'; style-src 'unsafe-inline'";
+
+const SIN_OTROS_LIMITES = {
+  login: true,
+  registro: true,
+  didit_session: true,
+  simit_consultar: true,
+  runt_consultar: true,
+  chat_envio: true,
+  tracking_servicio: true,
+  pqrs_radicar: true,
+} as const;
+
 @Controller('pagos')
 @Roles('cliente', 'admin')
 export class PagosController {
+  private readonly logger = new Logger(PagosController.name);
+
   constructor(
     private readonly megapagosClient: MegapagosClient,
     private readonly verificarPagoUseCase: VerificarPagoUseCase,
     private readonly reintentarPagoUseCase: ReintentarPagoUseCase,
+    private readonly procesarRetornoUseCase: ProcesarRetornoUseCase,
   ) {}
 
-  /**
-   * Catálogo de bancos disponibles en Colombia para pagar con PSE a través de Megapagos.
-   */
+  // Catálogo de bancos PSE (en caché 6 h en el cliente de Megapagos).
   @Get('megapagos/bancos')
   async obtenerBancosPSE() {
     return this.megapagosClient.obtenerBancosPSE();
   }
 
-  /**
-   * Bridge HTTP Landing Page: recibe la redirección de Megapagos tras completar o finalizar
-   * la transacción en PSE y redirige instantáneamente al deep link de la app móvil
-   * (`lavavirtual://pago-completado`), lo que provoca que Safari / WebBrowser se cierre solo.
-   */
-  @Get('megapagos/retorno')
-  @Public()
-  @Header('Content-Type', 'text/html; charset=utf-8')
-  @Header('Content-Security-Policy', "default-src 'self' 'unsafe-inline' lavavirtual:;")
-  @Header('X-Frame-Options', 'DENY')
-  @Header('X-Content-Type-Options', 'nosniff')
-  retornoMegapagos(
-    @Query('servicioId') servicioId?: string,
-    @Query('idRequest') idRequest?: string,
-    @Query('status') status?: string,
-  ): string {
-    return this.generarHtmlRetorno(servicioId, idRequest, status);
-  }
-
-  /**
-   * Variante con parámetro de ruta si Megapagos concatena el idRequest como path.
-   */
+  // Megapagos redirige aquí al terminar en PSE (externalurl = MEGAPAGOS_RETURN_URL/<idRequest>). Público: el navegador del
+  // pagador no lleva token. Sincroniza el intento con /transaction/get-info y devuelve a la app con el deep link.
   @Get('megapagos/retorno/:idRequest')
   @Public()
+  @UseGuards(ThrottlerGuard)
+  @SkipThrottle({ ...SIN_OTROS_LIMITES, pagos_iniciar: true })
+  @Throttle({ pagos_consulta: { ttl: 60_000, limit: 30 } })
   @Header('Content-Type', 'text/html; charset=utf-8')
-  @Header('Content-Security-Policy', "default-src 'self' 'unsafe-inline' lavavirtual:;")
+  @Header('Content-Security-Policy', CSP_RETORNO)
   @Header('X-Frame-Options', 'DENY')
   @Header('X-Content-Type-Options', 'nosniff')
-  retornoMegapagosConPath(
-    @Param('idRequest') idRequest: string,
-    @Query('servicioId') servicioId?: string,
-    @Query('status') status?: string,
-  ): string {
-    return this.generarHtmlRetorno(servicioId, idRequest, status);
+  @Header('Cache-Control', 'no-store')
+  async retornoMegapagos(@Param('idRequest') idRequest: string): Promise<string> {
+    return this.generarHtmlRetorno(await this.procesarRetorno(idRequest));
   }
 
-  /**
-   * Consulta y sincroniza en tiempo real el estado de pago del servicio.
-   */
+  // Variante por si la pasarela envía el idRequest como parámetro de consulta.
+  @Get('megapagos/retorno')
+  @Public()
+  @UseGuards(ThrottlerGuard)
+  @SkipThrottle({ ...SIN_OTROS_LIMITES, pagos_iniciar: true })
+  @Throttle({ pagos_consulta: { ttl: 60_000, limit: 30 } })
+  @Header('Content-Type', 'text/html; charset=utf-8')
+  @Header('Content-Security-Policy', CSP_RETORNO)
+  @Header('X-Frame-Options', 'DENY')
+  @Header('X-Content-Type-Options', 'nosniff')
+  @Header('Cache-Control', 'no-store')
+  async retornoMegapagosConQuery(@Query('idRequest') idRequest?: string): Promise<string> {
+    return this.generarHtmlRetorno(await this.procesarRetorno(idRequest));
+  }
+
   @Get('servicio/:id/estado')
-  async consultarEstadoPago(
-    @CurrentUser() user: AuthUser,
-    @Param('id', idValido) id: string,
-  ) {
+  @UseGuards(ThrottlerGuard)
+  @SkipThrottle({ ...SIN_OTROS_LIMITES, pagos_iniciar: true })
+  @Throttle({ pagos_consulta: { ttl: 60_000, limit: 30 } })
+  async consultarEstadoPago(@CurrentUser() user: AuthUser, @Param('id', idValido) id: string) {
     return this.verificarPagoUseCase.execute(user.id, id, user.role ?? undefined);
   }
 
-  /**
-   * Reintenta el pago de un servicio pendiente o fallido sin duplicar la solicitud.
-   */
+  // Reintenta el pago de un servicio pendiente o fallido sin duplicar la solicitud.
   @Post('servicio/:id/reintentar')
+  @UseGuards(ThrottlerGuard)
+  @SkipThrottle({ ...SIN_OTROS_LIMITES, pagos_consulta: true })
+  @Throttle({ pagos_iniciar: { ttl: 15 * 60_000, limit: 10 } })
   async reintentarPago(
     @CurrentUser() user: AuthUser,
     @Param('id', idValido) id: string,
-    @Body() body: ReintentarPagoDto,
+    @Body() body: DatosPagoDto,
   ) {
     return this.reintentarPagoUseCase.execute(user.id, id, body, user.role ?? undefined);
   }
 
-  private generarHtmlRetorno(servicioId?: string, idRequest?: string, status?: string): string {
-    // Sanitización preventiva permitiendo únicamente caracteres seguros
-    const sanitizar = (val?: string) => (val || '').replace(/[^a-zA-Z0-9_-]/g, '');
-    const sId = encodeURIComponent(sanitizar(servicioId));
-    const reqId = encodeURIComponent(sanitizar(idRequest));
-    const st = encodeURIComponent(sanitizar(status));
-    const deepLink = `lavavirtual://pago-completado?servicioId=${sId}&idRequest=${reqId}&status=${st}`;
+  // Si la sincronización falla, la página igual devuelve a la app: allí se vuelve a consultar.
+  private async procesarRetorno(idRequest?: string): Promise<ResultadoRetorno> {
+    try {
+      return await this.procesarRetornoUseCase.execute(idRequest);
+    } catch (error) {
+      this.logger.warn(`Retorno de Megapagos sin sincronizar: ${(error as Error).message}`);
+      return { servicioId: null, estado: 'desconocido' };
+    }
+  }
+
+  // Solo se interpolan valores propios (uuid de la base y estados fijos): nada de lo que llega en la URL.
+  private generarHtmlRetorno({ servicioId, estado }: ResultadoRetorno): string {
+    const parametros = new URLSearchParams({ estado, ...(servicioId ? { servicioId } : {}) });
+    const deepLink = `${DEEP_LINK_PAGO}?${parametros.toString()}`.replace(/&/g, '&amp;');
+    const { titulo, detalle } = TEXTOS_RETORNO[estado];
 
     return `<!DOCTYPE html>
 <html lang="es">
 <head>
   <meta charset="utf-8">
-  <title>Redirigiendo a LavaVirtual...</title>
+  <title>${titulo} · LavaVirtual</title>
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta http-equiv="refresh" content="0;url=${deepLink}">
-  <script>
-    window.location.href = "${deepLink}";
-  </script>
   <style>
-    body {
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      background-color: #0f172a;
-      color: #f8fafc;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      height: 100vh;
-      margin: 0;
-      padding: 20px;
-      box-sizing: border-box;
-      text-align: center;
-    }
-    .card {
-      background: #1e293b;
-      padding: 32px 24px;
-      border-radius: 16px;
-      max-width: 400px;
-      width: 100%;
-      box-shadow: 0 10px 25px rgba(0,0,0,0.5);
-    }
-    h1 {
-      font-size: 22px;
-      margin-bottom: 8px;
-      color: #38bdf8;
-    }
-    p {
-      color: #94a3b8;
-      font-size: 15px;
-      margin-bottom: 24px;
-    }
-    .btn {
-      display: inline-block;
-      background-color: #0284c7;
-      color: #ffffff;
-      padding: 14px 28px;
-      border-radius: 10px;
-      text-decoration: none;
-      font-weight: 600;
-      font-size: 16px;
-      transition: background-color 0.2s;
-    }
-    .btn:hover {
-      background-color: #0369a1;
-    }
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background-color: #0f172a;
+      color: #f8fafc; display: flex; align-items: center; justify-content: center; min-height: 100vh; margin: 0;
+      padding: 20px; box-sizing: border-box; text-align: center; }
+    .card { background: #1e293b; padding: 32px 24px; border-radius: 16px; max-width: 400px; width: 100%; }
+    h1 { font-size: 22px; margin-bottom: 8px; color: #38bdf8; }
+    p { color: #94a3b8; font-size: 15px; margin-bottom: 24px; }
+    .btn { display: inline-block; background-color: #0284c7; color: #ffffff; padding: 14px 28px; border-radius: 10px;
+      text-decoration: none; font-weight: 600; font-size: 16px; }
   </style>
 </head>
 <body>
   <div class="card">
-    <h1>¡Pago procesado!</h1>
-    <p>Redirigiendo automáticamente a LavaVirtual...</p>
+    <h1>${titulo}</h1>
+    <p>${detalle}</p>
     <a href="${deepLink}" class="btn">Volver a la aplicación</a>
   </div>
 </body>

@@ -9,7 +9,7 @@ import { colores, tipografia } from '@/core/ui/tema';
 import { useLavaderoAsignado } from '@/features/lavaderos/application/LavaderoAsignadoContext';
 import { useSeleccionLavado } from '@/features/servicios/application/SeleccionLavadoContext';
 import { useSolicitud } from '@/features/servicios/application/SolicitudContext';
-import { nombreEstado } from '@/features/servicios/domain/estados';
+import { etiquetaEstadoServicio } from '@/features/servicios/domain/estados';
 import { formatearFechaHora } from '@/features/servicios/domain/horario';
 import { formatearCop } from '@/features/servicios/domain/precio';
 import { ResumenSolicitud, type FilaResumen } from '@/features/servicios/presentation/ResumenSolicitud';
@@ -54,10 +54,12 @@ export default function ConfirmacionScreen() {
 
   // El desfase llega con el servicio; si faltara, Colombia es UTC-5 todo el año.
   const desfase = utcOffsetMinutos ?? -300;
-  const esPendientePago = servicioCreado.estadoPago === 'pendiente';
+  // HU21: pendiente o rechazado → aún no hay pago y no se busca conductor; pagado → confirmado, buscando conductor.
+  const estadoVisible = etiquetaEstadoServicio(servicioCreado.estado, servicioCreado.estadoPago);
+  const esPendientePago = estadoVisible.esPendientePago;
 
   const filas: FilaResumen[] = [
-    { etiqueta: 'Estado', valor: esPendientePago ? 'Pendiente de pago' : nombreEstado(servicioCreado.estado) },
+    { etiqueta: 'Estado', valor: estadoVisible.texto },
     { etiqueta: 'Tipo de lavado', valor: servicioCreado.tipoLavado.nombre },
     { etiqueta: 'Precio', valor: formatearCop(servicioCreado.precio) },
   ];
@@ -84,7 +86,7 @@ export default function ConfirmacionScreen() {
           <MaterialCommunityIcons
             name={esPendientePago ? 'clock-alert-outline' : 'check-circle'}
             size={44}
-            color={esPendientePago ? '#D97706' : '#059669'}
+            color={esPendientePago ? colores.alerta : colores.exito}
           />
         </View>
         <Text style={[styles.tituloExito, esPendientePago && styles.tituloPendiente]}>
@@ -102,7 +104,7 @@ export default function ConfirmacionScreen() {
           tipo="info"
           texto={
             esPendientePago
-              ? 'Por seguridad, no se asignará ningún conductor hasta completar el pago en Megapagos.'
+              ? 'No se asignará ningún conductor hasta que el pago quede aprobado. Puedes completarlo o reintentarlo desde el detalle del servicio.'
               : 'Aún no hay un conductor asignado; te avisaremos cuando lo haya'
           }
         />
@@ -166,14 +168,14 @@ const styles = StyleSheet.create({
     marginBottom: 24,
   },
   heroPendiente: {
-    borderColor: '#FDE68A',
-    backgroundColor: '#FFFBEB',
+    borderColor: colores.alertaBorde,
+    backgroundColor: colores.alertaFondo,
   },
   circuloPendiente: {
-    backgroundColor: '#FEF3C7',
-    borderColor: '#FCD34D',
+    backgroundColor: colores.alertaFondo,
+    borderColor: colores.alertaBorde,
   },
   tituloPendiente: {
-    color: '#B45309',
+    color: colores.alertaTexto,
   },
 });
