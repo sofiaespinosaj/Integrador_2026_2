@@ -9,7 +9,7 @@ import { colores, tipografia } from '@/core/ui/tema';
 import { useLavaderoAsignado } from '@/features/lavaderos/application/LavaderoAsignadoContext';
 import { useSeleccionLavado } from '@/features/servicios/application/SeleccionLavadoContext';
 import { useSolicitud } from '@/features/servicios/application/SolicitudContext';
-import { nombreEstado } from '@/features/servicios/domain/estados';
+import { etiquetaEstadoServicio } from '@/features/servicios/domain/estados';
 import { formatearFechaHora } from '@/features/servicios/domain/horario';
 import { formatearCop } from '@/features/servicios/domain/precio';
 import { ResumenSolicitud, type FilaResumen } from '@/features/servicios/presentation/ResumenSolicitud';
@@ -54,8 +54,12 @@ export default function ConfirmacionScreen() {
 
   // El desfase llega con el servicio; si faltara, Colombia es UTC-5 todo el año.
   const desfase = utcOffsetMinutos ?? -300;
+  // HU21: pendiente o rechazado → aún no hay pago y no se busca conductor; pagado → confirmado, buscando conductor.
+  const estadoVisible = etiquetaEstadoServicio(servicioCreado.estado, servicioCreado.estadoPago);
+  const esPendientePago = estadoVisible.esPendientePago;
+
   const filas: FilaResumen[] = [
-    { etiqueta: 'Estado', valor: nombreEstado(servicioCreado.estado) },
+    { etiqueta: 'Estado', valor: estadoVisible.texto },
     { etiqueta: 'Tipo de lavado', valor: servicioCreado.tipoLavado.nombre },
     { etiqueta: 'Precio', valor: formatearCop(servicioCreado.precio) },
   ];
@@ -75,20 +79,35 @@ export default function ConfirmacionScreen() {
   }
 
   return (
-    <FondoLavado titulo="Solicitud confirmada" subtitulo="" encabezadoFijo sinTarjeta>
-      {/* Banner Hero de éxito */}
-      <View style={styles.heroExito}>
-        <View style={styles.circuloExito}>
-          <MaterialCommunityIcons name="check-circle" size={44} color="#059669" />
+    <FondoLavado titulo={esPendientePago ? 'Reserva creada' : 'Solicitud confirmada'} subtitulo="" encabezadoFijo sinTarjeta>
+      {/* Banner Hero */}
+      <View style={[styles.heroExito, esPendientePago && styles.heroPendiente]}>
+        <View style={[styles.circuloExito, esPendientePago && styles.circuloPendiente]}>
+          <MaterialCommunityIcons
+            name={esPendientePago ? 'clock-alert-outline' : 'check-circle'}
+            size={44}
+            color={esPendientePago ? colores.alerta : colores.exito}
+          />
         </View>
-        <Text style={styles.tituloExito}>¡Solicitud confirmada!</Text>
+        <Text style={[styles.tituloExito, esPendientePago && styles.tituloPendiente]}>
+          {esPendientePago ? 'Reserva pendiente de pago' : '¡Solicitud confirmada!'}
+        </Text>
         <Text style={styles.subtituloExito}>
-          Tu lavado ha sido programado con éxito en la plataforma.
+          {esPendientePago
+            ? 'Tu lavado está reservado temporalmente en la plataforma.'
+            : 'Tu lavado ha sido programado con éxito en la plataforma.'}
         </Text>
       </View>
 
       <View style={styles.aviso}>
-        <Aviso tipo="info" texto="Aún no hay un conductor asignado; te avisaremos cuando lo haya" />
+        <Aviso
+          tipo="info"
+          texto={
+            esPendientePago
+              ? 'No se asignará ningún conductor hasta que el pago quede aprobado. Puedes completarlo o reintentarlo desde el detalle del servicio.'
+              : 'Aún no hay un conductor asignado; te avisaremos cuando lo haya'
+          }
+        />
       </View>
 
       <ResumenSolicitud filas={filas} nota="El vehículo se devolverá en la misma dirección." />
@@ -147,5 +166,16 @@ const styles = StyleSheet.create({
   botonContenedor: {
     marginTop: 4,
     marginBottom: 24,
+  },
+  heroPendiente: {
+    borderColor: colores.alertaBorde,
+    backgroundColor: colores.alertaFondo,
+  },
+  circuloPendiente: {
+    backgroundColor: colores.alertaFondo,
+    borderColor: colores.alertaBorde,
+  },
+  tituloPendiente: {
+    color: colores.alertaTexto,
   },
 });
