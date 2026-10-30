@@ -1,5 +1,6 @@
 import axios from 'axios';
 import {
+  construirSessionIdContextual,
   MAX_LONGITUD_MENSAJE_CHATBOT,
   mensajeErrorChatbot,
   MSG_CHATBOT_NO_CONFIGURADO,
@@ -12,6 +13,7 @@ import {
 import { chatbotSessionStorage } from './chatbotSessionStorage';
 
 export {
+  construirSessionIdContextual,
   MAX_LONGITUD_MENSAJE_CHATBOT,
   mensajeErrorChatbot,
   MSG_CHATBOT_NO_CONFIGURADO,
@@ -24,8 +26,8 @@ export {
 
 export const chatbotApi = {
   /**
-   * Envía el mensaje del usuario al webhook de n8n conservando el `session_id`
-   * y enviando `usuario_id: null` cuando la consulta se realiza sin sesión activa.
+   * Envía el mensaje del usuario al webhook de n8n aislando el `session_id` por contexto
+   * (`<uuid>:<usuarioId>` o `<uuid>:anon`) y enviando `usuario_id: null` sin sesión activa.
    */
   async enviarMensaje(mensajeUsuario: string, usuarioId?: string | null): Promise<RespuestaChatbot> {
     const limpio = mensajeUsuario.trim();
@@ -38,10 +40,10 @@ export const chatbotApi = {
       throw new Error(MSG_CHATBOT_NO_CONFIGURADO);
     }
 
-    const sessionId = await chatbotSessionStorage.obtenerOCrearSessionId();
+    const sessionIdBase = await chatbotSessionStorage.obtenerOCrearSessionId();
     const payload: PeticionChatbot = {
       usuario_id: usuarioId ?? null,
-      session_id: sessionId,
+      session_id: construirSessionIdContextual(sessionIdBase, usuarioId),
       mensaje_usuario: limpio,
     };
 

@@ -53,6 +53,22 @@ describe('HU38: chatbotApi', () => {
     expect(axios.post).not.toHaveBeenCalled();
   });
 
+  it('acepta un mensaje en el límite exacto de MAX_LONGITUD_MENSAJE_CHATBOT (500 caracteres)', async () => {
+    const exacto500 = 'x'.repeat(MAX_LONGITUD_MENSAJE_CHATBOT);
+    vi.mocked(axios.post).mockResolvedValueOnce({
+      data: {
+        ok: true,
+        respuesta: 'Mensaje recibido.',
+        requiere_humano: false,
+      },
+    });
+
+    const respuesta = await chatbotApi.enviarMensaje(exacto500, 'user-1');
+
+    expect(axios.post).toHaveBeenCalledTimes(1);
+    expect(respuesta.respuesta).toBe('Mensaje recibido.');
+  });
+
   it('lanza MSG_CHATBOT_NO_CONFIGURADO cuando EXPO_PUBLIC_CHATBOT_WEBHOOK_URL está vacía', async () => {
     process.env.EXPO_PUBLIC_CHATBOT_WEBHOOK_URL = '   ';
 
@@ -62,7 +78,7 @@ describe('HU38: chatbotApi', () => {
     expect(axios.post).not.toHaveBeenCalled();
   });
 
-  it('envía usuario_id autenticado, session_id y mensaje recortado al webhook de n8n', async () => {
+  it('envía usuario_id autenticado, session_id aislado por usuario y mensaje recortado al webhook de n8n', async () => {
     vi.mocked(axios.post).mockResolvedValueOnce({
       data: {
         ok: true,
@@ -80,7 +96,7 @@ describe('HU38: chatbotApi', () => {
       webhookUrl,
       {
         usuario_id: 'user-uuid-123',
-        session_id: 'sess-uuid-001',
+        session_id: 'sess-uuid-001:user-uuid-123',
         mensaje_usuario: '¿Cuál es la cobertura?',
       },
       {
@@ -95,7 +111,7 @@ describe('HU38: chatbotApi', () => {
     });
   });
 
-  it('envía usuario_id como null cuando el usuario consulta sin sesión activa (login/registro)', async () => {
+  it('envía usuario_id como null y session_id con sufijo :anon cuando consulta sin sesión activa (login/registro)', async () => {
     vi.mocked(axios.post).mockResolvedValueOnce({
       data: {
         ok: true,
@@ -110,7 +126,7 @@ describe('HU38: chatbotApi', () => {
       webhookUrl,
       {
         usuario_id: null,
-        session_id: 'sess-uuid-001',
+        session_id: 'sess-uuid-001:anon',
         mensaje_usuario: '¿Cómo me registro?',
       },
       expect.any(Object),

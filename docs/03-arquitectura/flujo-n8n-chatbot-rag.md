@@ -92,9 +92,16 @@ flowchart LR
 * **Código:**
 
   ```javascript
-  const rawText = $input.first().json.output;
+  const rawText = String($input.first().json.output ?? '').trim();
   const cleanJson = rawText.replace(/```json|```/g, '').trim();
-  return JSON.parse(cleanJson);
+  try {
+    return JSON.parse(cleanJson);
+  } catch {
+    return {
+      respuesta: rawText || 'No pudimos procesar la respuesta en este momento.',
+      requiere_humano: false,
+    };
+  }
   ```
 
 ### Nodo 6: Respond to Webhook (Respuesta al Frontend)
@@ -126,5 +133,5 @@ Al abrir la aplicación (incluso en la pantalla pública de Login/Registro):
 2. Al enviar un mensaje, se hace la petición al webhook de n8n.
 3. La app renderiza la burbuja de chat con el contenido extraído de la variable `respuesta`.
 4. Si `requiere_humano === true`:
-   * Si el usuario está autenticado, muestra un botón: **[ 📝 Radicar PQRS Oficial ]** que redirige a `app/pqrs/nueva.tsx`.
-   * Si el usuario no está autenticado (pantalla de login), muestra un aviso indicando que debe iniciar sesión para poder radicar una PQRS formal en su perfil.
+   * Si el usuario está autenticado, muestra el botón **[ Ir al módulo de PQRS ]** que redirige a `/pqrs/nueva` (`app/pqrs/nueva.tsx`).
+   * Si el usuario no está autenticado (pantalla de login/registro), muestra un aviso indicando que debe iniciar sesión para poder radicar una PQRS formal en **Perfil > PQRS y Soporte**.

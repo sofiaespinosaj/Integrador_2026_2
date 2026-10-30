@@ -21,7 +21,8 @@ import {
   construirMensajeErrorChatbot,
   construirMensajesRespuestaChatbot,
   esVisibleChatbotParaUsuario,
-  MENSAJE_BIENVENIDA,
+  guardarHistorialChatbot,
+  obtenerHistorialChatbot,
   puedeEnviarMensajeChatbot,
   resolverAccionPqrsChatbot,
   type MensajeChatUI,
@@ -33,23 +34,35 @@ export function ChatbotWidget() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const { user, estado } = useAuth();
+  const usuarioIdActual = user?.id ?? null;
 
   const [abierto, setAbierto] = useState(false);
-  const [mensajes, setMensajes] = useState<MensajeChatUI[]>([MENSAJE_BIENVENIDA]);
+  const [estadoChat, setEstadoChat] = useState<{
+    usuarioId: string | null;
+    mensajes: MensajeChatUI[];
+  }>(() => ({
+    usuarioId: usuarioIdActual,
+    mensajes: obtenerHistorialChatbot(usuarioIdActual),
+  }));
   const [texto, setTexto] = useState('');
   const [enviando, setEnviando] = useState(false);
-  const [avisoPqrsSinSesion, setAvisoPqrsSinSesion] = useState(false);
+  const [avisoPqrsSinSesion, setAvisoPqrsSinSesion] = useState<string | null>(null);
+
+  const mensajes =
+    estadoChat.usuarioId === usuarioIdActual
+      ? estadoChat.mensajes
+      : obtenerHistorialChatbot(usuarioIdActual);
 
   const flatListRef = useRef<FlatList<MensajeChatUI>>(null);
-  const contadorIdRef = useRef(0);
+  const contadorIdRef = useRef(mensajes.length);
   const scrollTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const siguienteId = (prefijo: string): string => {
     contadorIdRef.current += 1;
-    return `${prefijo}-${contadorIdRef.current}`;
+    return `${prefijo}-${Date.now()}-${contadorIdRef.current}`;
   };
 
-  // Asegura que el UUID anónimo (session_id) exista desde que se monta el widget y limpia timers al desmontar
+  // Asegura que el UUID base exista desde que se monta el widget y limpia timers al desmontar
   useEffect(() => {
     void chatbotSessionStorage.obtenerOCrearSessionId();
     return () => {
@@ -58,6 +71,18 @@ export function ChatbotWidget() {
       }
     };
   }, []);
+
+  const actualizarMensajes = (actualizador: (prev: MensajeChatUI[]) => MensajeChatUI[]) => {
+    setEstadoChat((prev) => {
+      const base =
+        prev.usuarioId === usuarioIdActual
+          ? prev.mensajes
+          : obtenerHistorialChatbot(usuarioIdActual);
+      const siguiente = actualizador(base);
+      guardarHistorialChatbot(usuarioIdActual, siguiente);
+      return { usuarioId: usuarioIdActual, mensajes: siguiente };
+    });
+  };
 
   // Cuando el usuario tiene sesión activa, el asistente solo debe mostrarse para el rol 'cliente'
   if (!esVisibleChatbotParaUsuario(estado, user?.role)) {
@@ -84,31 +109,31 @@ export function ChatbotWidget() {
     };
 
     setTexto('');
-    setAvisoPqrsSinSesion(false);
-    setMensajes((prev) => [...prev, mensajeUsuario]);
+    setAvisoPqrsSinSesion(null);
+    actualizarMensajes((prev) => [...prev, mensajeUsuario]);
     setEnviando(true);
     desplazarAlFinal();
 
     try {
-      const res = await chatbotApi.enviarMensaje(limpio, user?.id ?? null);
+      const res = await chatbotApi.enviarMensaje(limpio, usuarioIdActual);
       const nuevosMensajes = construirMensajesRespuestaChatbot(res, siguienteId);
-      setMensajes((prev) => [...prev, ...nuevosMensajes]);
+      actualizarMensajes((prev) => [...prev, ...nuevosMensajes]);
     } catch (error) {
       const mensajeError = construirMensajeErrorChatbot(error, siguienteId);
-      setMensajes((prev) => [...prev, mensajeError]);
+      actualizarMensajes((prev) => [...prev, mensajeError]);
     } finally {
       setEnviando(false);
       desplazarAlFinal();
     }
   };
 
-  const irAPqrs = () => {
+  const irAPqrs = (mensajeId: string) => {
     const accion = resolverAccionPqrsChatbot(estado);
     if (accion.rutaDestino) {
       setAbierto(false);
       router.push(accion.rutaDestino as Href);
-    } else {
-      setAvisoPqrsSinSesion(accion.mostrarAvisoSinSesion);
+    } else if (accion.mostrarAvisoSinSesion) {
+      setAvisoPqrsSinSesion(mensajeId);
       desplazarAlFinal();
     }
   };
@@ -137,7 +162,7 @@ export function ChatbotWidget() {
             <View style={styles.bloqueAccionPqrs}>
               <Pressable
                 style={styles.botonPqrs}
-                onPress={irAPqrs}
+                onPress={() => irAPqrs(item.id)}
                 accessibilityRole="button"
                 accessibilityLabel="Ir al módulo de PQRS"
               >
@@ -145,7 +170,7 @@ export function ChatbotWidget() {
                 <Text style={styles.textoBotonPqrs}>Ir al módulo de PQRS</Text>
               </Pressable>
 
-              {avisoPqrsSinSesion && estado !== 'conSesion' ? (
+              {avisoPqrsSinSesion === item.id && estado !== 'conSesion' ? (
                 <View style={styles.avisoLoginPqrs}>
                   <MaterialCommunityIcons name="information-outline" size={16} color={colores.info} />
                   <Text style={styles.textoAvisoLoginPqrs}>

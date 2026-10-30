@@ -41,6 +41,20 @@ async function escribirStorage(clave: string, valor: string): Promise<void> {
   }
 }
 
+async function eliminarStorage(clave: string): Promise<void> {
+  try {
+    if (Platform.OS === 'web') {
+      if (typeof window !== 'undefined') {
+        window.localStorage.removeItem(clave);
+      }
+      return;
+    }
+    await SecureStore.deleteItemAsync(clave);
+  } catch {
+    // Se ignora si el almacenamiento seguro falla temporalmente
+  }
+}
+
 export const chatbotSessionStorage = {
   /**
    * Obtiene el `session_id` guardado localmente o genera un nuevo UUID v4
@@ -53,6 +67,13 @@ export const chatbotSessionStorage = {
     const nuevoId = generarUuid();
     await escribirStorage(CHATBOT_SESSION_KEY, nuevoId);
     return nuevoId;
+  },
+
+  /**
+   * Elimina el `session_id` almacenado para forzar la rotación de la sesión del chatbot.
+   */
+  async limpiarSessionId(): Promise<void> {
+    await eliminarStorage(CHATBOT_SESSION_KEY);
   },
 };
 

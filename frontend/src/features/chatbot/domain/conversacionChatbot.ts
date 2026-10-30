@@ -106,3 +106,42 @@ export function resolverAccionPqrsChatbot(estado: string): {
   }
   return { rutaDestino: null, mostrarAvisoSinSesion: true };
 }
+
+export function construirSessionIdContextual(
+  sessionIdBase: string,
+  usuarioId?: string | null,
+): string {
+  const idLimpio = usuarioId?.trim();
+  return idLimpio ? `${sessionIdBase}:${idLimpio}` : `${sessionIdBase}:anon`;
+}
+
+// Memoria efímera en ejecución por contexto de usuario ('anon' en login/registro o el UUID del cliente)
+// para conservar el historial visual al navegar entre /login y /registro sin mezclar cuentas distintas.
+const historialPorContexto = new Map<string, MensajeChatUI[]>();
+
+function claveContexto(usuarioId?: string | null): string {
+  const idLimpio = usuarioId?.trim();
+  return idLimpio ? `usr:${idLimpio}` : 'anon';
+}
+
+export function obtenerHistorialChatbot(usuarioId?: string | null): MensajeChatUI[] {
+  const clave = claveContexto(usuarioId);
+  return historialPorContexto.get(clave) ?? [MENSAJE_BIENVENIDA];
+}
+
+export function guardarHistorialChatbot(
+  usuarioId: string | null | undefined,
+  mensajes: MensajeChatUI[],
+): void {
+  const clave = claveContexto(usuarioId);
+  historialPorContexto.set(clave, mensajes);
+}
+
+export function limpiarHistorialChatbot(usuarioId?: string | null): void {
+  if (usuarioId === undefined) {
+    historialPorContexto.clear();
+    return;
+  }
+  historialPorContexto.delete(claveContexto(usuarioId));
+}
+

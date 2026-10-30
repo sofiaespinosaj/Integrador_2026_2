@@ -4,10 +4,15 @@ import { describe, expect, it } from 'vitest';
 import {
   construirMensajeErrorChatbot,
   construirMensajesRespuestaChatbot,
+  construirSessionIdContextual,
   esVisibleChatbotParaUsuario,
+  guardarHistorialChatbot,
+  limpiarHistorialChatbot,
   MAX_LONGITUD_MENSAJE_CHATBOT,
+  MENSAJE_BIENVENIDA,
   MSG_CHATBOT_NO_CONFIGURADO,
   MSG_ERROR_CONEXION_CHATBOT,
+  obtenerHistorialChatbot,
   puedeEnviarMensajeChatbot,
   resolverAccionPqrsChatbot,
   TEXTO_ESCALAMIENTO_PQRS,
@@ -125,6 +130,34 @@ describe('HU38: Comportamiento de conversación y escalamiento del Chatbot', () 
       mostrarAvisoSinSesion: true,
     });
   });
+
+  it('construirSessionIdContextual aísla el session_id entre usuarios distintos y el estado anónimo', () => {
+    expect(construirSessionIdContextual('uuid-base', null)).toBe('uuid-base:anon');
+    expect(construirSessionIdContextual('uuid-base', undefined)).toBe('uuid-base:anon');
+    expect(construirSessionIdContextual('uuid-base', '  usr-a  ')).toBe('uuid-base:usr-a');
+    expect(construirSessionIdContextual('uuid-base', 'usr-b')).toBe('uuid-base:usr-b');
+  });
+
+  it('conserva el historial en memoria al navegar entre /login y /registro y lo aísla al cambiar de usuario', () => {
+    limpiarHistorialChatbot();
+
+    expect(obtenerHistorialChatbot(null)).toEqual([MENSAJE_BIENVENIDA]);
+
+    const historialAnon = [
+      MENSAJE_BIENVENIDA,
+      { id: 'usr-1', emisor: 'usuario' as const, texto: '¿Cómo me registro?' },
+    ];
+    guardarHistorialChatbot(null, historialAnon);
+
+    // Al pasar de /login (null) a /registro (undefined), conserva la conversación anónima
+    expect(obtenerHistorialChatbot(undefined)).toEqual(historialAnon);
+
+    // Un cliente autenticado inicia con su propio historial limpio sin ver la charla de otro contexto
+    expect(obtenerHistorialChatbot('cliente-1')).toEqual([MENSAJE_BIENVENIDA]);
+
+    limpiarHistorialChatbot(null);
+    expect(obtenerHistorialChatbot(null)).toEqual([MENSAJE_BIENVENIDA]);
+  });
 });
 
 describe('HU38: Reglas de presentación y sistema de diseño (ChatbotWidget.tsx)', () => {
@@ -137,10 +170,12 @@ describe('HU38: Reglas de presentación y sistema de diseño (ChatbotWidget.tsx)
     expect(codigo).toContain('construirMensajesRespuestaChatbot(res, siguienteId)');
     expect(codigo).toContain('construirMensajeErrorChatbot(error, siguienteId)');
     expect(codigo).toContain('resolverAccionPqrsChatbot(estado)');
+    expect(codigo).toContain('obtenerHistorialChatbot(usuarioIdActual)');
+    expect(codigo).toContain('guardarHistorialChatbot(usuarioIdActual, siguiente)');
   });
 
-  it('muestra orientación hacia Perfil > PQRS y Soporte cuando ocurre sin sesión', () => {
-    expect(codigo).toContain('avisoPqrsSinSesion');
+  it('muestra orientación hacia Perfil > PQRS y Soporte asociada al mensaje específico cuando ocurre sin sesión', () => {
+    expect(codigo).toContain('avisoPqrsSinSesion === item.id');
     expect(codigo).toMatch(/Perfil\s*(&gt;|>)\s*PQRS y Soporte/);
   });
 

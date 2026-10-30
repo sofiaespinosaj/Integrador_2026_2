@@ -19,6 +19,7 @@ vi.mock('expo-crypto', () => ({
 vi.mock('expo-secure-store', () => ({
   getItemAsync: vi.fn(),
   setItemAsync: vi.fn(),
+  deleteItemAsync: vi.fn(),
 }));
 
 describe('HU38: chatbotSessionStorage', () => {
@@ -102,6 +103,36 @@ describe('HU38: chatbotSessionStorage', () => {
       '99999999-8888-4777-8666-555555555555',
     );
     expect(SecureStore.setItemAsync).not.toHaveBeenCalled();
+  });
+
+  it('en Platform.OS === "web" continúa operando en memoria si window.localStorage lanza excepción (modo incógnito/bloqueado)', async () => {
+    (Platform as { OS: string }).OS = 'web';
+    const getItem = vi.fn().mockImplementation(() => {
+      throw new Error('SecurityError: localStorage disabled');
+    });
+    const setItem = vi.fn().mockImplementation(() => {
+      throw new Error('QuotaExceededError');
+    });
+    vi.stubGlobal('window', { localStorage: { getItem, setItem } });
+    vi.mocked(Crypto.randomUUID).mockReturnValueOnce(
+      'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee',
+    );
+
+    const resultado = await chatbotSessionStorage.obtenerOCrearSessionId();
+
+    expect(resultado).toBe('aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee');
+  });
+
+  it('limpiarSessionId elimina la clave tanto en SecureStore (nativo) como en localStorage (web)', async () => {
+    await chatbotSessionStorage.limpiarSessionId();
+    expect(SecureStore.deleteItemAsync).toHaveBeenCalledWith(CHATBOT_SESSION_KEY);
+
+    (Platform as { OS: string }).OS = 'web';
+    const removeItem = vi.fn();
+    vi.stubGlobal('window', { localStorage: { removeItem } });
+
+    await chatbotSessionStorage.limpiarSessionId();
+    expect(removeItem).toHaveBeenCalledWith(CHATBOT_SESSION_KEY);
   });
 
   it('generarUuid usa fallback RFC4122 v4 si Crypto.randomUUID no está disponible', () => {
