@@ -67,7 +67,7 @@ describe('CryptoMegapagosService', () => {
     expect(await service.obtenerLlavePublica()).toBe(testKeyPair.publicKey.trim());
     expect(await service.obtenerLlavePublica()).toBe(testKeyPair.publicKey.trim());
     expect(mockFetch).toHaveBeenCalledTimes(1);
-    expect(mockFetch).toHaveBeenCalledWith('https://pasarela.test/api/key/public', { method: 'GET' });
+    expect(mockFetch).toHaveBeenCalledWith('https://pasarela.test/api/key/public', expect.objectContaining({ method: 'GET' }));
   });
 
   it('si la descarga falla y no hay llave en caché, propaga el error', async () => {

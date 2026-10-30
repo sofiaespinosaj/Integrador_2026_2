@@ -30,7 +30,7 @@ export class CryptoMegapagosService {
     const url = `${apiUrl.replace(/\/$/, '')}/key/public`;
 
     try {
-      const resp = await fetch(url, { method: 'GET' });
+      const resp = await fetch(url, { method: 'GET', signal: AbortSignal.timeout(15000) });
       if (!resp.ok) {
         throw new Error(`Error HTTP ${resp.status} al consultar la llave pública de Megapagos`);
       }

@@ -24,5 +24,15 @@ export function validateEnv(config: Record<string, unknown>) {
     );
   }
 
+  // Validación de seguridad para la URL de la API de Megapagos
+  if (typeof config.MEGAPAGOS_API_URL === 'string' && config.MEGAPAGOS_API_URL.trim() !== '') {
+    const apiUrl = (config.MEGAPAGOS_API_URL as string).trim();
+    if (!apiUrl.startsWith('https://')) {
+      throw new Error(
+        `MEGAPAGOS_API_URL debe comenzar con https:// por seguridad (valor actual: ${apiUrl})`,
+      );
+    }
+  }
+
   return config;
 }

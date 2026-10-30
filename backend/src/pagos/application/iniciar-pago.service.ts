@@ -171,6 +171,19 @@ export class IniciarPagoService {
       throw new ConflictException('El pago de este servicio fue reembolsado');
     }
 
+    // Prevención de concurrencia: bloquea reintentos simultáneos (< 30s) con el mismo método para evitar crear transacciones duplicadas
+    if (pagoActual?.estado === 'pendiente') {
+      const pendientes = await this.pagosRepositorio.listarIntentosPendientes(pagoActual.id);
+      const intentoConcurrente = pendientes.find(
+        (i) => i.metodoPago === pagador.metodo && Date.now() - new Date(i.creadoAt).getTime() < 30_000,
+      );
+      if (intentoConcurrente) {
+        throw new ConflictException(
+          'Ya hay una transacción de pago en proceso para este servicio. Por favor espera un momento antes de reintentar.',
+        );
+      }
+    }
+
     const referencia = referenciaDeServicio(servicio.id);
     const descripcion = `Pago lavado: ${servicio.tipoLavadoNombre || 'Lavado'} - ${referencia}`;
     const idempotencyKey = crypto.randomUUID();

@@ -88,6 +88,7 @@ describe('IniciarPagoService', () => {
     const repo = {
       buscarDatosPagador: vi.fn().mockResolvedValue(PERFIL),
       registrarIntento: vi.fn().mockResolvedValue('intento-1'),
+      listarIntentosPendientes: vi.fn().mockResolvedValue([]),
     } as unknown as PagosRepositorio;
     const megapagos = {
       crearTransaccionPSE: vi.fn().mockResolvedValue({ pseURL: 'https://pse.test/pagar', transactionId: '17288' }),
@@ -152,6 +153,26 @@ describe('IniciarPagoService', () => {
     const pagado: Pago = { id: 'p', servicioId: SERVICIO.id, monto: 45000, estado: 'pagado', metodoPago: 'pse', transaccionId: '1' };
     const { servicio, megapagos } = crear(pagado);
     expect(await servicio.iniciar(SERVICIO, BREB)).toEqual({ estado: 'pagado', metodo: 'pse', transactionId: '1' });
+    expect(megapagos.crearTransaccionBreb).not.toHaveBeenCalled();
+  });
+
+  it('prevención de doble cobro: bloquea reintentos simultáneos (< 30s) con el mismo método (409)', async () => {
+    const pagoPendiente: Pago = { id: 'p-1', servicioId: SERVICIO.id, monto: 45000, estado: 'pendiente', metodoPago: 'breb', transaccionId: '1' };
+    const { servicio, repo, megapagos } = crear(pagoPendiente);
+    vi.mocked(repo.listarIntentosPendientes).mockResolvedValue([
+      {
+        id: 'int-existente',
+        pagoId: 'p-1',
+        servicioId: SERVICIO.id,
+        metodoPago: 'breb',
+        idRequest: null,
+        transaccionId: 'tx-previa',
+        estado: 'pendiente',
+        creadoAt: new Date().toISOString(),
+      },
+    ]);
+
+    await expect(servicio.iniciar(SERVICIO, BREB)).rejects.toThrow(ConflictException);
     expect(megapagos.crearTransaccionBreb).not.toHaveBeenCalled();
   });
 

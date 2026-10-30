@@ -63,6 +63,7 @@ const CODIGOS_ESTADO: Record<number, EstadoPago> = {
 
 const TTL_BANCOS_MS = 6 * 60 * 60 * 1000;
 const VIGENCIA_BREB_MS = 15 * 60_000;
+export const TIMEOUT_MEGAPAGOS_MS = 15_000;
 
 // Megapagos a veces devuelve el id de la transacción en base64 (p. ej. 'MTcyODg=' → '17288'). Se guarda ya normalizado.
 export function normalizarIdTransaccion(id: string): string {
@@ -110,6 +111,7 @@ export class MegapagosClient {
       method: 'POST',
       headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
       body: JSON.stringify({ user, pass, tokens: null, loginDirecto: true, client: 'api' }),
+      signal: AbortSignal.timeout(TIMEOUT_MEGAPAGOS_MS),
     });
 
     const json = await resp.json().catch(() => ({}));
@@ -161,6 +163,7 @@ export class MegapagosClient {
     const resp = await fetch(`${this.baseUrl}/transaction/get-banks`, {
       method: 'GET',
       headers: { Accept: 'application/json', Authorization: `Bearer ${token}` },
+      signal: AbortSignal.timeout(TIMEOUT_MEGAPAGOS_MS),
     });
 
     if (!resp.ok) {
@@ -248,13 +251,20 @@ export class MegapagosClient {
         Authorization: `Bearer ${token}`,
       },
       body: JSON.stringify({ data: envelopeBase64 }),
+      signal: AbortSignal.timeout(TIMEOUT_MEGAPAGOS_MS),
     });
 
     const json = await resp.json().catch(() => ({}));
     if (!resp.ok) {
-      this.logger.error(`Megapagos rechazó la creación PSE: ${json?.message || json?.error || `HTTP ${resp.status}`}`);
+      this.logger.error(
+        `Megapagos rechazó la creación PSE (HTTP ${resp.status}):\n${JSON.stringify(json, null, 2)}`,
+      );
       throw new Error('Megapagos rechazó la creación PSE');
     }
+
+    this.logger.log(
+      `Megapagos creación PSE exitosa (HTTP ${resp.status}):\n${JSON.stringify(json, null, 2)}`,
+    );
 
     const data = json?.data || json;
     const pseURL = data?.pseURL || data?.url;
@@ -306,13 +316,20 @@ export class MegapagosClient {
         'Idempotency-Key': solicitud.idempotencyKey,
       },
       body: JSON.stringify({ data: envelopeBase64 }),
+      signal: AbortSignal.timeout(TIMEOUT_MEGAPAGOS_MS),
     });
 
     const json = await resp.json().catch(() => ({}));
     if (!resp.ok) {
-      this.logger.error(`Megapagos rechazó la creación Bre-B: ${json?.message || json?.error || `HTTP ${resp.status}`}`);
+      this.logger.error(
+        `Megapagos rechazó la creación Bre-B (HTTP ${resp.status}):\n${JSON.stringify(json, null, 2)}`,
+      );
       throw new Error('Megapagos rechazó la creación Bre-B');
     }
+
+    this.logger.log(
+      `Megapagos creación Bre-B exitosa (HTTP ${resp.status}):\n${JSON.stringify(json, null, 2)}`,
+    );
 
     const data = json?.data || json;
     const transactionId = data?.transactionId ? normalizarIdTransaccion(String(data.transactionId)) : '';
@@ -344,6 +361,7 @@ export class MegapagosClient {
         Authorization: `Bearer ${token}`,
       },
       body: JSON.stringify({ transactionId: envelopeCifrado }),
+      signal: AbortSignal.timeout(TIMEOUT_MEGAPAGOS_MS),
     });
 
     if (!resp.ok) {
