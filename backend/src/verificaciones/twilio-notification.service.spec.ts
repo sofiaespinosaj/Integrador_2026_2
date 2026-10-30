@@ -269,4 +269,36 @@ describe('TwilioNotificationService', () => {
       });
     });
   });
+  describe('HU39 – Recordatorio predictivo de lavado', () => {
+    it('notificarRecordatorioLavado compila la plantilla y envía correo al cliente', async () => {
+      const spySend = vi.spyOn(service as any, 'enviarEmail').mockResolvedValue(true);
+      const ok = await service.notificarRecordatorioLavado({
+        destinatarioEmail: 'daniel@ejemplo.com',
+        destinatarioNombre: 'Daniel Ceballos',
+        diasDesdeUltimoLavado: 14,
+        pronosticoClima: 'Soleado y despejado',
+      });
+      expect(ok).toBe(true);
+      expect(spySend).toHaveBeenCalledWith(
+        expect.objectContaining({
+          to: 'daniel@ejemplo.com',
+          subject: expect.stringContaining('☀️'),
+          html: expect.stringContaining('Daniel Ceballos'),
+          text: expect.stringContaining('14 días'),
+        }),
+      );
+    });
+
+    it('omite el envío si destinatarioEmail está vacío', async () => {
+      const spySend = vi.spyOn(service as any, 'enviarEmail').mockResolvedValue(true);
+      const ok = await service.notificarRecordatorioLavado({
+        destinatarioEmail: '',
+        destinatarioNombre: 'Daniel',
+        diasDesdeUltimoLavado: 14,
+        pronosticoClima: 'Soleado',
+      });
+      expect(ok).toBe(false);
+      expect(spySend).not.toHaveBeenCalled();
+    });
+  });
 });

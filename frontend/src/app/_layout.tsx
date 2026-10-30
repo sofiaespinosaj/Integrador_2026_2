@@ -8,6 +8,7 @@ import { LavaderoAsignadoProvider } from '@/features/lavaderos/application/Lavad
 import { ChatNotificacionesProvider } from '@/features/chat/application/ChatNotificacionesContext';
 import { NotificacionesReporteProvider } from '@/features/reporte-inicial/application/NotificacionesReporteContext';
 import { NotificacionesLavadoProvider } from '@/features/servicios/application/NotificacionesLavadoContext';
+import { RecordatoriosProvider } from '@/features/recordatorios/application/RecordatoriosContext';
 
 export const unstable_settings = {
   anchor: 'completar-registro',
@@ -107,7 +108,9 @@ export default function RootLayout() {
             <ChatNotificacionesProvider>
               <NotificacionesReporteProvider>
                 <NotificacionesLavadoProvider>
-                  <Navegacion />
+                  <RecordatoriosProvider>
+                    <Navegacion />
+                  </RecordatoriosProvider>
                 </NotificacionesLavadoProvider>
               </NotificacionesReporteProvider>
             </ChatNotificacionesProvider>
