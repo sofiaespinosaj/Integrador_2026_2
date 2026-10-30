@@ -141,6 +141,24 @@ export function referenciaDeServicio(servicioId: string): string {
 @Injectable()
 export class IniciarPagoService {
   private readonly logger = new Logger(IniciarPagoService.name);
+  private readonly locks = new Map<string, Promise<void>>();
+
+  private async conLockPorServicio<T>(servicioId: string, operacion: () => Promise<T>): Promise<T> {
+    while (this.locks.has(servicioId)) {
+      await this.locks.get(servicioId);
+    }
+    let resolver!: () => void;
+    const promesa = new Promise<void>((resolve) => {
+      resolver = resolve;
+    });
+    this.locks.set(servicioId, promesa);
+    try {
+      return await operacion();
+    } finally {
+      this.locks.delete(servicioId);
+      resolver();
+    }
+  }
 
   constructor(
     private readonly pagosRepositorio: PagosRepositorio,
@@ -158,51 +176,51 @@ export class IniciarPagoService {
   }
 
   async iniciar(servicio: ServicioACobrar, pagador: Pagador): Promise<DetallePagoIniciado> {
-    // Si un intento anterior ya se aprobó, no se cobra otra vez.
-    const pagoActual = await this.sincronizarPago.sincronizarServicio(servicio.id);
-    if (pagoActual?.estado === 'pagado') {
-      return {
-        estado: 'pagado',
-        metodo: pagoActual.metodoPago ?? pagador.metodo,
-        transactionId: pagoActual.transaccionId ?? '',
-      };
-    }
-    if (pagoActual?.estado === 'reembolsado') {
-      throw new ConflictException('El pago de este servicio fue reembolsado');
-    }
-
-    // Prevención de duplicados: si hay un intento pendiente activo con el mismo método, lo devuelve directamente
-    if (pagoActual?.estado === 'pendiente') {
-      const pendientes = await this.pagosRepositorio.listarIntentosPendientes(pagoActual.id);
-      const reusable = pendientes.find((i) => {
-        if (i.metodoPago !== pagador.metodo) return false;
-        if (i.metodoPago === 'breb' && i.expiraEn && new Date(i.expiraEn).getTime() > Date.now()) {
-          return true;
-        }
-        const edadMs = Date.now() - new Date(i.creadoAt).getTime();
-        return (
-          i.metodoPago === 'pse' &&
-          edadMs < 2 * 60 * 1000 &&
-          Boolean((i.payloadRespuesta as Record<string, unknown> | null)?.pseURL)
-        );
-      });
-
-      if (reusable) {
-        this.logger.log(
-          `Reutilizando intento de pago activo ${reusable.id} (tx: ${reusable.transaccionId}) para el servicio ${servicio.id}`,
-        );
-        const payload = (reusable.payloadRespuesta as Record<string, unknown>) || {};
+    return this.conLockPorServicio(servicio.id, async () => {
+      // Si un intento anterior ya se aprobó, no se cobra otra vez.
+      const pagoActual = await this.sincronizarPago.sincronizarServicio(servicio.id);
+      if (pagoActual?.estado === 'pagado') {
         return {
-          estado: 'pendiente',
-          metodo: reusable.metodoPago,
-          transactionId: reusable.transaccionId,
-          pseURL: (payload.pseURL as string) || undefined,
-          key: (payload.key as string) || undefined,
-          base64Qr: (payload.base64Qr as string) || undefined,
-          expirationDate: reusable.expiraEn || undefined,
+          estado: 'pagado',
+          metodo: pagoActual.metodoPago ?? pagador.metodo,
+          transactionId: pagoActual.transaccionId ?? '',
         };
       }
-    }
+      if (pagoActual?.estado === 'reembolsado') {
+        throw new ConflictException('El pago de este servicio fue reembolsado');
+      }
+
+      // Prevención de duplicados: si hay un intento pendiente activo (sin importar si fue PSE o Bre-B), lo devuelve directamente
+      if (pagoActual?.estado === 'pendiente') {
+        const pendientes = await this.pagosRepositorio.listarIntentosPendientes(pagoActual.id);
+        const reusable = pendientes.find((i) => {
+          if (i.metodoPago === 'breb' && i.expiraEn && new Date(i.expiraEn).getTime() > Date.now()) {
+            return true;
+          }
+          const edadMs = Date.now() - new Date(i.creadoAt).getTime();
+          return (
+            i.metodoPago === 'pse' &&
+            edadMs < 2 * 60 * 1000 &&
+            Boolean((i.payloadRespuesta as Record<string, unknown> | null)?.pseURL)
+          );
+        });
+
+        if (reusable) {
+          this.logger.log(
+            `Reutilizando intento de pago activo ${reusable.id} (tx: ${reusable.transaccionId}, metodo: ${reusable.metodoPago}) para el servicio ${servicio.id}`,
+          );
+          const payload = (reusable.payloadRespuesta as Record<string, unknown>) || {};
+          return {
+            estado: 'pendiente',
+            metodo: reusable.metodoPago,
+            transactionId: reusable.transaccionId,
+            pseURL: (payload.pseURL as string) || undefined,
+            key: (payload.key as string) || undefined,
+            base64Qr: (payload.base64Qr as string) || undefined,
+            expirationDate: reusable.expiraEn || (payload.expirationDate as string) || undefined,
+          };
+        }
+      }
 
     const referencia = referenciaDeServicio(servicio.id);
     const descripcion = `Pago lavado: ${servicio.tipoLavadoNombre || 'Lavado'} - ${referencia}`;
@@ -248,7 +266,7 @@ export class IniciarPagoService {
           transactionId: res.transactionId,
         };
         expiraEn = res.expirationDate;
-        payload = { key: res.key, expirationDate: res.expirationDate };
+        payload = { key: res.key, base64Qr: res.base64Qr, expirationDate: res.expirationDate };
       }
     } catch (error) {
       this.logger.error(`Megapagos no creó la transacción del servicio ${servicio.id}: ${(error as Error).message}`);
@@ -280,5 +298,6 @@ export class IniciarPagoService {
 
     this.logger.log(`Transacción ${detalle.transactionId} (${pagador.metodo}) registrada para el servicio ${servicio.id}`);
     return detalle;
+    });
   }
 }

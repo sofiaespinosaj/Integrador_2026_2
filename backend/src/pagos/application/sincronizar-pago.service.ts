@@ -1,5 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { PagosRepositorio, type IntentoPago, type Pago } from '../domain/pago.js';
+import { PagosRepositorio, type EstadoPago, type IntentoPago, type Pago } from '../domain/pago.js';
 import { MegapagosClient } from '../infrastructure/megapagos.client.js';
 
 // Un intento que sigue pendiente después de esto se da por vencido (PSE y Bre-B expiran mucho antes).
@@ -18,8 +18,6 @@ export class SincronizarPagoService {
 
   // Un intento que falla al consultarse no detiene a los demás: se reintenta en la próxima pasada.
   async sincronizarIntentos(intentos: IntentoPago[], ahora: number = Date.now()): Promise<void> {
-    const pagosAprobados = new Set<string>();
-
     for (const intento of intentos) {
       try {
         const consulta = await this.megapagosClient.consultarEstadoTransaccion(intento.transaccionId);
@@ -30,15 +28,12 @@ export class SincronizarPagoService {
         };
         if (consulta.estado !== 'pendiente') {
           const estadoPago = await this.pagosRepositorio.sincronizarIntento(intento.id, consulta.estado, verificacion);
-          if (consulta.estado === 'pagado') {
-            if (pagosAprobados.has(intento.pagoId)) {
-              this.logger.error(
-                `[ALERTA DOBLE COBRO] Intento ${intento.id} (tx: ${intento.transaccionId}) confirmado como PAGADO ` +
-                  `pero el pago ${intento.pagoId} ya tenía una transacción pagada en esta pasada. ` +
-                  `Posible transacción duplicada pagada por el cliente. Requiere reembolso.`,
-              );
-            }
-            pagosAprobados.add(intento.pagoId);
+          if (estadoPago === ('alerta_doble_cobro' as EstadoPago)) {
+            this.logger.error(
+              `[ALERTA DOBLE COBRO] Intento ${intento.id} (tx: ${intento.transaccionId}) confirmado como PAGADO ` +
+                `pero el pago ${intento.pagoId} ya fue pagado previamente con otra transacción. ` +
+                `Posible cobro duplicado al cliente. Requiere reembolso manual.`,
+            );
           }
           this.logger.log(`Intento ${intento.id} → ${consulta.estado}; pago del servicio ${intento.servicioId}: ${estadoPago}`);
         } else if (ahora - Date.parse(intento.creadoAt) > VIGENCIA_MAXIMA_INTENTO_MS) {

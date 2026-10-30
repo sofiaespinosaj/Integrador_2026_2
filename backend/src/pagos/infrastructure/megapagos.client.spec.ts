@@ -187,9 +187,43 @@ describe('MegapagosClient', () => {
   it('todas las peticiones HTTP hacia Megapagos configuran AbortSignal con timeout', async () => {
     const { client, fetchMock } = crear();
     fetchMock.mockResolvedValue(LOGIN);
+
+    // 1. Login
     await client.obtenerToken();
-    const [, init] = fetchMock.mock.calls[0];
-    expect(init.signal).toBeDefined();
-    expect(init.signal).toBeInstanceOf(AbortSignal);
+    expect(fetchMock.mock.calls[0][1].signal).toBeInstanceOf(AbortSignal);
+
+    // 2. Bancos PSE
+    fetchMock.mockResolvedValueOnce(respuesta(true, { data: [] }));
+    await client.obtenerBancosPSE();
+    expect(fetchMock.mock.calls[1][1].signal).toBeInstanceOf(AbortSignal);
+
+    // 3. PSE Create
+    fetchMock.mockResolvedValueOnce(respuesta(true, { data: { pseURL: 'https://pse.test', transactionId: '123' } }));
+    await client.crearTransaccionPSE(PSE);
+    expect(fetchMock.mock.calls[2][1].signal).toBeInstanceOf(AbortSignal);
+
+    // 4. Bre-B Create
+    fetchMock.mockResolvedValueOnce(respuesta(true, { data: { key: '@k', base64Qr: 'qr', transactionId: '124' } }));
+    await client.crearTransaccionBreb({
+      monto: 10000,
+      descripcion: 'test',
+      idempotencyKey: '7f1b5f8e-0a4c-4c1e-9d5a-2b9c1d3e4f50',
+      nombre: 'Test',
+      email: 'test@correo.com',
+    });
+    expect(fetchMock.mock.calls[3][1].signal).toBeInstanceOf(AbortSignal);
+
+    // 5. Consultar Estado (get-info)
+    fetchMock.mockResolvedValueOnce(respuesta(true, { data: { status: 1 } }));
+    await client.consultarEstadoTransaccion('123');
+    expect(fetchMock.mock.calls[4][1].signal).toBeInstanceOf(AbortSignal);
+  });
+
+  it('si fetch aborta por timeout en una petición a Megapagos, la llamada falla con error de timeout', async () => {
+    const { client, fetchMock } = crear();
+    const abortErr = new DOMException('The operation was aborted due to timeout', 'TimeoutError');
+    fetchMock.mockRejectedValueOnce(abortErr);
+
+    await expect(client.obtenerToken()).rejects.toThrow();
   });
 });

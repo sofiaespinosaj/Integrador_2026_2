@@ -135,7 +135,7 @@ describe('IniciarPagoService', () => {
     );
   });
 
-  it('Bre-B: usa un UUID como Idempotency-Key, guarda la vigencia y no guarda el QR en la base', async () => {
+  it('Bre-B: usa un UUID como Idempotency-Key, guarda la vigencia y guarda el QR en el payload', async () => {
     const { servicio, repo, megapagos } = crear();
     const detalle = await servicio.iniciar(SERVICIO, BREB);
 
@@ -146,7 +146,7 @@ describe('IniciarPagoService', () => {
     const registro = vi.mocked(repo.registrarIntento).mock.calls[0][0];
     expect(registro.idempotencyKey).toBe(idempotencyKey);
     expect(registro.expiraEn).toBe('2026-10-29T10:15:00.000Z');
-    expect(registro.payload).toEqual({ key: '@LLAVE', expirationDate: '2026-10-29T10:15:00.000Z' });
+    expect(registro.payload).toEqual({ key: '@LLAVE', base64Qr: 'qr', expirationDate: '2026-10-29T10:15:00.000Z' });
   });
 
   it('si un intento anterior ya quedó pagado, no crea otra transacción', async () => {
@@ -215,33 +215,39 @@ describe('IniciarPagoService', () => {
     expect(megapagos.crearTransaccionBreb).not.toHaveBeenCalled();
   });
 
-  it('prevención de doble cobro PSE: reutiliza el enlace si tiene menos de 2 minutos', async () => {
+
+
+  it('concurrencia: dos peticiones simultáneas (PSE y Bre-B) usan el lock por servicio y solo crean una transacción', async () => {
     const pagoPendiente: Pago = { id: 'p-1', servicioId: SERVICIO.id, monto: 45000, estado: 'pendiente', metodoPago: 'pse', transaccionId: '1' };
-    const { servicio, repo, megapagos } = crear(pagoPendiente);
-    vi.mocked(repo.listarIntentosPendientes).mockResolvedValue([
-      {
-        id: 'int-pse',
+    const { servicio, megapagos, repo } = crear(pagoPendiente);
+    const intentosEnRepo: any[] = [];
+    vi.mocked(repo.listarIntentosPendientes).mockImplementation(async () => [...intentosEnRepo]);
+    vi.mocked(repo.registrarIntento).mockImplementation(async (datos) => {
+      intentosEnRepo.push({
+        id: 'int-1',
         pagoId: 'p-1',
-        servicioId: SERVICIO.id,
-        metodoPago: 'pse',
-        idRequest: 'REQ123',
-        transaccionId: 'tx-pse',
+        servicioId: datos.servicioId,
+        metodoPago: datos.metodoPago,
+        idRequest: datos.idRequest,
+        transaccionId: datos.transaccionId,
         estado: 'pendiente',
-        creadoAt: new Date(Date.now() - 30 * 1000).toISOString(),
-        payloadRespuesta: { pseURL: 'https://pse.test/activo' },
-      },
+        creadoAt: new Date().toISOString(),
+        payloadRespuesta: datos.payload,
+        expiraEn: datos.expiraEn,
+      });
+      return 'int-1';
+    });
+
+    const [res1, res2] = await Promise.all([
+      servicio.iniciar(SERVICIO, PSE),
+      servicio.iniciar(SERVICIO, BREB),
     ]);
 
-    const res = await servicio.iniciar(SERVICIO, PSE);
-    expect(res).toEqual(
-      expect.objectContaining({
-        estado: 'pendiente',
-        metodo: 'pse',
-        transactionId: 'tx-pse',
-        pseURL: 'https://pse.test/activo',
-      }),
-    );
-    expect(megapagos.crearTransaccionPSE).not.toHaveBeenCalled();
+    expect(megapagos.crearTransaccionPSE).toHaveBeenCalledTimes(1);
+    expect(megapagos.crearTransaccionBreb).not.toHaveBeenCalled();
+    expect(res1.transactionId).toBe('17288');
+    expect(res2.transactionId).toBe('17288');
+    expect(res2.pseURL).toBe('https://pse.test/pagar');
   });
 
   it('un pago reembolsado no se vuelve a cobrar (409)', async () => {
