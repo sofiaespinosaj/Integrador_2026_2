@@ -64,10 +64,10 @@ begin
   end;
 
   -- 2.1 Alerta de doble cobro: intento concurrente pagado cuando el pago principal ya estaba pagado
-  insert into public.pagos_intentos (pago_id, monto, metodo_pago, referencia, idempotency_key, transaccion_id, estado)
+  insert into public.pagos_intentos (pago_id, metodo_pago, idempotency_key, transaccion_id, estado)
   values (
     (select id from public.pagos where servicio_id = v_servicio and concepto = 'servicio'),
-    1000, 'breb', 'LAVA-PRUEBA', gen_random_uuid(), 'TX-PRUEBA-CONCURRENTE', 'pendiente'
+    'breb', gen_random_uuid(), 'TX-PRUEBA-CONCURRENTE', 'pendiente'
   ) returning id into v_intento;
 
   v_estado := public.sincronizar_intento_pago_hu21(v_intento, 'pagado', '{"codigo":1}'::jsonb);
