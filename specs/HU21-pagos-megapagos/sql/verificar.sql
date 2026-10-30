@@ -1,7 +1,7 @@
 -- ============================================================
 -- HU21 · Verificación de la migración 20261029000000_hu21_estado_pago_megapagos.sql
 -- Se corre DESPUÉS de aplicarla. Todo va dentro de BEGIN … ROLLBACK: no deja nada escrito.
--- Necesita un servicio existente en 'solicitado' (cualquiera): se toma el más reciente.
+-- Necesita un servicio en 'solicitado' SIN pago de concepto servicio: se toma el más reciente que cumpla.
 -- Cada bloque termina en 'OK …' o lanza una excepción con lo que falló.
 -- ============================================================
 begin;
@@ -36,8 +36,11 @@ declare
   v_intento uuid;
   v_estado text;
 begin
-  select id into v_servicio from public.servicios where estado = 'solicitado' order by created_at desc limit 1;
-  if v_servicio is null then raise exception 'no hay servicios en solicitado para probar'; end if;
+  select s.id into v_servicio from public.servicios s
+   where s.estado = 'solicitado'
+     and not exists (select 1 from public.pagos p where p.servicio_id = s.id and p.concepto = 'servicio')
+   order by s.created_at desc limit 1;
+  if v_servicio is null then raise exception 'no hay servicios en solicitado sin pago para probar (crea uno desde la app sin pagarlo)'; end if;
 
   v_intento := public.registrar_intento_pago_hu21(v_servicio, 1000, 'pse', 'LAVA-PRUEBA', 'REQPRUEBA01',
                                                   gen_random_uuid(), 'TX-PRUEBA-1', '{}'::jsonb, now() + interval '1 hour');

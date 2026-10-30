@@ -123,13 +123,16 @@ export class AsignacionController {
       })
       .eq('id', servicioId)
       .eq('estado', 'solicitado')
+      // HU21: solo un servicio con el pago aprobado se puede asignar (el cron solo los ofrece a ellos, pero el id de un
+      // servicio sin pagar es visible para los conductores y no debe poder aceptarse por esta ruta).
+      .eq('estado_pago', 'pagado')
       .select('id, estado, conductor_id');
 
     if (error || !updatedRows || updatedRows.length === 0) {
       // Revertir lock en Redis si la base de datos detectó que el estado ya cambió
       await this.asignacionService.revertirWinner(servicioId);
-      this.logger.warn(`Actualización DB fallida para servicio ${servicioId}: estado ya no era solicitado`);
-      throw new ConflictException('El servicio ya no se encuentra en estado solicitado');
+      this.logger.warn(`Actualización DB fallida para servicio ${servicioId}: ya no está en solicitado o no tiene el pago aprobado`);
+      throw new ConflictException('El servicio ya no está disponible para asignación');
     }
 
     // 4. Limpiar llaves efímeras en Redis y notificar por Supabase Realtime

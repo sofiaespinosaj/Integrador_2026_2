@@ -6,6 +6,19 @@ import { AsignacionService } from '../application/asignacion.service.js';
 import { AsignacionBroadcastGateway } from '../application/asignacion-broadcast.gateway.js';
 import type { AuthUser } from '../../auth/domain/auth-user.js';
 
+// UPDATE simulado de servicios: registra cada filtro .eq() y devuelve `resultado` en select().
+function updateServicios(resultado: { data: unknown; error: unknown }) {
+  const filtros: Array<[string, unknown]> = [];
+  const cadena = {
+    eq: vi.fn((columna: string, valor: unknown) => {
+      filtros.push([columna, valor]);
+      return cadena;
+    }),
+    select: vi.fn().mockResolvedValue(resultado),
+  };
+  return { tabla: { update: vi.fn().mockReturnValue(cadena) }, filtros };
+}
+
 describe('AsignacionController', () => {
   let controller: AsignacionController;
   let asignacionService: AsignacionService;
@@ -99,15 +112,7 @@ describe('AsignacionController', () => {
           };
         }
         if (table === 'servicios') {
-          return {
-            update: vi.fn().mockReturnValue({
-              eq: vi.fn().mockReturnValue({
-                eq: vi.fn().mockReturnValue({
-                  select: vi.fn().mockResolvedValue({ data: [], error: null }), // 0 filas
-                }),
-              }),
-            }),
-          };
+          return updateServicios({ data: [], error: null }).tabla; // 0 filas
         }
         return {};
       }),
@@ -119,6 +124,35 @@ describe('AsignacionController', () => {
       ConflictException,
     );
     expect(asignacionService.revertirWinner).toHaveBeenCalledWith(servicioId);
+  });
+
+  it('HU21: solo adjudica un servicio solicitado CON el pago aprobado; uno sin pagar responde 409 y libera el lock', async () => {
+    // La base no devuelve filas porque el filtro estado_pago = 'pagado' no coincide (servicio pendiente de pago).
+    const servicios = updateServicios({ data: [], error: null });
+    (controller as unknown as { admin: unknown }).admin = {
+      from: vi.fn().mockImplementation((table: string) =>
+        table === 'conductores'
+          ? {
+              select: vi.fn().mockReturnValue({
+                eq: vi.fn().mockReturnValue({
+                  maybeSingle: vi.fn().mockResolvedValue({ data: { id: conductorId } }),
+                }),
+              }),
+            }
+          : servicios.tabla,
+      ),
+    };
+    vi.mocked(asignacionService.tryAcquireWinner).mockResolvedValue(true);
+
+    await expect(controller.aceptar(mockUser, servicioId)).rejects.toThrow('El servicio ya no está disponible para asignación');
+    expect(servicios.filtros).toEqual([
+      ['id', servicioId],
+      ['estado', 'solicitado'],
+      ['estado_pago', 'pagado'],
+    ]);
+    expect(asignacionService.revertirWinner).toHaveBeenCalledWith(servicioId);
+    expect(asignacionService.limpiar).not.toHaveBeenCalled();
+    expect(broadcast.broadcastEstado).not.toHaveBeenCalled();
   });
 
   it('adjudica con éxito el servicio, limpia Redis y emite broadcast en tiempo real', async () => {
@@ -134,18 +168,10 @@ describe('AsignacionController', () => {
           };
         }
         if (table === 'servicios') {
-          return {
-            update: vi.fn().mockReturnValue({
-              eq: vi.fn().mockReturnValue({
-                eq: vi.fn().mockReturnValue({
-                  select: vi.fn().mockResolvedValue({
-                    data: [{ id: servicioId, estado: 'conductor_asignado', conductor_id: conductorId }],
-                    error: null,
-                  }),
-                }),
-              }),
-            }),
-          };
+          return updateServicios({
+            data: [{ id: servicioId, estado: 'conductor_asignado', conductor_id: conductorId }],
+            error: null,
+          }).tabla;
         }
         return {};
       }),
@@ -187,18 +213,10 @@ describe('AsignacionController', () => {
             }),
           };
         }
-        return {
-          update: vi.fn().mockReturnValue({
-            eq: vi.fn().mockReturnValue({
-              eq: vi.fn().mockReturnValue({
-                select: vi.fn().mockResolvedValue({
-                  data: [{ id: servicioId, estado: 'conductor_asignado', conductor_id: conductorId }],
-                  error: null,
-                }),
-              }),
-            }),
-          }),
-        };
+        return updateServicios({
+          data: [{ id: servicioId, estado: 'conductor_asignado', conductor_id: conductorId }],
+          error: null,
+        }).tabla;
       }),
     };
 
