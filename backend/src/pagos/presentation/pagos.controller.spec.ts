@@ -75,7 +75,7 @@ describe('PagosController', () => {
 
 // Reglas del código fuente que no deben romperse por descuido.
 describe('PagosController (código)', () => {
-  const codigo = readFileSync(join(import.meta.dirname, 'pagos.controller.ts'), 'utf8');
+  const codigo = readFileSync(join(import.meta.dirname, 'pagos.controller.ts'), 'utf8').replace(/\r\n/g, '\n');
   const bloque = (ruta: string) => {
     const inicio = codigo.indexOf(ruta);
     return codigo.slice(inicio, codigo.indexOf('async ', inicio));
