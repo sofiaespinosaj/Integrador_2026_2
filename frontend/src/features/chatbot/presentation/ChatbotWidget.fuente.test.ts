@@ -325,17 +325,19 @@ describe('HU38: Reglas de dominio de conversación del Chatbot', () => {
     expect(interpretarBooleanoWebhook(undefined)).toBe(false);
   });
 
-  it('limpiarFormatoRespuesta elimina *, __, backticks y # conservando numeración y saltos de línea', () => {
+  it('limpiarFormatoRespuesta elimina **texto**, __texto__, `texto` y # al inicio de línea sin borrar caracteres legítimos (#1001, 2*3, tu_correo__ejemplo)', () => {
     const crudo =
-      '# Guía rápida\n1. **Inicio de sesión:** Abre la app…\n2. __Contraseña:__ Escribe `MiClave123`\n- *Opcional:* Continúa con Google.';
+      '# Guía rápida\n1. **Inicio de sesión:** Abre la app…\n2. __Contraseña:__ Escribe `MiClave123`\n- Tu número de radicado será #1001.\n- Total: 2*3 horas (tu_correo__ejemplo).';
     const limpio = limpiarFormatoRespuesta(crudo);
 
-    expect(limpio).not.toContain('*');
-    expect(limpio).not.toContain('__');
+    expect(limpio).not.toContain('**');
     expect(limpio).not.toContain('`');
-    expect(limpio).not.toContain('#');
+    expect(limpio).not.toMatch(/^\s*#/m);
+    expect(limpio).toContain('#1001');
+    expect(limpio).toContain('2*3');
+    expect(limpio).toContain('tu_correo__ejemplo');
     expect(limpio).toBe(
-      'Guía rápida\n1. Inicio de sesión: Abre la app…\n2. Contraseña: Escribe MiClave123\n- Opcional: Continúa con Google.',
+      'Guía rápida\n1. Inicio de sesión: Abre la app…\n2. Contraseña: Escribe MiClave123\n- Tu número de radicado será #1001.\n- Total: 2*3 horas (tu_correo__ejemplo).',
     );
   });
 

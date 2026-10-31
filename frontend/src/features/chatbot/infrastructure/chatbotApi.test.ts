@@ -179,21 +179,24 @@ describe('HU38: chatbotApi', () => {
     expect(resVerdaderoTexto.requiere_humano).toBe(true);
   });
 
-  it('limpia el formato Markdown crudo (**, __, `, #) de la respuesta devuelta por el webhook conservando numeración y saltos de línea', async () => {
+  it('limpia el formato Markdown crudo (**texto**, __texto__, `texto`, # al inicio) conservando numeración, saltos de línea y caracteres legítimos (#1001, 2*3)', async () => {
     vi.mocked(axios.post).mockResolvedValueOnce({
       data: {
         ok: true,
         respuesta:
-          '### Pasos para ingresar\n1. **Inicio de sesión:** Abre la app…\n2. __Correo:__ Escribe `tu@correo.com`\n- *Nota:* Revisa tu clave.',
+          '### Pasos para ingresar\n1. **Inicio de sesión:** Abre la app…\n2. __Correo:__ Escribe `tu_correo@ejemplo.com`\n- Tu número de radicado será #1001 (Total: 2*3 horas).',
         requiere_humano: false,
       },
     });
 
     const res = await chatbotApi.enviarMensaje('¿Cómo inicio sesión?', uuidCliente);
 
-    expect(res.respuesta).not.toMatch(/[*`#]|__/);
+    expect(res.respuesta).not.toContain('**');
+    expect(res.respuesta).not.toContain('__');
+    expect(res.respuesta).not.toContain('`');
+    expect(res.respuesta).not.toMatch(/^\s*#/m);
     expect(res.respuesta).toBe(
-      'Pasos para ingresar\n1. Inicio de sesión: Abre la app…\n2. Correo: Escribe tu@correo.com\n- Nota: Revisa tu clave.',
+      'Pasos para ingresar\n1. Inicio de sesión: Abre la app…\n2. Correo: Escribe tu_correo@ejemplo.com\n- Tu número de radicado será #1001 (Total: 2*3 horas).',
     );
   });
 

@@ -68,19 +68,18 @@ export function normalizarUsuarioIdWebhook(usuarioId?: string | null): string | 
 }
 
 /**
- * Limpia marcas de formato Markdown crudo (negritas `**`, cursivas `*`, `__`,
- * backticks `` ` `` y encabezados `#`) conservando la numeración (`1.`),
- * viñetas (`-`) y saltos de línea.
+ * Limpia marcas específicas de formato Markdown crudo (`**texto**`, `__texto__`,
+ * `` `texto` `` y encabezados `#` al inicio de línea) sin alterar caracteres
+ * legítimos sueltos como `#1001`, `2*3` o guiones bajos en correos.
  */
 export function limpiarFormatoRespuesta(texto: string): string {
   return texto
     .replace(/```[a-zA-Z]*\n?/g, '')
     .replace(/```/g, '')
     .replace(/^(\s*)#{1,6}\s+/gm, '$1')
-    .replace(/\*\*([^*]+)\*\*/g, '$1')
-    .replace(/__([^_]+)__/g, '$1')
-    .replace(/\*([^*\n]+)\*/g, '$1')
-    .replace(/(\*\*|__|[#*`])+/g, '')
+    .replace(/\*\*([^*\n]+)\*\*/g, '$1')
+    .replace(/__([^_\n]+)__/g, '$1')
+    .replace(/`([^`\n]+)`/g, '$1')
     .replace(/[ \t]+\n/g, '\n')
     .trim();
 }
