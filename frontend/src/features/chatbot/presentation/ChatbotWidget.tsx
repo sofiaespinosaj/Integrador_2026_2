@@ -18,16 +18,17 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colores, degradado, radio, tipografia } from '@/core/ui/tema';
 import { useAuth } from '@/features/auth/application/AuthContext';
 import {
-  construirMensajeErrorChatbot,
-  construirMensajesRespuestaChatbot,
+  ejecutarAccionPqrsChatbot,
+  ejecutarEnvioMensajeChatbot,
   esVisibleChatbotParaUsuario,
   guardarHistorialChatbot,
+  limpiarHistorialChatbot,
+  MAX_LONGITUD_MENSAJE_CHATBOT,
   obtenerHistorialChatbot,
   puedeEnviarMensajeChatbot,
-  resolverAccionPqrsChatbot,
   type MensajeChatUI,
 } from '../domain/conversacionChatbot';
-import { chatbotApi, MAX_LONGITUD_MENSAJE_CHATBOT } from '../infrastructure/chatbotApi';
+import { chatbotApi } from '../infrastructure/chatbotApi';
 import { chatbotSessionStorage } from '../infrastructure/chatbotSessionStorage';
 
 export function ChatbotWidget() {
@@ -56,6 +57,7 @@ export function ChatbotWidget() {
   const flatListRef = useRef<FlatList<MensajeChatUI>>(null);
   const contadorIdRef = useRef(mensajes.length);
   const scrollTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const usuarioAnteriorRef = useRef<string | null>(usuarioIdActual);
 
   const siguienteId = (prefijo: string): string => {
     contadorIdRef.current += 1;
@@ -72,13 +74,22 @@ export function ChatbotWidget() {
     };
   }, []);
 
-  const actualizarMensajes = (actualizador: (prev: MensajeChatUI[]) => MensajeChatUI[]) => {
+  // Al cerrar sesión (pasar de un usuario autenticado a null), limpia el historial y rota el session_id
+  useEffect(() => {
+    if (usuarioAnteriorRef.current && !usuarioIdActual) {
+      limpiarHistorialChatbot();
+      void chatbotSessionStorage.limpiarSessionId();
+    }
+    usuarioAnteriorRef.current = usuarioIdActual;
+  }, [usuarioIdActual]);
+
+  const agregarMensajes = (nuevos: MensajeChatUI[]) => {
     setEstadoChat((prev) => {
       const base =
         prev.usuarioId === usuarioIdActual
           ? prev.mensajes
           : obtenerHistorialChatbot(usuarioIdActual);
-      const siguiente = actualizador(base);
+      const siguiente = [...base, ...nuevos];
       guardarHistorialChatbot(usuarioIdActual, siguiente);
       return { usuarioId: usuarioIdActual, mensajes: siguiente };
     });
@@ -99,43 +110,29 @@ export function ChatbotWidget() {
   };
 
   const enviar = async () => {
-    if (!puedeEnviarMensajeChatbot(texto, enviando)) return;
-    const limpio = texto.trim();
-
-    const mensajeUsuario: MensajeChatUI = {
-      id: siguienteId('usr'),
-      emisor: 'usuario',
-      texto: limpio,
-    };
-
-    setTexto('');
-    setAvisoPqrsSinSesion(null);
-    actualizarMensajes((prev) => [...prev, mensajeUsuario]);
-    setEnviando(true);
-    desplazarAlFinal();
-
-    try {
-      const res = await chatbotApi.enviarMensaje(limpio, usuarioIdActual);
-      const nuevosMensajes = construirMensajesRespuestaChatbot(res, siguienteId);
-      actualizarMensajes((prev) => [...prev, ...nuevosMensajes]);
-    } catch (error) {
-      const mensajeError = construirMensajeErrorChatbot(error, siguienteId);
-      actualizarMensajes((prev) => [...prev, mensajeError]);
-    } finally {
-      setEnviando(false);
-      desplazarAlFinal();
-    }
+    await ejecutarEnvioMensajeChatbot(
+      texto,
+      enviando,
+      usuarioIdActual,
+      (msg, uid) => chatbotApi.enviarMensaje(msg, uid),
+      siguienteId,
+      {
+        limpiarTexto: () => setTexto(''),
+        limpiarAvisoPqrs: () => setAvisoPqrsSinSesion(null),
+        agregarMensajes,
+        setEnviando,
+        desplazarAlFinal,
+      },
+    );
   };
 
   const irAPqrs = (mensajeId: string) => {
-    const accion = resolverAccionPqrsChatbot(estado);
-    if (accion.rutaDestino) {
-      setAbierto(false);
-      router.push(accion.rutaDestino as Href);
-    } else if (accion.mostrarAvisoSinSesion) {
-      setAvisoPqrsSinSesion(mensajeId);
-      desplazarAlFinal();
-    }
+    ejecutarAccionPqrsChatbot(estado, mensajeId, {
+      cerrarModal: () => setAbierto(false),
+      navegar: (ruta) => router.push(ruta as Href),
+      mostrarAvisoEnMensaje: (id) => setAvisoPqrsSinSesion(id),
+      desplazarAlFinal,
+    });
   };
 
   const renderMensaje = ({ item }: { item: MensajeChatUI }) => {
@@ -208,7 +205,7 @@ export function ChatbotWidget() {
         ]}
         onPress={() => setAbierto(true)}
         accessibilityRole="button"
-        accessibilityLabel="Abrir chat de ayuda FlashWash"
+        accessibilityLabel="Abrir chat de ayuda LavaCarTi"
       >
         <LinearGradient colors={degradado} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.fabGradiente}>
           <MaterialCommunityIcons name="chat-question-outline" size={26} color={colores.blanco} />
@@ -234,7 +231,7 @@ export function ChatbotWidget() {
                   <MaterialCommunityIcons name="robot-happy" size={24} color={colores.azul} />
                 </View>
                 <View>
-                  <Text style={styles.encabezadoTitulo}>Asistente FlashWash</Text>
+                  <Text style={styles.encabezadoTitulo}>Asistente LavaCarTi</Text>
                   <Text style={styles.encabezadoSubtitulo}>Soporte en línea 24/7</Text>
                 </View>
               </View>
@@ -280,8 +277,6 @@ export function ChatbotWidget() {
                 multiline
                 maxLength={MAX_LONGITUD_MENSAJE_CHATBOT}
                 editable={!enviando}
-                returnKeyType="send"
-                onSubmitEditing={() => void enviar()}
               />
               <Pressable
                 style={[styles.botonEnviar, !puedeEnviarMensajeChatbot(texto, enviando) && styles.botonEnviarDeshabilitado]}
@@ -539,4 +534,3 @@ const styles = StyleSheet.create({
     opacity: 0.45,
   },
 });
-

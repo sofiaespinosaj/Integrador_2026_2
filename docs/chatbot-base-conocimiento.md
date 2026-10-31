@@ -1,62 +1,68 @@
-# Base de Conocimiento Oficial - Asistente Virtual FlashWash (RAG)
+# Base de Conocimiento Oficial - Asistente Virtual LavaCarTi (RAG)
 
 > **Documento Fuente para Ingesta y Vectorización RAG (n8n)**  
-> **Versión:** 1.1.0  
-> **Ámbito de Aplicación:** Soporte al Cliente y Asistencia Conversacional en App Móvil FlashWash  
+> **Versión:** 1.2.0  
+> **Ámbito de Aplicación:** Soporte al Cliente y Asistencia Conversacional en App Móvil LavaCarTi  
 > **Restricciones Globales de Respuesta:** Cero acceso transaccional directo a base de datos. Sin divulgación de tarifas fijas universales ni simulación de estados en tiempo real sin dirigir a la interfaz de usuario.
 
 ---
 
 ## Sección 1: Información General y Cobertura
 
-### 1.1 ¿Qué es FlashWash?
-FlashWash es una plataforma tecnológica que conecta a propietarios de vehículos con lavaderos aliados formalmente registrados y conductores designados (valets). El servicio permite solicitar el lavado de vehículos mediante dos modalidades operativas según la preferencia del usuario:
-1. **Servicio con Recogida y Entrega (Valet / Conductor designado):** Un conductor debidamente validado recoge el vehículo en la dirección indicada por el cliente, lo traslada al lavadero aliado seleccionado, supervisa el servicio y lo devuelve al punto acordado.
-2. **Servicio Directo en Lavadero (En sitio):** El cliente se desplaza con su vehículo directamente a las instalaciones del lavadero aliado previa reserva o confirmación a través de la app.
+### 1.1 ¿Qué es LavaCarTi?
+LavaCarTi es una plataforma tecnológica de servicio de lavado de vehículos a domicilio que conecta a propietarios de vehículos con lavaderos aliados formalmente registrados y conductores verificados. Un conductor aliado recoge el vehículo en la dirección indicada por el cliente, realiza la inspección fotográfica inicial, lo traslada al lavadero aliado, supervisa el lavado y lo devuelve en la misma dirección tras la inspección final.
 
-FlashWash garantiza la trazabilidad operativa, la validación documental y el registro fotográfico del estado del vehículo antes, durante y después del servicio.
+Al programar un servicio en la pantalla **"Modalidad de servicio"** (*"¿Cómo deseas programar tu lavado?"*), el cliente puede elegir entre dos modalidades para definir el lavadero:
+1. **"Elegir mi lavadero"** (*"Mayor control"* — acción **"Elegir lavadero manualmente"**): El cliente explora el catálogo completo de lavaderos aliados y selecciona manualmente el establecimiento y paquete de su preferencia.
+2. **"Lavado Express"** (*"Rápido · Recomendado"* — acción **"Solicitar con asignación automática"**): El sistema asigna automáticamente el lavadero aliado más cercano a la dirección de recogida del cliente para agilizar la solicitud.
+
+LavaCarTi garantiza la trazabilidad operativa, la validación documental y el registro fotográfico del estado del vehículo antes, durante y después del servicio.
 
 ### 1.2 Zona de Cobertura Autorizada
-La cobertura oficial de la plataforma FlashWash está habilitada **únicamente** en los siguientes municipios del departamento de Caldas, Colombia:
+La cobertura oficial de la plataforma LavaCarTi está habilitada **únicamente** en los siguientes municipios del departamento de Caldas, Colombia:
 - **Manizales** (Zona urbana principal y sectores residenciales/comerciales autorizados dentro del perímetro).
 - **Villamaría** (Zona urbana y conurbación autorizada).
 
-> **Regla de Negocio:** FlashWash **NO** presta servicio fuera del área metropolitana delimitada entre Manizales y Villamaría. Si un usuario solicita recogida, entrega o información sobre servicios en otras ciudades o municipios (como Pereira, Armenia, Chinchiná, Bogotá o Medellín), el asistente debe informar cordialmente que por el momento las operaciones están limitadas con exclusividad a Manizales y Villamaría.
+> **Regla de Negocio:** LavaCarTi **NO** presta servicio fuera del área metropolitana delimitada entre Manizales y Villamaría. Si un usuario solicita recogida, entrega o información sobre servicios en otras ciudades o municipios (como Pereira, Armenia, Chinchiná, Bogotá o Medellín), el asistente debe informar cordialmente que por el momento las operaciones están limitadas con exclusividad a Manizales y Villamaría.
 
 ---
 
 ## Sección 2: Guías Paso a Paso para el Cliente
 
 ### 2.1 ¿Cómo solicitar un servicio de lavado paso a paso?
-Para programar o solicitar un servicio de lavado en la app móvil FlashWash, el usuario debe seguir estos pasos:
+Para programar y solicitar un servicio de lavado en la app móvil LavaCarTi, el usuario debe seguir estos pasos:
 
-1. **Iniciar sesión:** Abrir la aplicación FlashWash con la cuenta registrada (correo electrónico o autenticación configurada).
-2. **Seleccionar o registrar el vehículo:** Elegir el vehículo guardado en el perfil (placa, marca, modelo y categoría: automóvil, camioneta, moto) o registrar uno nuevo si es la primera vez.
-3. **Elegir la modalidad de atención:**
-   - Seleccionar **"A domicilio / Conductor Valet"** si desea que un conductor recoja el vehículo en su ubicación.
-   - Seleccionar **"En lavadero"** si prefiere llevar el vehículo personalmente al establecimiento aliado.
-4. **Definir la ubicación de recogida/entrega:** Si eligió servicio con conductor, confirmar la dirección exacta en el mapa dentro de la zona autorizada (Manizales o Villamaría).
-5. **Explorar y seleccionar el lavadero aliado:** Navegar por la lista de establecimientos disponibles, calificaciones de otros usuarios y cercanía geográfica.
-6. **Elegir el paquete de lavado:** Dentro del perfil del lavadero seleccionado, revisar los tipos de lavado que ofrece (ej. básico, general, tapicería, encerado) y agregarlo al pedido.
-7. **Revisar el resumen y cotización:** La app mostrará el desglose detallado del valor del servicio, el costo del traslado (si aplica modalidad valet) y los métodos de pago disponibles.
-8. **Confirmar la solicitud:** Seleccionar el método de pago (pasarela electrónica o saldo disponible) y pulsar en **"Confirmar Servicio"**. La app notificará la asignación del lavadero y del conductor en tiempo real.
+1. **Iniciar sesión:** Abrir la aplicación LavaCarTi con la cuenta registrada (correo electrónico y contraseña o mediante **"Continuar con Google"**).
+2. **Seleccionar o registrar el vehículo:** En la pantalla de Inicio, elegir el vehículo guardado en el perfil (o registrar uno nuevo escaneando la tarjeta de propiedad si aún no tiene vehículos).
+3. **Elegir la modalidad de servicio:** En la pantalla **"Modalidad de servicio"** (*"¿Cómo deseas programar tu lavado?"*), seleccionar una de las dos opciones:
+   - **"Elegir mi lavadero"** (**"Elegir lavadero manualmente"**) si desea explorar el catálogo de lavaderos aliados y escoger el establecimiento manualmente.
+   - **"Lavado Express"** (**"Solicitar con asignación automática"**) si prefiere que la plataforma asigne automáticamente el lavadero aliado más cercano a su dirección.
+4. **Seleccionar el tipo de lavado:** Elegir el paquete de lavado deseado (del lavadero seleccionado en el flujo manual o del catálogo en Lavado Express).
+5. **Definir la dirección de recogida:** Ingresar y confirmar en el mapa la dirección exacta de recogida dentro del área de cobertura (Manizales o Villamaría) y, opcionalmente, agregar indicaciones de acceso. El vehículo se devolverá en la misma dirección.
+6. **Elegir fecha y hora de recogida:** Seleccionar la franja horaria disponible para la recogida del vehículo.
+7. **Revisar el resumen y aceptar la política del servicio (HU28):** En la pantalla **"Confirma tu solicitud"** (*"Revisa los datos antes de confirmar"*), verificar el resumen de la reserva y marcar la casilla de aceptación de la política de servicio.
+8. **Seleccionar el método de pago y confirmar (HU21):** En la sección **"Método de pago"**, bajo la opción **"Pago Virtual / Pasarela Digital"** (procesado a través de la pasarela **Megapagos**), elegir entre:
+   - **PSE:** Seleccionar la entidad bancaria y completar los datos del pagador (nombre completo, tipo y número de documento, correo, celular y dirección).
+   - **Bre-B:** Pago rápido mediante código QR o llave digital.
+   *(Nota: La opción **"Efectivo"** se muestra deshabilitada con la etiqueta **"Próximamente"**).*  
+   Finalmente, pulsar el botón **"Pagar y Agendar"** para completar el pago por adelantado y confirmar la solicitud.
 
 ### 2.2 ¿Cómo consultar el estado actual de tu servicio en la app?
 El asistente virtual **NO** consulta bases de datos privadas ni puede adivinar o confirmar el estado exacto de un servicio en la conversación. Cuando un cliente pregunte por el avance de su lavado o la ubicación del conductor, se le debe orientar de la siguiente manera:
 
-1. En la barra de navegación inferior de la aplicación, ingresar al módulo **"Mis Servicios"** (o pestaña **"Actividad"**).
-2. Seleccionar el servicio activo que se encuentra en curso.
-3. En la pantalla de detalle, el usuario podrá visualizar:
+1. En la pantalla de **Inicio** (tarjeta de servicio activo) o en la sección **"Mis Servicios"**, tocar el servicio en curso para abrir su detalle.
+2. En la pantalla de detalle del servicio, el usuario podrá visualizar:
    - **Línea de tiempo en vivo:** Muestra el hito exacto de la operación:
-     - *Buscando conductor / Lavadero asignado*
+     - *Solicitado / Buscando conductor*
+     - *Conductor asignado*
      - *Conductor en camino al punto de recogida*
-     - *Vehículo recibido e inspección inicial realizada*
-     - *Vehículo en proceso de lavado en el establecimiento*
-     - *Lavado finalizado e inspección de salida*
-     - *Vehículo en retorno al punto de entrega*
-     - *Servicio finalizado y entregado*
-   - **Ubicación GPS en tiempo real:** Mapa interactivo que muestra el trayecto del conductor asignado mientras traslada el vehículo.
-   - **Evidencia fotográfica:** Fotos de inspección subidas por el conductor y el lavadero antes de iniciar y al terminar el lavado.
+     - *Inspección inicial y reporte de estado inicial (HU15)*
+     - *En camino al lavadero / En lavadero*
+     - *Lavado en proceso y evidencias del lavado*
+     - *Lavado terminado, inspección final y reporte comparativo (HU19)*
+     - *En camino de entrega y servicio finalizado*
+   - **Ubicación GPS en tiempo real:** Mapa interactivo que muestra el recorrido del conductor asignado durante los desplazamientos.
+   - **Reportes y evidencias fotográficas:** Fotografías de la inspección inicial, evidencias durante el lavado y reporte comparativo final.
 
 ---
 
@@ -95,50 +101,42 @@ Según el estado de la cuenta del usuario, tras autenticarse pueden aparecer las
 ## Sección 3: Cotización, Tarifas y Tipos de Lavado
 
 ### 3.1 Política de Precios y Tarifas
-En FlashWash **no existe una tarifa fija única ni universal**. Los valores de los servicios son dinámicos y dependen de tres variables principales:
+En LavaCarTi **no existe una tarifa fija única ni universal**. Los valores de los servicios dependen del catálogo vigente:
 
-1. **El Lavadero Aliado:** Cada establecimiento comercial fija de forma autónoma sus listas de precios de acuerdo con su infraestructura, tecnología y productos utilizados.
-2. **El Tipo y Tamaño del Vehículo:** Las tarifas varían según la categoría del automotor registrada en la app (motocicleta, automóvil sedán/hatchback, camioneta SUV, campero o vehículo de gran volumen).
-3. **El Paquete o Servicio Seleccionado:** El costo depende de la complejidad del trabajo (desde un lavado exterior básico hasta limpieza profunda de motor, desmanchado de cojinería o porcelanizado).
-4. **Costo de Traslado (Valet):** En la modalidad con conductor, la plataforma calcula un recargo por transporte y custodia basado en la distancia del trayecto dentro del área de cobertura (Manizales y Villamaría).
+1. **El Lavadero Aliado:** Cada establecimiento comercial configura sus tipos de lavado y precios base de acuerdo con su infraestructura y alcance del paquete.
+2. **El Paquete o Servicio Seleccionado:** El valor varía según el tipo de lavado elegido dentro del catálogo del lavadero o del catálogo de Lavado Express.
 
 > **Instrucción Estricta para el Chatbot:** Jamás inventes, estimes ni confirmes cifras en pesos (COP) al usuario. Siempre aclara:  
-> *"El valor exacto varía según el lavadero aliado seleccionado, la categoría de tu vehículo y el tipo de lavado que elijas. Para conocer la tarifa exacta y cotizar sin compromiso, ingresa a la app, selecciona tu vehículo y explora el catálogo del lavadero de tu preferencia."*
+> *"El valor exacto depende del lavadero aliado y del tipo de lavado que selecciones. Para conocer el precio vigente y cotizar tu servicio, ingresa a la aplicación, elige tu vehículo y consulta los paquetes disponibles en la modalidad **Elegir mi lavadero** o **Lavado Express**."*
 
 ### 3.2 Tipos de Lavado y Catálogo de Servicios
-FlashWash es un ecosistema multialianza. Por tanto:
-- **No existe un menú único de servicios predeterminados a nivel global.**
-- Cada lavadero aliado publica y administra su propio catálogo de paquetes especializados en la plataforma.
-- Entre los servicios comúnmente ofrecidos por los aliados se encuentran:
-  - Lavado exterior rápido o ecológico.
-  - Lavado general (exterior e interior con aspirado).
-  - Lavado con cera o polichado.
-  - Lavado de chasis y motor.
-  - Limpieza y desinfección profunda de tapicería.
-  - Tratamientos hidrofóbicos y porcelanizado.
+LavaCarTi es un ecosistema multialianza. Por tanto:
+- **No existe un único menú rígido de servicios igual para todos los lavaderos.**
+- Cada lavadero aliado publica y administra su propio catálogo de tipos de lavado con su descripción, duración estimada y precio.
+- Entre los servicios que pueden ofrecer los lavaderos aliados se encuentran paquetes desde lavado básico exterior/general hasta limpieza detallada, según la oferta de cada establecimiento.
 
 **¿Cómo ver los servicios disponibles?**  
-El cliente debe abrir la app, seleccionar un lavadero aliado en la lista y presionar sobre su perfil para consultar la carta de servicios vigentes con su respectiva descripción y precio actualizado.
+El cliente debe abrir la app, pulsar en solicitar servicio, entrar a **"Elegir mi lavadero"** para explorar los establecimientos aliados y tocar uno para ver sus paquetes y precios actualizados, o usar **"Lavado Express"** / el carrusel de Inicio.
 
 ---
 
 ## Sección 4: Gestión de Inconvenientes y Radicación de PQRS (HU30)
 
 ### 4.1 ¿Qué es una PQRS y cuándo usarla?
-Una **PQRS** (Petición, Queja, Reclamo o Sugerencia) es el canal formal y legal mediante el cual los usuarios pueden comunicar inconformidades, solicitudes especiales o reportar anomalías ocurridas durante la prestación de un servicio en FlashWash.
+Una **PQRS** (Petición, Queja, Reclamo o Sugerencia) es el canal formal y legal mediante el cual los usuarios pueden comunicar inconformidades, solicitudes especiales o reportar anomalías ocurridas durante la prestación de un servicio en LavaCarTi.
 
 Se debe invitar al usuario a radicar una PQRS cuando:
 - Hubo un retraso injustificado o incumplimiento en los tiempos acordados.
 - Se detectó un daño, rayón o anomalía en el vehículo posterior al servicio.
 - El vehículo no quedó limpio según los estándares del paquete contratado.
-- Se presentó un cobro inconsistente o error en la pasarela de pagos.
+- Se presentó un cobro inconsistente o inconveniente con el pago.
 - Desea reportar una mala conducta o trato inadecuado por parte del conductor o del personal del lavadero.
 - Desea proponer una mejora en la plataforma o el servicio.
 
 ### 4.2 Paso a Paso para Radicar una PQRS en la App Móvil
 Para registrar formalmente una solicitud de soporte o reclamación:
 
-1. Abrir la aplicación FlashWash e ir a la pestaña **"Perfil"**.
+1. Abrir la aplicación LavaCarTi e ir a la pestaña **"Perfil"**.
 2. Seleccionar la tarjeta **"PQRS y Soporte"** (*"Peticiones, quejas, reclamos o sugerencias"*).
 3. Abrir el formulario de **"Nueva Radicación"** (o pulsar el botón **"Ir al módulo de PQRS"** directamente desde el chat de asistencia).
 4. Completar los campos del formulario:
@@ -147,7 +145,7 @@ Para registrar formalmente una solicitud de soporte o reclamación:
    - **Servicio Relacionado (Opcional):** Si el motivo corresponde a un lavado en particular, tocar el selector para vincular el servicio reciente correspondiente.
    - **Descripción Detallada:** Explicar detalladamente los hechos que fundamentan la solicitud (mínimo 10 caracteres, máximo 2000).
 5. Pulsar en **"Radicar PQRS"**.
-6. **Confirmación y Seguimiento:** El sistema mostrará un modal con el **Número de Radicado único** (ej. `#1001`). La administración de FlashWash revisará el caso y emitirá respuesta oficial que podrá consultarse en la bandeja de **PQRS y Soporte** y por correo electrónico.
+6. **Confirmación y Seguimiento:** El sistema mostrará un modal con el **Número de Radicado único** (ej. `#1001`). La administración de LavaCarTi revisará el caso y emitirá respuesta oficial que podrá consultarse en la bandeja de **PQRS y Soporte** y por correo electrónico.
 
 ### 4.3 Qué hacer si la Asistencia Virtual (Chatbot) no resuelve la duda
 El chatbot de soporte tiene un alcance informativo y de orientación. Si el usuario:
@@ -162,29 +160,32 @@ El bot debe responder con empatía y proporcionar la ruta de escalamiento inmedi
 
 ## Sección 5: Preguntas Frecuentes (FAQ Listas para RAG)
 
-### FAQ 01: ¿En qué ciudades funciona FlashWash?
-**Respuesta:** FlashWash opera oficialmente de forma exclusiva en los municipios de **Manizales** y **Villamaría** en el departamento de Caldas, Colombia. Si te encuentras fuera de esta zona metropolitana, por ahora no podremos procesar solicitudes de lavado o recogida.
+### FAQ 01: ¿En qué ciudades funciona LavaCarTi?
+**Respuesta:** LavaCarTi opera oficialmente de forma exclusiva en los municipios de **Manizales** y **Villamaría** en el departamento de Caldas, Colombia. Si te encuentras fuera de esta zona metropolitana, por ahora no podremos procesar solicitudes de lavado o recogida.
 
-### FAQ 02: ¿Cuánto cuesta mandar a lavar mi carro o mi moto?
-**Respuesta:** En FlashWash no manejamos un precio único. La tarifa exacta depende del tipo y tamaño de tu vehículo, del lavadero aliado que escojas y del paquete de limpieza solicitado (además del costo de traslado si eliges conductor valet). Puedes cotizar en tiempo real abriendo la app, seleccionando tu vehículo y revisando el menú de precios de tu lavadero favorito.
+### FAQ 02: ¿Cuánto cuesta mandar a lavar mi vehículo?
+**Respuesta:** En LavaCarTi no manejamos un precio único universal. La tarifa exacta depende del lavadero aliado y del tipo de lavado que selecciones. Puedes consultar el precio vigente en tiempo real abriendo la aplicación, eligiendo tu vehículo y revisando el catálogo en **"Elegir mi lavadero"** o en **"Lavado Express"**.
 
-### FAQ 03: ¿Cómo pido que vengan a recoger mi vehículo para lavarlo?
-**Respuesta:** Ingresa a la app de FlashWash, selecciona tu vehículo guardado, escoge la modalidad **"A domicilio / Conductor Valet"**, confirma tu dirección de recogida en Manizales o Villamaría, elige el lavadero y paquete deseado, y confirma tu solicitud. Un conductor aliado irá por tu vehículo y lo llevará al lavadero de forma segura.
+### FAQ 03: ¿Cómo pido un servicio de lavado a domicilio en la app?
+**Respuesta:** Ingresa a la app de LavaCarTi, selecciona tu vehículo registrado y entra a **"Modalidad de servicio"**. Allí puedes elegir **"Elegir mi lavadero"** (para escoger manualmente el establecimiento aliado de tu preferencia) o **"Lavado Express"** (para asignación automática del lavadero aliado más cercano). Luego escoge el tipo de lavado, confirma tu dirección de recogida en Manizales o Villamaría, elige fecha y hora, acepta la política del servicio y realiza el pago por adelantado con **PSE** o **Bre-B** pulsando en **"Pagar y Agendar"**. Un conductor verificado recogerá tu vehículo y lo devolverá en la misma dirección.
 
-### FAQ 04: ¿Puedo llevar yo mismo el carro al lavadero en vez de usar un conductor?
-**Respuesta:** ¡Sí, totalmente! Al momento de solicitar el servicio en la app, puedes seleccionar la modalidad **"En lavadero"**. De esta forma reservas el turno y el paquete de lavado en el establecimiento aliado y conduces tu vehículo directamente hasta sus instalaciones.
+### FAQ 04: ¿Cuál es la diferencia entre "Elegir mi lavadero" y "Lavado Express"?
+**Respuesta:** Al programar tu servicio en la pantalla **"Modalidad de servicio"**, cuentas con dos opciones:
+- **"Elegir mi lavadero"** (*Mayor control*): Tú exploras el catálogo completo de lavaderos aliados y eliges manualmente en cuál establecimiento quieres lavar tu vehículo según tu preferencia, sede o cercanía.
+- **"Lavado Express"** (*Rápido · Recomendado*): La plataforma asigna automáticamente el lavadero aliado más cercano a tu dirección de recogida para que completes la solicitud en menos pasos.  
+En ambas modalidades, un conductor aliado recoge tu vehículo en la dirección indicada y lo entrega de vuelta en el mismo punto.
 
 ### FAQ 05: ¿Cómo sé en qué estado va el lavado de mi vehículo?
-**Respuesta:** Puedes seguir el avance segundo a segundo desde la aplicación. Dirígete a la sección **"Mis Servicios"** en la barra inferior y selecciona tu servicio activo. Allí encontrarás una línea de tiempo detallada con las etapas del lavado, fotos de inspección y el mapa con GPS en vivo del conductor si solicitaste recogida.
+**Respuesta:** Puedes seguir el avance en tiempo real desde la aplicación. En la pantalla de **Inicio** (o en la sección **"Mis Servicios"**), toca tu servicio activo. Allí verás la línea de tiempo con cada etapa del servicio, el mapa con seguimiento GPS del conductor y los reportes e imágenes de inspección y avance del lavado.
 
 ### FAQ 06: ¿Dónde puedo ver qué tipos de lavado ofrece un lavadero?
-**Respuesta:** Cada lavadero aliado cuenta con su propio catálogo de servicios dentro de la app. Para consultarlo, entra a la lista de lavaderos, presiona sobre el establecimiento de tu interés y explora sus paquetes disponibles (básico, general, tapicería, polichado, etc.) junto con sus especificaciones y precios.
+**Respuesta:** Cada lavadero aliado administra su propio catálogo de servicios dentro de la app. Para consultarlo, inicia una solicitud en la modalidad **"Elegir mi lavadero"**, selecciona el establecimiento de tu interés en la lista de **"Lavaderos aliados"** y explora sus paquetes disponibles junto con su descripción, duración estimada y precio vigente.
 
 ### FAQ 07: ¿Qué pasa si el vehículo sufrió un daño o no quedó bien limpio?
-**Respuesta:** Tu satisfacción y la seguridad de tu vehículo son nuestra prioridad. Si identificas cualquier novedad en la limpieza o un daño físico, debes validar o reportar la discrepancia en el reporte comparativo del servicio y radicar una PQRS formal en la app yendo a **Perfil > PQRS y Soporte**. Selecciona el tipo de solicitud, vincula el servicio correspondiente y describe detalladamente la situación para que el equipo administrativo gestione la solución.
+**Respuesta:** Tu satisfacción y la seguridad de tu vehículo son nuestra prioridad. Antes de recibir el vehículo, puedes revisar y responder el **Reporte Comparativo (HU19)** en la app (o escalarlo al administrador en caso de discrepancia), y también puedes radicar una PQRS formal yendo a **Perfil > PQRS y Soporte**, seleccionando el tipo de solicitud, vinculando el servicio correspondiente y describiendo detalladamente la situación.
 
 ### FAQ 08: ¿Cómo radico una PQRS desde la aplicación?
-**Respuesta:** Es muy fácil: 
+**Respuesta:** Es muy fácil:
 1. Ve a la pestaña **"Perfil"** de la app y entra a **"PQRS y Soporte"**.
 2. Abre el formulario de **"Nueva Radicación"**.
 3. Selecciona el **Tipo de Solicitud** (*Petición*, *Queja*, *Reclamo* o *Sugerencia*).
@@ -192,22 +193,23 @@ El bot debe responder con empatía y proporcionar la ruta de escalamiento inmedi
 5. Vincula el **Servicio Relacionado** si aplica (opcional).
 6. Escribe la **Descripción Detallada** (mínimo 10 caracteres) y presiona **"Radicar PQRS"** para obtener tu número de radicado y hacer seguimiento.
 
-### FAQ 09: ¿Qué métodos de pago acepta FlashWash?
-**Respuesta:** La app cuenta con pasarela de pagos digital integrada para que puedas pagar tus servicios de forma cómoda y segura utilizando tarjetas de crédito, débito y transferencias electrónicas a través de PSE / billeteras digitales habilitadas al confirmar tu pedido.
+### FAQ 09: ¿Qué métodos de pago acepta LavaCarTi?
+**Respuesta:** En LavaCarTi el pago del servicio se realiza por adelantado durante el agendamiento mediante la opción **"Pago Virtual / Pasarela Digital"** integrada con **Megapagos** (HU21). Puedes elegir entre dos métodos digitales habilitados:
+- **PSE:** Transferencia bancaria en línea seleccionando tu entidad financiera y completando los datos del pagador.
+- **Bre-B:** Pago inmediato mediante código QR o llave digital.  
+La opción de pago en **"Efectivo"** se encuentra deshabilitada bajo la etiqueta **"Próximamente"**. Actualmente no se manejan pagos con tarjetas de crédito/débito ni billeteras de saldo recargable dentro de la app.
 
-### FAQ 10: ¿Los conductores valet de FlashWash son confiables?
-**Respuesta:** Sí. Todos los conductores aliados pasan por un estricto proceso de validación de identidad, antecedentes judiciales y verificación de licencia de conducción ante el RUNT. Adicionalmente, cada trayecto cuenta con monitoreo GPS en vivo y un protocolo obligatorio de inspección fotográfica del vehículo antes de iniciar la marcha y al momento de entregártelo.
+### FAQ 10: ¿Los conductores de LavaCarTi son confiables?
+**Respuesta:** Sí. Todos los conductores aliados pasan por verificación de identidad biométrica con prueba de vida (Didit), validación de licencia de conducción en el RUNT y consulta de antecedentes. Además, cada servicio cuenta con seguimiento GPS en vivo, inspección fotográfica inicial que el cliente debe aprobar antes de mover el vehículo (HU15) y reporte comparativo final antes de la entrega (HU19).
 
 ### FAQ 11: ¿Qué hago si tengo una pregunta que este chat no puede responder?
 **Respuesta:** Si requieres asistencia personalizada o este chat no resolvió tu inquietud, puedes comunicarte directamente con nuestro equipo de atención humana tocando el botón **"Ir al módulo de PQRS"** o ingresando a **Perfil > PQRS y Soporte** en la app. Nuestro equipo revisará tu caso y te brindará respuesta directa.
 
-### FAQ 12: ¿Puedo cancelar un servicio si ya lo solicité y cuál es la política de cancelación?
-**Respuesta:** Sí, puedes cancelar un servicio solicitado desde la pantalla de detalle en el módulo **"Mis Servicios"** antes de que el conductor inicie el traslado del vehículo, sujeto a la siguiente política de tiempos (HU29):
-- **Cancelación con 2 horas o más ($\ge 2$ horas) de anticipación** a la hora programada de recogida: **sin penalización** (sin cobro de desplazamiento y devolución del $100\%$).
-- **Cancelación con menos de 2 horas ($< 2$ horas) de anticipación:** se aplica el **cobro de la tarifa de desplazamiento** como compensación operativa. Antes de confirmar la cancelación, la app te mostrará el tiempo restante exacto y si aplica o no dicho cobro.
+### FAQ 12: ¿Puedo cancelar un servicio si ya lo solicité y cuándo aplica cobro por desplazamiento?
+**Respuesta:** Sí, puedes cancelar un servicio desde su pantalla de detalle mientras se encuentre en un estado cancelable (*Solicitado*, *Conductor asignado* o *En camino de recogida*), antes de que inicie la inspección inicial del vehículo (HU29). La regla de cobro funciona así:
+- **Sin conductor asignado, o con anticipación mayor o igual al umbral configurado:** Si tu servicio aún **no tiene un conductor asignado**, o si todavía falta un tiempo mayor o igual al umbral sin costo parametrizado en el sistema (`umbral_minutos` en `parametros_cancelacion`, configurado por defecto en 120 minutos / 2 horas antes de la hora de recogida), **cancelar no tiene ningún costo**.
+- **Con conductor asignado y dentro del tiempo menor al umbral (`faltan < umbral_minutos`):** Solo cuando **ya hay un conductor asignado** y el tiempo restante para la hora de recogida es menor al umbral parametrizado, se aplica el cobro de la **tarifa de desplazamiento** configurada en el sistema (`tarifa_desplazamiento` en `parametros_cancelacion`).  
+Al tocar el botón de cancelar en la app, se abrirá la hoja **«¿Cancelar el servicio?»**, la cual consulta al servidor y te muestra el tiempo restante exacto, la hora límite sin costo (*"Sin costo hasta las..."*) y si cancelar en ese momento no tiene costo o el valor exacto por desplazamiento antes de que confirmes en **"Sí, cancelar"**.
 
-### FAQ 13: ¿FlashWash presta servicio en Pereira, Armenia o Chinchiná?
-**Respuesta:** No. En este momento FlashWash opera exclusivamente dentro de los municipios de **Manizales** y **Villamaría** (Caldas). Te invitamos a estar atento a nuestras actualizaciones para cuando habilitemos nuevas zonas de cobertura en el Eje Cafetero.
-
-### FAQ 14: ¿Cómo puedo calificar al lavadero y al conductor una vez termine el servicio?
-**Respuesta:** Al completarse la entrega de tu vehículo y finalizar el servicio en la app, se desplegará automáticamente una pantalla para calificar con estrellas (1 a 5) y dejar tus comentarios tanto sobre la calidad del lavado como sobre el desempeño del conductor valet. Tus opiniones ayudan a mantener la excelencia en la comunidad FlashWash.
+### FAQ 13: ¿LavaCarTi presta servicio en Pereira, Armenia o Chinchiná?
+**Respuesta:** No. En este momento LavaCarTi opera exclusivamente dentro de los municipios de **Manizales** y **Villamaría** (Caldas). Te invitamos a estar atento a nuestras actualizaciones para cuando habilitemos nuevas zonas de cobertura en el Eje Cafetero.

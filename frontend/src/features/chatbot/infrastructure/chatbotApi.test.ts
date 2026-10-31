@@ -1,14 +1,16 @@
 import axios from 'axios';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-  chatbotApi,
   MAX_LONGITUD_MENSAJE_CHATBOT,
+  MAX_PETICIONES_POR_MINUTO_CHATBOT,
   mensajeErrorChatbot,
   MSG_CHATBOT_NO_CONFIGURADO,
   MSG_ERROR_CONEXION_CHATBOT,
+  MSG_LIMITE_PETICIONES_CHATBOT,
   MSG_MENSAJE_INVALIDO_CHATBOT,
   MSG_RESPUESTA_INVALIDA_CHATBOT,
-} from './chatbotApi';
+} from '../domain/conversacionChatbot';
+import { chatbotApi, reiniciarLimitePeticionesChatbot } from './chatbotApi';
 import { chatbotSessionStorage } from './chatbotSessionStorage';
 
 vi.mock('axios', () => ({
@@ -25,10 +27,12 @@ vi.mock('./chatbotSessionStorage', () => ({
 
 describe('HU38: chatbotApi', () => {
   const envOriginal = process.env.EXPO_PUBLIC_CHATBOT_WEBHOOK_URL;
-  const webhookUrl = 'https://n8n.flashwash.test/webhook/chat-asistente';
+  const webhookUrl = 'https://n8n.lavacarti.test/webhook/chat-asistente';
+  const uuidCliente = '550e8400-e29b-41d4-a716-446655440000';
 
   beforeEach(() => {
     vi.clearAllMocks();
+    reiniciarLimitePeticionesChatbot();
     process.env.EXPO_PUBLIC_CHATBOT_WEBHOOK_URL = webhookUrl;
     vi.mocked(chatbotSessionStorage.obtenerOCrearSessionId).mockResolvedValue('sess-uuid-001');
   });
@@ -38,7 +42,7 @@ describe('HU38: chatbotApi', () => {
   });
 
   it('rechaza mensajes vacíos o de solo espacios sin invocar el webhook', async () => {
-    await expect(chatbotApi.enviarMensaje('   ', 'user-1')).rejects.toThrow(
+    await expect(chatbotApi.enviarMensaje('   ', uuidCliente)).rejects.toThrow(
       MSG_MENSAJE_INVALIDO_CHATBOT,
     );
     expect(axios.post).not.toHaveBeenCalled();
@@ -47,7 +51,7 @@ describe('HU38: chatbotApi', () => {
   it('rechaza mensajes que superan MAX_LONGITUD_MENSAJE_CHATBOT (500 caracteres) sin invocar el webhook', async () => {
     const demasiadoLargo = 'a'.repeat(MAX_LONGITUD_MENSAJE_CHATBOT + 1);
 
-    await expect(chatbotApi.enviarMensaje(demasiadoLargo, 'user-1')).rejects.toThrow(
+    await expect(chatbotApi.enviarMensaje(demasiadoLargo, uuidCliente)).rejects.toThrow(
       MSG_MENSAJE_INVALIDO_CHATBOT,
     );
     expect(axios.post).not.toHaveBeenCalled();
@@ -63,22 +67,27 @@ describe('HU38: chatbotApi', () => {
       },
     });
 
-    const respuesta = await chatbotApi.enviarMensaje(exacto500, 'user-1');
+    const respuesta = await chatbotApi.enviarMensaje(exacto500, uuidCliente);
 
     expect(axios.post).toHaveBeenCalledTimes(1);
     expect(respuesta.respuesta).toBe('Mensaje recibido.');
   });
 
-  it('lanza MSG_CHATBOT_NO_CONFIGURADO cuando EXPO_PUBLIC_CHATBOT_WEBHOOK_URL está vacía', async () => {
+  it('lanza MSG_CHATBOT_NO_CONFIGURADO cuando EXPO_PUBLIC_CHATBOT_WEBHOOK_URL está vacía o no usa HTTPS', async () => {
     process.env.EXPO_PUBLIC_CHATBOT_WEBHOOK_URL = '   ';
-
-    await expect(chatbotApi.enviarMensaje('Hola', 'user-1')).rejects.toThrow(
+    await expect(chatbotApi.enviarMensaje('Hola', uuidCliente)).rejects.toThrow(
       MSG_CHATBOT_NO_CONFIGURADO,
     );
+
+    process.env.EXPO_PUBLIC_CHATBOT_WEBHOOK_URL = 'http://inseguro.test/webhook';
+    await expect(chatbotApi.enviarMensaje('Hola', uuidCliente)).rejects.toThrow(
+      MSG_CHATBOT_NO_CONFIGURADO,
+    );
+
     expect(axios.post).not.toHaveBeenCalled();
   });
 
-  it('envía usuario_id autenticado, session_id aislado por usuario y mensaje recortado al webhook de n8n', async () => {
+  it('envía usuario_id UUID válido, session_id aislado por usuario y mensaje recortado al webhook de n8n', async () => {
     vi.mocked(axios.post).mockResolvedValueOnce({
       data: {
         ok: true,
@@ -89,14 +98,14 @@ describe('HU38: chatbotApi', () => {
 
     const respuesta = await chatbotApi.enviarMensaje(
       '  ¿Cuál es la cobertura?  ',
-      'user-uuid-123',
+      uuidCliente,
     );
 
     expect(axios.post).toHaveBeenCalledWith(
       webhookUrl,
       {
-        usuario_id: 'user-uuid-123',
-        session_id: 'sess-uuid-001:user-uuid-123',
+        usuario_id: uuidCliente,
+        session_id: `sess-uuid-001:${uuidCliente}`,
         mensaje_usuario: '¿Cuál es la cobertura?',
       },
       {
@@ -111,8 +120,8 @@ describe('HU38: chatbotApi', () => {
     });
   });
 
-  it('envía usuario_id como null y session_id con sufijo :anon cuando consulta sin sesión activa (login/registro)', async () => {
-    vi.mocked(axios.post).mockResolvedValueOnce({
+  it('envía usuario_id como null y session_id con sufijo :anon sin sesión activa o si el id no es un UUID', async () => {
+    vi.mocked(axios.post).mockResolvedValue({
       data: {
         ok: true,
         respuesta: 'Puedes registrarte como cliente o conductor.',
@@ -121,8 +130,7 @@ describe('HU38: chatbotApi', () => {
     });
 
     await chatbotApi.enviarMensaje('¿Cómo me registro?', undefined);
-
-    expect(axios.post).toHaveBeenCalledWith(
+    expect(axios.post).toHaveBeenLastCalledWith(
       webhookUrl,
       {
         usuario_id: null,
@@ -131,39 +139,93 @@ describe('HU38: chatbotApi', () => {
       },
       expect.any(Object),
     );
+
+    await chatbotApi.enviarMensaje('¿Cómo inicio sesión?', 'id-no-uuid');
+    expect(axios.post).toHaveBeenLastCalledWith(
+      webhookUrl,
+      {
+        usuario_id: null,
+        session_id: 'sess-uuid-001:anon',
+        mensaje_usuario: '¿Cómo inicio sesión?',
+      },
+      expect.any(Object),
+    );
   });
 
-  it('habilita requiere_humano cuando el agente IA indica escalamiento a soporte PQRS', async () => {
+  it('interpreta requiere_humano correctamente cuando n8n devuelve booleanos o strings ("false" vs "true")', async () => {
+    vi.mocked(axios.post).mockResolvedValueOnce({
+      data: {
+        ok: 'true',
+        respuesta: 'Respuesta normal sin escalamiento.',
+        requiere_humano: 'false',
+      },
+    });
+
+    const resFalsoTexto = await chatbotApi.enviarMensaje('¿Qué horarios manejan?', uuidCliente);
+    expect(resFalsoTexto.requiere_humano).toBe(false);
+
     vi.mocked(axios.post).mockResolvedValueOnce({
       data: {
         ok: true,
         respuesta: 'Lamento el inconveniente. Puedes radicar una PQRS.',
-        requiere_humano: true,
+        requiere_humano: 'true',
       },
     });
 
-    const respuesta = await chatbotApi.enviarMensaje(
+    const resVerdaderoTexto = await chatbotApi.enviarMensaje(
       'Quiero hablar con un asesor humano',
-      'user-uuid-123',
+      uuidCliente,
     );
-
-    expect(respuesta.requiere_humano).toBe(true);
+    expect(resVerdaderoTexto.requiere_humano).toBe(true);
   });
 
-  it('lanza MSG_RESPUESTA_INVALIDA_CHATBOT cuando la respuesta no trae texto válido o es nula', async () => {
+  it('lanza MSG_RESPUESTA_INVALIDA_CHATBOT cuando ok es false/"false", la respuesta no es JSON o el texto está vacío', async () => {
+    vi.mocked(axios.post).mockResolvedValueOnce({
+      data: { ok: false, respuesta: 'Fallo en el agente', requiere_humano: false },
+    });
+    await expect(chatbotApi.enviarMensaje('Hola', uuidCliente)).rejects.toThrow(
+      MSG_RESPUESTA_INVALIDA_CHATBOT,
+    );
+
+    vi.mocked(axios.post).mockResolvedValueOnce({
+      data: { ok: 'false', respuesta: 'Fallo en el agente', requiere_humano: false },
+    });
+    await expect(chatbotApi.enviarMensaje('Hola', uuidCliente)).rejects.toThrow(
+      MSG_RESPUESTA_INVALIDA_CHATBOT,
+    );
+
+    vi.mocked(axios.post).mockResolvedValueOnce({
+      data: '<html>502 Bad Gateway</html>',
+    });
+    await expect(chatbotApi.enviarMensaje('Hola', uuidCliente)).rejects.toThrow(
+      MSG_RESPUESTA_INVALIDA_CHATBOT,
+    );
+
     vi.mocked(axios.post).mockResolvedValueOnce({
       data: { ok: true, respuesta: '   ', requiere_humano: false },
     });
-
-    await expect(chatbotApi.enviarMensaje('Hola', 'user-1')).rejects.toThrow(
+    await expect(chatbotApi.enviarMensaje('Hola', uuidCliente)).rejects.toThrow(
       MSG_RESPUESTA_INVALIDA_CHATBOT,
     );
+  });
 
-    vi.mocked(axios.post).mockResolvedValueOnce({ data: null });
+  it('aplica límite de peticiones por minuto y bloquea ráfagas excesivas con MSG_LIMITE_PETICIONES_CHATBOT', async () => {
+    vi.mocked(axios.post).mockResolvedValue({
+      data: {
+        ok: true,
+        respuesta: 'Ok',
+        requiere_humano: false,
+      },
+    });
 
-    await expect(chatbotApi.enviarMensaje('Hola', 'user-1')).rejects.toThrow(
-      MSG_RESPUESTA_INVALIDA_CHATBOT,
+    for (let i = 0; i < MAX_PETICIONES_POR_MINUTO_CHATBOT; i += 1) {
+      await chatbotApi.enviarMensaje(`Pregunta ${i}`, uuidCliente);
+    }
+
+    await expect(chatbotApi.enviarMensaje('Pregunta extra', uuidCliente)).rejects.toThrow(
+      MSG_LIMITE_PETICIONES_CHATBOT,
     );
+    expect(axios.post).toHaveBeenCalledTimes(MAX_PETICIONES_POR_MINUTO_CHATBOT);
   });
 
   it('propaga el rechazo cuando axios.post falla por timeout o error de red y mensajeErrorChatbot lo traduce a MSG_ERROR_CONEXION_CHATBOT', async () => {
@@ -172,7 +234,7 @@ describe('HU38: chatbotApi', () => {
 
     let capturado: unknown;
     try {
-      await chatbotApi.enviarMensaje('¿Cuánto cuesta el lavado?', 'user-1');
+      await chatbotApi.enviarMensaje('¿Cuánto cuesta el lavado?', uuidCliente);
     } catch (e) {
       capturado = e;
     }
@@ -193,6 +255,9 @@ describe('HU38: chatbotApi', () => {
     );
     expect(mensajeErrorChatbot(new Error(MSG_MENSAJE_INVALIDO_CHATBOT))).toBe(
       MSG_MENSAJE_INVALIDO_CHATBOT,
+    );
+    expect(mensajeErrorChatbot(new Error(MSG_LIMITE_PETICIONES_CHATBOT))).toBe(
+      MSG_LIMITE_PETICIONES_CHATBOT,
     );
     expect(mensajeErrorChatbot(new Error(MSG_RESPUESTA_INVALIDA_CHATBOT))).toBe(
       MSG_RESPUESTA_INVALIDA_CHATBOT,

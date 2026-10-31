@@ -55,64 +55,63 @@ export default function Login() {
 
   return (
     <View style={styles.contenedor}>
-      <FondoLavado titulo="Bienvenido de nuevo" subtitulo="Inicia sesión para agendar tu próximo lavado">
-        {aviso ? <Aviso texto={aviso} tipo="info" /> : null}
-        {error ? <Aviso texto={error} /> : null}
+    <FondoLavado titulo="Bienvenido de nuevo" subtitulo="Inicia sesión para agendar tu próximo lavado">
+      {aviso ? <Aviso texto={aviso} tipo="info" /> : null}
+      {error ? <Aviso texto={error} /> : null}
 
-        <CampoTexto
-          etiqueta="Correo electrónico"
-          icono="email-outline"
-          placeholder="tucorreo@ejemplo.com"
-          value={email}
-          onChangeText={alEscribir(setEmail)}
-          autoCapitalize="none"
-          autoCorrect={false}
-          keyboardType="email-address"
-          autoComplete="email"
-          textContentType="emailAddress"
-          returnKeyType="next"
-        />
-        <CampoTexto
-          etiqueta="Contraseña"
-          icono="lock-outline"
-          placeholder="Tu contraseña"
-          value={password}
-          onChangeText={alEscribir(setPassword)}
-          esContrasena
-          autoComplete="current-password"
-          textContentType="password"
-          returnKeyType="go"
-          onSubmitEditing={() => completo && void entrar()}
-        />
+      <CampoTexto
+        etiqueta="Correo electrónico"
+        icono="email-outline"
+        placeholder="tucorreo@ejemplo.com"
+        value={email}
+        onChangeText={alEscribir(setEmail)}
+        autoCapitalize="none"
+        autoCorrect={false}
+        keyboardType="email-address"
+        autoComplete="email"
+        textContentType="emailAddress"
+        returnKeyType="next"
+      />
+      <CampoTexto
+        etiqueta="Contraseña"
+        icono="lock-outline"
+        placeholder="Tu contraseña"
+        value={password}
+        onChangeText={alEscribir(setPassword)}
+        esContrasena
+        autoComplete="current-password"
+        textContentType="password"
+        returnKeyType="go"
+        onSubmitEditing={() => completo && void entrar()}
+      />
 
-        <View style={styles.boton}>
-          <Boton texto="Iniciar sesión" onPress={entrar} cargando={enviando} deshabilitado={!completo || conGoogle} />
-        </View>
+      <View style={styles.boton}>
+        <Boton texto="Iniciar sesión" onPress={entrar} cargando={enviando} deshabilitado={!completo || conGoogle} />
+      </View>
 
-        <View style={styles.separador}>
-          <View style={styles.linea} />
-          <Text style={styles.separadorTexto}>o</Text>
-          <View style={styles.linea} />
-        </View>
+      <View style={styles.separador}>
+        <View style={styles.linea} />
+        <Text style={styles.separadorTexto}>o</Text>
+        <View style={styles.linea} />
+      </View>
 
-        <Boton
-          texto="Continuar con Google"
-          icono="google"
-          variante="secundario"
-          onPress={entrarConGoogle}
-          cargando={conGoogle}
-          deshabilitado={enviando}
-        />
+      <Boton
+        texto="Continuar con Google"
+        icono="google"
+        variante="secundario"
+        onPress={entrarConGoogle}
+        cargando={conGoogle}
+        deshabilitado={enviando}
+      />
 
-        <View style={styles.pie}>
-          <Text style={styles.pieTexto}>¿No tienes cuenta? </Text>
-          <Link href="/registro" style={styles.enlace}>
-            Crea una
-          </Link>
-        </View>
-      </FondoLavado>
-
-      <ChatbotWidget />
+      <View style={styles.pie}>
+        <Text style={styles.pieTexto}>¿No tienes cuenta? </Text>
+        <Link href="/registro" style={styles.enlace}>
+          Crea una
+        </Link>
+      </View>
+    </FondoLavado>
+    <ChatbotWidget />
     </View>
   );
 }
@@ -123,7 +122,7 @@ const styles = StyleSheet.create({
   separador: { flexDirection: 'row', alignItems: 'center', gap: 12, marginVertical: 18 },
   linea: { flex: 1, height: 1, backgroundColor: colores.borde },
   separadorTexto: { fontSize: 14, color: colores.textoSuave },
-  pie: { flexDirection: 'row', justifyContent: 'center', marginTop: 20, marginBottom: 64 },
+  pie: { flexDirection: 'row', justifyContent: 'center', marginTop: 20 },
   pieTexto: { fontSize: 14, color: colores.textoSuave },
   enlace: { fontSize: 14, color: colores.azul, fontWeight: '700' },
 });

@@ -1,33 +1,44 @@
 import axios from 'axios';
 import {
   construirSessionIdContextual,
+  interpretarBooleanoWebhook,
   MAX_LONGITUD_MENSAJE_CHATBOT,
-  mensajeErrorChatbot,
+  MAX_PETICIONES_POR_MINUTO_CHATBOT,
   MSG_CHATBOT_NO_CONFIGURADO,
-  MSG_ERROR_CONEXION_CHATBOT,
+  MSG_LIMITE_PETICIONES_CHATBOT,
   MSG_MENSAJE_INVALIDO_CHATBOT,
   MSG_RESPUESTA_INVALIDA_CHATBOT,
+  normalizarUsuarioIdWebhook,
+  VENTANA_RATE_LIMIT_CHATBOT_MS,
   type PeticionChatbot,
   type RespuestaChatbot,
 } from '../domain/conversacionChatbot';
 import { chatbotSessionStorage } from './chatbotSessionStorage';
 
-export {
-  construirSessionIdContextual,
-  MAX_LONGITUD_MENSAJE_CHATBOT,
-  mensajeErrorChatbot,
-  MSG_CHATBOT_NO_CONFIGURADO,
-  MSG_ERROR_CONEXION_CHATBOT,
-  MSG_MENSAJE_INVALIDO_CHATBOT,
-  MSG_RESPUESTA_INVALIDA_CHATBOT,
-  type PeticionChatbot,
-  type RespuestaChatbot,
-};
+let marcasDeTiempoEnvios: number[] = [];
+
+function verificarLimitePeticiones(ahoraMs = Date.now()): void {
+  marcasDeTiempoEnvios = marcasDeTiempoEnvios.filter(
+    (t) => ahoraMs - t < VENTANA_RATE_LIMIT_CHATBOT_MS,
+  );
+  if (marcasDeTiempoEnvios.length >= MAX_PETICIONES_POR_MINUTO_CHATBOT) {
+    throw new Error(MSG_LIMITE_PETICIONES_CHATBOT);
+  }
+  marcasDeTiempoEnvios.push(ahoraMs);
+}
+
+export function reiniciarLimitePeticionesChatbot(): void {
+  marcasDeTiempoEnvios = [];
+}
+
+function esUrlWebhookValida(url: string): boolean {
+  return /^https:\/\/[^\s/$.?#].[^\s]*$/i.test(url);
+}
 
 export const chatbotApi = {
   /**
-   * Envía el mensaje del usuario al webhook de n8n aislando el `session_id` por contexto
-   * (`<uuid>:<usuarioId>` o `<uuid>:anon`) y enviando `usuario_id: null` sin sesión activa.
+   * Envía el mensaje del usuario al webhook de n8n aislando el `session_id` por contexto,
+   * validando límites de uso y normalizando `usuario_id` y booleanos de respuesta.
    */
   async enviarMensaje(mensajeUsuario: string, usuarioId?: string | null): Promise<RespuestaChatbot> {
     const limpio = mensajeUsuario.trim();
@@ -36,32 +47,43 @@ export const chatbotApi = {
     }
 
     const webhookUrl = process.env.EXPO_PUBLIC_CHATBOT_WEBHOOK_URL?.trim() ?? '';
-    if (!webhookUrl) {
+    if (!webhookUrl || !esUrlWebhookValida(webhookUrl)) {
       throw new Error(MSG_CHATBOT_NO_CONFIGURADO);
     }
 
+    verificarLimitePeticiones();
+
     const sessionIdBase = await chatbotSessionStorage.obtenerOCrearSessionId();
+    const usuarioNormalizado = normalizarUsuarioIdWebhook(usuarioId);
     const payload: PeticionChatbot = {
-      usuario_id: usuarioId ?? null,
-      session_id: construirSessionIdContextual(sessionIdBase, usuarioId),
+      usuario_id: usuarioNormalizado,
+      session_id: construirSessionIdContextual(sessionIdBase, usuarioNormalizado),
       mensaje_usuario: limpio,
     };
 
-    const { data } = await axios.post<RespuestaChatbot>(webhookUrl, payload, {
+    const { data } = await axios.post<unknown>(webhookUrl, payload, {
       timeout: 20_000,
       headers: {
         'Content-Type': 'application/json',
       },
     });
 
-    if (!data || typeof data.respuesta !== 'string' || !data.respuesta.trim()) {
+    if (!data || typeof data !== 'object') {
+      throw new Error(MSG_RESPUESTA_INVALIDA_CHATBOT);
+    }
+
+    const cuerpo = data as Record<string, unknown>;
+    const ok = cuerpo.ok === undefined ? true : interpretarBooleanoWebhook(cuerpo.ok);
+    const respuesta = typeof cuerpo.respuesta === 'string' ? cuerpo.respuesta.trim() : '';
+
+    if (!ok || !respuesta) {
       throw new Error(MSG_RESPUESTA_INVALIDA_CHATBOT);
     }
 
     return {
-      ok: Boolean(data.ok),
-      respuesta: data.respuesta,
-      requiere_humano: Boolean(data.requiere_humano),
+      ok: true,
+      respuesta: cuerpo.respuesta as string,
+      requiere_humano: interpretarBooleanoWebhook(cuerpo.requiere_humano),
     };
   },
 };
