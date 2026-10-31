@@ -67,6 +67,24 @@ export function normalizarUsuarioIdWebhook(usuarioId?: string | null): string | 
   return UUID_REGEX.test(limpio) ? limpio : null;
 }
 
+/**
+ * Limpia marcas de formato Markdown crudo (negritas `**`, cursivas `*`, `__`,
+ * backticks `` ` `` y encabezados `#`) conservando la numeración (`1.`),
+ * viñetas (`-`) y saltos de línea.
+ */
+export function limpiarFormatoRespuesta(texto: string): string {
+  return texto
+    .replace(/```[a-zA-Z]*\n?/g, '')
+    .replace(/```/g, '')
+    .replace(/^(\s*)#{1,6}\s+/gm, '$1')
+    .replace(/\*\*([^*]+)\*\*/g, '$1')
+    .replace(/__([^_]+)__/g, '$1')
+    .replace(/\*([^*\n]+)\*/g, '$1')
+    .replace(/(\*\*|__|[#*`])+/g, '')
+    .replace(/[ \t]+\n/g, '\n')
+    .trim();
+}
+
 export function mensajeErrorChatbot(error: unknown): string {
   if (
     error instanceof Error &&

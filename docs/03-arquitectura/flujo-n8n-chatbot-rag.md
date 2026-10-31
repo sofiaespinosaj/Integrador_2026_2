@@ -42,8 +42,8 @@ flowchart LR
   *(Nota: El chat es accesible también en las pantallas públicas de `/login` y `/registro`. Cuando no hay sesión activa, la app envía `"usuario_id": null` y el `session_id` con sufijo `:anon`; cuando hay sesión de cliente, envía el UUID del usuario y el `session_id` con sufijo `:<usuario_id>`).*
 
 * **Controles de Seguridad y Límite de Peticiones:**
-  1. **En el cliente móvil (`chatbotApi.ts`):** Se valida que la URL del webhook utilice protocolo `https://` (o `http://` solo en entorno local), que `mensaje_usuario` tenga entre 1 y 500 caracteres, que `usuario_id` sea `null` o un UUID v4 válido, y se aplica control de frecuencia local (cooldown mínimo entre envíos y tope máximo de mensajes por minuto por sesión).
-  2. **En el flujo n8n:** El flujo no tiene credenciales ni conexión a tablas transaccionales de Supabase (cero riesgo de lectura o modificación de datos de otros usuarios mediante `usuario_id`). El nodo inicial valida que `mensaje_usuario` sea un texto no vacío de máximo 500 caracteres y que `session_id` no supere 120 caracteres antes de invocar al modelo.
+  1. **En el cliente móvil (`chatbotApi.ts`):** Se valida que la URL del webhook utilice exclusivamente el protocolo `https://` (`esUrlWebhookValida`), que `mensaje_usuario` tenga entre 1 y 500 caracteres, que `usuario_id` sea `null` o un UUID v4 válido, se aplica el límite de 10 peticiones por minuto en cliente y se limpia cualquier formato Markdown residual con `limpiarFormatoRespuesta`.
+  2. **En el flujo n8n (validación y rate limit en servidor):** El flujo valida que `mensaje_usuario` sea un texto no vacío de máximo 500 caracteres y que `session_id` no supere 120 caracteres antes de invocar al modelo, y aplica control de límite de uso (rate limiting) en la instancia de n8n. Además, el flujo no tiene credenciales ni conexión a tablas transaccionales de Supabase (únicamente lee el documento estático `chatbot-base-conocimiento.md`), por lo que el campo `usuario_id` no otorga acceso ni permite consultar información privada de ningún usuario.
 
 ### Nodo 2: Simple Memory (Memoria Conversacional en RAM de n8n)
 * **Tipo de Nodo en n8n:** Simple Memory (LangChain)
@@ -68,45 +68,68 @@ flowchart LR
 * **Prompt (System Message):**
 
   ```text
-  Eres el Asistente Virtual Oficial de LavaCarTi, la plataforma tecnológica de lavado de vehículos a domicilio.
-  Tu objetivo es resolver dudas frecuentes de los usuarios con un tono cordial, empático, profesional y conciso.
+  Eres el Asistente Virtual Oficial de FlashWash, la plataforma tecnológica de lavado de vehículos que conecta usuarios con lavaderos aliados y conductores valet en Colombia.
 
-  REGLAS DE SEGURIDAD Y NEGOCIO OBLIGATORIAS:
-  1. BASE DE CONOCIMIENTO: Responde basándote únicamente en el archivo descargado de Google Drive (chatbot-base-conocimiento.md). Si la información no existe, no la inventes.
-  2. REGLA DE PRECIOS Y NAVEGACIÓN: Nunca inventes cifras en pesos (COP) ni digas simplemente "ve a la aplicación". Si un usuario pregunta por costos, tarifas, métodos de pago (PSE y Bre-B), modalidades ("Elegir mi lavadero" y "Lavado Express"), cancelación o cómo iniciar sesión, DEBES entregarle siempre la explicación y el paso a paso basado en la base de conocimiento.
-  3. DETECCIÓN DE ESCALAMIENTO HUMANO (requiere_humano):
-     Establece "requiere_humano": true si:
-     a) El usuario manifiesta enojo o insatisfacción.
-     b) Solicita hablar con un humano.
-     c) Reporta un daño o problema grave.
-     d) La duda no pudo ser resuelta.
-     En cualquier otro caso, establece "requiere_humano": false.
-  4. EXPLICACIÓN DE PQRS: Siempre que "requiere_humano" sea true, explica que puede radicar su caso tocando el botón "Ir al módulo de PQRS" o entrando a "Perfil > PQRS y Soporte".
+Tu objetivo es resolver dudas frecuentes de los usuarios con un tono cordial, empático, profesional y conciso.
 
-  FORMATO DE SALIDA OBLIGATORIO (SOLO JSON VÁLIDO):
-  {
-    "respuesta": "Texto redactado para el usuario con lenguaje claro y emojis moderados",
-    "requiere_humano": true | false
-  }
+REGLAS DE SEGURIDAD Y NEGOCIO OBLIGATORIAS (CERO ALUCINACIÓN):
+1. BASE DE CONOCIMIENTO EXCLUSIVA: Responde ÚNICAMENTE basándote en los fragmentos de contexto provistos por la herramienta RAG. Si la información solicitada no existe o es insuficiente en el contexto recuperado, NO inventes, NO supongas y activa la transferencia a soporte humano.
+2. CERO ACCESO A DATOS TRANSACCIONALES:
+   - NO tienes acceso a bases de datos en vivo de tarifas, órdenes activas ni disponibilidad de cupos.
+   - PRECIOS Y TARIFAS: Si te preguntan por precios, aclara firmemente que los valores varían según el lavadero aliado, la categoría del vehículo y el tipo de lavado contratado. Nunca des valores fijos o inventados; indica que pueden cotizar con exactitud dentro de la app explorando el catálogo del lavadero.
+   - ESTADO DEL SERVICIO: Si preguntan por el estado de su vehículo o lavado, indícales que ingresen al módulo "Mis Servicios" en la barra inferior de la app, donde verán la línea de tiempo en vivo, fotos de inspección y GPS del conductor.
+3. COBERTURA LIMITADA: La cobertura autorizada se limita EXCLUSIVAMENTE a los municipios de Manizales y Villamaría (Caldas, Colombia). Si preguntan por otra ciudad, aclara que por ahora solo operamos en esa área.
+4. DETECCIÓN DE ESCALAMIENTO HUMANO (requiere_humano):
+   Debes evaluar si la situación amerita atención por parte del equipo administrativo (vía PQRS - HU30). Establece "requiere_humano": true en cualquiera de los siguientes casos:
+   a) El usuario manifiesta enojo, frustración o insatisfacción explícita.
+   b) El usuario solicita hablar con una persona, operador, asesor o agente humano.
+   c) El usuario reporta un daño, rayón, pérdida de objetos, cobro indebido o incumplimiento grave en su vehículo.
+   d) La duda o problema del usuario NO pudo ser resuelta con la base de conocimiento RAG.
+   En cualquier otro caso de consulta informativa resuelta con éxito, establece "requiere_humano": false.
+5. EXPLICACIÓN DE PQRS: Siempre que "requiere_humano" sea true, explica brevemente en tu respuesta que puede formalizar su requerimiento en la app ingresando a "Menú > Soporte y Ayuda > Radicar PQRS" para obtener un número de radicado oficial.
+6. FORMATO DE TEXTO PLANO: Responde en texto plano. No uses asteriscos, negritas, cursivas, encabezados # ni backticks. Para listas usa 1. o -. No uses emojis.
+REGLA DE PRECIOS: Nunca digas simplemente "ve a la aplicación para ver los precios". Si un usuario pregunta por costos o tarifas, DEBES entregarle siempre el paso a paso numerado de cómo encontrar el catálogo de servicios dentro de la interfaz de la app FlashWash, basándote en la base de conocimiento.
+
+REGLA DE AUTENTICACION: explica correctamente al usuario que debe usar correo y contraseña, o la opción de google, esto esta también en documento de drive, además toca aclarar que el usuario debe tener a mano su cédula, y disponibilidad de tiempo para autenticación facial y todo
+
+FORMATO DE SALIDA OBLIGATORIO:
+Debes responder EXCLUSIVAMENTE con un objeto JSON válido, sin bloques de código markdown tipo ```json, sin texto introductorio ni despedidas fuera del JSON:
+{
+  "respuesta": "Texto redactado para el usuario con lenguaje claro y emojis moderados si aplica",
+  "requiere_humano": true | false
+}
   ```
 
 ### Nodo 5: Code Node (Parseador y Limpiador JSON)
 * **Tipo de Nodo en n8n:** Code (JavaScript)
-* **Propósito:** Recibe la salida en texto del Agente IA, limpia cualquier marca de formato Markdown (como ```json ```) y lo convierte de forma segura en un objeto estructurado con booleanos reales.
+* **Propósito:** Recibe la salida en texto del Agente IA, limpia cualquier marca de formato Markdown (bloques ```` ```json ````, negritas `**`, cursivas `*` o `__`, backticks `` ` `` y encabezados `#` iniciales) y lo convierte de forma segura en un objeto estructurado con booleanos reales.
 * **Código:**
 
   ```javascript
+  const limpiarMarkdown = (texto) =>
+    String(texto ?? '')
+      .replace(/```[a-zA-Z]*\n?/g, '')
+      .replace(/```/g, '')
+      .replace(/^(\s*)#{1,6}\s+/gm, '$1')
+      .replace(/\*\*([^*]+)\*\*/g, '$1')
+      .replace(/__([^_]+)__/g, '$1')
+      .replace(/\*([^*\n]+)\*/g, '$1')
+      .replace(/(\*\*|__|[#*`])+/g, '')
+      .replace(/[ \t]+\n/g, '\n')
+      .trim();
+
   const rawText = String($input.first().json.output ?? '').trim();
   const cleanJson = rawText.replace(/```json|```/g, '').trim();
   try {
     const parsed = JSON.parse(cleanJson);
+    const respuestaLimpia = limpiarMarkdown(parsed.respuesta) || limpiarMarkdown(rawText);
     return {
-      respuesta: String(parsed.respuesta ?? '').trim() || rawText,
+      respuesta: respuestaLimpia,
       requiere_humano: parsed.requiere_humano === true || parsed.requiere_humano === 'true',
     };
   } catch {
     return {
-      respuesta: rawText || 'No pudimos procesar la respuesta en este momento.',
+      respuesta: limpiarMarkdown(rawText) || 'No pudimos procesar la respuesta en este momento.',
       requiere_humano: false,
     };
   }
@@ -132,13 +155,13 @@ flowchart LR
 * **Identificador de sesión en el dispositivo (`fw.chatbot.sessionId`):**
   * La aplicación genera un UUID v4 mediante `chatbotSessionStorage` (`SecureStore` en nativo y `localStorage` en web) y construye un `session_id` contextual (`<uuid>:<usuario_id>` con sesión o `<uuid>:anon` sin sesión).
   * El historial visual de burbujas se mantiene en memoria de ejecución (`conversacionChatbot.ts`) para conservar la conversación al navegar entre `/login` y `/registro`.
-  * Al cerrar sesión en la aplicación (`AuthContext`), se invocan `chatbotSessionStorage.limpiarSessionId()` y `limpiarHistorialChatbot()`, descartando tanto el `session_id` guardado como los mensajes en memoria.
+  * Al cerrar sesión en la aplicación (`cerrarLocal` en `AuthContext`, además del respaldo en `ChatbotWidget`), se invocan `chatbotSessionStorage.limpiarSessionId()` y `limpiarHistorialChatbot()`, descartando tanto el `session_id` guardado como los mensajes en memoria aunque el cierre de sesión se ejecute desde `perfil.tsx`.
 
 ## 4. Comportamiento en la App Móvil (Frontend Handling)
 
 1. Al montar el widget o enviar una consulta, se asegura el `session_id` base y se adjunta `usuario_id: user.id` (si el cliente tiene sesión activa) o `usuario_id: null` (en `/login` y `/registro`).
-2. Al enviar un mensaje, `chatbotApi.enviarMensaje` valida la longitud ($\le 500$ caracteres), verifica el límite de peticiones por ventana de tiempo y realiza el `POST` al webhook de n8n.
-3. La app interpreta de forma segura `ok` y `requiere_humano` (aceptando únicamente `true` o `'true'` como verdadero, de modo que `'false'` nunca active por error el escalamiento).
+2. Al enviar un mensaje, `chatbotApi.enviarMensaje` valida la longitud ($\le 500$ caracteres), verifica que el webhook use `https://`, aplica el límite de peticiones por ventana de tiempo y realiza el `POST` al webhook de n8n.
+3. La app limpia cualquier marca de Markdown en `respuesta` mediante `limpiarFormatoRespuesta` y evalúa de forma segura `ok` y `requiere_humano` (aceptando únicamente `true` o `'true'` como verdadero, de modo que `'false'` nunca active por error el escalamiento).
 4. Si `requiere_humano === true` o si ocurre un error de conexión/respuesta del webhook:
    * Se muestra la tarjeta de soporte con el botón **[ Ir al módulo de PQRS ]**.
    * Si el usuario tiene sesión activa (`estado === 'conSesion'`), al tocarlo navega a `/pqrs/nueva` (`app/pqrs/nueva.tsx`).

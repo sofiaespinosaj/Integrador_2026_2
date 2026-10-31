@@ -179,6 +179,24 @@ describe('HU38: chatbotApi', () => {
     expect(resVerdaderoTexto.requiere_humano).toBe(true);
   });
 
+  it('limpia el formato Markdown crudo (**, __, `, #) de la respuesta devuelta por el webhook conservando numeración y saltos de línea', async () => {
+    vi.mocked(axios.post).mockResolvedValueOnce({
+      data: {
+        ok: true,
+        respuesta:
+          '### Pasos para ingresar\n1. **Inicio de sesión:** Abre la app…\n2. __Correo:__ Escribe `tu@correo.com`\n- *Nota:* Revisa tu clave.',
+        requiere_humano: false,
+      },
+    });
+
+    const res = await chatbotApi.enviarMensaje('¿Cómo inicio sesión?', uuidCliente);
+
+    expect(res.respuesta).not.toMatch(/[*`#]|__/);
+    expect(res.respuesta).toBe(
+      'Pasos para ingresar\n1. Inicio de sesión: Abre la app…\n2. Correo: Escribe tu@correo.com\n- Nota: Revisa tu clave.',
+    );
+  });
+
   it('lanza MSG_RESPUESTA_INVALIDA_CHATBOT cuando ok es false/"false", la respuesta no es JSON o el texto está vacío', async () => {
     vi.mocked(axios.post).mockResolvedValueOnce({
       data: { ok: false, respuesta: 'Fallo en el agente', requiere_humano: false },

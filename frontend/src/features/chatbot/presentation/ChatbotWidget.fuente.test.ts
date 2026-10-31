@@ -11,6 +11,7 @@ import {
   esVisibleChatbotParaUsuario,
   guardarHistorialChatbot,
   interpretarBooleanoWebhook,
+  limpiarFormatoRespuesta,
   limpiarHistorialChatbot,
   MAX_LONGITUD_MENSAJE_CHATBOT,
   MENSAJE_BIENVENIDA,
@@ -324,6 +325,20 @@ describe('HU38: Reglas de dominio de conversación del Chatbot', () => {
     expect(interpretarBooleanoWebhook(undefined)).toBe(false);
   });
 
+  it('limpiarFormatoRespuesta elimina *, __, backticks y # conservando numeración y saltos de línea', () => {
+    const crudo =
+      '# Guía rápida\n1. **Inicio de sesión:** Abre la app…\n2. __Contraseña:__ Escribe `MiClave123`\n- *Opcional:* Continúa con Google.';
+    const limpio = limpiarFormatoRespuesta(crudo);
+
+    expect(limpio).not.toContain('*');
+    expect(limpio).not.toContain('__');
+    expect(limpio).not.toContain('`');
+    expect(limpio).not.toContain('#');
+    expect(limpio).toBe(
+      'Guía rápida\n1. Inicio de sesión: Abre la app…\n2. Contraseña: Escribe MiClave123\n- Opcional: Continúa con Google.',
+    );
+  });
+
   it('construirMensajeErrorChatbot incluye mostrarBotonPqrs: true para dar salida a PQRS cuando falla la conexión', () => {
     const msgRed = construirMensajeErrorChatbot(
       new Error('Network Error'),
@@ -389,13 +404,16 @@ describe('HU38: Reglas de dominio de conversación del Chatbot', () => {
 describe('HU38: Reglas de presentación y sistema de diseño (ChatbotWidget.tsx)', () => {
   const codigo = sinComentarios(leer('./ChatbotWidget.tsx'));
 
-  it('usa la marca oficial LavaCarTi, delega acciones al dominio y limpia sesión al cerrar sesión', () => {
+  it('usa la marca oficial LavaCarTi, delega acciones al dominio y limpia sesión al cerrar sesión en AuthContext y en el widget', () => {
+    const authContext = sinComentarios(leer('../../auth/application/AuthContext.tsx'));
     expect(codigo).toContain('Asistente LavaCarTi');
     expect(codigo).not.toContain('FlashWash');
     expect(codigo).toContain('ejecutarEnvioMensajeChatbot(');
     expect(codigo).toContain('ejecutarAccionPqrsChatbot(');
     expect(codigo).toContain('limpiarHistorialChatbot()');
     expect(codigo).toContain('chatbotSessionStorage.limpiarSessionId()');
+    expect(authContext).toContain('chatbotSessionStorage.limpiarSessionId()');
+    expect(authContext).toContain('limpiarHistorialChatbot()');
   });
 
   it('no usa onSubmitEditing sobre el TextInput multilínea y acota el aviso de PQRS al mensaje pulsado', () => {

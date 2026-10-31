@@ -2,6 +2,7 @@ import axios from 'axios';
 import {
   construirSessionIdContextual,
   interpretarBooleanoWebhook,
+  limpiarFormatoRespuesta,
   MAX_LONGITUD_MENSAJE_CHATBOT,
   MAX_PETICIONES_POR_MINUTO_CHATBOT,
   MSG_CHATBOT_NO_CONFIGURADO,
@@ -74,7 +75,8 @@ export const chatbotApi = {
 
     const cuerpo = data as Record<string, unknown>;
     const ok = cuerpo.ok === undefined ? true : interpretarBooleanoWebhook(cuerpo.ok);
-    const respuesta = typeof cuerpo.respuesta === 'string' ? cuerpo.respuesta.trim() : '';
+    const respuesta =
+      typeof cuerpo.respuesta === 'string' ? limpiarFormatoRespuesta(cuerpo.respuesta) : '';
 
     if (!ok || !respuesta) {
       throw new Error(MSG_RESPUESTA_INVALIDA_CHATBOT);
@@ -82,7 +84,7 @@ export const chatbotApi = {
 
     return {
       ok: true,
-      respuesta: cuerpo.respuesta as string,
+      respuesta,
       requiere_humano: interpretarBooleanoWebhook(cuerpo.requiere_humano),
     };
   },

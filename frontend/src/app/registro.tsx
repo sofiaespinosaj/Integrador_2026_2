@@ -57,56 +57,56 @@ export default function Registro() {
 
   return (
     <View style={styles.contenedor}>
-    <FondoLavado titulo="Crea tu cuenta" subtitulo="Regístrate en menos de un minuto">
-      {error ? <Aviso texto={error} /> : null}
+      <FondoLavado titulo="Crea tu cuenta" subtitulo="Regístrate en menos de un minuto">
+        {error ? <Aviso texto={error} /> : null}
 
-      <CampoTexto
-        etiqueta="Correo electrónico"
-        icono="email-outline"
-        placeholder="tucorreo@ejemplo.com"
-        value={email}
-        onChangeText={(v) => {
-          setEmail(v);
-          setError(null);
-        }}
-        autoCapitalize="none"
-        autoCorrect={false}
-        keyboardType="email-address"
-        autoComplete="email"
-        textContentType="emailAddress"
-      />
-      <CampoTexto
-        etiqueta="Contraseña"
-        icono="lock-outline"
-        placeholder="Crea una contraseña"
-        value={password}
-        onChangeText={(v) => {
-          setPassword(v);
-          setError(null);
-        }}
-        esContrasena
-        autoComplete="new-password"
-        textContentType="newPassword"
-        ayuda={password === '' || passwordValida ? 'Mínimo 8 caracteres, con letras y números' : MSG_PASSWORD}
-        ayudaError={password !== '' && !passwordValida}
-      />
+        <CampoTexto
+          etiqueta="Correo electrónico"
+          icono="email-outline"
+          placeholder="tucorreo@ejemplo.com"
+          value={email}
+          onChangeText={(v) => {
+            setEmail(v);
+            setError(null);
+          }}
+          autoCapitalize="none"
+          autoCorrect={false}
+          keyboardType="email-address"
+          autoComplete="email"
+          textContentType="emailAddress"
+        />
+        <CampoTexto
+          etiqueta="Contraseña"
+          icono="lock-outline"
+          placeholder="Crea una contraseña"
+          value={password}
+          onChangeText={(v) => {
+            setPassword(v);
+            setError(null);
+          }}
+          esContrasena
+          autoComplete="new-password"
+          textContentType="newPassword"
+          ayuda={password === '' || passwordValida ? 'Mínimo 8 caracteres, con letras y números' : MSG_PASSWORD}
+          ayudaError={password !== '' && !passwordValida}
+        />
 
-      <SelectorRol valor={rol} onCambiar={setRol} />
+        <SelectorRol valor={rol} onCambiar={setRol} />
 
-      <CasillasRegistro rol={rol} marcadas={marcadas} onCambiar={marcar} />
+        <CasillasRegistro rol={rol} marcadas={marcadas} onCambiar={marcar} />
 
-      <View style={styles.boton}>
-        <Boton texto="Crear cuenta" onPress={crearCuenta} cargando={enviando} deshabilitado={!valido} />
-      </View>
+        <View style={styles.boton}>
+          <Boton texto="Crear cuenta" onPress={crearCuenta} cargando={enviando} deshabilitado={!valido} />
+        </View>
 
-      <View style={styles.pie}>
-        <Text style={styles.pieTexto}>¿Ya tienes cuenta? </Text>
-        <Link href="/login" replace style={styles.enlace}>
-          Inicia sesión
-        </Link>
-      </View>
-    </FondoLavado>
-    <ChatbotWidget />
+        <View style={styles.pie}>
+          <Text style={styles.pieTexto}>¿Ya tienes cuenta? </Text>
+          <Link href="/login" replace style={styles.enlace}>
+            Inicia sesión
+          </Link>
+        </View>
+      </FondoLavado>
+      <ChatbotWidget />
     </View>
   );
 }
