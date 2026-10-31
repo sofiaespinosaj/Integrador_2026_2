@@ -14,6 +14,7 @@ import { colores } from '@/core/ui/tema';
 import { CasillasRegistro } from '@/core/legal/CasillasRegistro';
 import type { TipoDocumento } from '@/core/legal/documentos';
 import { aceptoTodo } from '@/core/legal/registro';
+import { ChatbotWidget } from '@/features/chatbot/presentation/ChatbotWidget';
 
 export default function Registro() {
   const { register } = useAuth();
@@ -55,59 +56,63 @@ export default function Registro() {
   };
 
   return (
-    <FondoLavado titulo="Crea tu cuenta" subtitulo="Regístrate en menos de un minuto">
-      {error ? <Aviso texto={error} /> : null}
+    <View style={styles.contenedor}>
+      <FondoLavado titulo="Crea tu cuenta" subtitulo="Regístrate en menos de un minuto">
+        {error ? <Aviso texto={error} /> : null}
 
-      <CampoTexto
-        etiqueta="Correo electrónico"
-        icono="email-outline"
-        placeholder="tucorreo@ejemplo.com"
-        value={email}
-        onChangeText={(v) => {
-          setEmail(v);
-          setError(null);
-        }}
-        autoCapitalize="none"
-        autoCorrect={false}
-        keyboardType="email-address"
-        autoComplete="email"
-        textContentType="emailAddress"
-      />
-      <CampoTexto
-        etiqueta="Contraseña"
-        icono="lock-outline"
-        placeholder="Crea una contraseña"
-        value={password}
-        onChangeText={(v) => {
-          setPassword(v);
-          setError(null);
-        }}
-        esContrasena
-        autoComplete="new-password"
-        textContentType="newPassword"
-        ayuda={password === '' || passwordValida ? 'Mínimo 8 caracteres, con letras y números' : MSG_PASSWORD}
-        ayudaError={password !== '' && !passwordValida}
-      />
+        <CampoTexto
+          etiqueta="Correo electrónico"
+          icono="email-outline"
+          placeholder="tucorreo@ejemplo.com"
+          value={email}
+          onChangeText={(v) => {
+            setEmail(v);
+            setError(null);
+          }}
+          autoCapitalize="none"
+          autoCorrect={false}
+          keyboardType="email-address"
+          autoComplete="email"
+          textContentType="emailAddress"
+        />
+        <CampoTexto
+          etiqueta="Contraseña"
+          icono="lock-outline"
+          placeholder="Crea una contraseña"
+          value={password}
+          onChangeText={(v) => {
+            setPassword(v);
+            setError(null);
+          }}
+          esContrasena
+          autoComplete="new-password"
+          textContentType="newPassword"
+          ayuda={password === '' || passwordValida ? 'Mínimo 8 caracteres, con letras y números' : MSG_PASSWORD}
+          ayudaError={password !== '' && !passwordValida}
+        />
 
-      <SelectorRol valor={rol} onCambiar={setRol} />
+        <SelectorRol valor={rol} onCambiar={setRol} />
 
-      <CasillasRegistro rol={rol} marcadas={marcadas} onCambiar={marcar} />
+        <CasillasRegistro rol={rol} marcadas={marcadas} onCambiar={marcar} />
 
-      <View style={styles.boton}>
-        <Boton texto="Crear cuenta" onPress={crearCuenta} cargando={enviando} deshabilitado={!valido} />
-      </View>
+        <View style={styles.boton}>
+          <Boton texto="Crear cuenta" onPress={crearCuenta} cargando={enviando} deshabilitado={!valido} />
+        </View>
 
-      <View style={styles.pie}>
-        <Text style={styles.pieTexto}>¿Ya tienes cuenta? </Text>
-        <Link href="/login" replace style={styles.enlace}>
-          Inicia sesión
-        </Link>
-      </View>
-    </FondoLavado>
+        <View style={styles.pie}>
+          <Text style={styles.pieTexto}>¿Ya tienes cuenta? </Text>
+          <Link href="/login" replace style={styles.enlace}>
+            Inicia sesión
+          </Link>
+        </View>
+      </FondoLavado>
+      <ChatbotWidget />
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
+  contenedor: { flex: 1 },
   enlace: { color: colores.azul, fontWeight: '700' },
   boton: { marginTop: 8 },
   pie: { flexDirection: 'row', justifyContent: 'center', marginTop: 20 },

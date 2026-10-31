@@ -6,6 +6,8 @@ import type { AuthUser, RolRegistrable, Sesion } from '@/features/auth/domain/ti
 import { iniciarSesionConGoogle } from '@/features/auth/infrastructure/google';
 import { tokenStorage } from '@/features/auth/infrastructure/tokenStorage';
 import { estadoDe, type Estado } from '@/features/auth/domain/estado';
+import { limpiarHistorialChatbot } from '@/features/chatbot/domain/conversacionChatbot';
+import { chatbotSessionStorage } from '@/features/chatbot/infrastructure/chatbotSessionStorage';
 import { mensajeCuentaEliminada } from '@/features/cuenta/domain/cuenta';
 
 export type { Estado };
@@ -41,6 +43,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const cerrarLocal = useCallback(async (mensaje: string | null) => {
     await tokenStorage.clear();
+    await chatbotSessionStorage.limpiarSessionId();
+    limpiarHistorialChatbot();
     setUser(null);
     setAviso(mensaje);
     setEstado('sinSesion');
@@ -78,6 +82,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     alExpirarSesion(() => {
+      void chatbotSessionStorage.limpiarSessionId();
+      limpiarHistorialChatbot();
       setUser(null);
       setAviso(MSG_EXPIRADA);
       setEstado('sinSesion');
