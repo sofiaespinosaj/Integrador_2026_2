@@ -193,6 +193,16 @@ export interface ConductorListado {
   vencimientoLicencia: string | null;
 }
 
+export interface ConductorEnVivoDto {
+  id: string;
+  nombreCompleto: string;
+  telefono: string | null;
+  estadoDisponibilidad: string;
+  latitud: number;
+  longitud: number;
+  ultimaActualizacion: string;
+}
+
 export interface ClienteListado {
   id: string;
   nombre: string;

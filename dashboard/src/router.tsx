@@ -15,6 +15,7 @@ const VehiculosPage = lazy(() => import('./pages/VehiculosPage').then((m) => ({ 
 const LavaderosPage = lazy(() => import('./pages/LavaderosPage').then((m) => ({ default: m.LavaderosPage })));
 const PqrsPage = lazy(() => import('./pages/PqrsPage').then((m) => ({ default: m.PqrsPage })));
 const PqrsDetallePage = lazy(() => import('./pages/PqrsDetallePage').then((m) => ({ default: m.PqrsDetallePage })));
+const MonitoreoConductoresPage = lazy(() => import('./pages/MonitoreoConductoresPage').then((m) => ({ default: m.MonitoreoConductoresPage })));
 
 const FallbackLoader = () => (
   <div style={{ padding: '60px 0', textAlign: 'center', color: 'var(--text-sub)' }}>
@@ -53,6 +54,8 @@ export const AppRouter: FC = () => {
               <Route path="alertas" element={<AlertasPage />} />
               <Route path="servicios" element={<ServiciosPage />} />
               <Route path="servicios/:id" element={<ServicioDetallePage />} />
+              <Route path="monitoreo" element={<MonitoreoConductoresPage />} />
+              <Route path="mapa-en-vivo" element={<Navigate to="/monitoreo" replace />} />
               <Route path="conductores" element={<ConductoresPage />} />
               <Route path="clientes" element={<ClientesPage />} />
               <Route path="vehiculos" element={<VehiculosPage />} />

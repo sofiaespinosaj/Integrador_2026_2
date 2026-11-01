@@ -4,6 +4,7 @@ import {
   BarChart3,
   AlertTriangle,
   Car,
+  Navigation,
   UserCheck,
   Users,
   Warehouse,
@@ -38,6 +39,11 @@ export const Sidebar: FC = () => {
         <NavLink to="/alertas" className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}>
           <AlertTriangle size={18} />
           <span>Centro de Alertas</span>
+        </NavLink>
+
+        <NavLink to="/monitoreo" className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}>
+          <Navigation size={18} />
+          <span>Monitoreo en Vivo</span>
         </NavLink>
 
         <NavLink to="/servicios" className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}>

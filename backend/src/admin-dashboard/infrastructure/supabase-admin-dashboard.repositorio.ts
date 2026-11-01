@@ -4,6 +4,7 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { UMBRAL_BAJA } from '../../reportes-inicial/domain/bandas-confianza.js';
 import { esEstadoServicio } from '../../servicios/domain/matriz-transiciones.js';
 import { CryptoBancarioService } from '../../datos-bancarios/application/crypto-bancario.service.js';
+import type { ConductorEnVivoDto } from '../presentation/dto/conductor-en-vivo.dto.js';
 import {
   AdminDashboardRepositorio,
   type ClienteListado,
@@ -521,6 +522,54 @@ export class SupabaseAdminDashboardRepositorio extends AdminDashboardRepositorio
     if (error) this.fallo('conductores', error);
     const filas = (data ?? []) as unknown as Fila[];
     return { items: filas.map((f) => this.aConductor(f)), page: pag.page, limit: pag.limit, total: count ?? filas.length };
+  }
+
+  async listarConductoresDisponiblesEnVivo(): Promise<ConductorEnVivoDto[]> {
+    const { data: rpcData, error: rpcError } = await this.db.rpc('obtener_conductores_disponibles_mapa');
+    if (!rpcError && Array.isArray(rpcData)) {
+      return rpcData.map((row: any) => ({
+        id: String(row.conductor_id),
+        nombreCompleto: `${row.nombre ?? ''} ${row.apellido ?? ''}`.trim() || 'Conductor',
+        telefono: row.telefono ? String(row.telefono) : null,
+        estadoDisponibilidad: String(row.estado_disponibilidad ?? 'disponible'),
+        latitud: Number(row.latitud),
+        longitud: Number(row.longitud),
+        ultimaActualizacion: String(row.ultima_actualizacion ?? new Date().toISOString()),
+      }));
+    }
+
+    const { data: conductores, error: condError } = await this.db
+      .from('conductores')
+      .select('id, nombre, apellido, telefono, estado_disponibilidad')
+      .eq('estado_disponibilidad', 'disponible');
+
+    if (condError) this.fallo('conductores disponibles en vivo', condError);
+    if (!conductores || conductores.length === 0) return [];
+
+    const resultado: ConductorEnVivoDto[] = [];
+    for (const c of conductores as any[]) {
+      const { data: pos } = await this.db
+        .from('ubicaciones_conductor')
+        .select('latitud, longitud, created_at')
+        .eq('conductor_id', c.id)
+        .order('created_at', { ascending: false })
+        .limit(1)
+        .maybeSingle();
+
+      if (pos?.latitud && pos?.longitud) {
+        resultado.push({
+          id: String(c.id),
+          nombreCompleto: `${c.nombre ?? ''} ${c.apellido ?? ''}`.trim() || 'Conductor',
+          telefono: c.telefono ? String(c.telefono) : null,
+          estadoDisponibilidad: String(c.estado_disponibilidad),
+          latitud: Number(pos.latitud),
+          longitud: Number(pos.longitud),
+          ultimaActualizacion: String(pos.created_at ?? new Date().toISOString()),
+        });
+      }
+    }
+
+    return resultado;
   }
 
   async obtenerConductor(id: string): Promise<ConductorListado | null> {

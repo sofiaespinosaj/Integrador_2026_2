@@ -1,4 +1,5 @@
 import type { AlertaDto, FilaEvento, PaginaDto, Paginacion } from '../domain/admin-dashboard.js';
+import type { ConductorEnVivoDto } from '../presentation/dto/conductor-en-vivo.dto.js';
 
 // HU26 — Puerto del panel. Supervisión integral y verificación manual (PATCH de estados de verificación).
 
@@ -148,6 +149,7 @@ export abstract class AdminDashboardRepositorio {
   abstract rostrosDeServicio(servicioId: string): Promise<VerificacionRostro[]>;
 
   abstract listarConductores(estado: string | undefined, pag: Paginacion): Promise<PaginaDto<ConductorListado>>;
+  abstract listarConductoresDisponiblesEnVivo(): Promise<ConductorEnVivoDto[]>;
   abstract obtenerConductor(id: string): Promise<ConductorListado | null>;
   abstract actualizarEstadoConductor(id: string, estado: string): Promise<ConductorListado | null>;
 
