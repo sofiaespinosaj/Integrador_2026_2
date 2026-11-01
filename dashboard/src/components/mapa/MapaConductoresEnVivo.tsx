@@ -15,6 +15,81 @@ interface Props {
 const MANIZALES_CENTRO: [number, number] = [-75.51738, 5.06889];
 const ZOOM_INICIAL = 13.5;
 
+function crearElementoPopup(c: ConductorEnVivoDto): HTMLDivElement {
+  const container = document.createElement('div');
+  container.style.padding = '10px 12px';
+  container.style.fontFamily = "'Plus Jakarta Sans', sans-serif";
+
+  // Cabecera con badge disponible
+  const header = document.createElement('div');
+  header.style.display = 'flex';
+  header.style.alignItems = 'center';
+  header.style.gap = '8px';
+  header.style.marginBottom = '6px';
+
+  const dot = document.createElement('div');
+  dot.style.width = '8px';
+  dot.style.height = '8px';
+  dot.style.borderRadius = '50%';
+  dot.style.background = '#10B981';
+
+  const tag = document.createElement('span');
+  tag.style.fontSize = '10px';
+  tag.style.fontWeight = '700';
+  tag.style.textTransform = 'uppercase';
+  tag.style.color = '#047857';
+  tag.style.letterSpacing = '0.5px';
+  tag.textContent = 'Disponible para servicios';
+
+  header.appendChild(dot);
+  header.appendChild(tag);
+  container.appendChild(header);
+
+  // Nombre (con textContent para prevenir XSS)
+  const title = document.createElement('h4');
+  title.style.margin = '0 0 4px';
+  title.style.fontSize = '14px';
+  title.style.fontWeight = '800';
+  title.style.color = '#0D1B2A';
+  title.textContent = c.nombreCompleto;
+  container.appendChild(title);
+
+  // Teléfono si existe (con textContent para prevenir XSS)
+  if (c.telefono) {
+    const tel = document.createElement('p');
+    tel.style.margin = '0 0 6px';
+    tel.style.fontSize = '12px';
+    tel.style.color = '#5B6B7F';
+    tel.textContent = `📞 ${c.telefono}`;
+    container.appendChild(tel);
+  }
+
+  // Footer con fecha / hora
+  const fechaHora = c.ultimaActualizacion
+    ? new Date(c.ultimaActualizacion).toLocaleTimeString('es-CO', {
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+      })
+    : 'Reciente';
+
+  const footer = document.createElement('div');
+  footer.style.fontSize = '11px';
+  footer.style.color = '#8A99AD';
+  footer.style.borderTop = '1px solid #E2E8F0';
+  footer.style.paddingTop = '6px';
+  footer.style.marginTop = '6px';
+
+  const strong = document.createElement('strong');
+  strong.textContent = fechaHora;
+
+  footer.textContent = 'Último reporte GPS: ';
+  footer.appendChild(strong);
+  container.appendChild(footer);
+
+  return container;
+}
+
 export const MapaConductoresEnVivo: FC<Props> = ({
   conductores,
   conductorSeleccionadoId,
@@ -72,10 +147,14 @@ export const MapaConductoresEnVivo: FC<Props> = ({
       idsActuales.add(c.id);
       const coords: [number, number] = [c.longitud, c.latitud];
 
-      // A. Si el marcador ya existe, actualizamos su coordenada suavemente sin reconstruir el DOM
+      // A. Si el marcador ya existe, actualizamos su coordenada y refrescamos el popup
       const markerExistente = markersRef.current.get(c.id);
       if (markerExistente) {
         markerExistente.setLngLat(coords);
+        const popup = markerExistente.getPopup();
+        if (popup) {
+          popup.setDOMContent(crearElementoPopup(c));
+        }
         return;
       }
 
@@ -118,34 +197,10 @@ export const MapaConductoresEnVivo: FC<Props> = ({
         </div>
       `;
 
-      // Popup informativo al hacer clic en el marcador
-      const fechaHora = c.ultimaActualizacion
-        ? new Date(c.ultimaActualizacion).toLocaleTimeString('es-CO', {
-            hour: '2-digit',
-            minute: '2-digit',
-            second: '2-digit',
-          })
-        : 'Reciente';
-
-      const popupHtml = `
-        <div style="padding: 10px 12px; font-family: 'Plus Jakarta Sans', sans-serif;">
-          <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 6px;">
-            <div style="width: 8px; height: 8px; border-radius: 50%; background: #10B981;"></div>
-            <span style="font-size: 10px; font-weight: 700; text-transform: uppercase; color: #047857; letter-spacing: 0.5px;">
-              Disponible para servicios
-            </span>
-          </div>
-          <h4 style="margin: 0 0 4px; font-size: 14px; font-weight: 800; color: #0D1B2A;">
-            ${c.nombreCompleto}
-          </h4>
-          ${c.telefono ? `<p style="margin: 0 0 6px; font-size: 12px; color: #5B6B7F;">📞 ${c.telefono}</p>` : ''}
-          <div style="font-size: 11px; color: #8A99AD; border-top: 1px solid #E2E8F0; padding-top: 6px; margin-top: 6px;">
-            Último reporte GPS: <strong>${fechaHora}</strong>
-          </div>
-        </div>
-      `;
-
-      const popup = new mapboxgl.Popup({ offset: 25, closeButton: false }).setHTML(popupHtml);
+      // Popup informativo seguro (construcción con DOM/textContent contra XSS)
+      const popup = new mapboxgl.Popup({ offset: 25, closeButton: false }).setDOMContent(
+        crearElementoPopup(c),
+      );
 
       el.addEventListener('click', () => {
         if (onSeleccionarConductor) onSeleccionarConductor(c);

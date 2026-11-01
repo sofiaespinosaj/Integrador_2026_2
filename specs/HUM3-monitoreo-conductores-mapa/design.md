@@ -3,9 +3,9 @@
 ## 1. Componentes Técnicos
 
 ### 1.1 Base de Datos (PostgreSQL & Supabase Realtime)
-- **Extensión PostGIS:** `postgis` habilitada para indexación espacial.
 - **Publicación Realtime:** `ubicaciones_conductor` añadida a la publicación `supabase_realtime` (complementando a `conductores`).
 - **Función RPC:** `obtener_conductores_disponibles_mapa()` para resolver en una sola consulta lateral la posición más reciente de cada conductor disponible.
+- **Índice Compuesto:** `idx_ubicaciones_conductor_reciente` sobre `(conductor_id, created_at desc)`.
 
 ### 1.2 Backend (NestJS)
 - **Controlador:** `@Get('conductores/en-vivo')` en `AdminDashboardController` protegido con `AdministradorGuard`.

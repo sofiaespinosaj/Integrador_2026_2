@@ -247,3 +247,110 @@ describe('HU24 · Métodos de gestión administrativa de lavaderos', () => {
     });
   });
 });
+
+describe('HUM3 · listarConductoresDisponiblesEnVivo', () => {
+  it('mapea correctamente los datos cuando la función RPC responde exitosamente', async () => {
+    const config = { getOrThrow: (c: string) => (c === 'SUPABASE_URL' ? 'https://prueba.invalid' : 'llave') } as unknown as ConfigService;
+    const mockRpcData = [
+      {
+        conductor_id: 'cond-uuid-1',
+        nombre: 'Mario',
+        apellido: 'Bros',
+        telefono: '3119876543',
+        estado_disponibilidad: 'disponible',
+        latitud: 5.06889,
+        longitud: -75.51738,
+        ultima_actualizacion: '2026-11-01T12:00:00Z',
+      },
+    ];
+    const mockDb = {
+      rpc: (nombre: string) => {
+        expect(nombre).toBe('obtener_conductores_disponibles_mapa');
+        return Promise.resolve({ data: mockRpcData, error: null });
+      },
+    };
+    const repo = new SupabaseAdminDashboardRepositorio(config, {} as any);
+    (repo as unknown as { db: unknown }).db = mockDb;
+
+    const res = await repo.listarConductoresDisponiblesEnVivo();
+    expect(res).toEqual([
+      {
+        id: 'cond-uuid-1',
+        nombreCompleto: 'Mario Bros',
+        telefono: '3119876543',
+        estadoDisponibilidad: 'disponible',
+        latitud: 5.06889,
+        longitud: -75.51738,
+        ultimaActualizacion: '2026-11-01T12:00:00Z',
+      },
+    ]);
+  });
+
+  it('ejecuta fallback filtrando disponibles y verificados si la RPC falla', async () => {
+    const config = { getOrThrow: (c: string) => (c === 'SUPABASE_URL' ? 'https://prueba.invalid' : 'llave') } as unknown as ConfigService;
+    const filtrosAplicados: { col: string; val: unknown }[] = [];
+
+    const mockDb = {
+      rpc: () => Promise.resolve({ data: null, error: { message: 'function not found' } }),
+      from: (tabla: string) => {
+        if (tabla === 'conductores') {
+          return {
+            select: () => {
+              const q = Promise.resolve({
+                data: [
+                  {
+                    id: 'cond-2',
+                    nombre: 'Luigi',
+                    apellido: 'Bros',
+                    telefono: '3001112233',
+                    estado_disponibilidad: 'disponible',
+                  },
+                ],
+                error: null,
+              }) as Promise<unknown> & { eq: (col: string, val: unknown) => unknown };
+              q.eq = (col: string, val: unknown) => {
+                filtrosAplicados.push({ col, val });
+                return q;
+              };
+              return q;
+            },
+          };
+        }
+        if (tabla === 'ubicaciones_conductor') {
+          return {
+            select: () => ({
+              eq: () => ({
+                order: () => ({
+                  limit: () => ({
+                    maybeSingle: () =>
+                      Promise.resolve({
+                        data: { latitud: 5.07, longitud: -75.51, created_at: '2026-11-01T12:05:00Z' },
+                        error: null,
+                      }),
+                  }),
+                }),
+              }),
+            }),
+          };
+        }
+        throw new Error('Tabla inesperada ' + tabla);
+      },
+    };
+
+    const repo = new SupabaseAdminDashboardRepositorio(config, {} as any);
+    (repo as unknown as { db: unknown }).db = mockDb;
+
+    const res = await repo.listarConductoresDisponiblesEnVivo();
+
+    expect(res).toHaveLength(1);
+    expect(res[0]).toMatchObject({
+      id: 'cond-2',
+      nombreCompleto: 'Luigi Bros',
+      estadoDisponibilidad: 'disponible',
+      latitud: 5.07,
+      longitud: -75.51,
+    });
+    expect(filtrosAplicados).toContainEqual({ col: 'estado_disponibilidad', val: 'disponible' });
+    expect(filtrosAplicados).toContainEqual({ col: 'estado_verificacion', val: 'verificado' });
+  });
+});

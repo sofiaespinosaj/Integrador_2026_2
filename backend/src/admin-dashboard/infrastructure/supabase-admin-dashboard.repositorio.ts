@@ -538,16 +538,20 @@ export class SupabaseAdminDashboardRepositorio extends AdminDashboardRepositorio
       }));
     }
 
+    if (rpcError) {
+      this.logger.warn(`RPC obtener_conductores_disponibles_mapa no disponible (${rpcError.message}); ejecutando consulta fallback.`);
+    }
+
     const { data: conductores, error: condError } = await this.db
       .from('conductores')
       .select('id, nombre, apellido, telefono, estado_disponibilidad')
-      .eq('estado_disponibilidad', 'disponible');
+      .eq('estado_disponibilidad', 'disponible')
+      .eq('estado_verificacion', 'verificado');
 
     if (condError) this.fallo('conductores disponibles en vivo', condError);
     if (!conductores || conductores.length === 0) return [];
 
-    const resultado: ConductorEnVivoDto[] = [];
-    for (const c of conductores as any[]) {
+    const promesas = (conductores as any[]).map(async (c) => {
       const { data: pos } = await this.db
         .from('ubicaciones_conductor')
         .select('latitud, longitud, created_at')
@@ -557,7 +561,7 @@ export class SupabaseAdminDashboardRepositorio extends AdminDashboardRepositorio
         .maybeSingle();
 
       if (pos?.latitud && pos?.longitud) {
-        resultado.push({
+        return {
           id: String(c.id),
           nombreCompleto: `${c.nombre ?? ''} ${c.apellido ?? ''}`.trim() || 'Conductor',
           telefono: c.telefono ? String(c.telefono) : null,
@@ -565,11 +569,13 @@ export class SupabaseAdminDashboardRepositorio extends AdminDashboardRepositorio
           latitud: Number(pos.latitud),
           longitud: Number(pos.longitud),
           ultimaActualizacion: String(pos.created_at ?? new Date().toISOString()),
-        });
+        } as ConductorEnVivoDto;
       }
-    }
+      return null;
+    });
 
-    return resultado;
+    const resultados = await Promise.all(promesas);
+    return resultados.filter((item): item is ConductorEnVivoDto => item !== null);
   }
 
   async obtenerConductor(id: string): Promise<ConductorListado | null> {

@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { NotFoundException } from '@nestjs/common';
 import { AdminDashboardService } from './admin-dashboard.service.js';
+import { AdminDashboardController } from '../presentation/admin-dashboard.controller.js';
 import type { AdminDashboardRepositorio } from './admin-dashboard.repositorio.js';
 
 const mockRepo = (parcial: Partial<AdminDashboardRepositorio> = {}): AdminDashboardRepositorio =>
@@ -169,6 +170,29 @@ describe('AdminDashboardService', () => {
       const service = new AdminDashboardService(repo);
       const resultado = await service.listarConductoresDisponiblesEnVivo();
       expect(resultado).toEqual(conductoresMock);
+    });
+
+    it('el endpoint en AdminDashboardController delega correctamente al servicio', async () => {
+      const conductoresMock = [
+        {
+          id: 'c-1',
+          nombreCompleto: 'Juan Perez',
+          telefono: '3001234567',
+          estadoDisponibilidad: 'disponible',
+          latitud: 5.0689,
+          longitud: -75.5174,
+          ultimaActualizacion: '2026-11-01T12:00:00Z',
+        },
+      ];
+      const repo = mockRepo({
+        listarConductoresDisponiblesEnVivo: vi.fn(async () => conductoresMock),
+      });
+      const service = new AdminDashboardService(repo);
+      const controller = new AdminDashboardController(service);
+
+      const resultado = await controller.conductoresEnVivo();
+      expect(resultado).toEqual(conductoresMock);
+      expect(repo.listarConductoresDisponiblesEnVivo).toHaveBeenCalledTimes(1);
     });
   });
 });
