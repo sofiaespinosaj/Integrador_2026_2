@@ -1,7 +1,6 @@
 import { useState, useMemo, type FC } from 'react';
 import { useConductoresEnVivo } from '../hooks/useConductoresEnVivo';
 import { MapaConductoresEnVivo } from '../components/mapa/MapaConductoresEnVivo';
-import type { ConductorEnVivoDto } from '../api/tipos';
 import {
   Navigation,
   RefreshCw,
@@ -17,8 +16,12 @@ export const MonitoreoConductoresPage: FC = () => {
     useConductoresEnVivo();
 
   const [busqueda, setBusqueda] = useState<string>('');
-  const [conductorSeleccionado, setConductorSeleccionado] =
-    useState<ConductorEnVivoDto | null>(null);
+  const [conductorSeleccionadoId, setConductorSeleccionadoId] = useState<string | null>(null);
+
+  // Si el conductor seleccionado ya no figura entre los disponibles, se anula la selección
+  const idSeleccionadoValido = conductores.some((c) => c.id === conductorSeleccionadoId)
+    ? conductorSeleccionadoId
+    : null;
 
   // Filtrado reactivo por nombre de conductor o teléfono
   const conductoresFiltrados = useMemo(() => {
@@ -165,8 +168,8 @@ export const MonitoreoConductoresPage: FC = () => {
         <div style={{ height: '100%', minHeight: 0 }}>
           <MapaConductoresEnVivo
             conductores={conductoresFiltrados}
-            conductorSeleccionadoId={conductorSeleccionado?.id}
-            onSeleccionarConductor={(c) => setConductorSeleccionado(c)}
+            conductorSeleccionadoId={idSeleccionadoValido}
+            onSeleccionarConductor={(c) => setConductorSeleccionadoId(c?.id ?? null)}
           />
         </div>
 
@@ -252,7 +255,7 @@ export const MonitoreoConductoresPage: FC = () => {
               </div>
             ) : (
               conductoresFiltrados.map((c) => {
-                const esSeleccionado = conductorSeleccionado?.id === c.id;
+                const esSeleccionado = idSeleccionadoValido === c.id;
                 const horaReporte = c.ultimaActualizacion
                   ? new Date(c.ultimaActualizacion).toLocaleTimeString('es-CO', {
                       hour: '2-digit',
@@ -264,7 +267,7 @@ export const MonitoreoConductoresPage: FC = () => {
                 return (
                   <div
                     key={c.id}
-                    onClick={() => setConductorSeleccionado(c)}
+                    onClick={() => setConductorSeleccionadoId(c.id)}
                     style={{
                       padding: '12px',
                       borderRadius: '8px',

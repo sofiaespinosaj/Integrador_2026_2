@@ -3,7 +3,7 @@ import mapboxgl from 'mapbox-gl';
 import 'mapbox-gl/dist/mapbox-gl.css';
 import { env } from '../../config/env';
 import type { ConductorEnVivoDto } from '../../api/tipos';
-import { Compass } from 'lucide-react';
+import { AlertTriangle, Compass } from 'lucide-react';
 
 interface Props {
   conductores: ConductorEnVivoDto[];
@@ -258,6 +258,35 @@ export const MapaConductoresEnVivo: FC<Props> = ({
     <div style={{ position: 'relative', width: '100%', height: '100%', minHeight: '620px', borderRadius: '14px', overflow: 'hidden', border: '1px solid var(--border-color)', boxShadow: 'var(--shadow-card)' }}>
       {/* Canvas del Mapa de Mapbox */}
       <div ref={mapContainerRef} style={{ width: '100%', height: '100%' }} />
+
+      {/* Banner de advertencia si no se ha configurado el token de Mapbox */}
+      {!env.mapboxToken && (
+        <div
+          data-testid="banner-sin-mapbox-token"
+          style={{
+            position: 'absolute',
+            top: '20px',
+            left: '50%',
+            transform: 'translateX(-50%)',
+            zIndex: 20,
+            background: 'rgba(254, 242, 242, 0.95)',
+            backdropFilter: 'blur(6px)',
+            border: '1px solid #FCA5A5',
+            color: '#991B1B',
+            padding: '10px 18px',
+            borderRadius: '8px',
+            fontSize: '13px',
+            fontWeight: 600,
+            boxShadow: '0 4px 12px rgba(0, 0, 0, 0.08)',
+            display: 'flex',
+            alignItems: 'center',
+            gap: '8px',
+          }}
+        >
+          <AlertTriangle size={16} color="#DC2626" />
+          <span>Configura VITE_MAPBOX_ACCESS_TOKEN en tu archivo .env para visualizar los mapas de Mapbox</span>
+        </div>
+      )}
 
       {/* Botón flotante para recentrar en Manizales */}
       <div style={{ position: 'absolute', bottom: '24px', left: '20px', zIndex: 10, display: 'flex', gap: '8px' }}>

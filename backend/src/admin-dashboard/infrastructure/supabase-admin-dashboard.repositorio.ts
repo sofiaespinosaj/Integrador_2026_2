@@ -560,7 +560,12 @@ export class SupabaseAdminDashboardRepositorio extends AdminDashboardRepositorio
         .limit(1)
         .maybeSingle();
 
-      if (pos?.latitud && pos?.longitud) {
+      if (
+        pos?.latitud != null &&
+        pos?.longitud != null &&
+        Number.isFinite(Number(pos.latitud)) &&
+        Number.isFinite(Number(pos.longitud))
+      ) {
         return {
           id: String(c.id),
           nombreCompleto: `${c.nombre ?? ''} ${c.apellido ?? ''}`.trim() || 'Conductor',

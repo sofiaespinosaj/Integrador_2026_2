@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor, fireEvent } from '@testing-library/react';
+import { render, screen, waitFor, fireEvent, act } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { MonitoreoConductoresPage } from './MonitoreoConductoresPage';
 import { adminApi } from '../api/admin.api';
@@ -11,23 +11,43 @@ vi.mock('../components/mapa/MapaConductoresEnVivo', () => ({
     <div data-testid="mapa-mapbox-mock">
       <span>Mapa Mapbox Manizales</span>
       <span data-testid="marcadores-count">{conductores.length}</span>
+      {conductores.map((c) => (
+        <span key={c.id} data-testid={`pos-${c.id}`}>{`${c.latitud},${c.longitud}`}</span>
+      ))}
     </div>
   ),
 }));
 
-// Mock del cliente Supabase
-vi.mock('../lib/supabase', () => ({
-  supabase: {
-    channel: vi.fn(() => ({
-      on: vi.fn().mockReturnThis(),
-      subscribe: vi.fn((cb) => {
-        cb('SUBSCRIBED');
-        return { unsubscribe: vi.fn() };
-      }),
-    })),
-    removeChannel: vi.fn(),
-  },
-}));
+// Mock del cliente Supabase con captura de callbacks Realtime
+type RealtimeCallback = (payload: { new: any }) => void;
+const realtimeCallbacks: {
+  onInsertUbicacion?: RealtimeCallback;
+  onUpdateConductor?: RealtimeCallback;
+} = {};
+
+vi.mock('../lib/supabase', () => {
+  const channelObj = {
+    on: vi.fn((_type: string, filter: { event: string; table: string }, cb: RealtimeCallback) => {
+      if (filter.table === 'ubicaciones_conductor' && filter.event === 'INSERT') {
+        realtimeCallbacks.onInsertUbicacion = cb;
+      } else if (filter.table === 'conductores' && filter.event === 'UPDATE') {
+        realtimeCallbacks.onUpdateConductor = cb;
+      }
+      return channelObj;
+    }),
+    subscribe: vi.fn((cb: (status: string) => void) => {
+      cb('SUBSCRIBED');
+      return { unsubscribe: vi.fn() };
+    }),
+  };
+
+  return {
+    supabase: {
+      channel: vi.fn(() => channelObj),
+      removeChannel: vi.fn(),
+    },
+  };
+});
 
 // Mock de la API administrativa
 vi.mock('../api/admin.api', () => ({
@@ -60,6 +80,8 @@ describe('MonitoreoConductoresPage Component (HUM3)', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    delete realtimeCallbacks.onInsertUbicacion;
+    delete realtimeCallbacks.onUpdateConductor;
   });
 
   it('renderiza la sección de monitoreo con título y mapa interactivo', async () => {
@@ -113,6 +135,67 @@ describe('MonitoreoConductoresPage Component (HUM3)', () => {
 
     await waitFor(() => {
       expect(screen.getByText('No hay conductores disponibles')).toBeInTheDocument();
+    });
+  });
+
+  it('actualiza la posición del conductor en tiempo real al recibir un evento INSERT en ubicaciones_conductor', async () => {
+    vi.mocked(adminApi.getConductoresEnVivo).mockResolvedValueOnce(mockConductores);
+
+    render(
+      <MemoryRouter>
+        <MonitoreoConductoresPage />
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId('pos-cond-1')).toHaveTextContent('5.0689,-75.5174');
+    });
+
+    // Simular evento INSERT de nueva telemetría GPS para cond-1
+    act(() => {
+      realtimeCallbacks.onInsertUbicacion?.({
+        new: {
+          conductor_id: 'cond-1',
+          latitud: 5.075,
+          longitud: -75.52,
+          created_at: '2026-11-01T10:15:00Z',
+        },
+      });
+    });
+
+    await waitFor(() => {
+      expect(screen.getByTestId('pos-cond-1')).toHaveTextContent('5.075,-75.52');
+    });
+  });
+
+  it('remueve el conductor del mapa y panel cuando su estado cambia a ocupado o inactivo mediante UPDATE', async () => {
+    vi.mocked(adminApi.getConductoresEnVivo).mockResolvedValueOnce(mockConductores);
+
+    render(
+      <MemoryRouter>
+        <MonitoreoConductoresPage />
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('Carlos Alberto Perez')).toBeInTheDocument();
+      expect(screen.getByTestId('marcadores-count')).toHaveTextContent('2');
+    });
+
+    // Simular evento UPDATE donde el conductor pasa a 'ocupado'
+    act(() => {
+      realtimeCallbacks.onUpdateConductor?.({
+        new: {
+          id: 'cond-1',
+          estado_disponibilidad: 'ocupado',
+        },
+      });
+    });
+
+    await waitFor(() => {
+      expect(screen.queryByText('Carlos Alberto Perez')).not.toBeInTheDocument();
+      expect(screen.getByText('Luisa Fernanda Morales')).toBeInTheDocument();
+      expect(screen.getByTestId('marcadores-count')).toHaveTextContent('1');
     });
   });
 });
