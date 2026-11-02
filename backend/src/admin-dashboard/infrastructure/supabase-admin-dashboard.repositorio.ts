@@ -527,15 +527,24 @@ export class SupabaseAdminDashboardRepositorio extends AdminDashboardRepositorio
   async listarConductoresDisponiblesEnVivo(): Promise<ConductorEnVivoDto[]> {
     const { data: rpcData, error: rpcError } = await this.db.rpc('obtener_conductores_disponibles_mapa');
     if (!rpcError && Array.isArray(rpcData)) {
-      return rpcData.map((row: any) => ({
-        id: String(row.conductor_id),
-        nombreCompleto: `${row.nombre ?? ''} ${row.apellido ?? ''}`.trim() || 'Conductor',
-        telefono: row.telefono ? String(row.telefono) : null,
-        estadoDisponibilidad: String(row.estado_disponibilidad ?? 'disponible'),
-        latitud: Number(row.latitud),
-        longitud: Number(row.longitud),
-        ultimaActualizacion: String(row.ultima_actualizacion ?? new Date().toISOString()),
-      }));
+      return rpcData
+        .filter(
+          (row: any) =>
+            row?.conductor_id &&
+            row?.latitud != null &&
+            row?.longitud != null &&
+            Number.isFinite(Number(row.latitud)) &&
+            Number.isFinite(Number(row.longitud)),
+        )
+        .map((row: any) => ({
+          id: String(row.conductor_id),
+          nombreCompleto: `${row.nombre ?? ''} ${row.apellido ?? ''}`.trim() || 'Conductor',
+          telefono: row.telefono ? String(row.telefono) : null,
+          estadoDisponibilidad: String(row.estado_disponibilidad ?? 'disponible'),
+          latitud: Number(row.latitud),
+          longitud: Number(row.longitud),
+          ultimaActualizacion: String(row.ultima_actualizacion ?? new Date().toISOString()),
+        }));
     }
 
     if (rpcError) {

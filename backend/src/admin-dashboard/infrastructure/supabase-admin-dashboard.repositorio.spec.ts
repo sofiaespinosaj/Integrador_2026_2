@@ -286,6 +286,48 @@ describe('HUM3 · listarConductoresDisponiblesEnVivo', () => {
     ]);
   });
 
+  it('filtra registros con coordenadas nulas, indefinidas o no numéricas provenientes de la RPC', async () => {
+    const config = { getOrThrow: (c: string) => (c === 'SUPABASE_URL' ? 'https://prueba.invalid' : 'llave') } as unknown as ConfigService;
+    const mockRpcData = [
+      {
+        conductor_id: 'cond-valido',
+        nombre: 'Valido',
+        apellido: 'Ok',
+        latitud: 5.06889,
+        longitud: -75.51738,
+      },
+      {
+        conductor_id: 'cond-sin-coords',
+        nombre: 'SinCoords',
+        latitud: null,
+        longitud: null,
+      },
+      {
+        conductor_id: 'cond-nan',
+        nombre: 'NanCoords',
+        latitud: 'invalido',
+        longitud: -75.51738,
+      },
+      {
+        conductor_id: null,
+        nombre: 'SinId',
+        latitud: 5.06889,
+        longitud: -75.51738,
+      },
+    ];
+    const mockDb = {
+      rpc: () => Promise.resolve({ data: mockRpcData, error: null }),
+    };
+    const repo = new SupabaseAdminDashboardRepositorio(config, {} as any);
+    (repo as unknown as { db: unknown }).db = mockDb;
+
+    const res = await repo.listarConductoresDisponiblesEnVivo();
+    expect(res).toHaveLength(1);
+    expect(res[0].id).toBe('cond-valido');
+    expect(res[0].latitud).toBe(5.06889);
+    expect(res[0].longitud).toBe(-75.51738);
+  });
+
   it('ejecuta fallback filtrando disponibles y verificados si la RPC falla', async () => {
     const config = { getOrThrow: (c: string) => (c === 'SUPABASE_URL' ? 'https://prueba.invalid' : 'llave') } as unknown as ConfigService;
     const filtrosAplicados: { col: string; val: unknown }[] = [];
