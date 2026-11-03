@@ -68,6 +68,12 @@ export class AdminDashboardController {
     return this.servicio.listarConductores(q);
   }
 
+  // HUM3: Monitoreo en tiempo real de conductores con estado disponible y última telemetría GPS
+  @Get('conductores/en-vivo')
+  conductoresEnVivo() {
+    return this.servicio.listarConductoresDisponiblesEnVivo();
+  }
+
   @Get('conductores/:id')
   conductorDetalle(@Param('id', idValido) id: string) {
     return this.servicio.detalleConductor(id);

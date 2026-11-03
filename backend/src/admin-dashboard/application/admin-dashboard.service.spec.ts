@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { NotFoundException } from '@nestjs/common';
 import { AdminDashboardService } from './admin-dashboard.service.js';
+import { AdminDashboardController } from '../presentation/admin-dashboard.controller.js';
 import type { AdminDashboardRepositorio } from './admin-dashboard.repositorio.js';
 
 const mockRepo = (parcial: Partial<AdminDashboardRepositorio> = {}): AdminDashboardRepositorio =>
@@ -19,6 +20,7 @@ const mockRepo = (parcial: Partial<AdminDashboardRepositorio> = {}): AdminDashbo
     reportesDeServicio: vi.fn(async () => []),
     rostrosDeServicio: vi.fn(async () => []),
     listarConductores: vi.fn(async () => ({ items: [], page: 1, limit: 20, total: 0 })),
+    listarConductoresDisponiblesEnVivo: vi.fn(async () => []),
     obtenerConductor: vi.fn(async (id: string) => (id === 'c1' ? ({ id: 'c1', nombre: 'Carlos Gomez' } as any) : null)),
     actualizarEstadoConductor: vi.fn(async (id: string, estado: string) =>
       id === 'c1' ? ({ id: 'c1', nombre: 'Carlos Gomez', estadoVerificacion: estado } as any) : null,
@@ -146,6 +148,51 @@ describe('AdminDashboardService', () => {
       expect(telemetria.danos.banda).toBe('baja');
       expect(telemetria.comparativo.hayDiscrepancia).toBe(true);
       expect(telemetria.rostro[0]?.alerta).toBe(false);
+    });
+  });
+
+  describe('HUM3: listarConductoresDisponiblesEnVivo', () => {
+    it('delega al repositorio y retorna los conductores disponibles con ubicación', async () => {
+      const conductoresMock = [
+        {
+          id: 'c-1',
+          nombreCompleto: 'Juan Perez',
+          telefono: '3001234567',
+          estadoDisponibilidad: 'disponible',
+          latitud: 5.0689,
+          longitud: -75.5174,
+          ultimaActualizacion: '2026-11-01T12:00:00Z',
+        },
+      ];
+      const repo = mockRepo({
+        listarConductoresDisponiblesEnVivo: vi.fn(async () => conductoresMock),
+      });
+      const service = new AdminDashboardService(repo);
+      const resultado = await service.listarConductoresDisponiblesEnVivo();
+      expect(resultado).toEqual(conductoresMock);
+    });
+
+    it('el endpoint en AdminDashboardController delega correctamente al servicio', async () => {
+      const conductoresMock = [
+        {
+          id: 'c-1',
+          nombreCompleto: 'Juan Perez',
+          telefono: '3001234567',
+          estadoDisponibilidad: 'disponible',
+          latitud: 5.0689,
+          longitud: -75.5174,
+          ultimaActualizacion: '2026-11-01T12:00:00Z',
+        },
+      ];
+      const repo = mockRepo({
+        listarConductoresDisponiblesEnVivo: vi.fn(async () => conductoresMock),
+      });
+      const service = new AdminDashboardService(repo);
+      const controller = new AdminDashboardController(service);
+
+      const resultado = await controller.conductoresEnVivo();
+      expect(resultado).toEqual(conductoresMock);
+      expect(repo.listarConductoresDisponiblesEnVivo).toHaveBeenCalledTimes(1);
     });
   });
 });
