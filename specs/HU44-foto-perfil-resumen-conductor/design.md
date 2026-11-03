@@ -268,3 +268,18 @@ Mensajes (en español, sin detalles técnicos): permisos B4–B6, «Sin conexió
 | `backend/package.json` | script `test:hu44` / `test:rls:hu44` | todos |
 | `backend/.env.example` | variable `RESUMEN_REGULATORIO_ACTIVO` (apagada, sin valores reales) | quien despliegue, HU34 (mismo archivo de variables) |
 | **No se tocan:** `tema`, `EncabezadoHome`, `MapaSeguimientoCliente`, `package.json` del frontend, `prepararFoto.ts` (HU13), `supabase-servicios.repositorio.ts`, `anonimizar_cuenta`. | | |
+
+---
+
+## 11. Resultados de T-00 y T-03 (ejecutados por Sofía el 2026-11-03; solo conteos y metadatos)
+
+| Tema | Resultado | Consecuencia |
+|---|---|---|
+| `foto_perfil_url` | 2 de 10 clientes y 2 de 10 conductores tienen valor y **todos son enlaces `http`** | Confirma D-2: son enlaces de terceros (Didit); no se reutiliza ni se lee. |
+| Tipo de `estado_verificacion` | **Enum real** `estado_verificacion` con valores `pendiente`, `verificado`, `rechazado`. Conteo: 7 `verificado`, 3 `pendiente` | **Hallazgo:** `aprobado` y `suspendido` no son valores del enum, pero el DTO del panel de administrador acepta `aprobado` y el repositorio escribe `suspendido`: esas dos escrituras fallarían en la base. Fuera de alcance de HU44 (aviso). El resumen solo mira `verificado`. |
+| RLS de `clientes`/`conductores` | RLS activa. `authenticated` puede `UPDATE` ambas tablas y la columna `foto_perfil_url` (políticas `cliente_edita_su_perfil`, `conductor_edita_su_perfil`). Existen `cliente_ve_su_conductor` y `conductor_ve_sus_clientes` (SELECT), y `authenticated` puede leer `foto_perfil_url` | **Confirma R-05 y D-1:** con columnas, un usuario habría podido apuntar su foto a la de otro. **Hallazgo nuevo (fuera de alcance, aviso):** `cliente_ve_su_conductor` deja que un cliente lea por PostgREST toda la fila de su conductor (incluidos cédula y enlaces `foto_cedula_url`/`reconocimiento_facial_url` si las columnas son legibles): revisar. |
+| Storage | Buckets: `certificaciones-bancarias`, `evidencias_lavado`, `identidad`, `inspecciones-fotos` (privados) y `lavaderos-fotos` (público). Las 9 políticas de `storage.objects` se limitan a un bucket | La guarda de la migración B pasa sin cambios. |
+| Fecha de aprobación | Solo `conductores.rostro_verificado_at` y `verificaciones_conductor.revisado_at` | No existe fecha de aprobación: el pie va sin fecha (`verificadoAl: null`). |
+| Cuenta eliminada | 2 conductores con `nombre='Cuenta'`/`apellido='eliminada'`: **los 2 también tienen `rostro_verificado=false`** y estado `pendiente`; 1 cliente anonimizado | Las dos señales coinciden en los datos reales; se mantiene «cualquiera de las dos». |
+| `verificaciones_conductor` | 43 filas. `fuente`: `policia`, `runt`, `simit`; `resultado`: `aprobado`, `con_hallazgos`, `error_consulta` (policía solo `aprobado`: 10; runt 16/2/3; simit 10/2) | D-14 es viable con estos valores. |
+| Migraciones | A y B ejecutadas; `A-verificar` y `B-verificar` con `"todo_ok": true` (0 filas, 0 objetos, 0 políticas sobre el bucket, `service_role` con permisos, `authenticated`/`anon` sin ninguno) | T-03 cerrada. |
