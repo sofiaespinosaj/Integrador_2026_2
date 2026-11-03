@@ -8,14 +8,15 @@ import { ROLES_KEY } from '../../auth/presentation/decorators/roles.decorator.js
 import { PERMITE_POLITICAS_PENDIENTES_KEY } from '../../legal/presentation/decorators/permite-politicas-pendientes.decorator.js';
 import { BorrarFotoPerfil } from '../application/borrar-foto-perfil.js';
 import { CambiarMiFotoUseCase } from '../application/cambiar-mi-foto.use-case.js';
+import { ObtenerConductorAsignadoUseCase } from '../application/obtener-conductor-asignado.use-case.js';
 import { ObtenerMiFotoUseCase } from '../application/obtener-mi-foto.use-case.js';
-import { AlmacenFotosPerfil, LimitadorCambios, PerfilDeUsuario, RepositorioFotosPerfil } from '../application/puertos.js';
+import { AlmacenFotosPerfil, LecturaServicioConductor, LimitadorCambios, PerfilDeUsuario, RepositorioFotosPerfil } from '../application/puertos.js';
 import { QuitarMiFotoUseCase } from '../application/quitar-mi-foto.use-case.js';
 import { ErrorFotoPerfil } from '../domain/errores-foto-perfil.js';
 import { REGLAS_FOTO_PERFIL } from '../domain/reglas-foto-perfil.js';
 import { LimitadorCambiosEnMemoria } from '../infrastructure/limitador-cambios-en-memoria.js';
 import { PerfilFotoModule } from '../perfil-foto.module.js';
-import { AlmacenEnMemoria, PerfilesEnMemoria, RepositorioEnMemoria, USUARIO_A } from '../testing/dobles.js';
+import { AlmacenEnMemoria, LecturaEnMemoria, PerfilesEnMemoria, RepositorioEnMemoria, USUARIO_A } from '../testing/dobles.js';
 import { FiltroErroresFotoPerfil } from './filtro-errores-foto-perfil.js';
 import { FotoPerfilController } from './foto-perfil.controller.js';
 
@@ -115,6 +116,8 @@ describe('PerfilFotoModule', () => {
       .useValue(new AlmacenEnMemoria())
       .overrideProvider(RepositorioFotosPerfil)
       .useValue(new RepositorioEnMemoria())
+      .overrideProvider(LecturaServicioConductor)
+      .useValue(new LecturaEnMemoria())
       .overrideProvider(PerfilDeUsuario)
       .useValue(new PerfilesEnMemoria([[USUARIO_A, 'cliente']]))
       .compile();
@@ -123,7 +126,7 @@ describe('PerfilFotoModule', () => {
   it('resuelve el controlador, los tres casos de uso y BorrarFotoPerfil (exportado para HU33)', async () => {
     const modulo = await compilar();
     expect(modulo.get(FotoPerfilController)).toBeInstanceOf(FotoPerfilController);
-    for (const caso of [ObtenerMiFotoUseCase, CambiarMiFotoUseCase, QuitarMiFotoUseCase, BorrarFotoPerfil]) {
+    for (const caso of [ObtenerMiFotoUseCase, CambiarMiFotoUseCase, QuitarMiFotoUseCase, BorrarFotoPerfil, ObtenerConductorAsignadoUseCase]) {
       expect(modulo.get(caso)).toBeInstanceOf(caso);
     }
     expect(Reflect.getMetadata('exports', PerfilFotoModule)).toContain(BorrarFotoPerfil);
