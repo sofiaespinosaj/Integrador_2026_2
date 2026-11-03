@@ -1,7 +1,9 @@
+import type { ResultadoLecturaServicio } from '../domain/conductor-asignado.js';
 import { ErrorFotoPerfil } from '../domain/errores-foto-perfil.js';
 import type { RolConFoto } from '../domain/reglas-foto-perfil.js';
 import {
   AlmacenFotosPerfil,
+  LecturaServicioConductor,
   LimitadorCambios,
   PerfilDeUsuario,
   RepositorioFotosPerfil,
@@ -86,3 +88,12 @@ export class LimitadorFijo extends LimitadorCambios {
 
 export const USUARIO_A = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 export const USUARIO_B = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+
+export class LecturaEnMemoria extends LecturaServicioConductor {
+  resultado: ResultadoLecturaServicio = { tipo: 'no_encontrado' };
+  consultas: Array<[string, string]> = [];
+  async buscar(servicioId: string, userId: string): Promise<ResultadoLecturaServicio> {
+    this.consultas.push([servicioId, userId]);
+    return this.resultado;
+  }
+}

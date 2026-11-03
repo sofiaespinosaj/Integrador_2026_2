@@ -1,3 +1,4 @@
+import type { ResultadoLecturaServicio } from '../domain/conductor-asignado.js';
 import type { RolConFoto } from '../domain/reglas-foto-perfil.js';
 
 // HU44 · T-04 — Puertos del módulo perfil-foto. Las implementaciones (Supabase) viven en infrastructure.
@@ -36,4 +37,10 @@ export type ResultadoLimiteCambios = { permitido: true } | { permitido: false; e
 // Cupo de cambios (subir o quitar) por usuario: un solo contador para ambas operaciones.
 export abstract class LimitadorCambios {
   abstract intentar(userId: string): ResultadoLimiteCambios;
+}
+
+// HU44 · T-15 — Lectura (solo lectura) del servicio de un CLIENTE y de su conductor asignado. La comprobación de pertenencia vive en la
+// implementación: el servicio debe ser del cliente de ese usuario. El id del conductor nunca viene de la petición.
+export abstract class LecturaServicioConductor {
+  abstract buscar(servicioId: string, userId: string): Promise<ResultadoLecturaServicio>;
 }
