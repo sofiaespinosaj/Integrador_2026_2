@@ -47,9 +47,10 @@ Base: `design.md` §1 (diagnóstico) y las decisiones de Sofía del 2026-11-03 (
 4. Límite de cambios: 10 operaciones por hora por usuario (subir **y** quitar comparten el mismo contador; no por IP); los intentos rechazados no cuentan.
 5. Solo `cliente` y `conductor` con cuenta activa y fila de perfil pueden subir o quitar; administrador, usuarios sin rol y cuentas desactivadas o en eliminación reciben 403.
 
-### RF-05 El cliente ve a su conductor asignado — E2 — ⬜
-**EARS:** WHILE el servicio del cliente tenga conductor asignado y esté en un estado activo con conductor, el detalle del servicio SHALL mostrar la foto y el nombre completo del conductor.
-1. **Dado** un servicio con conductor asignado, **cuando** el cliente abre el detalle, **entonces** ve una tarjeta «Tu conductor» con foto circular y «Nombre Apellido».
+### RF-05 El cliente ve a su conductor asignado — E2 — ⬜ (revisado el 2026-11-03: la foto va en la mini-tarjeta del mapa y en el marcador)
+**EARS:** WHILE el servicio del cliente tenga conductor asignado y esté en un estado activo con conductor, el detalle del servicio SHALL mostrar la foto y el nombre completo del conductor **en la tarjeta del conductor del bloque «Seguimiento» (la mini-tarjeta del mapa) y dentro del marcador del conductor en el mapa**.
+1. **Dado** un servicio con conductor asignado, **cuando** el cliente abre el detalle, **entonces** la tarjeta del conductor (debajo del mapa) muestra su foto circular y «Nombre Apellido», en lugar del ícono de persona; no hay una segunda tarjeta «Tu conductor» (decisión de Sofía del 2026-11-03, reemplaza D-10).
+1b. **Dado** que el conductor tiene foto, **cuando** su marcador está en el mapa, **entonces** el marcador muestra su foto circular en lugar del ícono del vehículo; sin foto, el marcador sigue igual que hoy (sin iniciales ni datos nuevos).
 2. **Dado** que el conductor no tiene foto, **entonces** la tarjeta muestra sus iniciales (nunca la foto de otra persona ni un marcador falso).
 3. **Dado** un servicio sin conductor (`solicitado`, buscando), **entonces** la tarjeta no aparece.
 4. **Dado** un servicio terminado o cancelado, **entonces** la tarjeta no muestra foto ni resumen (la privacidad del conductor se protege como en el seguimiento de HU12); el nombre sigue disponible en el historial como hoy.
