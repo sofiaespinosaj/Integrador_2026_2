@@ -15,6 +15,21 @@ Base: `requirements.md` y `design.md` (pendientes de aprobación). Una tarea = u
 
 **Orden:** E1 (foto propia) → 🚧 → E2 (conductor asignado) → 🚧 → E3 (resumen, HU33, HU32).
 
+## Línea base medida (2026-11-03, `develop` + este commit de specs; antes de cambiar código)
+
+| Medición | Resultado |
+|---|---|
+| Backend `npx tsc --noEmit` | 0 errores |
+| Backend `npx vitest run` | 253 archivos · **5180 pruebas** en verde |
+| Backend `npx oxlint src/ test/` | 0 errores, 0 advertencias (exit 0) |
+| Frontend `npx tsc --noEmit` | 0 errores |
+| Frontend `npx vitest run` | 164 archivos · **2500 pruebas** en verde |
+| Frontend `npx expo lint` | exit 0, sin errores ni advertencias |
+| Frontend `npx expo export --platform android` | exit 0 (bundle Android 7,4 MB; salida a la carpeta temporal, no al repo) |
+
+Cada tarea y cada entrega se compara contra esta tabla: ninguna medición puede empeorar.
+**T-01 (prefijos):** `git fetch` + listado de migraciones de todas las ramas remotas: la última es `20261101100000_hum3…`; `20261102000000` y `20261102000100` están libres.
+
 ---
 
 ## Entrega 0 — Verificación previa
@@ -23,7 +38,7 @@ Base: `requirements.md` y `design.md` (pendientes de aprobación). Una tarea = u
 |---|---|---|---|---|
 | **T-R07** 👤☐ **URGENTE — hoy, antes de HU44** | **Rotar las credenciales expuestas** en `specs/HU34-antecedentes-policia/design.md`: `TWILIO_ACCOUNT_SID`/`TWILIO_AUTH_TOKEN` (consola de Twilio), `CAPTCHA_API_KEY` (anti-captcha) y `RUNT_SERVICE_API_KEY` (clave interna: generar una nueva y actualizar `backend/.env` y `runt_service`). Después, el dueño de HU34 quita los valores del documento y la clave del código (`didit-licencia.service.ts`, `http-runt.gateway.ts`, `verificaciones-orchestrator.service.ts`, `runt_service/app/config.py`) para que se lea solo de variables de entorno. Detalle de dónde están en `design.md` R-07. **Quitar el texto no basta:** están en el historial de `origin/main` y de decenas de ramas; la rotación es la corrección. (No hago yo esta tarea ni toco ese documento.) | — | Sofía confirma «rotadas» (sin pegar valores) | R-07 |
 | **T-00** ☐ | 👤 **Consultas de solo lectura en la base compartida** (las escribo en `sql/verificar-previo.sql`, las ejecuta Sofía y me pega el resultado **sin datos personales**, solo conteos): (1) `count(*)` de `foto_perfil_url` no nula en `clientes` y `conductores`, y si empiezan por `http`; (2) tipo real de `conductores.estado_verificacion` (enum o varchar) y sus valores distintos con conteo; (3) políticas y permisos de `UPDATE` de `clientes`/`conductores` para `authenticated`; (4) lista de buckets y de políticas de `storage.objects`; (5) existencia de columnas de fecha de aprobación; (6) **señal de cuenta eliminada:** para conductores anonimizados de prueba, solo conteos de `nombre='Cuenta' and apellido='eliminada'`, de `rostro_verificado=false` y de su `estado_verificacion` (sin datos personales); (7) valores reales de `fuente`/`resultado` en `verificaciones_conductor` (insumo de D-14). Yo mido la línea base de las suites. | `sql/verificar-previo.sql`, este archivo | Resultados anotados en `design.md` §1 sin cambiar decisiones; línea base anotada | §1a, §1d, §1e |
-| **T-01** ☐ | Confirmar prefijos de migración libres (`git fetch` + listar `supabase/migrations` de todas las ramas) y renombrar si hace falta. | — | Prefijos anotados | R-11 |
+| **T-01** ✅ | Confirmar prefijos de migración libres (`git fetch` + listar `supabase/migrations` de todas las ramas) y renombrar si hace falta. | — | Prefijos anotados | R-11 |
 
 🚧 **Punto de control 0:** apruebas `requirements.md`, `design.md`, `tasks.md` y respondes las preguntas Q-xx.
 
@@ -33,7 +48,7 @@ Base: `requirements.md` y `design.md` (pendientes de aprobación). Una tarea = u
 
 | ID | Tarea | Archivos | Hecho cuando | Cubre |
 |---|---|---|---|---|
-| **T-02** ☐ | **Migraciones A y B** (tabla y bucket) con guardas, `*-verificar.sql` y `*-reversa.sql` (§3). Encabezado «NO EJECUTADA — la ejecuta Sofía». LF, sin acentos raros en nombres. | `supabase/migrations/20261102000000_hu44_a_fotos_perfil.sql`, `…000100_hu44_b_bucket_perfiles.sql`, `specs/HU44…/sql/{A,B}-verificar.sql`, `{A,B}-reversa.sql` | Revisadas por lectura; MD5 anotado en `resultado-migraciones.md` | RF-03, RNF-02 |
+| **T-02** ✅ (escritas; las ejecuta Sofía en T-03) | **Migraciones A y B** (tabla y bucket) con guardas, `*-verificar.sql` y `*-reversa.sql` (§3). Encabezado «NO EJECUTADA — la ejecuta Sofía». LF, sin acentos raros en nombres. | `supabase/migrations/20261102000000_hu44_a_fotos_perfil.sql`, `…000100_hu44_b_bucket_perfiles.sql`, `specs/HU44…/sql/{A,B}-verificar.sql`, `{A,B}-reversa.sql` | Revisadas por lectura; MD5 anotado en `resultado-migraciones.md` | RF-03, RNF-02 |
 | **T-03** 👤☐ | **Sofía ejecuta A y B** y corre los `verificar`; pega el resultado. | — | Tabla con RLS y 0 políticas; bucket privado | RF-03 |
 | **T-04** ☐ | **Dominio y puertos del backend**: `ReglasFotoPerfil` (límites 2 MB, 200–4096 px, 10/h), errores `ErrorFotoPerfil` con códigos estables, puertos `AlmacenFotosPerfil`, `RepositorioFotosPerfil`, `PerfilDeUsuario`. Pruebas unitarias. | `backend/src/perfil-foto/domain/*`, `application/puertos.ts` + specs | `npx vitest run src/perfil-foto` en verde | RF-04 |
 | **T-05** ☐ | **Casos de uso**: `ObtenerMiFoto`, `CambiarMiFoto` (flujo con compensación §4: analizar → subir → upsert → borrar anterior; fallo de base borra el nuevo). Pruebas: JPEG válido, no JPEG, PNG renombrado a `.jpg`, > 2 MB, girada, fuera de límites, EXIF con GPS (se quita), fallo de Storage, fallo de base (compensa), borrado del anterior que falla (no rompe), segundo cambio, administrador/sin perfil/cuenta no activa → 403. | `application/*.use-case.ts` + specs | vitest en verde | RF-02…RF-04, B14–B18 |
@@ -106,7 +121,7 @@ Cuentas desechables creadas y limpiadas por Sofía. **iPhone:** **por verificar 
 | M-11 | Sin conexión al abrir el perfil con foto ya cargada y luego abrir otra vez: no queda un hueco ni imagen rota | Android · iOS |
 | M-12 | Cliente con servicio asignado: «Tu conductor» con foto y nombre completo; tocar la foto y tocar el nombre abren la ventana; se cierra tocando fuera, con «Cerrar» y con Atrás | Android · iOS |
 | M-13 | Conductor sin foto: iniciales en la tarjeta y la ventana | Android · iOS |
-| M-14 | Con `RESUMEN_REGULATORIO_ACTIVO=true` en el `.env` de prueba: conductor `verificado` ve el resumen (3 líneas + pie) **con el rótulo «Información de demostración»**; conductor `pendiente` no ve resumen; **con el interruptor apagado (o sin variable) ningún conductor lo ve**; conductor anonimizado de prueba no lo ve | Android · iOS |
+| M-14 | Con `RESUMEN_REGULATORIO_ACTIVO=true` en el `.env` de prueba (**encenderla exige recrear el contenedor: `docker compose up -d --force-recreate backend`; reiniciarlo no basta**): conductor `verificado` ve el resumen (3 líneas + pie) **con el rótulo «Información de demostración»**; conductor `pendiente` no ve resumen; **con el interruptor apagado (o sin variable) ningún conductor lo ve**; conductor anonimizado de prueba no lo ve | Android · iOS |
 | M-15 | Reasignar el conductor (administrador/BD de prueba): al volver a la pantalla aparece el nuevo, no la foto del anterior | Android |
 | M-16 | Servicio terminado: no hay foto ni resumen | Android · iOS |
 | M-17 | Lector de pantalla (TalkBack / VoiceOver): avatar, tarjeta y ventana se anuncian bien | Android · iOS |
@@ -128,5 +143,5 @@ Cuentas desechables creadas y limpiadas por Sofía. **iPhone:** **por verificar 
 | **A-6 — URGENTE** | **Dueño de HU34 + Sofía** | **Rotar hoy, antes de HU44** las credenciales de Twilio (SID y token), anti-captcha y la clave interna del servicio RUNT. Los valores están en `specs/HU34-antecedentes-policia/design.md` (commits `05704a0` y `076a092`) y la clave RUNT además en código de `develop` (commits `0efbce3` y otros): ver `design.md` R-07. Están en el historial de 28–30 de 49 ramas remotas, incluida `origin/main`. Después: quitar los valores del documento y del código. **No se copian valores en mensajes ni PR.** |
 | **A-7** | **Santiago / equipo legal** | Cambios de política, aviso y autorización de antecedentes (§6) y nueva versión con `legal:sync`; decisión sobre mostrar el resumen al cliente (R-02); la redacción dice que el administrador **puede acceder** a la foto, sin prometer una pantalla. |
 | **A-8** | Quien lleve el backlog | Agregar HU44 a `docs/backlog/product-backlog.md` (la historia está en `requirements.md`). |
-| **A-9** | Quien despliegue | Variable `RESUMEN_REGULATORIO_ACTIVO` (apagada por defecto): encenderla solo al cumplir el checklist de salida del `README.md` de la HU. |
+| **A-9** | Quien despliegue | Variable `RESUMEN_REGULATORIO_ACTIVO` (apagada por defecto): encenderla solo al cumplir el checklist de salida del `README.md` de la HU. Para encenderla en el contenedor hay que recrearlo (`docker compose up -d --force-recreate backend`), no solo reiniciarlo. |
 | **A-10** | Quien lleve el backlog | HU45 es el siguiente número libre. |
