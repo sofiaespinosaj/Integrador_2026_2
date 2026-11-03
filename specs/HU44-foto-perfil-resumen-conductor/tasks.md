@@ -57,8 +57,8 @@ Cada tarea y cada entrega se compara contra esta tabla: ninguna medición puede 
 | **T-07** ✅ | **Controlador y módulo**: `GET/PUT/DELETE /perfil/foto`, DTO, filtro de errores → códigos HTTP; importar `PerfilFotoModule` en `app.module.ts`. Pruebas de contrato (decoradores, límites del interceptor, sin id en el cuerpo). | `presentation/*`, `perfil-foto.module.ts`, `app.module.ts` | `npx tsc --noEmit` (backend) sin errores; vitest en verde; `oxlint` sin errores nuevos | RF-02, RF-04 |
 | **T-08** ☐ | **Build y reinicio**: `npm run build` + `docker restart lavacarti-backend`; aviso a Sofía. | — | Backend arriba | — |
 | **T-09** ✅ | **Frontend, lógica pura**: `estadoFoto` (reductor), `nombre`, `prepararFotoPerfil` (API **nueva** de `expo-image-manipulator`, §1c), `seleccionarFoto` (permisos, recorte cuadrado, cancelado, bloqueado, `getPendingResultAsync`), `fotoPerfilApi` (con `quitarMiFoto`), recorte central cuadrado de respaldo si el selector devuelve una imagen no cuadrada (R-13). Pruebas con mocks (incluido el recorte: horizontal, vertical, ya cuadrada): permisos concedido/denegado/bloqueado, cancelación en cada paso, manipulador que falla (no manda el original), errores de red/413/422/429/503 → mensaje. | `features/perfil-foto/domain|infrastructure/*` + tests | `npx vitest run features/perfil-foto` en verde; tsc sin errores; sin `manipulateAsync` | RF-02, RF-04, B2, B4–B7, B13, B19–B21 |
-| **T-10** ☐ | **Frontend, hook y UI**: `useFotoPerfil` (cambiar y quitar), `AvatarPerfil`, `HojaCambiarFoto` (con «Quitar foto» solo si hay foto y confirmación «¿Quitar tu foto de perfil?»); plugin `expo-image-picker` en `app.json`; insertar `<AvatarPerfil/>` en `perfil.tsx` (diff mínimo, ambos roles). `cachePolicy="none"`. | `application/useFotoPerfil.ts`, `presentation/AvatarPerfil.tsx`, `HojaCambiarFoto.tsx`, `perfil.tsx`, `app.json` | tsc; `expo lint` sin errores nuevos; `git diff` de `perfil.tsx` solo muestra la inserción | RF-01, RF-02, RNF-04 |
-| **T-11** ☐ | **Contratos de fuente de E1 y medición**: `perfil-foto.fuente.test.ts` (tokens, sin hex sueltos, sin `console`, sin `manipulateAsync`, sin `foto_perfil_url`, sin textos de ejemplo); medir tsc, vitest, lint y export frente a la línea base. Anotar. | test, `tasks.md` | no peor que la línea base | RNF-05, RNF-07 |
+| **T-10** ✅ | **Frontend, hook y UI**: `useFotoPerfil` (cambiar y quitar), `AvatarPerfil`, `HojaCambiarFoto` (con «Quitar foto» solo si hay foto y confirmación «¿Quitar tu foto de perfil?»); plugin `expo-image-picker` en `app.json`; insertar `<AvatarPerfil/>` en `perfil.tsx` (diff mínimo, ambos roles). `cachePolicy="none"`. | `application/useFotoPerfil.ts`, `presentation/AvatarPerfil.tsx`, `HojaCambiarFoto.tsx`, `perfil.tsx`, `app.json` | tsc; `expo lint` sin errores nuevos; `git diff` de `perfil.tsx` solo muestra la inserción | RF-01, RF-02, RNF-04 |
+| **T-11** ✅ | **Contratos de fuente de E1 y medición**: `perfil-foto.fuente.test.ts` (tokens, sin hex sueltos, sin `console`, sin `manipulateAsync`, sin `foto_perfil_url`, sin textos de ejemplo); medir tsc, vitest, lint y export frente a la línea base. Anotar. | test, `tasks.md` | no peor que la línea base | RNF-05, RNF-07 |
 | **T-12** ☐ | **Pruebas de integración y RLS (las escribo, las corre Sofía)**: `scripts/probar-rls-hu44.mjs` (cuentas desechables: sin acceso a la tabla ni al bucket por PostgREST/Storage; `CHECK` rechaza ruta ajena) y `scripts/probar-flujo-hu44.mjs` (subir, reemplazar, 0 huérfanos, límite de 10/h compartido entre subir y quitar, GET con la URL firmada; **`DELETE` con foto y sin foto, repetido, y que tras quitar el GET dé `tieneFoto:false` y el bucket quede sin la carpeta**; limpieza por id). Scripts `test:hu44`, `test:rls:hu44`. | `backend/scripts/*`, `backend/package.json` | Sofía los corre y pega el resultado | RF-02…RF-04, RNF-02 |
 | **T-13** 👤☐ | **Pruebas manuales E1 en dispositivo** (ver sección «Dispositivo real»). | — | Sofía marca cada punto | RF-01, RF-02 |
 
@@ -145,3 +145,15 @@ Cuentas desechables creadas y limpiadas por Sofía. **iPhone:** **por verificar 
 | **A-8** | Quien lleve el backlog | Agregar HU44 a `docs/backlog/product-backlog.md` (la historia está en `requirements.md`). |
 | **A-9** | Quien despliegue | Variable `RESUMEN_REGULATORIO_ACTIVO` (apagada por defecto): encenderla solo al cumplir el checklist de salida del `README.md` de la HU. Para encenderla en el contenedor hay que recrearlo (`docker compose up -d --force-recreate backend`), no solo reiniciarlo. |
 | **A-10** | Quien lleve el backlog | HU45 es el siguiente número libre. |
+
+## Mediciones de la Entrega 1 (T-11) frente a la línea base
+
+| Medición | Línea base | Después de E1 | |
+|---|---|---|---|
+| Backend `tsc --noEmit` | 0 errores | 0 errores | = |
+| Backend `vitest run` | 253 archivos · 5180 pruebas | 261 archivos · **5301** pruebas (+121 de `perfil-foto`) | ✅ |
+| Backend `oxlint src/ test/` | 0 / 0 | 0 / 0 | = |
+| Frontend `tsc --noEmit` | 0 errores | 0 errores | = |
+| Frontend `vitest run` | 164 archivos · 2500 pruebas | 169 archivos · **2590** pruebas (+90 de `perfil-foto`) | ✅ |
+| Frontend `expo lint` | exit 0, sin avisos | exit 0, sin avisos | = |
+| Frontend `expo export --platform android` | exit 0 | exit 0 | = |
