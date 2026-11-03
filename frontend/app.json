@@ -38,7 +38,15 @@
       [
         "expo-camera",
         {
-          "cameraPermission": "LavaCarTi necesita acceder a tu cámara para escanear tu documento de identidad."
+          "cameraPermission": "LavaCarTi necesita acceder a tu cámara para escanear tus documentos y tomar tu foto de perfil."
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "LavaCarTi necesita acceder a tus fotos para que elijas tu foto de perfil.",
+          "cameraPermission": "LavaCarTi necesita acceder a tu cámara para escanear tus documentos y tomar tu foto de perfil.",
+          "microphonePermission": false
         }
       ],
       [

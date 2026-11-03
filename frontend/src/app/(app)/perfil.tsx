@@ -19,6 +19,7 @@ import { CampoTelefonoPerfil } from '@/features/auth/presentation/CampoTelefonoP
 import { FondoLavado } from '@/core/ui/FondoLavado';
 import { colores } from '@/core/ui/tema';
 import { BotonVerificacionDidit } from '@/features/didit/presentation/BotonVerificacionDidit';
+import { AvatarPerfil } from '@/features/perfil-foto/presentation/AvatarPerfil';
 import { EnlaceEliminarCuenta } from '@/features/cuenta/presentation/EnlaceEliminarCuenta';
 import { EnlaceRevocarBiometria } from '@/features/cuenta/presentation/EnlaceRevocarBiometria';
 import { ConAutorizacionBiometrica } from '@/features/legal/ConAutorizacionBiometrica';
@@ -521,6 +522,9 @@ export default function PerfilScreen() {
             : 'Información de tu cuenta'
         }
       >
+        {/* HU44: foto de perfil (solo cliente y conductor) */}
+        {user.role === 'cliente' || esConductor ? <AvatarPerfil nombres={user.names} apellidos={user.lastNames} /> : null}
+
         {/* DESPLEGABLE 1: INFORMACIÓN PERSONAL */}
         <View style={styles.desplegableContenedor}>
           <Pressable
