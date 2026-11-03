@@ -1,0 +1,39 @@
+import { Module } from '@nestjs/common';
+import { ConfigModule } from '@nestjs/config';
+import { BorrarFotoPerfil } from './application/borrar-foto-perfil.js';
+import { CambiarMiFotoUseCase } from './application/cambiar-mi-foto.use-case.js';
+import { CerrojoPorUsuario } from './application/cerrojo-por-usuario.js';
+import { ObtenerMiFotoUseCase } from './application/obtener-mi-foto.use-case.js';
+import { AlmacenFotosPerfil, LimitadorCambios, PerfilDeUsuario, RepositorioFotosPerfil } from './application/puertos.js';
+import { QuitarMiFotoUseCase } from './application/quitar-mi-foto.use-case.js';
+import { LimitadorCambiosEnMemoria } from './infrastructure/limitador-cambios-en-memoria.js';
+import { SupabaseAlmacenFotosPerfil } from './infrastructure/supabase-almacen-fotos-perfil.js';
+import { SupabasePerfilDeUsuario } from './infrastructure/supabase-perfil-de-usuario.js';
+import { SupabaseRepositorioFotosPerfil } from './infrastructure/supabase-repositorio-fotos-perfil.js';
+import { FotoPerfilController } from './presentation/foto-perfil.controller.js';
+
+// HU44 — Foto de perfil de clientes y conductores. Registrar este módulo en AppModule es el aviso A-3.
+// Exporta BorrarFotoPerfil: la eliminación de cuenta (HU33, T-25) lo usa para borrar la foto antes de anonimizar.
+@Module({
+  imports: [ConfigModule],
+  controllers: [FotoPerfilController],
+  exports: [BorrarFotoPerfil],
+  providers: [
+    { provide: AlmacenFotosPerfil, useClass: SupabaseAlmacenFotosPerfil },
+    { provide: RepositorioFotosPerfil, useClass: SupabaseRepositorioFotosPerfil },
+    { provide: PerfilDeUsuario, useClass: SupabasePerfilDeUsuario },
+    // Cupo de cambios por usuario, en memoria (ver limitador-cambios-en-memoria.ts: se reinicia con el contenedor).
+    { provide: LimitadorCambios, useFactory: () => new LimitadorCambiosEnMemoria() },
+    // Una operación de foto a la vez por usuario (subir y quitar comparten el cerrojo).
+    { provide: CerrojoPorUsuario, useFactory: () => new CerrojoPorUsuario() },
+    {
+      provide: BorrarFotoPerfil,
+      useFactory: (almacen: AlmacenFotosPerfil, repositorio: RepositorioFotosPerfil) => new BorrarFotoPerfil(almacen, repositorio),
+      inject: [AlmacenFotosPerfil, RepositorioFotosPerfil],
+    },
+    ObtenerMiFotoUseCase,
+    CambiarMiFotoUseCase,
+    QuitarMiFotoUseCase,
+  ],
+})
+export class PerfilFotoModule {}
