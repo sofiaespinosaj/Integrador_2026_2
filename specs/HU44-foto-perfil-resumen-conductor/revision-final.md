@@ -71,6 +71,17 @@ R-01 y R-02 (altas) quedan **mitigadas** por el interruptor apagado y el checkli
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
+## Correcciones tras la auditoría previa al PR (2026-11-03)
+
+| Hallazgo | Corrección |
+|---|---|
+| Código sin uso: `ResumenRegulatorioSimulado` | Eliminado, con sus pruebas. Una prueba de contrato exige que no vuelva a existir. El rótulo «Información de demostración» sigue en la app solo como contrato del servidor (`simulado: true`) |
+| Lecturas sin límite de ritmo | `GET /perfil/foto` y `GET /servicios/:id/conductor` tienen un cupo por usuario de 60 por minuto, en memoria (`LimitadorLecturasEnMemoria`), con 429 `DEMASIADAS_CONSULTAS` y `Retry-After`. Sin cubo nuevo de `@nestjs/throttler`: no hay nada que añadir al `@SkipThrottle` de `DELETE /cuenta` |
+| Lista de estados duplicada | `ESTADOS_RASTREO_PERMITIDO` se movió a `servicios/domain/estados-rastreo.ts` (HU12) y la usan el seguimiento y `perfil-foto`: una sola lista |
+| Cupo de cambios consumido por archivos inválidos | El cupo se comprueba **después** de validar el archivo: los intentos rechazados no cuentan (RF-04.4) |
+| Caché del encabezado | `useMiFotoEncabezado` ya no deja de cachear tras una imagen fallida |
+| **No corregidos a propósito** | La ruta guardada incluye el `user_id` de Auth (D-4; cambiarla exige otra migración); las pruebas de comportamiento de los hooks (el proyecto no tiene infraestructura de render) |
+
 ## Adenda (2026-11-03, a pedido de Sofía): foto de perfil en el encabezado de Inicio
 
 Al lado de la campana del encabezado de Inicio, **tanto del cliente como del conductor**, se muestra la foto de perfil de la persona si la tiene; si no, las iniciales (o el ícono de persona) de siempre. Tocar el avatar sigue llevando a «Mi perfil».

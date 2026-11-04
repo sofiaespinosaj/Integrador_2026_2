@@ -100,6 +100,10 @@ describe('contratos de fuente: foto en el encabezado', () => {
 
   it('una imagen que falla pide una URL nueva UNA vez por visita (sin bucles) y un fallo de red conserva lo anterior', () => {
     expect(hook).toMatch(/if \(reintentoImagen\.current\) return;/);
+    // el permiso de reintento se renueva SOLO al volver a la pantalla (efecto de foco aparte), no en cada recarga: sin bucles
+    expect(hook.match(/reintentoImagen\.current = false/g)?.length).toBe(1);
+    expect(hook).toMatch(/useCallback\(\(\) => \{\s*reintentoImagen\.current = false;\s*\}, \[\]\)/);
+    expect(hook).toMatch(/if \(vigente\) return undefined;/);
     expect(hook).toMatch(/catch \{\s*\}/);
   });
 

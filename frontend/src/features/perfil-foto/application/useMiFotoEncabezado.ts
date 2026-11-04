@@ -13,22 +13,30 @@ const EDAD_MAXIMA_MS = 4 * 60 * 1000;
 export function useMiFotoEncabezado() {
   const [url, setUrl] = useState<string | null>(null);
   const [reintento, setReintento] = useState(0);
-  const ultimaCarga = useRef<{ version: number; en: number } | null>(null);
+  const ultimaCarga = useRef<{ version: number; reintento: number; en: number } | null>(null);
   const reintentoImagen = useRef(false);
   const version = useSyncExternalStore(suscribirseACambiosDeFoto, versionDeFoto, versionDeFoto);
 
+  // Cada visita (no cada recarga) merece su propio reintento de imagen: sin esto, una imagen que siempre falla pediría URLs nuevas sin parar.
   useFocusEffect(
     useCallback(() => {
       reintentoImagen.current = false;
+    }, []),
+  );
+
+  useFocusEffect(
+    useCallback(() => {
       const previa = ultimaCarga.current;
-      const vigente = previa !== null && previa.version === version && Date.now() - previa.en < EDAD_MAXIMA_MS;
-      if (vigente && reintento === 0) return undefined;
+      // Vigente: misma versión de la foto, sin reintento pendiente y con menos de 4 minutos. Un reintento por imagen fallida cambia `reintento`,
+      // así que se pide una URL nueva una vez; después la regla de «no pedir en cada visita» vuelve a regir.
+      const vigente = previa !== null && previa.version === version && previa.reintento === reintento && Date.now() - previa.en < EDAD_MAXIMA_MS;
+      if (vigente) return undefined;
       let obsoleta = false;
       void (async () => {
         try {
           const foto = await obtenerMiFoto();
           if (obsoleta) return;
-          ultimaCarga.current = { version, en: Date.now() };
+          ultimaCarga.current = { version, reintento, en: Date.now() };
           setUrl(foto.url);
         } catch {
           /* se conserva lo anterior */
@@ -43,7 +51,6 @@ export function useMiFotoEncabezado() {
   const alFallarImagen = useCallback(() => {
     if (reintentoImagen.current) return;
     reintentoImagen.current = true;
-    ultimaCarga.current = null;
     setReintento((r) => r + 1);
   }, []);
 
