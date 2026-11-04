@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
 import { ESTADO_INICIAL, imagenAMostrar, puedeCambiar, puedeQuitar, reducirFoto } from '../domain/estadoFoto';
+import { notificarCambioFoto } from './fotoPerfilAviso';
 import { mensajeFotoPerfil, obtenerMiFoto, quitarMiFoto, subirMiFoto } from '../infrastructure/fotoPerfilApi';
 import { prepararFotoPerfil } from '../infrastructure/prepararFotoPerfil';
 import { elegirDeGaleria, recuperarResultadoPendiente, tomarFoto, type OrigenFoto, type ResultadoSeleccion } from '../infrastructure/seleccionarFoto';
@@ -54,6 +55,7 @@ export function useFotoPerfil() {
         if (!preparada) preparada = await prepararFotoPerfil({ uri: elegida.uri, ancho: elegida.ancho, alto: elegida.alto });
         const foto = await subirMiFoto(preparada.uri);
         if (vivo.current) despachar({ tipo: 'subir_ok', foto });
+        notificarCambioFoto(); // los encabezados de Inicio vuelven a pedir la foto (aunque esta pantalla ya se haya cerrado)
         reintento.current = null;
         if (vivo.current) setHayReintento(false);
       } catch (error) {
@@ -105,6 +107,7 @@ export function useFotoPerfil() {
     despachar({ tipo: 'quitar_inicio' });
     try {
       await quitarMiFoto();
+      notificarCambioFoto();
       if (vivo.current) despachar({ tipo: 'quitar_ok' });
     } catch (error) {
       if (vivo.current) despachar({ tipo: 'quitar_error', mensaje: mensajeFotoPerfil(error) });

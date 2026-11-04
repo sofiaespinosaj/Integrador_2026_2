@@ -70,3 +70,12 @@ R-01 y R-02 (altas) quedan **mitigadas** por el interruptor apagado y el checkli
 **Antes de encender el resumen en producción:** checklist de salida del README (texto legal, interruptor, puerto real, acuerdo sobre quién escribe `verificado`).
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+## Adenda (2026-11-03, a pedido de Sofía): foto de perfil en el encabezado de Inicio
+
+Al lado de la campana del encabezado de Inicio, **tanto del cliente como del conductor**, se muestra la foto de perfil de la persona si la tiene; si no, las iniciales (o el ícono de persona) de siempre. Tocar el avatar sigue llevando a «Mi perfil».
+
+- **Archivos compartidos tocados:** `features/home/presentation/EncabezadoHome.tsx` (HU36) y `features/conductor/presentation/EncabezadoConductor.tsx` (cambio aditivo: el avatar de iniciales pasa a `AvatarEncabezado`; se quita el estilo `avatar` que quedó sin uso). Avisar a los dueños de HU36 y del panel del conductor.
+- **Nuevo:** `AvatarEncabezado`, `useMiFotoEncabezado` y `fotoPerfilAviso` en `features/perfil-foto/`.
+- **Cómo se mantiene al día:** se pide al abrir Inicio y al volver a él, pero no en cada visita (la URL firmada vive 5 minutos: solo se renueva si cambió la foto —el perfil avisa al subirla o quitarla— o si tiene más de 4 minutos). Si la imagen falla, se pide una URL nueva una vez y, si vuelve a fallar, se ven las iniciales.
+- **Prueba en dispositivo (M-21):** con foto, se ve junto a la campana en Inicio de cliente y de conductor; cambiarla o quitarla en el perfil se refleja al volver a Inicio; sin foto, se ven las iniciales.

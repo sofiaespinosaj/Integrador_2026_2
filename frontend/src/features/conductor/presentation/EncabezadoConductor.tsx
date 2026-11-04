@@ -5,6 +5,8 @@ import { router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colores, radio, tipografia } from '@/core/ui/tema';
 import { indicadorNotificaciones } from '@/features/home/domain/notificaciones';
+// HU44: foto de perfil al lado de la campana (si la hay).
+import { AvatarEncabezado } from '@/features/perfil-foto/presentation/AvatarEncabezado';
 import type { InfoEstadoLicencia } from '../domain/conductor';
 import type { DatosBancariosRespuesta } from '@/features/cuenta/domain/datosBancarios';
 
@@ -68,16 +70,16 @@ export function EncabezadoConductor({
             ) : null}
           </Pressable>
 
-          {/* Avatar con iniciales */}
+          {/* Avatar: foto de perfil si la hay; si no, iniciales */}
           <Pressable
             onPress={() => router.navigate('/(app)/perfil')}
             accessibilityRole="button"
             accessibilityLabel="Ir a mi perfil"
             style={styles.boton}
           >
-            <View style={styles.avatar}>
+            <AvatarEncabezado lado={36}>
               <Text style={styles.iniciales}>{iniciales}</Text>
-            </View>
+            </AvatarEncabezado>
           </Pressable>
         </View>
       </View>
@@ -214,14 +216,6 @@ const styles = StyleSheet.create({
     ...tipografia.ayuda,
     color: colores.blanco,
     fontWeight: '700',
-  },
-  avatar: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: colores.espuma,
-    alignItems: 'center',
-    justifyContent: 'center',
   },
   iniciales: {
     ...tipografia.etiqueta,

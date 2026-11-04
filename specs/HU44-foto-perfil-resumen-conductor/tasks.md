@@ -128,6 +128,7 @@ Cuentas desechables creadas y limpiadas por Sofía. **iPhone:** **por verificar 
 | M-18 | Eliminar la cuenta de prueba que tiene foto: el bucket queda sin su carpeta y la tabla sin su fila | Android |
 | M-19 | **Quitar foto**: con foto, la hoja muestra «Quitar foto»; sin foto, no aparece; confirmar quita la foto y quedan iniciales de inmediato; sin conexión muestra error y conserva la foto; reintentar funciona; Sofía confirma en Storage que la carpeta del usuario quedó vacía; quitar dos veces seguidas no da error | Android · iOS |
 | M-20 | Tras quitar su foto, el conductor aparece con iniciales en la tarjeta del cliente en la siguiente carga | Android |
+| M-21 | **Foto en el encabezado de Inicio:** con foto, aparece junto a la campana en el Inicio del cliente y del conductor; cambiarla o quitarla desde el perfil se refleja al volver a Inicio; sin foto, iniciales (o ícono); tocar el avatar abre «Mi perfil» | Android · iOS |
 
 ---
 
