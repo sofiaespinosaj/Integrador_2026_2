@@ -18,6 +18,7 @@ const servicio = (deltaMs: number, estado = 'solicitado', id = 's-1'): ServicioD
   direccion: 'cra 5 # 8 -22',
   fechaHoraRecogida: new Date(AHORA.getTime() + deltaMs).toISOString(),
   indicacionesAcceso: null,
+  notas: null,
   creadoAt: '2026-10-05T01:24:32.250Z',
 });
 

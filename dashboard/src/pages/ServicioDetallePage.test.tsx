@@ -42,9 +42,35 @@ describe('ServicioDetallePage - HUM4 Notas especiales del cliente', () => {
     });
     vi.mocked(adminApi.getServicioTelemetria).mockResolvedValue({
       servicioId: 'srv-12345678-abcd',
-      reportes: [],
+      ocr: { disponible: false, mensaje: 'No disponible' },
+      rostro: [],
+      danos: {
+        reporteId: null,
+        version: null,
+        estado: null,
+        generadoPor: null,
+        modelo: 'gpt-4o-mini',
+        umbralesProvisionales: false,
+        confianzaMinima: null,
+        banda: null,
+        alerta: false,
+        hallazgos: [],
+      },
+      comparativo: {
+        hayDiscrepancia: false,
+        hallazgosNoCoinciden: 0,
+        estadoReporte: 'cerrado',
+        ronda: 0,
+        escaladoAt: null,
+        comentarioCliente: null,
+        alerta: false,
+      },
     });
     vi.mocked(adminApi.getServicioChat).mockResolvedValue({
+      servicioId: 'srv-12345678-abcd',
+      estadoServicio: 'solicitado',
+      cliente: { id: 'usr-1', nombre: 'Carlos Mendoza' },
+      conductor: null,
       mensajes: [],
     });
   });

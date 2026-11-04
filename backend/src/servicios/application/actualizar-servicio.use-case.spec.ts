@@ -19,6 +19,7 @@ const servicio = (deltaMs: number, estado = 'solicitado'): ServicioDetalleGuarda
   direccion: 'cra 5 # 8 -22',
   fechaHoraRecogida: new Date(AHORA.getTime() + deltaMs).toISOString(),
   indicacionesAcceso: null,
+  notas: null,
   creadoAt: '2026-10-05T01:24:32.250Z',
 });
 
@@ -185,6 +186,21 @@ describe('ActualizarServicioUseCase', () => {
       const { repo, useCase } = preparar();
       await useCase.execute('u-1', 's-1', { indicacionesAcceso: valor });
       expect(repo.actualizar.mock.calls[0][0].cambios).toEqual({ indicacionesAcceso: null });
+    });
+
+    it('con notas válidas → propaga notas al repositorio (HUM4)', async () => {
+      const { repo, useCase } = preparar();
+      await useCase.execute('u-1', 's-1', { notas: 'Cuidado con retrovisor derecho' });
+      expect(repo.actualizar.mock.calls[0][0].cambios).toEqual({ notas: 'Cuidado con retrovisor derecho' });
+    });
+
+    it.each([
+      ['texto vacío', ''],
+      ['nulo', null],
+    ])('notas con %s → se borran (nulo) (HUM4)', async (_caso, valor) => {
+      const { repo, useCase } = preparar();
+      await useCase.execute('u-1', 's-1', { notas: valor });
+      expect(repo.actualizar.mock.calls[0][0].cambios).toEqual({ notas: null });
     });
 
     it('nunca manda precio, estado, vehículo ni tipo de lavado', async () => {

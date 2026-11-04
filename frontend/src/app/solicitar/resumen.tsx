@@ -49,7 +49,7 @@ export default function ResumenScreen() {
   const seleccion = useExigirSeleccion();
   const { lavadero } = useLavaderoAsignado();
   const { user } = useAuth();
-  const { datos, asegurarId, registrarFalloDeEnvio, registrarCreado } = useSolicitud();
+  const { datos, actualizar, asegurarId, registrarFalloDeEnvio, registrarCreado } = useSolicitud();
   // HU28: aceptación de la política de servicio (casilla sin marcar al empezar; se registra al solicitar).
   const politica = usePoliticaServicio();
   const [fase, setFase] = useState<Fase>('cargando');
@@ -330,8 +330,6 @@ export default function ResumenScreen() {
     );
     const indicaciones = normalizarIndicaciones(datos.indicaciones);
     if (indicaciones) filas.push({ etiqueta: 'Indicaciones de acceso', valor: indicaciones, onEditar: () => router.navigate('/solicitar/direccion' as Href) });
-    const notas = normalizarNotas(datos.notas);
-    if (notas) filas.push({ etiqueta: 'Recomendaciones especiales', valor: notas });
   }
 
   return (
