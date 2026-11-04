@@ -5,9 +5,12 @@ import { CambiarMiFotoUseCase } from './application/cambiar-mi-foto.use-case.js'
 import { ObtenerConductorAsignadoUseCase } from './application/obtener-conductor-asignado.use-case.js';
 import { CerrojoPorUsuario } from './application/cerrojo-por-usuario.js';
 import { ObtenerMiFotoUseCase } from './application/obtener-mi-foto.use-case.js';
+import { FotoObligatoriaConductor } from './application/foto-obligatoria-conductor.js';
 import {
   AlmacenFotosPerfil,
+  ConfiguracionFotoConductor,
   ConfiguracionResumen,
+  ConsultaFotosConductores,
   LecturaServicioConductor,
   LimitadorCambios,
   LimitadorLecturas,
@@ -16,11 +19,13 @@ import {
   ResumenRegulatorioConductor,
 } from './application/puertos.js';
 import { QuitarMiFotoUseCase } from './application/quitar-mi-foto.use-case.js';
+import { ConfiguracionFotoConductorEntorno } from './infrastructure/configuracion-foto-conductor-entorno.js';
 import { ConfiguracionResumenEntorno } from './infrastructure/configuracion-resumen-entorno.js';
 import { LimitadorCambiosEnMemoria } from './infrastructure/limitador-cambios-en-memoria.js';
 import { LimitadorLecturasEnMemoria } from './infrastructure/limitador-lecturas-en-memoria.js';
 import { ResumenRegulatorioReal } from './infrastructure/resumen-regulatorio.real.js';
 import { SupabaseAlmacenFotosPerfil } from './infrastructure/supabase-almacen-fotos-perfil.js';
+import { SupabaseConsultaFotosConductores } from './infrastructure/supabase-consulta-fotos-conductores.js';
 import { SupabaseLecturaServicioConductor } from './infrastructure/supabase-lectura-servicio-conductor.js';
 import { SupabasePerfilDeUsuario } from './infrastructure/supabase-perfil-de-usuario.js';
 import { SupabaseRepositorioFotosPerfil } from './infrastructure/supabase-repositorio-fotos-perfil.js';
@@ -32,8 +37,12 @@ import { FotoPerfilController } from './presentation/foto-perfil.controller.js';
 @Module({
   imports: [ConfigModule],
   controllers: [FotoPerfilController, ConductorAsignadoController],
-  exports: [BorrarFotoPerfil],
+  exports: [BorrarFotoPerfil, FotoObligatoriaConductor],
   providers: [
+    // RF-15: foto obligatoria del conductor, detrás del interruptor FOTO_CONDUCTOR_OBLIGATORIA (apagado por defecto).
+    { provide: ConsultaFotosConductores, useClass: SupabaseConsultaFotosConductores },
+    { provide: ConfiguracionFotoConductor, useClass: ConfiguracionFotoConductorEntorno },
+    FotoObligatoriaConductor,
     { provide: AlmacenFotosPerfil, useClass: SupabaseAlmacenFotosPerfil },
     { provide: RepositorioFotosPerfil, useClass: SupabaseRepositorioFotosPerfil },
     { provide: PerfilDeUsuario, useClass: SupabasePerfilDeUsuario },

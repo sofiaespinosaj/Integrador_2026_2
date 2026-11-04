@@ -128,6 +128,9 @@ Cuentas desechables creadas y limpiadas por Sofía. **iPhone:** **por verificar 
 | M-18 | Eliminar la cuenta de prueba que tiene foto: el bucket queda sin su carpeta y la tabla sin su fila | Android |
 | M-19 | **Quitar foto**: con foto, la hoja muestra «Quitar foto»; sin foto, no aparece; confirmar quita la foto y quedan iniciales de inmediato; sin conexión muestra error y conserva la foto; reintentar funciona; Sofía confirma en Storage que la carpeta del usuario quedó vacía; quitar dos veces seguidas no da error | Android · iOS |
 | M-20 | Tras quitar su foto, el conductor aparece con iniciales en la tarjeta del cliente en la siguiente carga | Android |
+| M-22 | **Conductor no puede quitar su foto (RF-15 A):** en el perfil del conductor, la hoja muestra «Tomar foto» y «Elegir de la galería» pero **no** «Quitar foto»; cambiar la foto funciona y, con la red cortada a medias, la foto anterior sigue visible; el cliente sigue viendo «Quitar foto» | Android · iOS |
+| M-23 | **Foto obligatoria (RF-15 B), con `FOTO_CONDUCTOR_OBLIGATORIA=true` y el contenedor recreado:** conductor sin foto → al ponerse «disponible» sale el mensaje de que debe subir su foto; con foto, se pone disponible; pausar funciona siempre; un conductor sin foto que ya tiene un servicio en curso lo termina sin problema; una oferta nueva no llega al conductor sin foto. **Antes de encender, correr `sql/conductores-sin-foto.sql`** | Android |
+| M-24 | **Soporte (RF-16):** `npm run soporte:foto-hu44 -- --usuario <id de una cuenta de prueba> --motivo "prueba de soporte"` simula; con `--confirmo` borra y la app muestra iniciales; repetirlo dice que no hay foto | — |
 | M-21 | **Foto en el encabezado de Inicio:** con foto, aparece junto a la campana en el Inicio del cliente y del conductor; cambiarla o quitarla desde el perfil se refleja al volver a Inicio; sin foto, iniciales (o ícono); tocar el avatar abre «Mi perfil» | Android · iOS |
 
 ---
@@ -146,6 +149,9 @@ Cuentas desechables creadas y limpiadas por Sofía. **iPhone:** **por verificar 
 | **A-8** | Quien lleve el backlog | Agregar HU44 a `docs/backlog/product-backlog.md` (la historia está en `requirements.md`). |
 | **A-9** | Quien despliegue | Variable `RESUMEN_REGULATORIO_ACTIVO` (apagada por defecto): encenderla solo al cumplir el checklist de salida del `README.md` de la HU. Para encenderla en el contenedor hay que recrearlo (`docker compose up -d --force-recreate backend`), no solo reiniciarlo. |
 | **A-10** | Quien lleve el backlog | HU45 es el siguiente número libre. |
+| **A-11** (RF-15) | Dueños de **HU11 (disponibilidad del conductor, Didit/licencia)** | `didit-licencia.service.ts`: una línea en `actualizarDisponibilidad` (rama «en línea», tras las comprobaciones bancarias) que llama a `FotoObligatoriaConductor`; un parámetro opcional más en el constructor; `didit.module.ts` importa `PerfilFotoModule`. Apagada (`FOTO_CONDUCTOR_OBLIGATORIA=false`) no cambia nada. |
+| **A-12** (RF-15) | Dueños de **HU08 (asignación automática)** | `asignacion.cron.ts`: el filtro `soloConFoto` en `buscarCandidatos` (RPC y consulta directa) y un parámetro opcional más en el constructor; `servicios.module.ts` importa `PerfilFotoModule`. Solo decide a quién se OFRECE un servicio nuevo; no toca servicios en curso ni escribe nada. |
+| **A-13** (RF-15) | Quien despliegue / **Santiago (legal)** | Variable `FOTO_CONDUCTOR_OBLIGATORIA` (apagada). No encender sin el conteo de `sql/conductores-sin-foto.sql`, el aviso a conductores y el texto legal de HU45 (`legal-borrador.md` §8). **No correr `legal:sync` con la Política 2.1 / Aviso 1.3 actuales sin corregirlos** (dicen que la foto es opcional y quitable para todos). |
 
 ## Mediciones de la Entrega 1 (T-11) frente a la línea base
 

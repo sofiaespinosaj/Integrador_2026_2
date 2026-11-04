@@ -12,6 +12,8 @@ import { HojaCambiarFoto } from './HojaCambiarFoto';
 interface Props {
   nombres?: string | null;
   apellidos?: string | null;
+  // RF-15: el conductor solo puede CAMBIAR su foto, no quitarla (el servidor también lo impide). Por defecto se puede quitar.
+  permiteQuitar?: boolean;
 }
 
 const LADO = 96;
@@ -19,7 +21,7 @@ const LADO = 96;
 // HU44 · RF-01, RF-02, RF-13 — Avatar de la persona (cliente o conductor) en su perfil: foto, o iniciales si no tiene (ícono si tampoco hay
 // nombre). Tocarlo abre la hoja para tomar, elegir o quitar la foto. `cachePolicy="none"`: las URLs son privadas y cambian, y la foto no
 // debe quedar guardada en el disco del teléfono (R-08).
-export function AvatarPerfil({ nombres, apellidos }: Props) {
+export function AvatarPerfil({ nombres, apellidos, permiteQuitar = true }: Props) {
   const foto = useFotoPerfil();
   const [hojaAbierta, setHojaAbierta] = useState(false);
   const [imagenRota, setImagenRota] = useState<string | null>(null);
@@ -103,7 +105,7 @@ export function AvatarPerfil({ nombres, apellidos }: Props) {
 
       <HojaCambiarFoto
         visible={hojaAbierta}
-        puedeQuitar={foto.puedeQuitar}
+        puedeQuitar={permiteQuitar && foto.puedeQuitar}
         permiso={foto.permiso}
         onTomar={() => void alTomar()}
         onElegir={() => void alElegir()}

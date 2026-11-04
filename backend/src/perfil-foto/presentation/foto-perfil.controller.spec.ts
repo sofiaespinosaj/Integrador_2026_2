@@ -11,7 +11,7 @@ import { BorrarFotoPerfil } from '../application/borrar-foto-perfil.js';
 import { CambiarMiFotoUseCase } from '../application/cambiar-mi-foto.use-case.js';
 import { ObtenerConductorAsignadoUseCase } from '../application/obtener-conductor-asignado.use-case.js';
 import { ObtenerMiFotoUseCase } from '../application/obtener-mi-foto.use-case.js';
-import { AlmacenFotosPerfil, LecturaServicioConductor, LimitadorCambios, LimitadorLecturas, PerfilDeUsuario, RepositorioFotosPerfil, ResumenRegulatorioConductor } from '../application/puertos.js';
+import { AlmacenFotosPerfil, ConsultaFotosConductores, LecturaServicioConductor, LimitadorCambios, LimitadorLecturas, PerfilDeUsuario, RepositorioFotosPerfil, ResumenRegulatorioConductor } from '../application/puertos.js';
 import { QuitarMiFotoUseCase } from '../application/quitar-mi-foto.use-case.js';
 import { ErrorFotoPerfil } from '../domain/errores-foto-perfil.js';
 import { REGLAS_FOTO_PERFIL } from '../domain/reglas-foto-perfil.js';
@@ -128,6 +128,8 @@ describe('PerfilFotoModule', () => {
       .useValue(new LecturaEnMemoria())
       .overrideProvider(ResumenRegulatorioConductor)
       .useValue(new ResumenDePrueba())
+      .overrideProvider(ConsultaFotosConductores)
+      .useValue({ userTieneFoto: async () => false, conductoresConFoto: async () => new Set<string>() })
       .overrideProvider(PerfilDeUsuario)
       .useValue(new PerfilesEnMemoria([[USUARIO_A, 'cliente']]))
       .compile();

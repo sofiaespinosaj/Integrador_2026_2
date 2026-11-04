@@ -112,6 +112,14 @@ describe('HU44 · foto de perfil: contratos de fuente', () => {
       expect(perfil).toMatch(/user\.role === 'cliente' \|\| esConductor \? <AvatarPerfil/);
     });
 
+    // HU44 · RF-15: el conductor solo puede CAMBIAR su foto; «Quitar foto» no se le ofrece (el servidor también lo impide con 403).
+    it('el conductor no ve «Quitar foto»: perfil.tsx pasa permiteQuitar solo a quien no es conductor y el avatar lo respeta', () => {
+      const avatar = sinComentarios(leer(de('AvatarPerfil.tsx')));
+      expect(perfil).toContain('permiteQuitar={!esConductor}');
+      expect(avatar).toContain('permiteQuitar = true');
+      expect(avatar).toContain('puedeQuitar={permiteQuitar && foto.puedeQuitar}');
+    });
+
     it('app.json declara el plugin expo-image-picker con textos de permiso en español, y el de cámara coincide con el de expo-camera', () => {
       const plugins = (JSON.parse(readFileSync(APP_JSON, 'utf8')) as { expo: { plugins: unknown[] } }).expo.plugins;
       const por = (n: string) => plugins.find((p) => Array.isArray(p) && p[0] === n) as [string, Record<string, unknown>] | undefined;

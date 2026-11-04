@@ -107,12 +107,30 @@ Eliminado por decisión de Sofía (Q-05): no hay endpoint ni pantalla de adminis
 5. **Dado** que la persona confirma «Quitar foto», **cuando** el servidor responde, **entonces** el avatar muestra iniciales de inmediato. Hay una confirmación breve («¿Quitar tu foto de perfil?») con «Quitar» y «Cancelar».
 6. **Dado** un fallo (red, almacenamiento), **entonces** la foto actual se conserva en pantalla, hay mensaje en español y se puede reintentar. Si el archivo se borró pero la fila no (o al revés), el reintento termina el trabajo.
 7. Tras quitarla, el cliente con un servicio asignado ve las iniciales del conductor en la siguiente carga (la URL ya entregada vive ≤ 120 s).
+8. **Excepción (RF-15, 2026-11-04): el conductor no puede quitar su foto** (`403 CONDUCTOR_NO_PUEDE_QUITAR`); solo el cliente.
 
 ### RF-14 Interruptor del resumen regulatorio — E3 — ⬜
 **EARS:** El servidor SHALL leer la variable de entorno `RESUMEN_REGULATORIO_ACTIVO`; IF no está definida o su valor no es exactamente `true` THEN `resumenRegulatorio` SHALL ser `null` siempre.
 1. Apagado por defecto (sin variable = apagado; `TRUE`, `1`, `yes`, espacios u otros valores = apagado).
 2. Con el interruptor apagado, foto y nombre funcionan igual y no queda hueco ni texto sobre el resumen.
 3. Se enciende solo en el `backend/.env` de quien pruebe (M-14) o cuando se cumpla el checklist de salida a producción del `README.md`.
+
+### RF-15 Foto obligatoria del conductor — E4 (cambio del 2026-11-04, por la auditoría de Melody) — ⬜
+**EARS:** La foto de perfil SHALL seguir siendo opcional para el cliente. Para el conductor, un conductor SHALL poder cambiar su foto pero no quitarla; y WHILE el interruptor `FOTO_CONDUCTOR_OBLIGATORIA` esté encendido, un conductor sin foto SHALL NOT poder ponerse «disponible» ni recibir ofertas de servicios nuevos.
+1. **A — no quitar (vale desde ya, sin interruptor):** `DELETE /perfil/foto` con rol conductor responde `403 CONDUCTOR_NO_PUEDE_QUITAR` («Como conductor no puedes quitar tu foto de perfil. Puedes cambiarla por otra»), con o sin foto, sin gastar cupo y sin tocar nada. La app del conductor no muestra «Quitar foto». La eliminación de cuenta (HU33) sigue borrando la foto (usa `BorrarFotoPerfil`, no este endpoint).
+2. **B — interruptor `FOTO_CONDUCTOR_OBLIGATORIA`** (apagado por defecto; solo el valor exacto `true` lo enciende; cambiarlo exige recrear el contenedor). Apagado, nada cambia para nadie y no se consulta nada.
+3. **B1 — ponerse en línea:** encendido, `PATCH /didit/licencia/disponibilidad` con `en_linea: true` responde `403 FOTO_CONDUCTOR_REQUERIDA` si el conductor no tiene foto («No puedes ponerte en línea: debes subir tu foto de perfil…»). La comprobación va después de las de verificación y datos bancarios. **Pausar nunca la exige.**
+4. **B2 — ofertas nuevas:** encendido, el cron de asignación (HU08) solo ofrece servicios sin conductor (`solicitado`) a conductores con foto. Si ninguno de los más cercanos la tiene, busca entre todos los disponibles. **No toca servicios ya asignados o en curso** (el conductor los termina con normalidad) **ni cambia la disponibilidad de nadie**: el cron no escribe nada.
+5. **Falla cerrado:** si no se puede comprobar la foto (base caída), «ponerse en línea» responde 503 y el cron no ofrece nada esa ronda (reintenta al minuto).
+6. **No quedar sin foto al cambiarla:** el cambio sube el archivo nuevo, cambia la fila y solo después borra el anterior; si algo falla en cualquier paso, la foto anterior queda completa (fila y archivo). Una foto inválida no toca la vigente. La app conserva la foto anterior en pantalla si el cambio falla.
+7. **Antes de encender:** correr `sql/conductores-sin-foto.sql` (cuántos quedarían excluidos), avisarles y esperar el texto legal de HU45 (parte C, ver `legal-borrador.md`). Conductores ya verificados sin foto quedarían sin poder ponerse en línea ni recibir ofertas nuevas hasta subirla.
+
+### RF-16 Retirar una foto indebida (soporte) — E4 — ⬜
+**EARS:** WHEN soporte necesite retirar una foto de perfil indebida, el equipo SHALL poder hacerlo con un comando que exija el id de la cuenta y un motivo, y que por defecto solo simule.
+1. `npm run soporte:foto-hu44 -- --usuario <uuid> --motivo "<texto ≥ 10 caracteres>"` simula; con `--confirmo` borra los archivos de `perfiles-fotos/<uuid>/` y la fila (mismo borrado de «Quitar foto»). Idempotente.
+2. No imprime rutas, URLs ni la imagen; avisa si el conductor tiene un servicio en curso (lo termina con normalidad). Imprime una línea `REGISTRO …` con fecha, id, rol y motivo, para el registro de soporte del equipo.
+3. Un conductor sin foto, con la regla RF-15 encendida, queda sin poder ponerse en línea ni recibir ofertas nuevas hasta subir otra. Con la regla apagada puede seguir trabajando sin foto (solo se ven iniciales).
+4. **No es una pantalla de administrador** (RF-12 sigue eliminado): lo ejecuta quien tenga la llave de servicio, desde `backend/`. Limitación declarada: el registro queda en la consola/registro del equipo, no en una tabla de auditoría.
 
 ---
 
@@ -159,7 +177,9 @@ Eliminado por decisión de Sofía (Q-05): no hay endpoint ni pantalla de adminis
 - Que el conductor vea la foto del cliente.
 - Verificar que la foto sea una cara, comparar con Didit o moderar contenido (ver R-06).
 - Datos reales de antecedentes/RUNT/SIMIT (HU27, HU34, HU35) y la fecha real de aprobación.
-- Endpoint y pantalla de administrador para ver la foto de un conductor (Q-05; el administrador accede con sus herramientas de administración).
+- Endpoint y pantalla de administrador para ver la foto de un conductor (Q-05; el administrador accede con sus herramientas de administración). El retiro de una foto indebida sí tiene vía de soporte por comando (RF-16).
+- Texto legal de la foto obligatoria del conductor (Política de datos y Términos del Conductor): pasa a HU45; ver `legal-borrador.md` §6.
+- Frenar a un conductor que ya recibió una oferta antes de encender la regla (la oferta dura 120 s) y moverse entre conductores ya asignados.
 - Foto del lavadero (`lavaderos.foto_url`, HU20/HU37) y el catálogo.
 - Cola de subidas sin conexión; notificaciones push por cambio de conductor.
 - Cambiar la política de aprobación de conductores (el diagnóstico solo lo documenta).

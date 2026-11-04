@@ -40,10 +40,28 @@ Rama: `feature/HU44-foto-perfil-resumen-conductor` · Specs: [requirements](requ
 
 **No se enciende `RESUMEN_REGULATORIO_ACTIVO` en producción hasta cumplir los cuatro:**
 
-- [ ] **1. Texto legal vigente (R-02).** Política 2.1 y aviso 1.3 ya están en `legal/` (foto de perfil); falta `legal:sync`. Para el resumen falta además la **autorización separada** (`legal-borrador.md` §4), que necesita un tipo de documento nuevo (`resumen_verificacion`: migración, backend y casilla en el registro del conductor), y que la política la mencione (§1.2 y §1.5 del borrador). Decidir si la autorización es voluntaria u obligatoria (Q-L1) y, si es voluntaria, que el servidor exija la aceptación del conductor (Q-L3).
+- [ ] **1. Texto legal vigente (R-02).** Política 2.1 y aviso 1.3 ya están en `legal/` (foto de perfil); falta `legal:sync`. **No sincronizarlos tal cual:** dicen «opcional … quitarla» para todos y desde RF-15 no es exacto para el conductor (corregir o publicar con HU45; `legal-borrador.md` §8). Para el resumen falta además la **autorización separada** (`legal-borrador.md` §4), que necesita un tipo de documento nuevo (`resumen_verificacion`: migración, backend y casilla en el registro del conductor), y que la política la mencione (§1.2 y §1.5 del borrador). Decidir si la autorización es voluntaria u obligatoria (Q-L1) y, si es voluntaria, que el servidor exija la aceptación del conductor (Q-L3).
 - [ ] **2. Interruptor.** `RESUMEN_REGULATORIO_ACTIVO=true` encendido **a propósito**, solo en el entorno decidido y con el contenedor recreado.
 - [x] **3. Puerto real o condición estricta.** Hecho: `ResumenRegulatorioReal` con la condición estricta D-14; el rótulo de demostración ya no sale (`simulado: false`).
 - [ ] **4. Acuerdo de equipo sobre quién escribe `estado_verificacion = 'verificado'`.** Hoy lo escriben Didit (al aprobar la identidad, antes de licencia, Policía, SIMIT o RUNT), el orquestador de HU34 (solo si las tres fuentes salen aprobadas) y el panel de administrador (sin consultar nada). Mientras eso no se defina, «verificado» no garantiza las tres consultas (R-01).
+
+## Foto obligatoria del conductor (RF-15) — apagada por defecto
+
+Cambio del 2026-11-04 por la auditoría de Melody. Dos partes:
+
+- **A (vale desde ya, sin interruptor):** el conductor **no puede quitar** su foto (`DELETE /perfil/foto` → `403 CONDUCTOR_NO_PUEDE_QUITAR`; la app no le muestra «Quitar foto»). Solo puede **cambiarla**, y el cambio nunca lo deja sin foto: se sube la nueva, se cambia la fila y solo entonces se borra la anterior.
+- **B (detrás de `FOTO_CONDUCTOR_OBLIGATORIA`, solo el valor exacto `true`; recrear el contenedor para cambiarla):** un conductor sin foto no puede ponerse «disponible» (`403 FOTO_CONDUCTOR_REQUERIDA`) ni recibe **ofertas nuevas** del cron de asignación. No afecta servicios ya asignados o en curso ni cambia la disponibilidad de nadie. Falla cerrado si no puede comprobar la foto.
+
+Código: `perfil-foto/application/foto-obligatoria-conductor.ts` (la regla, en un solo lugar); los puntos de contacto con otras HU son una línea en `didit-licencia.service.ts` (`actualizarDisponibilidad`, rama «en línea») y el filtro `soloConFoto` / `conductoresAptos` en `asignacion.cron.ts`.
+
+**Retirar una foto indebida (RF-16):** `npm run soporte:foto-hu44 -- --usuario <uuid> --motivo "<texto>"` simula; con `--confirmo` borra. No es una pantalla de administrador.
+
+### ✅ Checklist antes de encender `FOTO_CONDUCTOR_OBLIGATORIA`
+
+- [ ] **1. Conteo.** Correr `sql/conductores-sin-foto.sql` (consulta 1: conteos; consulta 2: ids) y decidir con ese número. Quienes no tengan foto no podrán ponerse en línea ni recibir ofertas nuevas.
+- [ ] **2. Aviso a los conductores** para que suban su foto **antes** de encender (la app ya se lo permite).
+- [ ] **3. Texto legal (HU45, `legal-borrador.md` §8):** Política de datos, Aviso de privacidad y Términos del Conductor dicen que la foto es requisito para el conductor.
+- [ ] **4. Encendido a propósito:** `FOTO_CONDUCTOR_OBLIGATORIA=true` solo en el entorno decidido y con `docker compose up -d --force-recreate backend`.
 
 ## Cómo probar
 
@@ -53,6 +71,8 @@ Rama: `feature/HU44-foto-perfil-resumen-conductor` · Specs: [requirements](requ
 | Integración de la foto y del conductor asignado | `HU44_API_URL=http://localhost:3100 npm run test:hu44 -- --confirmo` | Sofía (escribe en la base compartida con cuentas desechables y limpia) |
 | RLS de `fotos_perfil` y del bucket | `npm run test:rls:hu44 -- --confirmo` | Sofía |
 | Eliminación de cuenta con foto | `npm run test:hu33` | Sofía |
+| Cuántos conductores quedarían excluidos (RF-15) | `sql/conductores-sin-foto.sql` (solo lectura, dos consultas por separado) | Sofía |
+| Retirar una foto indebida (RF-16) | `npm run soporte:foto-hu44 -- --usuario <uuid> --motivo "<texto>"` (simula; `--confirmo` borra) | quien tenga la llave de servicio |
 | Pruebas en dispositivo | `tasks.md` → «Dispositivo real» (M-01 a M-20) | Sofía |
 
 ## Decisiones clave (resumen)

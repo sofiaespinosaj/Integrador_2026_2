@@ -58,6 +58,18 @@ export abstract class ResumenRegulatorioConductor {
   abstract obtener(conductor: ConductorLeido): Promise<ResumenRegulatorio | null>;
 }
 
+// HU44 · RF-15 — Consulta de fotos de CONDUCTORES para la regla «foto obligatoria». Los errores salen como Error genérico (sin detalles).
+export abstract class ConsultaFotosConductores {
+  abstract userTieneFoto(userId: string): Promise<boolean>;
+  // De los `conductores.id` recibidos, los que tienen foto de perfil.
+  abstract conductoresConFoto(conductorIds: string[]): Promise<Set<string>>;
+}
+
+// HU44 · RF-15 — Interruptor «foto obligatoria del conductor» (variable FOTO_CONDUCTOR_OBLIGATORIA, apagado por defecto).
+export abstract class ConfiguracionFotoConductor {
+  abstract obligatoria(): boolean;
+}
+
 // HU44 · T-22b · D-13 — Interruptor del resumen (variable RESUMEN_REGULATORIO_ACTIVO, apagado por defecto).
 export abstract class ConfiguracionResumen {
   abstract activo(): boolean;

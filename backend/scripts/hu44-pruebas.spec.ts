@@ -6,6 +6,7 @@ import { CerrojoPorUsuario } from '../src/perfil-foto/application/cerrojo-por-us
 import { AlmacenEnMemoria, LimitadorFijo, PerfilesEnMemoria, RepositorioEnMemoria, USUARIO_A } from '../src/perfil-foto/testing/dobles.js';
 import {
   DOS_MB,
+  analizarArgumentosRetiro,
   ErrorSeguridad,
   correoDe,
   esRestoPropio,
@@ -119,5 +120,25 @@ describe('contrato de los scripts de integración (leen su propio código)', () 
   it('verifican «limpieza en 0» al terminar', () => {
     expect(flujo).toMatch(/limpieza en 0/i);
     expect(rls).toMatch(/limpieza en 0/i);
+  });
+});
+
+describe('soporte: argumentos del retiro de una foto indebida', () => {
+  const ID = '3f2a9c1e-5b7d-4e8a-9c0f-1a2b3c4d5e6f';
+  it('acepta usuario y motivo; sin --confirmo solo es una simulación', () => {
+    expect(analizarArgumentosRetiro(['--usuario', ID, '--motivo', 'Foto con contenido ofensivo'])).toEqual({
+      ok: true,
+      usuario: ID,
+      motivo: 'Foto con contenido ofensivo',
+      confirmo: false,
+    });
+    expect(analizarArgumentosRetiro(['--usuario', ID.toUpperCase(), '--motivo', 'Foto con contenido ofensivo', '--confirmo'])).toMatchObject({ ok: true, usuario: ID, confirmo: true });
+  });
+  it('rechaza id inválido, motivo corto o ausente, valores faltantes y argumentos desconocidos', () => {
+    expect(analizarArgumentosRetiro(['--usuario', 'no-es-uuid', '--motivo', 'Foto con contenido ofensivo']).ok).toBe(false);
+    expect(analizarArgumentosRetiro(['--usuario', ID]).ok).toBe(false);
+    expect(analizarArgumentosRetiro(['--usuario', ID, '--motivo', 'corto']).ok).toBe(false);
+    expect(analizarArgumentosRetiro(['--usuario', ID, '--motivo']).ok).toBe(false);
+    expect(analizarArgumentosRetiro(['--usuario', ID, '--motivo', 'Foto con contenido ofensivo', '--todos']).ok).toBe(false);
   });
 });

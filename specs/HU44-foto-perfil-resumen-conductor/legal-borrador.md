@@ -197,3 +197,32 @@ La casilla **no viene marcada**. Guardamos la versión aceptada y la fecha y hor
 | **Q-L7** | Mientras el servicio está en curso, ¿cuánto dura visible la foto después de que el conductor la cambia o la quita? | Hasta ~2 minutos (vida de la URL ya entregada). Se puede decir «de inmediato» en los textos; es una simplificación aceptable. |
 
 *Fuente de lo que hace el producto: `requirements.md` RF-03, RF-05 a RF-09, RF-13, RF-14 y `design.md` §6.*
+
+---
+
+## 8. Foto obligatoria del conductor — parte C para HU45 (2026-11-04, auditoría de Melody)
+
+**Qué cambió en el producto (HU44, RF-15):** la foto sigue siendo **opcional para el cliente**; para el **conductor** ya no se puede quitar (solo cambiar) y, cuando se encienda `FOTO_CONDUCTOR_OBLIGATORIA`, **sin foto no podrá ponerse disponible ni recibir ofertas nuevas**.
+
+**⚠ Los textos ya aplicados en `legal/` (Política 2.1, Aviso 1.3) dicen «opcional … puedes cambiarla o quitarla cuando quieras» para TODOS.** Eso ya no es exacto para el conductor. Los archivos **no se han sincronizado** (`legal:sync` sin correr), así que nadie lo ha visto. **No correr `legal:sync` con esos textos tal cual (T-28):** o se corrigen con lo de abajo, o se publican junto con el paquete de HU45. No los toqué en esta HU por indicación de Sofía (la parte C va en HU45).
+
+**Texto propuesto (borrador, lo valida quien tenga la responsabilidad legal; Santiago):**
+
+*Política de tratamiento de datos (§2.1, fila de la foto):* «**Foto de perfil:** una foto tuya que subes con la cámara o desde tu galería. Es **opcional si eres cliente** y **obligatoria si eres conductor**: es un requisito de seguridad para prestar el servicio, porque el cliente debe poder identificarte al entregarte su vehículo. No es tu foto de verificación de identidad ni la usamos para reconocerte.»
+
+*Política (§6, finalidad):* «Que el cliente identifique al conductor asignado antes y durante la entrega de su vehículo.»
+
+*Política (§10, conservación):* «Mientras tengas la cuenta. La borramos cuando la cambias por otra o eliminas tu cuenta. Si eres cliente, puedes quitarla cuando quieras. Si eres conductor, puedes cambiarla por otra pero no dejar tu cuenta sin foto: sin foto no podrás ponerte disponible ni recibir servicios nuevos.»
+
+*Aviso de privacidad (§1.3):* «**Tu foto de perfil:** es **opcional si eres cliente** y **obligatoria si eres conductor** (requisito de seguridad del servicio). La subes tú y la puedes cambiar; el cliente puede además quitarla. No la usamos para reconocerte. La ve el cliente con un servicio activo asignado al conductor, el propio conductor y el administrador de la Plataforma.»
+
+*Términos del Conductor (nueva cláusula; hoy v1.0 → v1.1):* «**Foto de perfil.** Para prestar el servicio debes tener una foto de perfil tuya, reciente y donde se vea tu rostro, y mantenerla mientras seas conductor activo. Puedes cambiarla, no quitarla. Sin foto no podrás ponerte disponible ni recibir servicios nuevos. LavaCarTi puede retirar una foto inadecuada (de otra persona o con contenido ofensivo) y te pedirá subir otra.»
+
+**Consecuencias de publicarlo:** cambiar los Términos del Conductor sube su versión y **obliga a todos los conductores a aceptarlos de nuevo** (mecanismo HU32); `legal:sync` y un solo mensaje a Santiago (T-28) para el paquete completo.
+
+**Límites que el texto no debe prometer:** el servidor **no verifica** que la foto sea un rostro ni que sea del conductor (R-06, moderación fuera de alcance); solo se retira por soporte (`npm run soporte:foto-hu44`, RF-16) cuando alguien lo reporta.
+
+| # | Pregunta nueva | Mi recomendación |
+|---|---|---|
+| **Q-L8** | ¿Exigir la foto del conductor es **proporcional**? Es un dato personal (¿biométrico si se usara para reconocer?) que se vuelve obligatorio. | Defendible por seguridad del cliente y porque no se usa para reconocer; que Santiago lo confirme y lo justifique en los Términos. |
+| **Q-L9** | ¿Cuánto tiempo se da a los conductores existentes sin foto antes de encender la regla? | Avisar con antelación (checklist del README) y encender cuando el conteo de `sql/conductores-sin-foto.sql` sea aceptable. |

@@ -523,7 +523,7 @@ export default function PerfilScreen() {
         }
       >
         {/* HU44: foto de perfil (solo cliente y conductor) */}
-        {user.role === 'cliente' || esConductor ? <AvatarPerfil nombres={user.names} apellidos={user.lastNames} /> : null}
+        {user.role === 'cliente' || esConductor ? <AvatarPerfil nombres={user.names} apellidos={user.lastNames} permiteQuitar={!esConductor} /> : null}
 
         {/* DESPLEGABLE 1: INFORMACIÓN PERSONAL */}
         <View style={styles.desplegableContenedor}>

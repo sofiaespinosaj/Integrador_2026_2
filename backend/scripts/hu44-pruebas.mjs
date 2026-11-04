@@ -75,3 +75,26 @@ export function jpegDePrueba({ ancho = 400, alto = 400, orientacion = null, gps 
 export const pngFalso = () => Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(64, 1)]);
 
 export const DOS_MB = 2 * 1024 * 1024;
+
+// ---------------------------------------------------------------------------------------------- soporte: retirar una foto indebida
+// Argumentos de `npm run soporte:foto-hu44 -- --usuario <uuid> --motivo "<texto>" [--confirmo]`. Sin --confirmo solo MUESTRA qué haría.
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+export function analizarArgumentosRetiro(argv) {
+  let usuario = null;
+  let motivo = null;
+  let confirmo = false;
+  for (let i = 0; i < argv.length; i += 1) {
+    const a = argv[i];
+    if (a === '--confirmo') confirmo = true;
+    else if (a === '--usuario' || a === '--motivo') {
+      const valor = argv[i + 1];
+      if (typeof valor !== 'string' || valor.startsWith('--')) return { ok: false, error: `Falta el valor de ${a}` };
+      if (a === '--usuario') usuario = valor;
+      else motivo = valor;
+      i += 1;
+    } else return { ok: false, error: `Argumento no permitido: ${a}` };
+  }
+  if (usuario === null || !UUID.test(usuario)) return { ok: false, error: 'Falta --usuario con el id (uuid) de la cuenta' };
+  if (motivo === null || motivo.trim().length < 10) return { ok: false, error: 'Falta --motivo (mínimo 10 caracteres): queda en el registro del retiro' };
+  return { ok: true, usuario: usuario.toLowerCase(), motivo: motivo.trim().slice(0, 200), confirmo };
+}

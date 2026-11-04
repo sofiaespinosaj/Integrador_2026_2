@@ -20,3 +20,6 @@ export function jpegDePrueba(opciones?: {
 }): Buffer;
 export const pngFalso: () => Buffer;
 export const DOS_MB: number;
+export function analizarArgumentosRetiro(
+  argv: string[],
+): { ok: true; usuario: string; motivo: string; confirmo: boolean } | { ok: false; error: string };

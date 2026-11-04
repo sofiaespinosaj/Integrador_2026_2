@@ -436,8 +436,14 @@ try {
   const q2 = await quitar(A.token);
   prueba('quitar otra vez → 200 sin error (idempotente)', q2.status === 200 && q2.body?.tieneFoto === false);
   prueba('la foto del conductor B quedó intacta', (await objetosDe(B.id)).length === 1 && Boolean(await filaDe(B.id)));
+  // RF-15: el conductor NO puede quitar su foto (403) y no pasa nada con ella.
   const qB = await quitar(B.token);
-  prueba('el conductor también puede quitar la suya', qB.status === 200 && (await objetosDe(B.id)).length === 0 && !(await filaDe(B.id)));
+  prueba('el conductor NO puede quitar su foto → 403 CONDUCTOR_NO_PUEDE_QUITAR y la foto sigue', qB.status === 403 && qB.body?.code === 'CONDUCTOR_NO_PUEDE_QUITAR' && (await objetosDe(B.id)).length === 1 && Boolean(await filaDe(B.id)), `estado ${qB.status}`);
+  // Para comprobar RF-13.7 se simula el retiro por soporte (la misma operación que `npm run soporte:foto-hu44`): archivos y fila.
+  const { data: restos } = await admin.storage.from(BUCKET).list(B.id, { limit: 100 });
+  if ((restos ?? []).length > 0) await admin.storage.from(BUCKET).remove(restos.map((o) => `${B.id}/${o.name}`));
+  await admin.from('fotos_perfil').delete().eq('user_id', B.id);
+  prueba('retirada por soporte: la foto de B ya no existe', (await objetosDe(B.id)).length === 0 && !(await filaDe(B.id)));
   const sinFotoC = await verConductor(A.token, rastro.servicios[0]);
   prueba('tras quitar su foto, el cliente sigue viendo su nombre y la foto desaparece (RF-13.7)', sinFotoC.status === 200 && sinFotoC.body?.conductor?.fotoUrl === null && sinFotoC.body?.conductor?.nombreCompleto === B.nombreCompleto, `estado ${sinFotoC.status}`);
 } catch (e) {

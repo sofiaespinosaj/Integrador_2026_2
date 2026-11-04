@@ -222,3 +222,41 @@ describe('HU44 · QuitarMiFotoUseCase', () => {
     expect(m.almacen.rutasDe(USUARIO_B)).toEqual([RUTA_B]);
   });
 });
+
+// HU44 · RF-15 — Un conductor puede CAMBIAR su foto pero no quitarla; el servidor lo decide por el rol del token.
+describe('HU44 · QuitarMiFotoUseCase · el conductor no puede quitar su foto', () => {
+  const conductor = { userId: USUARIO_B, rol: 'conductor' };
+
+  it('conductor → 403 CONDUCTOR_NO_PUEDE_QUITAR; no consume cupo y su foto queda intacta', async () => {
+    const m = armar();
+    await conFoto(m);
+    expect(await codigoDe(m.quitar.execute(conductor))).toBe('CONDUCTOR_NO_PUEDE_QUITAR');
+    expect(m.limitador.consultas).toEqual([]);
+    expect(m.repo.filas.get(USUARIO_B)?.ruta).toBe(RUTA_B);
+    expect(m.almacen.objetos.has(RUTA_B)).toBe(true);
+  });
+
+  it('también sin foto: la operación no le corresponde al conductor', async () => {
+    const m = armar();
+    expect(await codigoDe(m.quitar.execute(conductor))).toBe('CONDUCTOR_NO_PUEDE_QUITAR');
+  });
+
+  it('el cliente sí puede quitar la suya', async () => {
+    const m = armar();
+    await conFoto(m);
+    await expect(m.quitar.execute(actor)).resolves.toMatchObject({ tieneFoto: false });
+  });
+
+  it('quien se hace pasar por conductor sin tener perfil de conductor recibe el 403 genérico', async () => {
+    const m = armar();
+    expect(await codigoDe(m.quitar.execute({ userId: 'sin-perfil', rol: 'conductor' }))).toBe('PROHIBIDO');
+  });
+
+  it('la eliminación de cuenta (BorrarFotoPerfil) sí borra la foto de un conductor', async () => {
+    const m = armar();
+    await conFoto(m);
+    await m.borrar.ejecutar(USUARIO_B);
+    expect(m.repo.filas.has(USUARIO_B)).toBe(false);
+    expect(m.almacen.rutasDe(USUARIO_B)).toEqual([]);
+  });
+});
