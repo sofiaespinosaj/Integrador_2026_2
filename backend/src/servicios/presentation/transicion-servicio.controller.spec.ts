@@ -241,4 +241,25 @@ describe('TransicionServicioController', () => {
       coordenadas: dto,
     });
   });
+
+  it('lanza HttpException(TOO_MANY_REQUESTS) tras 10 intentos en menos de un minuto (limitador anti-spam)', async () => {
+    finalizarServicioConforme.execute.mockResolvedValue({ finalizado: true });
+    const dto = { latitud: 5.068, longitud: -75.517 };
+
+    // Consumir los 10 intentos permitidos
+    for (let i = 0; i < 10; i++) {
+      await controller.confirmarEntrega(CONDUCTOR_USER, SERVICIO_ID, dto);
+    }
+
+    // El intento 11 debe ser bloqueado con 429
+    let errorLanzado: any;
+    try {
+      await controller.confirmarEntrega(CONDUCTOR_USER, SERVICIO_ID, dto);
+    } catch (err) {
+      errorLanzado = err;
+    }
+
+    expect(errorLanzado).toBeDefined();
+    expect(errorLanzado.getStatus?.()).toBe(429);
+  });
 });

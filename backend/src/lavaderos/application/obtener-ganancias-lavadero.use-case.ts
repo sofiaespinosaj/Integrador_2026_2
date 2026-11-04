@@ -60,6 +60,10 @@ export class ObtenerGananciasLavaderoUseCase {
 
     if (svcsFinalizados && svcsFinalizados.length > 0) {
       for (const s of svcsFinalizados) {
+        if (!s.conductor_id || !s.lavadero_id) {
+          this.logger.warn(`Servicio ${s.id} omitido en auto-sincronización de lavadero: conductor_id o lavadero_id ausente.`);
+          continue;
+        }
         const desglose = calcularLiquidacion(Number(s.precio) || 0);
         await this.admin.from('liquidaciones_servicio').upsert(
           {

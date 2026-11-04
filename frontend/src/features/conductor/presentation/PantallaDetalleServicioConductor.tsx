@@ -562,7 +562,6 @@ export function PantallaDetalleServicioConductor({
     precioTotal,
     porcentaje: porcentajeConductor,
     gananciaMonto,
-    esRealDb,
   } = obtenerLiquidacionServicio(servicio);
 
   const formatearDinero = (monto: number) =>

@@ -53,9 +53,14 @@ export class FinalizarServicioConformeUseCase {
       throw new NotFoundException('Servicio no encontrado');
     }
 
-    const userIdConductorAsignado = (servicio.conductores as unknown as { user_id?: string })?.user_id;
-    if (userIdConductorAsignado && userIdConductorAsignado !== conductorUserId) {
+    const rawCond = Array.isArray(servicio.conductores) ? servicio.conductores[0] : servicio.conductores;
+    const userIdConductorAsignado = (rawCond as { user_id?: string } | undefined)?.user_id;
+    if (!userIdConductorAsignado || userIdConductorAsignado !== conductorUserId) {
       throw new ConflictException('No tienes asignado este servicio para confirmar su entrega');
+    }
+
+    if (!servicio.conductor_id || !servicio.lavadero_id) {
+      throw new ConflictException('El servicio no tiene asignado conductor o lavadero para liquidar');
     }
 
     if (servicio.estado === 'servicio_finalizado') {
@@ -191,6 +196,10 @@ export class FinalizarServicioConformeUseCase {
 
     if (svcsFinalizados && svcsFinalizados.length > 0) {
       for (const s of svcsFinalizados) {
+        if (!s.conductor_id || !s.lavadero_id) {
+          this.logger.warn(`Servicio ${s.id} omitido en auto-sincronización de conductor: conductor_id o lavadero_id ausente.`);
+          continue;
+        }
         const desglose = calcularLiquidacion(Number(s.precio) || 0);
         await this.admin.from('liquidaciones_servicio').upsert(
           {

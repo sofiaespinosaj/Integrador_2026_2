@@ -68,6 +68,54 @@ describe('FinalizarServicioConformeUseCase (HU22)', () => {
     ).rejects.toThrow(ConflictException);
   });
 
+  it('lanza ConflictException (fail-closed) si el servicio no tiene conductor asignado', async () => {
+    vi.spyOn(mockSupabaseAdmin, 'from').mockReturnValue({
+      select: vi.fn().mockReturnThis(),
+      eq: vi.fn().mockReturnThis(),
+      maybeSingle: vi.fn().mockResolvedValue({
+        data: {
+          id: 'svc-1',
+          estado: 'en_camino_regreso',
+          conductores: null,
+        },
+        error: null,
+      }),
+    });
+
+    await expect(
+      useCase.execute({
+        servicioId: 'svc-1',
+        conductorUserId: 'usr-cond-1',
+        coordenadas: { latitud: 5.068, longitud: -75.517 },
+      }),
+    ).rejects.toThrow(ConflictException);
+  });
+
+  it('lanza ConflictException si el servicio no tiene conductor_id o lavadero_id para liquidar', async () => {
+    vi.spyOn(mockSupabaseAdmin, 'from').mockReturnValue({
+      select: vi.fn().mockReturnThis(),
+      eq: vi.fn().mockReturnThis(),
+      maybeSingle: vi.fn().mockResolvedValue({
+        data: {
+          id: 'svc-1',
+          estado: 'en_camino_regreso',
+          conductores: { user_id: 'usr-cond-1' },
+          conductor_id: null,
+          lavadero_id: 'lav-1',
+        },
+        error: null,
+      }),
+    });
+
+    await expect(
+      useCase.execute({
+        servicioId: 'svc-1',
+        conductorUserId: 'usr-cond-1',
+        coordenadas: { latitud: 5.068, longitud: -75.517 },
+      }),
+    ).rejects.toThrow(ConflictException);
+  });
+
   it('finaliza el servicio, ejecuta transiciones y liquida con porcentajes tentativos (35%, 40%, 25%)', async () => {
     const servicioMock = {
       id: 'svc-1',
@@ -84,7 +132,7 @@ describe('FinalizarServicioConformeUseCase (HU22)', () => {
       eq: vi.fn().mockResolvedValue({ error: null }),
     });
 
-    vi.spyOn(mockSupabaseAdmin, 'from').mockImplementation((table: string) => {
+    vi.spyOn(mockSupabaseAdmin, 'from').mockImplementation(((table: any) => {
       if (table === 'servicios') {
         return {
           select: vi.fn().mockReturnThis(),
@@ -99,7 +147,7 @@ describe('FinalizarServicioConformeUseCase (HU22)', () => {
         } as any;
       }
       return {} as any;
-    });
+    }) as any);
 
     const resultado = await useCase.execute({
       servicioId: 'svc-1',
@@ -153,4 +201,3 @@ describe('FinalizarServicioConformeUseCase (HU22)', () => {
     expect(resultado.liquidacion.montoConductor).toBe(8000);
   });
 });
-

@@ -72,6 +72,7 @@ describe('LavaderosController (HU20 & HU24)', () => {
   const mockEliminarTipoLavado = { execute: vi.fn() };
   const mockListarServiciosLavadero = { execute: vi.fn() };
   const mockObtenerMiLavadero = { execute: vi.fn() };
+  const mockObtenerGananciasLavadero = { execute: vi.fn() };
 
   const controller = new LavaderosController(
     mockListarLavaderos as any,
@@ -86,6 +87,7 @@ describe('LavaderosController (HU20 & HU24)', () => {
     mockEliminarTipoLavado as any,
     mockListarServiciosLavadero as any,
     mockObtenerMiLavadero as any,
+    mockObtenerGananciasLavadero as any,
   );
 
   const mockUser = { id: 'usr-lav-1', role: 'lavadero' } as unknown as AuthUser;

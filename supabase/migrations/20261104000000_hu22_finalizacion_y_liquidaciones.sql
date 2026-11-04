@@ -117,7 +117,9 @@ alter table public.servicios
 
 -- 4. Asegurar transición en la matriz
 insert into public.transiciones_estado (origen, destino, rol, requiere_motivo)
-values ('vehiculo_entregado', 'servicio_finalizado', 'conductor', false)
+values 
+  ('vehiculo_entregado', 'servicio_finalizado', 'conductor', false),
+  ('vehiculo_entregado', 'servicio_finalizado', 'sistema', false)
 on conflict do nothing;
 
 commit;

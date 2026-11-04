@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  HttpException,
   Body,
   Controller,
   ForbiddenException,
@@ -29,6 +30,7 @@ import { EvidenciaAdicionalDto } from './dto/evidencia-adicional.dto.js';
 import { FinalizarLavadoDto } from './dto/finalizar-lavado.dto.js';
 import { ConfirmarEntregaDto } from './dto/confirmar-entrega.dto.js';
 import { FinalizarServicioConformeUseCase } from '../application/finalizar-servicio-conforme.use-case.js';
+import { LimitadorSubidas } from '../../inspecciones/infrastructure/limitador-subidas.js';
 
 const idValido = new ParseUUIDPipe({ exceptionFactory: () => new BadRequestException('Identificador no válido') });
 
@@ -39,6 +41,8 @@ const idValido = new ParseUUIDPipe({ exceptionFactory: () => new BadRequestExcep
 @Controller('servicios')
 @Roles('conductor', 'admin')
 export class TransicionServicioController {
+  private readonly limitadorEntrega = new LimitadorSubidas(10, 60_000);
+
   constructor(
     private readonly cambiarEstado: CambiarEstadoServicioUseCase,
     private readonly registrarLlegada: RegistrarLlegadaLavaderoUseCase,
@@ -83,6 +87,18 @@ export class TransicionServicioController {
     @Param('id', idValido) id: string,
     @Body() dto: ConfirmarEntregaDto,
   ) {
+    const limite = this.limitadorEntrega.intentar(user.id);
+    if (!limite.permitido) {
+      throw new HttpException(
+        {
+          statusCode: HttpStatus.TOO_MANY_REQUESTS,
+          message: 'Demasiados intentos de confirmación de entrega. Intenta de nuevo en unos momentos.',
+          esperaSegundos: limite.esperaSegundos,
+        },
+        HttpStatus.TOO_MANY_REQUESTS,
+      );
+    }
+
     return this.finalizarServicioConformeUseCase.execute({
       servicioId: id,
       conductorUserId: user.id,

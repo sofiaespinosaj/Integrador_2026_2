@@ -42,6 +42,7 @@ describe('TransicionServicioController · evidencias del lavado para cliente (HU
       {} as any,
       {} as any,
       mockUseCase,
+      {} as any,
     );
 
     const user = { id: 'usr-cliente-1', role: 'cliente' } as unknown as AuthUser;
