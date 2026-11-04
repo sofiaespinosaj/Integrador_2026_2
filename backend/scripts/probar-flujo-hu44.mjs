@@ -1,5 +1,6 @@
-// HU44: prueba de punta a punta, por HTTP contra el backend, de la foto de perfil propia (GET / PUT / DELETE /perfil/foto) y de lo que
-// deja en Storage y en la base: archivo único por usuario, EXIF quitado, rechazos, aislamiento, ritmo, roles y limpieza.
+// HU44: prueba de punta a punta, por HTTP contra el backend, de la foto de perfil propia (GET / PUT / DELETE /perfil/foto), de lo que
+// deja en Storage y en la base (archivo único por usuario, EXIF quitado, rechazos, aislamiento, ritmo, roles, limpieza) y del conductor
+// asignado visible para el cliente (GET /servicios/:id/conductor: pertenencia, estados, cambio de conductor, 404 genérico).
 //
 // Uso (desde backend/, con un backend de PRUEBA arriba que ya tenga el build de HU44; de preferencia en el puerto 3100):
 //   HU44_API_URL=http://localhost:3100 npm run test:hu44 -- --confirmo
@@ -73,7 +74,7 @@ const ver = (token) => pedir('GET', '/perfil/foto', { token });
 const quitar = (token) => pedir('DELETE', '/perfil/foto', { token });
 
 // ------------------------------------------------------------------------------------- cuentas de prueba
-const rastro = { cuentas: [], clientes: [], conductores: [] };
+const rastro = { cuentas: [], clientes: [], conductores: [], vehiculos: [], servicios: [] };
 const creadas = new Set();
 let n = 0;
 
@@ -114,6 +115,7 @@ async function crearCuenta(rol, { perfil = true } = {}) {
   if (perfil && rol === 'cliente') {
     const id = await ins('clientes', { user_id: cuenta.id, correo: email, telefono: `3${String(100_000_000 + n)}`, ...base });
     rastro.clientes.push(id);
+    cuenta.clienteId = id;
   }
   if (perfil && rol === 'conductor') {
     const id = await ins('conductores', {
@@ -125,6 +127,8 @@ async function crearCuenta(rol, { perfil = true } = {}) {
       ...base,
     });
     rastro.conductores.push(id);
+    cuenta.conductorId = id;
+    cuenta.nombreCompleto = `${base.nombre} ${base.apellido}`;
   }
   if (rol === 'cliente' || rol === 'conductor') {
     for (const tipo of ['terminos', 'privacidad']) {
@@ -152,8 +156,70 @@ async function descargar(url) {
   return { status: res.status, bytes: res.status === 200 ? Buffer.from(await res.arrayBuffer()) : null, tipo: res.headers.get('content-type') };
 }
 
+// ---------------------------------------------------------------------------------------------- servicios de prueba
+let tipoLavadoId = null;
+let vehiculoDe = null;
+const aleatorio = (n) => Math.floor(Math.random() * n);
+async function sembrarServicio(cliente, { estado = 'solicitado', conductor = null } = {}) {
+  if (!tipoLavadoId) {
+    const { data: tipo } = await admin.from('tipos_lavado').select('id').eq('activo', true).limit(1).single();
+    tipoLavadoId = tipo.id;
+  }
+  if (!vehiculoDe) {
+    const letra = () => String.fromCharCode(65 + aleatorio(26));
+    const idV = await ins('vehiculos', {
+      cliente_id: cliente.clienteId,
+      placa: `H${letra()}${letra()}${String(100 + aleatorio(899))}`,
+      marca: 'RENAULT',
+      linea: 'LOGAN',
+      color: 'BLANCO',
+      numero_motor: `MOT${aleatorio(1_000_000)}`,
+      chasis: `CHA${aleatorio(1_000_000)}`,
+      licencia_transito: `LT${aleatorio(1_000_000)}`,
+      propietario_nombres: 'PROPIETARIO HU44',
+      cedula_propietario: String(9_200_000_000 + aleatorio(99_999_999)).slice(0, 12),
+    });
+    rastro.vehiculos.push(idV);
+    vehiculoDe = idV;
+  }
+  const id = await ins('servicios', {
+    cliente_id: cliente.clienteId,
+    vehiculo_id: vehiculoDe,
+    tipo_lavado_id: tipoLavadoId,
+    fecha_hora_recogida: '2030-01-01T15:00:00Z',
+    direccion_recogida: `Calle HU44 ${CORRIDA} # 1-23 (prueba)`,
+    latitud_recogida: 5.0703,
+    longitud_recogida: -75.5138,
+    direccion_entrega: `Calle HU44 ${CORRIDA} # 1-23 (prueba)`,
+    latitud_entrega: 5.0703,
+    longitud_entrega: -75.5138,
+    indicaciones_acceso: 'Portería torre 2 (HU44)',
+  });
+  rastro.servicios.push(id);
+  if (estado !== 'solicitado' || conductor) await cambiarServicio(id, { estado, conductor, cliente });
+  return id;
+}
+async function cambiarServicio(id, { estado, conductor = null, cliente = null }) {
+  const cambios = { estado };
+  if (conductor) cambios.conductor_id = conductor.conductorId;
+  if (estado === 'cancelado') {
+    cambios.cancelado_at = new Date().toISOString();
+    if (cliente) cambios.cancelado_por = cliente.id;
+  }
+  const { error } = await admin.from('servicios').update(cambios).eq('id', id);
+  if (error) throw new Error(`No se pudo llevar el servicio a «${estado}»: ${error.code} ${error.message}`);
+}
+const verConductor = (token, servicioId) => pedir('GET', `/servicios/${servicioId}/conductor`, { token });
+
 // ---------------------------------------------------------------------------------------------- limpieza
 async function limpiar() {
+  // Primero lo que cuelga de los servicios de ESTA corrida (ids que creó el script).
+  if (rastro.servicios.length) {
+    await admin.from('pagos').delete().in('servicio_id', rastro.servicios);
+    await admin.from('ubicaciones_conductor').delete().in('servicio_id', rastro.servicios);
+    await admin.from('servicios').delete().in('id', rastro.servicios);
+  }
+  if (rastro.vehiculos.length) await admin.from('vehiculos').delete().in('id', rastro.vehiculos);
   for (const c of rastro.cuentas) {
     await guardia(c.id); // lanza ErrorSeguridad si algo no cuadra: se aborta sin borrar más
     const nombres = await objetosDe(c.id).catch(() => []);
@@ -194,7 +260,9 @@ async function verificarLimpieza() {
   }
   const { count: cl } = await admin.from('clientes').select('id', { count: 'exact', head: true }).in('id', rastro.clientes.length ? rastro.clientes : ['00000000-0000-0000-0000-000000000000']);
   const { count: co } = await admin.from('conductores').select('id', { count: 'exact', head: true }).in('id', rastro.conductores.length ? rastro.conductores : ['00000000-0000-0000-0000-000000000000']);
-  prueba('limpieza en 0: sin archivos, sin filas de fotos_perfil, sin cuentas ni perfiles de la corrida', objetos + filas + cuentas + (cl ?? 0) + (co ?? 0) === 0, `archivos ${objetos}, filas ${filas}, cuentas ${cuentas}, clientes ${cl ?? 0}, conductores ${co ?? 0}`);
+  const { count: sv } = await admin.from('servicios').select('id', { count: 'exact', head: true }).in('id', rastro.servicios.length ? rastro.servicios : ['00000000-0000-0000-0000-000000000000']);
+  const { count: ve } = await admin.from('vehiculos').select('id', { count: 'exact', head: true }).in('id', rastro.vehiculos.length ? rastro.vehiculos : ['00000000-0000-0000-0000-000000000000']);
+  prueba('limpieza en 0: sin archivos, sin filas de fotos_perfil, sin cuentas, perfiles, servicios ni vehículos de la corrida', objetos + filas + cuentas + (cl ?? 0) + (co ?? 0) + (sv ?? 0) + (ve ?? 0) === 0, `archivos ${objetos}, filas ${filas}, cuentas ${cuentas}, clientes ${cl ?? 0}, conductores ${co ?? 0}, servicios ${sv ?? 0}, vehículos ${ve ?? 0}`);
 }
 for (const senal of ['SIGINT', 'SIGTERM']) {
   process.on(senal, async () => {
@@ -221,6 +289,8 @@ try {
   const L = await crearCuenta('lavadero', { perfil: false });
   const S = await crearCuenta('cliente', { perfil: false }); // rol cliente pero sin fila de perfil
   const R = await crearCuenta(null, { perfil: false }); // sin rol
+  const E = await crearCuenta('conductor'); // segundo conductor, SIN foto (cambio de conductor)
+  const K = await crearCuenta('cliente'); // otro cliente con perfil (no es dueño del servicio)
 
   titulo('S1 · Sin foto');
   for (const [etiqueta, cuenta] of [['cliente', A], ['conductor', B]]) {
@@ -305,6 +375,42 @@ try {
   prueba('5 subir + 5 quitar agotan el cupo: la 11.ª operación → 429', dOnce.status === 429, `estado ${dOnce.status}`);
   prueba('el ritmo de un usuario no afecta al de otro (A sigue pudiendo ver)', (await ver(A.token)).status === 200);
 
+  titulo('S9 · El cliente ve a SU conductor asignado (E2)');
+  const servicio = await sembrarServicio(A, { estado: 'en_camino_lavadero', conductor: B });
+  const vc = await verConductor(A.token, servicio);
+  prueba('el cliente dueño recibe el nombre completo de su conductor', vc.status === 200 && vc.body?.conductor?.nombreCompleto === B.nombreCompleto, `estado ${vc.status}`);
+  const fotoC = vc.body?.conductor?.fotoUrl ? await descargar(vc.body.conductor.fotoUrl) : { status: 0 };
+  prueba('y la foto del conductor: URL firmada que entrega un image/jpeg', fotoC.status === 200 && /image\/jpeg/.test(fotoC.tipo ?? ''), `estado ${fotoC.status}`);
+  prueba('la respuesta solo trae nombre, apellido, nombreCompleto y fotoUrl (sin ids, teléfono ni verificación) y resumenRegulatorio es null mientras E3 no llegue', Object.keys(vc.body?.conductor ?? {}).sort().join(',') === 'apellido,fotoUrl,nombre,nombreCompleto' && vc.body?.resumenRegulatorio === null);
+  const inexistente = await verConductor(A.token, randomUUID());
+  const ajeno = await verConductor(K.token, servicio);
+  prueba('otro cliente → 404 NO_ENCONTRADO, idéntico al de un servicio que no existe', ajeno.status === 404 && ajeno.body?.code === 'NO_ENCONTRADO' && JSON.stringify(ajeno.body) === JSON.stringify(inexistente.body), `estado ${ajeno.status}`);
+  const comoConductor = await verConductor(B.token, servicio);
+  const comoLavadero = await verConductor(L.token, servicio);
+  const sinTokenC = await pedir('GET', `/servicios/${servicio}/conductor`);
+  prueba('el propio conductor, un lavadero y quien no tiene sesión no pueden usar esta ruta (403 / 403 / 401)', comoConductor.status === 403 && comoLavadero.status === 403 && sinTokenC.status === 401, `${comoConductor.status}/${comoLavadero.status}/${sinTokenC.status}`);
+  const sinPerfilC = await verConductor(S.token, servicio);
+  prueba('un cliente sin fila de perfil → 403', sinPerfilC.status === 403, `estado ${sinPerfilC.status}`);
+  const malId = await verConductor(A.token, 'no-es-un-uuid');
+  prueba('un id que no es UUID → 400', malId.status === 400, `estado ${malId.status}`);
+
+  const servicioEntregado = await sembrarServicio(A, { estado: 'vehiculo_entregado', conductor: B });
+  const trasEntrega = await verConductor(A.token, servicioEntregado);
+  prueba('tras la entrega (fuera de los estados con conductor visible) → 404: no hay foto', trasEntrega.status === 404 && trasEntrega.body?.code === 'NO_ENCONTRADO', `estado ${trasEntrega.status}`);
+  const servicioCancelado = await sembrarServicio(A, { estado: 'cancelado', conductor: B });
+  const trasCancelar = await verConductor(A.token, servicioCancelado);
+  prueba('un servicio cancelado → 404', trasCancelar.status === 404, `estado ${trasCancelar.status}`);
+  const sinConductor = await sembrarServicio(A);
+  const vSin = await verConductor(A.token, sinConductor);
+  prueba('un servicio sin conductor (solicitado) → 404', vSin.status === 404, `estado ${vSin.status}`);
+
+  await cambiarServicio(servicio, { estado: 'en_camino_recogida', conductor: E });
+  const trasCambio = await verConductor(A.token, servicio);
+  prueba('cambio de conductor: aparece el NUEVO (sin foto) y jamás la foto del anterior', trasCambio.status === 200 && trasCambio.body?.conductor?.nombreCompleto === E.nombreCompleto && trasCambio.body?.conductor?.fotoUrl === null, `estado ${trasCambio.status}`);
+  await cambiarServicio(servicio, { estado: 'en_lavadero', conductor: B });
+  const deVuelta = await verConductor(A.token, servicio);
+  prueba('de vuelta con el conductor que tiene foto: la foto reaparece', deVuelta.status === 200 && typeof deVuelta.body?.conductor?.fotoUrl === 'string', `estado ${deVuelta.status}`);
+
   titulo('S8 · Quitar foto');
   const urlAntes = (await ver(A.token)).body?.url;
   const q = await quitar(A.token);
@@ -319,6 +425,8 @@ try {
   prueba('la foto del conductor B quedó intacta', (await objetosDe(B.id)).length === 1 && Boolean(await filaDe(B.id)));
   const qB = await quitar(B.token);
   prueba('el conductor también puede quitar la suya', qB.status === 200 && (await objetosDe(B.id)).length === 0 && !(await filaDe(B.id)));
+  const sinFotoC = await verConductor(A.token, rastro.servicios[0]);
+  prueba('tras quitar su foto, el cliente sigue viendo su nombre y la foto desaparece (RF-13.7)', sinFotoC.status === 200 && sinFotoC.body?.conductor?.fotoUrl === null && sinFotoC.body?.conductor?.nombreCompleto === B.nombreCompleto, `estado ${sinFotoC.status}`);
 } catch (e) {
   fallo = e;
   console.error(`\n✘ La corrida se interrumpió: ${e instanceof ErrorSeguridad ? e.message : e.message ?? e}`);

@@ -74,9 +74,9 @@ Cada tarea y cada entrega se compara contra esta tabla: ninguna medición puede 
 | **T-15** ✅ | **Caso de uso `ObtenerConductorAsignado`** + puerto `LecturaServicioConductor`: cliente → servicio propio → conductor actual → foto firmada 120 s. Pruebas: servicio ajeno/inexistente/sin conductor/estado no permitido → mismo 404; conductor sin foto; conductor cambiado entre dos llamadas (devuelve el nuevo); conductor anonimizado («Cuenta eliminada», sin foto; **la señal de cuenta eliminada se prueba por separado: nombre «Cuenta eliminada» con `rostro_verificado=true`, y `rostro_verificado=false` con nombre normal**); el id del conductor nunca es parámetro. | `application/obtener-conductor-asignado.use-case.ts`, puertos + specs | vitest en verde | RF-05, RF-07, B9–B11, B17 |
 | **T-16** ✅ | **Infraestructura de lectura** (`SupabaseLecturaServicioConductor`) y controlador `GET /servicios/:id/conductor` (sin resumen aún: `resumenRegulatorio: null`). Contrato: ningún otro controlador importa `AlmacenFotosPerfil`. | `infrastructure/*`, `presentation/*` | tsc + vitest + `oxlint` | RF-07 |
 | ~~**T-17**~~ ✅ | **Eliminada (Q-05):** no hay endpoint de administrador para la foto. El número no se reutiliza. | — | — | — |
-| **T-18** ☐ | **Build y reinicio** (como T-08). | — | Backend arriba | — |
-| **T-19** ☐ | **Frontend (revisado el 2026-11-03)**: `obtenerConductorAsignado` en `fotoPerfilApi`, `useConductorAsignado` (recarga al cambiar estado o conductor y una vez si la imagen falla), `AvatarConductor`, `ModalConductor` (cierra por fuera, botón «Cerrar», Atrás, foco). **Integración en `MapaSeguimientoCliente.tsx`:** la mini-tarjeta reemplaza el ícono por la foto y foto o nombre abren el modal; el marcador del mapa muestra la foto vía `conductorFotoUrl` en el payload. **No** se agrega tarjeta nueva en `servicios/[id]/index.tsx` (D-10 revisada). Estados: carga sin parpadeo, sin foto → ícono actual, 404 → sin foto, error → nombre sin foto. Pruebas de lógica + contrato de fuente. | `features/perfil-foto/*`, `features/servicios/presentation/MapaSeguimientoCliente.tsx` | tsc, lint sin errores nuevos, vitest, export Android | RF-05, RF-06 |
-| **T-20** ☐ | **Pruebas de integración (las corre Sofía)**: ampliar `probar-flujo-hu44.mjs`: cliente A ve a su conductor; cliente B recibe 404; conductor ajeno no obtiene nada; tras reasignar sale el nuevo; cuenta desechable de conductor sin foto. | `backend/scripts/probar-flujo-hu44.mjs` | Sofía lo corre y pega el resultado | RF-05, RF-07 |
+| **T-18** ✅ (build hecho; reinicia Sofía) | **Build y reinicio** (como T-08). | — | Backend arriba | — |
+| **T-19** ✅ | **Frontend (revisado el 2026-11-03)**: `obtenerConductorAsignado` en `fotoPerfilApi`, `useConductorAsignado` (recarga al cambiar estado o conductor y una vez si la imagen falla), `AvatarConductor`, `ModalConductor` (cierra por fuera, botón «Cerrar», Atrás, foco). **Integración en `MapaSeguimientoCliente.tsx`:** la mini-tarjeta reemplaza el ícono por la foto y foto o nombre abren el modal; el marcador del mapa muestra la foto vía `conductorFotoUrl` en el payload. **No** se agrega tarjeta nueva en `servicios/[id]/index.tsx` (D-10 revisada). Estados: carga sin parpadeo, sin foto → ícono actual, 404 → sin foto, error → nombre sin foto. Pruebas de lógica + contrato de fuente. | `features/perfil-foto/*`, `features/servicios/presentation/MapaSeguimientoCliente.tsx` | tsc, lint sin errores nuevos, vitest, export Android | RF-05, RF-06 |
+| **T-20** ✅ (escrito; lo corre Sofía) | **Pruebas de integración (las corre Sofía)**: ampliar `probar-flujo-hu44.mjs`: cliente A ve a su conductor; cliente B recibe 404; conductor ajeno no obtiene nada; tras reasignar sale el nuevo; cuenta desechable de conductor sin foto. | `backend/scripts/probar-flujo-hu44.mjs` | Sofía lo corre y pega el resultado | RF-05, RF-07 |
 | **T-21** 👤☐ | **Pruebas manuales E2** (sección «Dispositivo real»). | — | Sofía marca cada punto | RF-05, RF-06 |
 
 **Fin de E2:** push y aviso «E2 lista». 🚧 **Punto de control 2.**
@@ -155,5 +155,17 @@ Cuentas desechables creadas y limpiadas por Sofía. **iPhone:** **por verificar 
 | Backend `oxlint src/ test/` | 0 / 0 | 0 / 0 | = |
 | Frontend `tsc --noEmit` | 0 errores | 0 errores | = |
 | Frontend `vitest run` | 164 archivos · 2500 pruebas | 169 archivos · **2590** pruebas (+90 de `perfil-foto`) | ✅ |
+| Frontend `expo lint` | exit 0, sin avisos | exit 0, sin avisos | = |
+| Frontend `expo export --platform android` | exit 0 | exit 0 | = |
+
+## Mediciones de la Entrega 2 frente a la línea base
+
+| Medición | Línea base | Después de E2 | |
+|---|---|---|---|
+| Backend `tsc --noEmit` | 0 errores | 0 errores | = |
+| Backend `vitest run` | 253 archivos · 5180 pruebas | 265 archivos · **5386** pruebas (+206 de HU44) | ✅ |
+| Backend `oxlint src/ test/` | 0 / 0 | 0 / 0 | = |
+| Frontend `tsc --noEmit` | 0 errores | 0 errores | = |
+| Frontend `vitest run` | 164 archivos · 2500 pruebas | 170 archivos · **2618** pruebas (+118 de HU44) | ✅ |
 | Frontend `expo lint` | exit 0, sin avisos | exit 0, sin avisos | = |
 | Frontend `expo export --platform android` | exit 0 | exit 0 | = |
