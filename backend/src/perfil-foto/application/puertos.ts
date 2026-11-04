@@ -1,4 +1,5 @@
-import type { ResultadoLecturaServicio } from '../domain/conductor-asignado.js';
+import type { ConductorLeido, ResultadoLecturaServicio } from '../domain/conductor-asignado.js';
+import type { ResumenRegulatorio } from '../domain/resumen-regulatorio.js';
 import type { RolConFoto } from '../domain/reglas-foto-perfil.js';
 
 // HU44 · T-04 — Puertos del módulo perfil-foto. Las implementaciones (Supabase) viven en infrastructure.
@@ -43,4 +44,15 @@ export abstract class LimitadorCambios {
 // implementación: el servicio debe ser del cliente de ese usuario. El id del conductor nunca viene de la petición.
 export abstract class LecturaServicioConductor {
   abstract buscar(servicioId: string, userId: string): Promise<ResultadoLecturaServicio>;
+}
+
+// HU44 · T-22 · RF-09 — ÚNICO punto de donde sale el contenido del resumen de verificación del conductor. Hoy lo implementa
+// `ResumenRegulatorioSimulado` (rotulado SIMULADO); HU27, HU34 y HU35 lo reemplazan por datos reales cambiando un `provide` del módulo.
+export abstract class ResumenRegulatorioConductor {
+  abstract obtener(conductor: ConductorLeido): Promise<ResumenRegulatorio>;
+}
+
+// HU44 · T-22b · D-13 — Interruptor del resumen (variable RESUMEN_REGULATORIO_ACTIVO, apagado por defecto).
+export abstract class ConfiguracionResumen {
+  abstract activo(): boolean;
 }

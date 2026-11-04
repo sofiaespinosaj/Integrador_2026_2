@@ -5,9 +5,19 @@ import { CambiarMiFotoUseCase } from './application/cambiar-mi-foto.use-case.js'
 import { ObtenerConductorAsignadoUseCase } from './application/obtener-conductor-asignado.use-case.js';
 import { CerrojoPorUsuario } from './application/cerrojo-por-usuario.js';
 import { ObtenerMiFotoUseCase } from './application/obtener-mi-foto.use-case.js';
-import { AlmacenFotosPerfil, LecturaServicioConductor, LimitadorCambios, PerfilDeUsuario, RepositorioFotosPerfil } from './application/puertos.js';
+import {
+  AlmacenFotosPerfil,
+  ConfiguracionResumen,
+  LecturaServicioConductor,
+  LimitadorCambios,
+  PerfilDeUsuario,
+  RepositorioFotosPerfil,
+  ResumenRegulatorioConductor,
+} from './application/puertos.js';
 import { QuitarMiFotoUseCase } from './application/quitar-mi-foto.use-case.js';
+import { ConfiguracionResumenEntorno } from './infrastructure/configuracion-resumen-entorno.js';
 import { LimitadorCambiosEnMemoria } from './infrastructure/limitador-cambios-en-memoria.js';
+import { ResumenRegulatorioSimulado } from './infrastructure/resumen-regulatorio.SIMULADO.js';
 import { SupabaseAlmacenFotosPerfil } from './infrastructure/supabase-almacen-fotos-perfil.js';
 import { SupabaseLecturaServicioConductor } from './infrastructure/supabase-lectura-servicio-conductor.js';
 import { SupabasePerfilDeUsuario } from './infrastructure/supabase-perfil-de-usuario.js';
@@ -26,6 +36,10 @@ import { FotoPerfilController } from './presentation/foto-perfil.controller.js';
     { provide: RepositorioFotosPerfil, useClass: SupabaseRepositorioFotosPerfil },
     { provide: PerfilDeUsuario, useClass: SupabasePerfilDeUsuario },
     { provide: LecturaServicioConductor, useClass: SupabaseLecturaServicioConductor },
+    // Resumen de verificación del conductor (HU44, RF-09): HOY SIMULADO. HU27/HU34/HU35 lo reemplazan cambiando SOLO esta línea por su
+    // implementación real de ResumenRegulatorioConductor. El interruptor RESUMEN_REGULATORIO_ACTIVO (apagado por defecto) decide si se calcula.
+    { provide: ResumenRegulatorioConductor, useClass: ResumenRegulatorioSimulado },
+    { provide: ConfiguracionResumen, useClass: ConfiguracionResumenEntorno },
     // Cupo de cambios por usuario, en memoria (ver limitador-cambios-en-memoria.ts: se reinicia con el contenedor).
     { provide: LimitadorCambios, useFactory: () => new LimitadorCambiosEnMemoria() },
     // Una operación de foto a la vez por usuario (subir y quitar comparten el cerrojo).

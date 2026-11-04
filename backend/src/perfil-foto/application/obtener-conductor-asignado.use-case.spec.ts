@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ESTADOS_CON_CONDUCTOR_VISIBLE, type ConductorLeido } from '../domain/conductor-asignado.js';
-import { AlmacenEnMemoria, LecturaEnMemoria, RepositorioEnMemoria, USUARIO_A, USUARIO_B } from '../testing/dobles.js';
+import { AlmacenEnMemoria, InterruptorFijo, LecturaEnMemoria, RepositorioEnMemoria, ResumenDePrueba, USUARIO_A, USUARIO_B } from '../testing/dobles.js';
 import { ObtenerConductorAsignadoUseCase } from './obtener-conductor-asignado.use-case.js';
 
 const SERVICIO = '11111111-1111-4111-8111-111111111111';
@@ -10,6 +10,7 @@ const RUTA = `${CONDUCTOR_USER}/22222222-2222-4222-8222-222222222222.jpg`;
 const cliente = { userId: USUARIO_A, rol: 'cliente' };
 
 const conductor = (extra: Partial<ConductorLeido> = {}): ConductorLeido => ({
+  conductorId: '77777777-7777-4777-8777-777777777777',
   userId: CONDUCTOR_USER,
   nombre: 'JUAN SEBASTIAN',
   apellido: 'MOLINA ESCOBAR',
@@ -23,7 +24,9 @@ function armar(estado = 'en_camino_lavadero', c: ConductorLeido = conductor()) {
   lectura.resultado = { tipo: 'ok', estado, conductor: c };
   const repo = new RepositorioEnMemoria();
   const almacen = new AlmacenEnMemoria();
-  return { lectura, repo, almacen, caso: new ObtenerConductorAsignadoUseCase(lectura, repo, almacen) };
+  const resumen = new ResumenDePrueba();
+  const interruptor = new InterruptorFijo(false);
+  return { lectura, repo, almacen, resumen, interruptor, caso: new ObtenerConductorAsignadoUseCase(lectura, repo, almacen, resumen, interruptor) };
 }
 const codigoDe = async (p: Promise<unknown>) => {
   try {

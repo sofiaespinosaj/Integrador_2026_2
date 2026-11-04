@@ -47,6 +47,7 @@ export class SupabaseLecturaServicioConductor extends LecturaServicioConductor {
       tipo: 'ok',
       estado: s.estado,
       conductor: {
+        conductorId: s.conductor_id,
         userId: typeof c.user_id === 'string' ? c.user_id : null,
         nombre: typeof c.nombre === 'string' ? c.nombre : null,
         apellido: typeof c.apellido === 'string' ? c.apellido : null,

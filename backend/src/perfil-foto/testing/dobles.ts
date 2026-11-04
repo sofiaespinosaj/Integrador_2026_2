@@ -1,12 +1,15 @@
-import type { ResultadoLecturaServicio } from '../domain/conductor-asignado.js';
+import type { ConductorLeido, ResultadoLecturaServicio } from '../domain/conductor-asignado.js';
+import type { ResumenRegulatorio } from '../domain/resumen-regulatorio.js';
 import { ErrorFotoPerfil } from '../domain/errores-foto-perfil.js';
 import type { RolConFoto } from '../domain/reglas-foto-perfil.js';
 import {
   AlmacenFotosPerfil,
+  ConfiguracionResumen,
   LecturaServicioConductor,
   LimitadorCambios,
   PerfilDeUsuario,
   RepositorioFotosPerfil,
+  ResumenRegulatorioConductor,
   type FilaFotoPerfil,
   type ResultadoLimiteCambios,
 } from '../application/puertos.js';
@@ -95,5 +98,25 @@ export class LecturaEnMemoria extends LecturaServicioConductor {
   async buscar(servicioId: string, userId: string): Promise<ResultadoLecturaServicio> {
     this.consultas.push([servicioId, userId]);
     return this.resultado;
+  }
+}
+
+// Interruptor y resumen de PRUEBA: el texto es el de la prueba, no el de la implementación simulada.
+export class InterruptorFijo extends ConfiguracionResumen {
+  constructor(public encendido = false) {
+    super();
+  }
+  activo(): boolean {
+    return this.encendido;
+  }
+}
+
+export class ResumenDePrueba extends ResumenRegulatorioConductor {
+  llamadas: ConductorLeido[] = [];
+  falla = false;
+  async obtener(conductor: ConductorLeido): Promise<ResumenRegulatorio> {
+    this.llamadas.push(conductor);
+    if (this.falla) throw new Error('fuente caída');
+    return { items: [{ fuente: 'runt', etiqueta: 'prueba', valor: 'x' }], pie: 'pie de prueba', verificadoAl: null, simulado: true };
   }
 }

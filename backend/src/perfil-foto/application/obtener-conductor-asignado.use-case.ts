@@ -2,14 +2,15 @@ import { Injectable, Logger } from '@nestjs/common';
 import { ESTADOS_CON_CONDUCTOR_VISIBLE, nombreCompletoDe, type ConductorAsignadoVista } from '../domain/conductor-asignado.js';
 import { ErrorFotoPerfil } from '../domain/errores-foto-perfil.js';
 import { REGLAS_FOTO_PERFIL, usuarioDeRuta, type ActorFotoPerfil } from '../domain/reglas-foto-perfil.js';
-import { AlmacenFotosPerfil, LecturaServicioConductor, RepositorioFotosPerfil } from './puertos.js';
+import { debeMostrarResumen, type ResumenRegulatorio } from '../domain/resumen-regulatorio.js';
+import { AlmacenFotosPerfil, ConfiguracionResumen, LecturaServicioConductor, RepositorioFotosPerfil, ResumenRegulatorioConductor } from './puertos.js';
 
 // HU44 · T-15 · RF-05, RF-07 — El cliente ve la foto y el nombre completo de SU conductor asignado.
 //  · solo el rol `cliente`, y solo de un servicio SUYO (lo comprueba la lectura); el id del conductor lo deduce el servidor del servicio;
 //  · servicio inexistente, ajeno, sin conductor o fuera de los estados con conductor visible → el MISMO 404 (no revela si existe);
 //  · la foto es opcional: sin foto, o si falla Storage o la base, el nombre se entrega igual con `fotoUrl: null` (nunca un 503 por la foto);
 //  · URL firmada de 120 s; el servidor siempre lee el conductor ACTUAL del servicio (un cambio de conductor nunca muestra la foto del anterior);
-//  · conductor anonimizado (HU33): su nombre es «Cuenta eliminada» y su foto ya no existe.
+//  · conductor anonimizado (HU33): su nombre es «Cuenta eliminada», su foto ya no existe y no se le calcula resumen.
 @Injectable()
 export class ObtenerConductorAsignadoUseCase {
   private readonly logger = new Logger(ObtenerConductorAsignadoUseCase.name);
@@ -18,6 +19,8 @@ export class ObtenerConductorAsignadoUseCase {
     private readonly lectura: LecturaServicioConductor,
     private readonly repositorio: RepositorioFotosPerfil,
     private readonly almacen: AlmacenFotosPerfil,
+    private readonly resumen: ResumenRegulatorioConductor,
+    private readonly interruptor: ConfiguracionResumen,
   ) {}
 
   async execute(actor: ActorFotoPerfil, servicioId: string): Promise<ConductorAsignadoVista> {
@@ -35,8 +38,20 @@ export class ObtenerConductorAsignadoUseCase {
         nombreCompleto: nombreCompletoDe(conductor.nombre, conductor.apellido),
         fotoUrl: await this.fotoDe(conductor.userId),
       },
-      resumenRegulatorio: null,
+      resumenRegulatorio: await this.resumenDe(conductor),
     };
+  }
+
+  // El resumen sale solo con el interruptor encendido (D-13), conductor `verificado` y cuenta no eliminada. Es accesorio: si falla, se entrega
+  // sin resumen (nunca un error por esto).
+  private async resumenDe(conductor: Parameters<typeof debeMostrarResumen>[1]): Promise<ResumenRegulatorio | null> {
+    if (!debeMostrarResumen(this.interruptor.activo(), conductor)) return null;
+    try {
+      return await this.resumen.obtener(conductor);
+    } catch {
+      this.logger.warn('No se pudo obtener el resumen de verificación del conductor; se entrega sin resumen');
+      return null;
+    }
   }
 
   private async fotoDe(userId: string | null): Promise<string | null> {

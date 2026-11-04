@@ -55,7 +55,7 @@ describe('SupabaseLecturaServicioConductor', () => {
     expect(await m.lectura.buscar(SERVICIO, USUARIO)).toEqual({
       tipo: 'ok',
       estado: 'en_camino_lavadero',
-      conductor: { userId: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc', nombre: 'JUAN', apellido: 'MOLINA', estadoVerificacion: 'verificado', rostroVerificado: true },
+      conductor: { conductorId: CONDUCTOR_ID, userId: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc', nombre: 'JUAN', apellido: 'MOLINA', estadoVerificacion: 'verificado', rostroVerificado: true },
     });
     expect(m.llamadas.clientes.eq).toEqual([['user_id', USUARIO]]);
     // La pertenencia: el servicio se filtra por su id Y por el cliente del token.
@@ -101,7 +101,7 @@ describe('SupabaseLecturaServicioConductor', () => {
   it('campos con tipos raros se normalizan (nulos, rostro_verificado distinto de true = false)', async () => {
     const m = montar({ ...COMPLETO, conductores: { data: { user_id: 5, nombre: null, apellido: 7, estado_verificacion: null, rostro_verificado: 'sí' } } });
     expect(await m.lectura.buscar(SERVICIO, USUARIO)).toMatchObject({
-      conductor: { userId: null, nombre: null, apellido: null, estadoVerificacion: null, rostroVerificado: false },
+      conductor: { conductorId: CONDUCTOR_ID, userId: null, nombre: null, apellido: null, estadoVerificacion: null, rostroVerificado: false },
     });
   });
 

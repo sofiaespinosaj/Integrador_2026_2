@@ -1,3 +1,5 @@
+import type { ResumenRegulatorio } from './resumen-regulatorio.js';
+
 // HU44 · T-15 — Qué ve el cliente de su conductor asignado (RF-05, RF-07, D-12).
 
 // Estados del servicio en los que el cliente ve la foto del conductor: los MISMOS en que HU12 permite el rastreo en vivo
@@ -15,6 +17,8 @@ export const ESTADOS_CON_CONDUCTOR_VISIBLE: readonly string[] = Object.freeze([
 ]);
 
 export interface ConductorLeido {
+  // id de la fila de conductores (para que una implementación real del resumen consulte sus verificaciones).
+  conductorId: string;
   // user_id del conductor: sirve para buscar SU foto; nunca sale en la respuesta.
   userId: string | null;
   nombre: string | null;
@@ -28,10 +32,11 @@ export type ResultadoLecturaServicio =
   | { tipo: 'no_encontrado' } // servicio inexistente, ajeno o sin conductor
   | { tipo: 'ok'; estado: string; conductor: ConductorLeido };
 
-// Respuesta de GET /servicios/:id/conductor. `resumenRegulatorio` llega en la entrega 3 (T-22).
+// Respuesta de GET /servicios/:id/conductor. `resumenRegulatorio` es null salvo que el interruptor esté encendido y el conductor cumpla las reglas
+// de debeMostrarResumen (domain/resumen-regulatorio.ts).
 export interface ConductorAsignadoVista {
   conductor: { nombre: string; apellido: string; nombreCompleto: string; fotoUrl: string | null };
-  resumenRegulatorio: null;
+  resumenRegulatorio: ResumenRegulatorio | null;
 }
 
 const limpio = (t: string | null | undefined): string => (typeof t === 'string' ? t.trim().replace(/\s+/g, ' ') : '');
