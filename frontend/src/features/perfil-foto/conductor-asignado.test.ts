@@ -26,7 +26,7 @@ beforeEach(() => vi.clearAllMocks());
 describe('HU44 · obtenerConductorAsignado (GET /servicios/:id/conductor)', () => {
   it('llama a la ruta del servicio y devuelve nombre completo y foto', async () => {
     mocked(api.get).mockResolvedValueOnce({ data: OK });
-    expect(await obtenerConductorAsignado(SERVICIO)).toEqual({ ...OK.conductor });
+    expect(await obtenerConductorAsignado(SERVICIO)).toEqual({ ...OK.conductor, resumen: null });
     expect(api.get).toHaveBeenCalledWith(`/servicios/${SERVICIO}/conductor`);
   });
 
@@ -66,7 +66,7 @@ describe('HU44 · obtenerConductorAsignado (GET /servicios/:id/conductor)', () =
 
   it('nombre o apellido ausentes se entregan como cadena vacía (nunca undefined)', async () => {
     mocked(api.get).mockResolvedValueOnce({ data: { conductor: { nombreCompleto: 'ANA', fotoUrl: null } } });
-    expect(await obtenerConductorAsignado(SERVICIO)).toEqual({ nombre: '', apellido: '', nombreCompleto: 'ANA', fotoUrl: null });
+    expect(await obtenerConductorAsignado(SERVICIO)).toEqual({ nombre: '', apellido: '', nombreCompleto: 'ANA', fotoUrl: null, resumen: null });
   });
 });
 

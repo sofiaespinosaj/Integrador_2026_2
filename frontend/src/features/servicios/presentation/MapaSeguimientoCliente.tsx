@@ -888,6 +888,7 @@ export function MapaSeguimientoCliente({ servicioId, estadoActual }: MapaSeguimi
           nombreCompleto={conductorAsignado.datos?.nombreCompleto || `${conductor.nombre} ${conductor.apellido}`.trim()}
           fotoUrl={conductorAsignado.fotoUrl}
           iniciales={iniciales(conductor.nombre, conductor.apellido)}
+          resumen={conductorAsignado.datos?.resumen ?? null}
           onErrorImagen={conductorAsignado.alFallarImagen}
           onCerrar={() => setModalConductor(false)}
         />

@@ -1,20 +1,24 @@
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Boton } from '@/core/ui/Boton';
 import { colores, radio, tipografia } from '@/core/ui/tema';
+import type { ResumenVista } from '../domain/resumen';
 import { AvatarConductor } from './AvatarConductor';
+import { ResumenRegulatorio } from './ResumenRegulatorio';
 
 interface Props {
   visible: boolean;
   nombreCompleto: string;
   fotoUrl: string | null;
   iniciales?: string | null;
+  // Resumen de verificación (RF-08): solo si el servidor lo manda.
+  resumen?: ResumenVista | null;
   onErrorImagen?: () => void;
   onCerrar: () => void;
 }
 
 // HU44 · T-19 · RF-06 — Ventana emergente del conductor: foto grande y nombre completo. Se cierra tocando fuera, con el botón «Cerrar»
 // (≥ 44 dp) y con Atrás de Android. Los nombres largos se ajustan en varias líneas sin tapar el botón.
-export function ModalConductor({ visible, nombreCompleto, fotoUrl, iniciales, onErrorImagen, onCerrar }: Props) {
+export function ModalConductor({ visible, nombreCompleto, fotoUrl, iniciales, resumen, onErrorImagen, onCerrar }: Props) {
   return (
     <Modal visible={visible} transparent statusBarTranslucent animationType="fade" onRequestClose={onCerrar}>
       <View style={styles.raiz} accessibilityViewIsModal>
@@ -25,6 +29,7 @@ export function ModalConductor({ visible, nombreCompleto, fotoUrl, iniciales, on
           </Text>
           <AvatarConductor fotoUrl={fotoUrl} iniciales={iniciales} lado={160} onErrorImagen={onErrorImagen} />
           <Text style={styles.nombre}>{nombreCompleto || 'Conductor asignado'}</Text>
+          {resumen ? <ResumenRegulatorio resumen={resumen} /> : null}
           <View style={styles.boton}>
             <Boton texto="Cerrar" variante="secundario" onPress={onCerrar} />
           </View>

@@ -1,5 +1,6 @@
 import { isAxiosError } from 'axios';
 import { api, mensajeDeError } from '@/core/api/client';
+import { aResumen, type ResumenVista } from '../domain/resumen';
 
 // HU44 · T-09 — Cliente de la API de la foto de perfil propia (RF-01, RF-02, RF-13).
 export interface FotoPerfilRespuesta {
@@ -65,15 +66,17 @@ export interface ConductorAsignado {
   apellido: string;
   nombreCompleto: string;
   fotoUrl: string | null;
+  // Resumen de verificación (RF-08): null si el servidor no lo manda (interruptor apagado, conductor no verificado, etc.).
+  resumen: ResumenVista | null;
 }
 
 function aConductor(datos: unknown): ConductorAsignado {
-  const d = (typeof datos === 'object' && datos !== null ? datos : {}) as { conductor?: unknown };
+  const d = (typeof datos === 'object' && datos !== null ? datos : {}) as { conductor?: unknown; resumenRegulatorio?: unknown };
   const c = (typeof d.conductor === 'object' && d.conductor !== null ? d.conductor : null) as Record<string, unknown> | null;
   if (!c || typeof c.nombreCompleto !== 'string') throw new Error('Respuesta no válida');
   const texto = (v: unknown) => (typeof v === 'string' ? v : '');
   const url = typeof c.fotoUrl === 'string' && c.fotoUrl.startsWith('https://') ? c.fotoUrl : null;
-  return { nombre: texto(c.nombre), apellido: texto(c.apellido), nombreCompleto: c.nombreCompleto, fotoUrl: url };
+  return { nombre: texto(c.nombre), apellido: texto(c.apellido), nombreCompleto: c.nombreCompleto, fotoUrl: url, resumen: aResumen(d.resumenRegulatorio) };
 }
 
 // null = no hay datos que mostrar (404: sin conductor, servicio fuera de los estados con conductor visible o ajeno). Cualquier otro
