@@ -41,10 +41,16 @@ const codigo = (e) => (e ? `${e.code ?? e.statusCode ?? e.message ?? '?'}` : 'si
 
 const creadas = new Set();
 const cuentas = [];
+// true = la cuenta existe y es de ESTA corrida (se puede borrar). false = ya no existe (p. ej. la propia prueba la borró) y es un id que la
+// corrida creó: no hay nada que borrar de Auth, pero sí se limpian sus archivos y filas. Cualquier otra cosa lanza ErrorSeguridad.
 async function guardia(id) {
   const { data, error } = await admin.auth.admin.getUserById(id);
-  if (error || !data?.user) throw new ErrorSeguridad('no se pudo leer el usuario para comprobarlo');
-  evaluarCuentaDePrueba({ id, usuario: data.user, creadas, corrida: CORRIDA });
+  if (!error && data?.user) {
+    evaluarCuentaDePrueba({ id, usuario: data.user, creadas, corrida: CORRIDA });
+    return true;
+  }
+  if (creadas.has(id) && (error?.code === 'user_not_found' || (!error && !data?.user))) return false;
+  throw new ErrorSeguridad('no se pudo leer el usuario para comprobarlo');
 }
 async function crearCuenta(rol, n) {
   const email = correoDe(CORRIDA, n);
@@ -70,8 +76,7 @@ async function limpiar() {
     await admin.from('estado_cuenta').delete().eq('user_id', c.id);
   }
   for (const c of cuentas) {
-    await guardia(c.id);
-    await admin.auth.admin.deleteUser(c.id);
+    if (await guardia(c.id)) await admin.auth.admin.deleteUser(c.id);
   }
   const { data } = await admin.auth.admin.listUsers({ page: 1, perPage: 200 });
   for (const u of data?.users ?? []) {

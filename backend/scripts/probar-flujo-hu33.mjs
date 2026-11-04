@@ -462,7 +462,7 @@ async function escenarioS1() {
   const pqCerrada = await ins('pqrs', { usuario_id: A.id, tipo: 'queja', estado: 'cerrado', asunto: `Asunto de ${A.originales.nombre}`, descripcion: `Descripción con ${A.originales.telefono}`, respuesta_admin: `Respuesta que cita a ${A.originales.nombre}` });
   const pqAbierta = await ins('pqrs', { usuario_id: A.id, tipo: 'peticion', estado: 'abierto', asunto: 'Abierta intacta', descripcion: 'Descripción abierta intacta' });
   rastro.pqrs.push(pqCerrada, pqAbierta);
-  const pago = await ins('pagos', { servicio_id: sFin, concepto: 'servicio', monto: 50000, estado: 'aprobado', pasarela: 'hu33', referencia_pasarela: `REF-${CORRIDA}`, requiere_factura: false });
+  const pago = await ins('pagos', { servicio_id: sFin, concepto: 'servicio', monto: 50000, estado: 'pagado', pasarela: 'hu33', referencia_pasarela: `REF-${CORRIDA}`, requiere_factura: false });
   rastro.pagos.push(pago);
   await insSinId('ubicaciones_conductor', { servicio_id: sFin, conductor_id: C.conductorId, latitud: 5.07, longitud: -75.51 });
   await insSinId('verificaciones_rostro', { user_id: A.id, intento: 1, coincidencia: 99, prueba_vida: true, resultado: 'aprobado', foto_path: 'hu33/prueba.jpg' });
@@ -607,7 +607,7 @@ async function escenarioS2() {
   const { data: rechazadas } = await admin.from('solicitudes_eliminacion').select('codigo_rechazo, user_id').eq('estado', 'rechazada').gte('atendida_at', INICIO);
   prueba('S2 · los rechazos quedan registrados con su código y sin UUID', ['SERVICIO_EN_CURSO', 'SERVICIOS_SOLICITADOS', 'PAGO_PENDIENTE'].every((c) => (rechazadas ?? []).some((x) => x.codigo_rechazo === c && x.user_id === null)));
 
-  await admin.from('pagos').update({ estado: 'aprobado' }).eq('id', pago);
+  await admin.from('pagos').update({ estado: 'pagado' }).eq('id', pago);
   r = await eliminarCuentaDePrueba(B);
   prueba('S2 · con todo cerrado, elimina (200) aunque tenga una PQRS ABIERTA', r.status === 200, `estado ${r.status}, cuerpo ${JSON.stringify(r.body)}`);
   const abierta = await una('pqrs', 'id', pq, 'asunto, descripcion, usuario_id');
@@ -847,7 +847,7 @@ async function escenarioS9() {
   rastro.pagos.push(pago);
   r = await http_('POST', '/cuenta/biometria/revocar', { token: U.token });
   prueba('S9 · con un pago pendiente, revocar → 409 PAGO_PENDIENTE', r.status === 409 && r.body?.code === 'PAGO_PENDIENTE');
-  await admin.from('pagos').update({ estado: 'aprobado' }).eq('id', pago);
+  await admin.from('pagos').update({ estado: 'pagado' }).eq('id', pago);
   r = await http_('POST', '/cuenta/biometria/revocar', { token: U.token });
   prueba('S9 · con todo cerrado y una PQRS ABIERTA, revocar funciona (200): la PQRS no bloquea', r.status === 200 && r.body?.estado === 'desactivada');
   r = await http_('POST', '/cuenta/biometria/revocar', { token: U.token });

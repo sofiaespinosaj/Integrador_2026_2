@@ -78,10 +78,16 @@ const rastro = { cuentas: [], clientes: [], conductores: [], vehiculos: [], serv
 const creadas = new Set();
 let n = 0;
 
+// true = la cuenta existe y es de ESTA corrida (se puede borrar). false = ya no existe (p. ej. la propia prueba la borró) y es un id que la
+// corrida creó: no hay nada que borrar de Auth, pero sí se limpian sus archivos y filas. Cualquier otra cosa lanza ErrorSeguridad.
 async function guardia(id) {
   const { data, error } = await admin.auth.admin.getUserById(id);
-  if (error || !data?.user) throw new ErrorSeguridad('no se pudo leer el usuario para comprobarlo');
-  evaluarCuentaDePrueba({ id, usuario: data.user, creadas, corrida: CORRIDA });
+  if (!error && data?.user) {
+    evaluarCuentaDePrueba({ id, usuario: data.user, creadas, corrida: CORRIDA });
+    return true;
+  }
+  if (creadas.has(id) && (error?.code === 'user_not_found' || (!error && !data?.user))) return false;
+  throw new ErrorSeguridad('no se pudo leer el usuario para comprobarlo');
 }
 
 async function ins(tabla, fila) {
@@ -131,7 +137,9 @@ async function crearCuenta(rol, { perfil = true } = {}) {
     cuenta.nombreCompleto = `${base.nombre} ${base.apellido}`;
   }
   if (rol === 'cliente' || rol === 'conductor') {
-    for (const tipo of ['terminos', 'privacidad']) {
+    // Lo que el guard de políticas exige al registrarse según el rol (DOCUMENTOS_REGISTRO): sin esto el conductor recibe 403.
+    const tipos = rol === 'conductor' ? ['terminos_conductor', 'privacidad', 'antecedentes'] : ['terminos', 'privacidad'];
+    for (const tipo of tipos) {
       const { data: doc } = await admin.from('documentos_legales').select('version').eq('tipo', tipo).eq('activo', true).single();
       const { error: eA } = await cuenta.cliente.from('aceptaciones_politica').insert({ user_id: cuenta.id, tipo, version: doc.version });
       if (eA) throw eA;
@@ -231,8 +239,7 @@ async function limpiar() {
   if (rastro.clientes.length) await admin.from('clientes').delete().in('id', rastro.clientes);
   if (rastro.conductores.length) await admin.from('conductores').delete().in('id', rastro.conductores);
   for (const c of rastro.cuentas) {
-    await guardia(c.id);
-    await admin.auth.admin.deleteUser(c.id);
+    if (await guardia(c.id)) await admin.auth.admin.deleteUser(c.id);
   }
   // Barrido de restos de una corrida anterior caída: solo prefijo hu44- + dominio de prueba + marca.
   const { data } = await admin.auth.admin.listUsers({ page: 1, perPage: 200 });
