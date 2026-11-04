@@ -40,7 +40,7 @@ Rama: `feature/HU44-foto-perfil-resumen-conductor` · Specs: [requirements](requ
 
 **No se enciende `RESUMEN_REGULATORIO_ACTIVO` en producción hasta cumplir los cuatro:**
 
-- [ ] **1. Texto legal vigente (R-02).** Política (v3.0 propuesta), aviso de privacidad y la **autorización separada del resumen** (`legal-borrador.md`) publicados con `legal:sync` y aceptados. Decidir si la autorización es voluntaria u obligatoria (Q-L1) y, si es voluntaria, que el servidor exija la aceptación del conductor (Q-L3).
+- [ ] **1. Texto legal vigente (R-02).** Política 2.1 y aviso 1.3 ya están en `legal/` (foto de perfil); falta `legal:sync`. Para el resumen falta además la **autorización separada** (`legal-borrador.md` §4), que necesita un tipo de documento nuevo (`resumen_verificacion`: migración, backend y casilla en el registro del conductor), y que la política la mencione (§1.2 y §1.5 del borrador). Decidir si la autorización es voluntaria u obligatoria (Q-L1) y, si es voluntaria, que el servidor exija la aceptación del conductor (Q-L3).
 - [ ] **2. Interruptor.** `RESUMEN_REGULATORIO_ACTIVO=true` encendido **a propósito**, solo en el entorno decidido y con el contenedor recreado.
 - [x] **3. Puerto real o condición estricta.** Hecho: `ResumenRegulatorioReal` con la condición estricta D-14; el rótulo de demostración ya no sale (`simulado: false`).
 - [ ] **4. Acuerdo de equipo sobre quién escribe `estado_verificacion = 'verificado'`.** Hoy lo escriben Didit (al aprobar la identidad, antes de licencia, Policía, SIMIT o RUNT), el orquestador de HU34 (solo si las tres fuentes salen aprobadas) y el panel de administrador (sin consultar nada). Mientras eso no se defina, «verificado» no garantiza las tres consultas (R-01).

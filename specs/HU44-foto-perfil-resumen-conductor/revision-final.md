@@ -9,7 +9,7 @@
 | RF-05, RF-06, RF-07 conductor asignado visible para el cliente | ✅ código · probado en dispositivo por Sofía (la foto se ve y desaparece tras «vehículo entregado») |
 | RF-08, RF-09, RF-14 resumen detrás de puerto e interruptor | ✅ código y pruebas · **implementación REAL (D-14) desde `verificaciones_conductor`**, la simulada queda sin cablear · falta M-14 con el interruptor encendido y un conductor con las tres consultas aprobadas (Sofía) |
 | RF-10 eliminación de cuenta | ✅ código · falta `test:hu33` (Sofía) y M-18 |
-| RF-11 textos legales | 🟡 borrador en `legal-borrador.md`; **no se tocó `legal/`**; T-28 es de Sofía y Santiago |
+| RF-11 textos legales | 🟡 **aplicados en `legal/`** (política 2.1 y aviso 1.3, sobre foto de perfil); **falta `legal:sync` y avisar a Santiago (T-28)**. La autorización separada del resumen y su referencia quedan en `legal-borrador.md` hasta aprobar un tipo de documento nuevo |
 | RF-12 (administrador) | Eliminado por decisión de Sofía |
 
 ## Mediciones finales frente a la línea base
@@ -37,7 +37,8 @@
 | `backend/.env.example` | `RESUMEN_REGULATORIO_ACTIVO=false` | Quien despliegue |
 | `backend/package.json` | Scripts `test:hu44` y `test:rls:hu44` | Todos |
 | Base | Tabla `fotos_perfil` y bucket `perfiles-fotos` (migraciones `20261102000000` y `…0100`, ya ejecutadas) | Todos |
-| **No se tocaron** | `servicios/[id]/index.tsx`, `tema`, `EncabezadoHome`, `anonimizar_cuenta`, `supabase-servicios.repositorio.ts`, `legal/` | |
+| `legal/politica-tratamiento-datos.md` (2.0 → 2.1), `legal/aviso-privacidad.md` (1.2 → 1.3), `legal/README.md`, `backend/scripts/legal-sync.spec.ts` (versiones esperadas) | Foto de perfil en la política y el aviso. **Subir la versión obliga a aceptar de nuevo** a todos los usuarios al correr `legal:sync` | **HU32**, Santiago |
+| **No se tocaron** | `servicios/[id]/index.tsx`, `tema`, `anonimizar_cuenta` | |
 
 ## Avisos adicionales
 

@@ -1,6 +1,18 @@
 # HU44 — Borrador de cambios legales (T-27) · «texto actual → texto nuevo»
 
-**Estado:** borrador para revisión de Sofía y de Santiago. **No se ha modificado ningún archivo de `legal/` ni se ha ejecutado `legal:sync`.** Todo sigue el estilo de cada documento (segunda persona, frases cortas, `**[VERIFICAR]**` / `**[REVISIÓN LEGAL]**` donde un abogado debe decidir). Los textos entre `«…»` son los que se publicarían.
+**Estado (2026-11-04): borrador APROBADO por Sofía y APLICADO en parte.** Lo aplicado está en `legal/` (política **2.1**, aviso **1.3**, README); **`legal:sync` NO se ha ejecutado** (lo corre Sofía y avisa a Santiago).
+
+| Cambio | Estado |
+|---|---|
+| §1.1, §1.3, §1.4, §1.6, §1.7, §1.8 (foto de perfil) → política v2.1 | ✅ aplicado (en §1.6 sin la mención al resumen) |
+| §2.1 y §2.2 (foto de perfil) → aviso v1.3 | ✅ aplicado (sin la mención al resumen) |
+| §1.2 y §1.5 (resumen de verificación en la política), §3 (referencia en antecedentes), §4 (**documento nuevo** de autorización del resumen), §5 (términos de conductores) | ⏳ **NO aplicado, a propósito.** Un documento legal nuevo necesita un tipo nuevo (`resumen_verificacion`): `TIPO_POR_ARCHIVO` de `legal:sync` falla con «No sé a qué tipo de documento corresponde…», el `CHECK` de `documentos_legales` y de `aceptaciones_politica` no lo admite (migración) y el backend y el registro del conductor no lo conocen. Además el resumen sigue apagado, así que la política no debe prometer una autorización que aún no existe |
+
+**Decisiones de Sofía:** Q-L1 voluntaria (recomendación) y Q-L2 una sola publicación. Por ahora la política sube a **2.1**; si en la misma publicación entran los textos de HU39, HU21 y HU40, se cambia a **3.0** antes de `legal:sync` (una línea) para pedir una sola aceptación.
+
+**Lo que sigue (antes de encender el resumen):** aprobar el tipo `resumen_verificacion` (migración + backend + casilla en el registro del conductor + exigir la aceptación en el servidor), y entonces aplicar §1.2, §1.5, §3 y §4.
+
+**Texto original del borrador (sin modificar abajo):** no se ha modificado ningún otro archivo de `legal/`. Todo sigue el estilo de cada documento (segunda persona, frases cortas, `**[VERIFICAR]**` / `**[REVISIÓN LEGAL]**` donde un abogado debe decidir). Los textos entre `«…»` son los que se publicarían.
 
 **Qué cambia en el producto (lo que los textos deben reflejar):**
 1. Cliente y conductor pueden tener una **foto de perfil opcional**, la suben ellos, la pueden **cambiar o quitar** cuando quieran, se guarda en un almacenamiento **privado** y **no se usa para reconocer** a nadie.
