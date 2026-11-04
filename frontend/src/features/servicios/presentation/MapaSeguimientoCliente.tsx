@@ -1,5 +1,5 @@
 import React, { useRef, useEffect, useState, useCallback, useMemo } from 'react';
-import { StyleSheet, View, Text, Platform, ActivityIndicator } from 'react-native';
+import { StyleSheet, View, Text, Platform, ActivityIndicator, Pressable } from 'react-native';
 // @ts-ignore
 import { WebView } from 'react-native-webview';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
@@ -13,6 +13,11 @@ import {
   getTrackingServicio,
   type ServicioTrackingResponse,
 } from '../infrastructure/servicios.api';
+// HU44: foto del conductor asignado (mini-tarjeta, ventana emergente y marcador del mapa).
+import { iniciales } from '@/features/home/domain/saludo';
+import { useConductorAsignado } from '@/features/perfil-foto/application/useConductorAsignado';
+import { AvatarConductor } from '@/features/perfil-foto/presentation/AvatarConductor';
+import { ModalConductor } from '@/features/perfil-foto/presentation/ModalConductor';
 
 export interface MapaSeguimientoClienteProps {
   servicioId: string;
@@ -75,6 +80,9 @@ function generarHtmlTracking(token: string): string {
       background: #DC2626;
       border-color: #FEE2E2;
     }
+    /* HU44: foto del conductor dentro del marcador */
+    .driver-icon-box.con-foto { width: 40px; height: 40px; overflow: hidden; padding: 0; }
+    .driver-foto { width: 100%; height: 100%; object-fit: cover; border-radius: 50%; display: block; }
     @keyframes pulseAnim {
       0% { transform: scale(0.6); opacity: 0.9; }
       100% { transform: scale(1.6); opacity: 0; }
@@ -121,6 +129,7 @@ function generarHtmlTracking(token: string): string {
     mapboxgl.accessToken = '${token}';
     var map;
     var markerConductor = null;
+    var fotoConductorActual = null;
     var markerDestino = null;
     var markerOrigen = null;
     var posAnterior = null;
@@ -219,6 +228,27 @@ function generarHtmlTracking(token: string): string {
 
         var pulseEl = markerConductor.getElement().querySelector('.driver-pulse');
         var iconEl = markerConductor.getElement().querySelector('#driver-icon-inner');
+        var fotoUrl = (typeof payload.conductorFotoUrl === 'string' && payload.conductorFotoUrl.indexOf('https://') === 0) ? payload.conductorFotoUrl : null;
+        if (iconEl && fotoUrl !== fotoConductorActual) {
+          fotoConductorActual = fotoUrl;
+          if (fotoUrl) {
+            var imgFoto = document.createElement('img');
+            imgFoto.className = 'driver-foto';
+            imgFoto.alt = '';
+            imgFoto.onerror = function () {
+              fotoConductorActual = null;
+              iconEl.classList.remove('con-foto');
+              iconEl.textContent = '🚗';
+            };
+            imgFoto.src = fotoUrl;
+            iconEl.textContent = '';
+            iconEl.classList.add('con-foto');
+            iconEl.appendChild(imgFoto);
+          } else {
+            iconEl.classList.remove('con-foto');
+            iconEl.textContent = '🚗';
+          }
+        }
         if (payload.desvioDetectado) {
           if (pulseEl) pulseEl.classList.add('desvio');
           if (iconEl) iconEl.classList.add('desvio');
@@ -397,6 +427,10 @@ export function MapaSeguimientoCliente({ servicioId, estadoActual }: MapaSeguimi
   const [trackingData, setTrackingData] = useState<ServicioTrackingResponse | null>(null);
   const [rutaInfo, setRutaInfo] = useState<RutaDirections | null>(null);
   const [cargandoInicial, setCargandoInicial] = useState(true);
+  const [modalConductor, setModalConductor] = useState(false);
+  // HU44: foto y nombre completo del conductor asignado (se renueva al cambiar el conductor o el estado).
+  const conductorAsignado = useConductorAsignado(servicioId, trackingData?.conductor?.id ?? null, estadoActual);
+  const fotoConductorUrl = conductorAsignado.fotoUrl;
 
   // HU Seguridad: Detección de desviación de ruta comparando GPS en tiempo real contra el corredor autorizado
   const desvioDetectado = useMemo(() => {
@@ -640,6 +674,7 @@ export function MapaSeguimientoCliente({ servicioId, estadoActual }: MapaSeguimi
         destino: destinoItem,
         bounds: [minLng, minLat, maxLng, maxLat],
         desvioDetectado,
+        conductorFotoUrl: fotoConductorUrl,
       },
     };
 
@@ -657,7 +692,7 @@ export function MapaSeguimientoCliente({ servicioId, estadoActual }: MapaSeguimi
         true;
       `);
     }
-  }, [mapaListo, trackingData, rutaInfo, estadoActual, desvioDetectado]);
+  }, [mapaListo, trackingData, rutaInfo, estadoActual, desvioDetectado, fotoConductorUrl]);
 
   const html = useMemo(() => generarHtmlTracking(MAPBOX_CONFIG.accessToken), []);
 
@@ -818,24 +853,44 @@ export function MapaSeguimientoCliente({ servicioId, estadoActual }: MapaSeguimi
       {/* Mini-tarjeta inferior con los datos del conductor asignado */}
       {conductor ? (
         <View style={styles.tarjetaConductor}>
-          <View style={styles.avatarConductor}>
-            <MaterialCommunityIcons name="account" size={24} color={colores.azul} />
-          </View>
-          <View style={styles.datosConductor}>
-            <Text style={styles.nombreConductor}>
-              {conductor.nombre} {conductor.apellido}
-            </Text>
-            <Text style={styles.vehiculoConductor}>
-              {conductor.vehiculo
-                ? `${conductor.vehiculo.marca} ${conductor.vehiculo.linea} · ${conductor.vehiculo.placa}`
-                : 'Conductor Verificado'}
-            </Text>
-          </View>
+          {/* HU44: tocar la foto o el nombre abre la ventana del conductor (se renueva la URL de la foto, que vive 2 minutos) */}
+          <Pressable
+            style={styles.zonaConductor}
+            onPress={() => {
+              conductorAsignado.recargar();
+              setModalConductor(true);
+            }}
+            accessibilityRole="button"
+            accessibilityLabel={`Ver a tu conductor, ${conductor.nombre} ${conductor.apellido}`}
+          >
+            <AvatarConductor fotoUrl={conductorAsignado.fotoUrl} lado={44} onErrorImagen={conductorAsignado.alFallarImagen} />
+            <View style={styles.datosConductor}>
+              <Text style={styles.nombreConductor}>
+                {conductor.nombre} {conductor.apellido}
+              </Text>
+              <Text style={styles.vehiculoConductor}>
+                {conductor.vehiculo
+                  ? `${conductor.vehiculo.marca} ${conductor.vehiculo.linea} · ${conductor.vehiculo.placa}`
+                  : 'Conductor Verificado'}
+              </Text>
+            </View>
+          </Pressable>
           <View style={styles.badgeGpsEnVivo}>
             <View style={styles.puntoVerde} />
             <Text style={styles.textoGpsEnVivo}>GPS ACTIVO</Text>
           </View>
         </View>
+      ) : null}
+
+      {conductor ? (
+        <ModalConductor
+          visible={modalConductor}
+          nombreCompleto={conductorAsignado.datos?.nombreCompleto || `${conductor.nombre} ${conductor.apellido}`.trim()}
+          fotoUrl={conductorAsignado.fotoUrl}
+          iniciales={iniciales(conductor.nombre, conductor.apellido)}
+          onErrorImagen={conductorAsignado.alFallarImagen}
+          onCerrar={() => setModalConductor(false)}
+        />
       ) : null}
     </View>
   );
@@ -946,13 +1001,12 @@ const styles = StyleSheet.create({
     backgroundColor: colores.blanco,
     gap: 10,
   },
-  avatarConductor: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: '#E0F2FE',
+  zonaConductor: {
+    flex: 1,
+    flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
+    gap: 10,
+    minHeight: 44,
   },
   datosConductor: {
     flex: 1,

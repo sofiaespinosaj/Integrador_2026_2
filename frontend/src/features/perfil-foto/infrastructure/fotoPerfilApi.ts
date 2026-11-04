@@ -57,3 +57,33 @@ export async function quitarMiFoto(): Promise<FotoPerfilRespuesta> {
   const res = await api.delete<unknown>('/perfil/foto');
   return aRespuesta(res.data);
 }
+
+// ---------------------------------------------------------------------------------------------- conductor asignado (E2)
+// GET /servicios/:id/conductor — el conductor del servicio del cliente: nombre completo y foto (URL firmada de 120 s, o null).
+export interface ConductorAsignado {
+  nombre: string;
+  apellido: string;
+  nombreCompleto: string;
+  fotoUrl: string | null;
+}
+
+function aConductor(datos: unknown): ConductorAsignado {
+  const d = (typeof datos === 'object' && datos !== null ? datos : {}) as { conductor?: unknown };
+  const c = (typeof d.conductor === 'object' && d.conductor !== null ? d.conductor : null) as Record<string, unknown> | null;
+  if (!c || typeof c.nombreCompleto !== 'string') throw new Error('Respuesta no válida');
+  const texto = (v: unknown) => (typeof v === 'string' ? v : '');
+  const url = typeof c.fotoUrl === 'string' && c.fotoUrl.startsWith('https://') ? c.fotoUrl : null;
+  return { nombre: texto(c.nombre), apellido: texto(c.apellido), nombreCompleto: c.nombreCompleto, fotoUrl: url };
+}
+
+// null = no hay datos que mostrar (404: sin conductor, servicio fuera de los estados con conductor visible o ajeno). Cualquier otro
+// error se propaga para que quien llama conserve lo que ya tenía.
+export async function obtenerConductorAsignado(servicioId: string): Promise<ConductorAsignado | null> {
+  try {
+    const res = await api.get<unknown>(`/servicios/${encodeURIComponent(servicioId)}/conductor`);
+    return aConductor(res.data);
+  } catch (error) {
+    if (isAxiosError(error) && error.response?.status === 404) return null;
+    throw error;
+  }
+}
