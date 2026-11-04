@@ -26,6 +26,7 @@ export const crearServicioConPago = async (req: CrearServicioConPagoReq): Promis
     longitud: req.longitud,
     fechaHoraRecogida: req.fechaHoraRecogida,
     ...(req.indicacionesAcceso !== undefined ? { indicacionesAcceso: req.indicacionesAcceso } : {}),
+    ...(req.notas !== undefined ? { notas: req.notas } : {}),
     ...(req.lavaderoId !== undefined ? { lavaderoId: req.lavaderoId } : {}),
     pago: req.pago,
   };

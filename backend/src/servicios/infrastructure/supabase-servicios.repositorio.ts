@@ -21,12 +21,12 @@ import {
 // Columnas que devuelve el INSERT y las lecturas (el INSERT devuelve el precio que dejó el trigger).
 const COLUMNAS_SERVICIO =
   'id, estado, estado_pago, cliente_id, vehiculo_id, tipo_lavado_id, fecha_hora_recogida, direccion_recogida, ' +
-  'latitud_recogida, longitud_recogida, indicaciones_acceso, precio, created_at, tipos_lavado(nombre)';
+  'latitud_recogida, longitud_recogida, indicaciones_acceso, notas, precio, created_at, tipos_lavado(nombre)';
 
 // Columnas de la lista y el detalle (HU06, ampliación): sin coordenadas ni conductor ni lavadero.
 const COLUMNAS_DETALLE =
   'id, estado, estado_pago, cliente_id, vehiculo_id, tipo_lavado_id, fecha_hora_recogida, direccion_recogida, ' +
-  'indicaciones_acceso, precio, created_at, tipos_lavado(nombre), vehiculos(placa, marca, linea)';
+  'indicaciones_acceso, notas, precio, created_at, tipos_lavado(nombre), vehiculos(placa, marca, linea)';
 
 const POSTGRES_CLAVE_DUPLICADA = '23505';
 const POSTGRES_LLAVE_FORANEA = '23503';
@@ -44,6 +44,7 @@ interface FilaServicio {
   latitud_recogida: number;
   longitud_recogida: number;
   indicaciones_acceso: string | null;
+  notas?: string | null;
   precio: number | string;
   created_at: string;
   // Relación muchos-a-uno: PostgREST la entrega como objeto (se acepta también una lista de uno).
@@ -62,6 +63,7 @@ export interface FilaDetalle {
   fecha_hora_recogida: string;
   direccion_recogida: string;
   indicaciones_acceso: string | null;
+  notas?: string | null;
   precio: number | string;
   created_at: string;
   tipos_lavado: RelacionUno<{ nombre: string }>;
@@ -78,6 +80,7 @@ interface FilaServicioTracking {
   latitud_entrega: number | null;
   longitud_entrega: number | null;
   indicaciones_acceso: string | null;
+  notas?: string | null;
   conductor_id: string | null;
   lavadero_id: string | null;
   vehiculo_id: string | null;
@@ -126,6 +129,7 @@ export function filaAServicio(fila: FilaServicio): ServicioGuardado {
     longitud: fila.longitud_recogida,
     fechaHoraRecogida: new Date(fila.fecha_hora_recogida).toISOString(),
     indicacionesAcceso: fila.indicaciones_acceso ?? null,
+    notas: fila.notas ?? null,
     creadoAt: new Date(fila.created_at).toISOString(),
   };
 }
@@ -152,6 +156,7 @@ export function filaADetalle(fila: FilaDetalle): ServicioDetalleGuardado {
     direccion: fila.direccion_recogida,
     fechaHoraRecogida: new Date(fila.fecha_hora_recogida).toISOString(),
     indicacionesAcceso: fila.indicaciones_acceso ?? null,
+    notas: fila.notas ?? null,
     creadoAt: new Date(fila.created_at).toISOString(),
   };
 }
@@ -248,6 +253,7 @@ export class SupabaseServiciosRepositorio extends ServiciosRepositorio {
       latitud_recogida: datos.latitud,
       longitud_recogida: datos.longitud,
       indicaciones_acceso: datos.indicacionesAcceso,
+      notas: datos.notas,
       direccion_entrega: datos.direccion,
       latitud_entrega: datos.latitud,
       longitud_entrega: datos.longitud,
@@ -318,6 +324,7 @@ export class SupabaseServiciosRepositorio extends ServiciosRepositorio {
     }
     if (cambios.fechaHoraRecogida !== undefined) cambio.fecha_hora_recogida = cambios.fechaHoraRecogida;
     if (cambios.indicacionesAcceso !== undefined) cambio.indicaciones_acceso = cambios.indicacionesAcceso;
+    if (cambios.notas !== undefined) cambio.notas = cambios.notas;
     if (Object.keys(cambio).length === 0) throw new Error('No se pudo actualizar el servicio (sin cambios)');
 
     // Sin precio, estado ni updated_at. El WHERE comprueba cliente, estado y plazo en el mismo UPDATE.

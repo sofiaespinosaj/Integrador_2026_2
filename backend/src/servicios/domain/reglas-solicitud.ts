@@ -19,6 +19,7 @@ export interface ReglasSolicitud {
   maxActivas: number;
   direccion: { min: number; max: number };
   indicacionesMax: number;
+  notasMax: number;
 }
 
 export const REGLAS_SOLICITUD: ReglasSolicitud = {
@@ -32,6 +33,7 @@ export const REGLAS_SOLICITUD: ReglasSolicitud = {
   maxActivas: 3,
   direccion: { min: 5, max: 200 },
   indicacionesMax: 500,
+  notasMax: 300,
 };
 
 // Tope de la lista «Mis servicios» (HU06, ampliación): provisional, sin paginación.

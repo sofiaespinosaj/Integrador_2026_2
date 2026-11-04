@@ -65,6 +65,7 @@ describe('filaADetalle', () => {
       direccion: 'cra 5 # 8 -22',
       fechaHoraRecogida: '2026-10-08T20:30:00.000Z',
       indicacionesAcceso: 'En portería',
+      notas: null,
       creadoAt: '2026-10-05T01:24:32.250Z',
     });
   });

@@ -174,4 +174,26 @@ describe('CrearServicioDto', () => {
       expect(await mensajeDe({ ...VALIDO, indicacionesAcceso: 12345 })).toBe('Las indicaciones de acceso no son válidas');
     });
   });
+
+  describe('notas o recomendaciones especiales (HUM4)', () => {
+    it.each(['', '   ', '\n\t '])('vacías (%j) cuentan como ausentes', async (notas) => {
+      expect((await validar({ ...VALIDO, notas })).notas).toBeUndefined();
+    });
+
+    it('recorta espacios y conserva los saltos de línea del medio', async () => {
+      const dto = await validar({ ...VALIDO, notas: '  No usar cera en parabrisas.\nCuidado con el sensor.  ' });
+      expect(dto.notas).toBe('No usar cera en parabrisas.\nCuidado con el sensor.');
+    });
+
+    it('con 300 caracteres es válida; con 301 no', async () => {
+      expect((await validar({ ...VALIDO, notas: 'a'.repeat(300) })).notas).toHaveLength(300);
+      expect(await mensajeDe({ ...VALIDO, notas: 'a'.repeat(301) })).toBe(
+        'Las notas no pueden pasar de 300 caracteres',
+      );
+    });
+
+    it('un número no es una nota válida', async () => {
+      expect(await mensajeDe({ ...VALIDO, notas: 12345 })).toBe('Las notas no son válidas');
+    });
+  });
 });

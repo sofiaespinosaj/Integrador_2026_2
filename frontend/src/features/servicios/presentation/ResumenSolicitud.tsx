@@ -44,6 +44,9 @@ function obtenerConfigFila(etiqueta: string): {
   if (norm.includes('recogida') || norm.includes('dirección') || norm.includes('direccion')) {
     return { icono: 'map-marker-outline', color: '#EA580C', fondo: '#FFF7ED', esEstado: false, esPrecio: false };
   }
+  if (norm.includes('nota') || norm.includes('recomendaci')) {
+    return { icono: 'clipboard-text-outline', color: '#7C3AED', fondo: '#F5F3FF', esEstado: false, esPrecio: false };
+  }
   if (norm.includes('fecha') || norm.includes('hora')) {
     return { icono: 'calendar-clock', color: '#D97706', fondo: '#FEF3C7', esEstado: false, esPrecio: false };
   }

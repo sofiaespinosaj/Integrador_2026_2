@@ -66,6 +66,7 @@ const DATOS: DatosNuevoServicio = {
   latitud: 5.0703,
   longitud: -75.5138,
   indicacionesAcceso: 'Llaves en portería',
+  notas: null,
 };
 
 describe('SupabaseServiciosRepositorio', () => {
@@ -95,6 +96,7 @@ describe('SupabaseServiciosRepositorio', () => {
         longitud: -75.5138,
         fechaHoraRecogida: '2026-10-07T12:00:00.000Z',
         indicacionesAcceso: 'Llaves en portería',
+  notas: null,
         creadoAt: '2026-10-06T19:10:04.120Z',
       });
     });
@@ -212,6 +214,7 @@ describe('SupabaseServiciosRepositorio', () => {
         latitud_recogida: 5.0703,
         longitud_recogida: -75.5138,
         indicaciones_acceso: 'Llaves en portería',
+        notas: null,
         direccion_entrega: 'Cra 23 # 45-12, torre 2',
         latitud_entrega: 5.0703,
         longitud_entrega: -75.5138,
@@ -235,6 +238,14 @@ describe('SupabaseServiciosRepositorio', () => {
       await repo.crear({ ...DATOS, indicacionesAcceso: null });
       const [fila] = q.llamadasDe('insert')[0] as [Record<string, unknown>];
       expect(fila.indicaciones_acceso).toBeNull();
+    });
+
+    it('con notas inserta notas con el texto provisto (HUM4)', async () => {
+      const NOTAS = 'Cuidado especial con el tapizado';
+      const { repo, q } = crear({ data: { ...FILA, notas: NOTAS } });
+      await repo.crear({ ...DATOS, notas: NOTAS });
+      const [fila] = q.llamadasDe('insert')[0] as [Record<string, unknown>];
+      expect(fila).toHaveProperty('notas', NOTAS);
     });
 
     it('con lavaderoId inserta lavadero_id con el UUID provisto', async () => {

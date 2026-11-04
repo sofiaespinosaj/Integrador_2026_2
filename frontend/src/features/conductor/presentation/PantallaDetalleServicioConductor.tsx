@@ -781,6 +781,24 @@ export function PantallaDetalleServicioConductor({
           <Text style={styles.textoIndicaciones}>{servicio.indicaciones_acceso}</Text>
         </View>
       ) : null}
+      {/* HUM4: Notas o Recomendaciones Especiales del Cliente */}
+      <View style={styles.tarjetaSeccion}>
+        <View style={styles.filaNotasTitulo}>
+          <MaterialCommunityIcons
+            name="clipboard-text-outline"
+            size={18}
+            color={servicio.notas ? '#7C3AED' : colores.textoSuave}
+          />
+          <Text style={styles.tituloSeccion}>Recomendaciones del cliente</Text>
+        </View>
+        {servicio.notas ? (
+          <View style={styles.cajaNotasDestacada}>
+            <Text style={styles.textoNotasCliente}>{servicio.notas}</Text>
+          </View>
+        ) : (
+          <Text style={styles.textoSinNotas}>Sin instrucciones especiales</Text>
+        )}
+      </View>
 
       {/* ========================================================================= */}
       {/* SECCIÓN OPERATIVA HU16: LLEGADA AL LAVADERO, INICIO Y EVIDENCIA CONTINUA */}
@@ -1635,6 +1653,30 @@ const styles = StyleSheet.create({
     fontSize: 13,
     color: colores.textoSuave,
     lineHeight: 18,
+  },
+  filaNotasTitulo: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginBottom: 8,
+  },
+  cajaNotasDestacada: {
+    backgroundColor: '#F5F3FF',
+    borderLeftWidth: 3,
+    borderLeftColor: '#7C3AED',
+    padding: 10,
+    borderRadius: 8,
+  },
+  textoNotasCliente: {
+    fontSize: 13,
+    color: '#4C1D95',
+    lineHeight: 18,
+    fontWeight: '500',
+  },
+  textoSinNotas: {
+    fontSize: 13,
+    color: colores.textoSuave,
+    fontStyle: 'italic',
   },
   espacioFinal: {
     height: 12,

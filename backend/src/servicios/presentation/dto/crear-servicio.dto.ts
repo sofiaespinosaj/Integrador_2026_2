@@ -16,7 +16,7 @@ import { REGLAS_SOLICITUD } from '../../domain/reglas-solicitud.js';
 import type { SolicitudNuevoServicio } from '../../domain/servicio.js';
 
 const recortar = ({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() : value);
-// Las indicaciones vacías (o solo espacios) cuentan como ausentes.
+// Las indicaciones y notas vacías (o solo espacios) cuentan como ausentes.
 const recortarOAusente = ({ value }: { value: unknown }) => {
   if (typeof value !== 'string') return value;
   const texto = value.trim();
@@ -27,7 +27,7 @@ const MSG_UBICACION = 'La ubicación no es válida';
 const MSG_FECHA = 'La fecha y hora no son válidas';
 const MSG_DIRECCION = `La dirección debe tener entre ${REGLAS_SOLICITUD.direccion.min} y ${REGLAS_SOLICITUD.direccion.max} caracteres`;
 
-// Cuerpo de POST /servicios (HU06). El ValidationPipe global usa whitelist + forbidNonWhitelisted:
+// Cuerpo de POST /servicios (HU06 / HUM4). El ValidationPipe global usa whitelist + forbidNonWhitelisted:
 // cualquier otro campo (por ejemplo `precio`) responde 400 «El campo "precio" no está permitido».
 export class CrearServicioDto implements SolicitudNuevoServicio {
   // Identificador de la solicitud que genera la app (idempotencia): es el id del servicio.
@@ -71,6 +71,14 @@ export class CrearServicioDto implements SolicitudNuevoServicio {
   })
   @IsString({ message: 'Las indicaciones de acceso no son válidas' })
   indicacionesAcceso?: string;
+
+  @IsOptional()
+  @Transform(recortarOAusente)
+  @MaxLength(REGLAS_SOLICITUD.notasMax, {
+    message: `Las notas no pueden pasar de ${REGLAS_SOLICITUD.notasMax} caracteres`,
+  })
+  @IsString({ message: 'Las notas no son válidas' })
+  notas?: string;
 
   @IsOptional()
   @Transform(recortar)

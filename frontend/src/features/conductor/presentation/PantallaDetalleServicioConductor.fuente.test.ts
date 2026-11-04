@@ -81,4 +81,9 @@ describe('PantallaDetalleServicioConductor y migración de UI (HU16)', () => {
     );
     expect(touchablesAnidados).toBe(false);
   });
+
+  it('PantallaDetalleServicioConductor implementa la sección de notas o recomendaciones especiales del cliente (HUM4)', () => {
+    expect(codigoPantalla).toContain('Recomendaciones del cliente');
+    expect(codigoPantalla).toContain('Sin instrucciones especiales');
+  });
 });

@@ -104,6 +104,7 @@ export class CrearServicioUseCase {
         latitud: solicitud.latitud,
         longitud: solicitud.longitud,
         indicacionesAcceso: solicitud.indicacionesAcceso ?? null,
+        notas: solicitud.notas ?? null,
         ...(solicitud.lavaderoId !== undefined ? { lavaderoId: solicitud.lavaderoId } : {}),
       });
       this.logger.log(`Solicitud ${guardado.id} creada para el cliente ${cliente.id}`);

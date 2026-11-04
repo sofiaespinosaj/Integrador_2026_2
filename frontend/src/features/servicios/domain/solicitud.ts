@@ -13,6 +13,7 @@ export interface ReglasSolicitud {
   maxActivas: number;
   direccion: { min: number; max: number };
   indicacionesMax: number;
+  notasMax?: number;
 }
 
 export interface Coordenadas {
@@ -24,6 +25,7 @@ export interface Coordenadas {
 export interface DatosSolicitud {
   direccion: string;
   indicaciones: string;
+  notas: string;
   // Una sola lectura de la ubicación, tomada cuando la persona lo pide.
   coordenadas: Coordenadas | null;
   // Instante UTC en ISO 8601 con «Z».
@@ -33,6 +35,7 @@ export interface DatosSolicitud {
 export const DATOS_SOLICITUD_VACIOS: DatosSolicitud = {
   direccion: '',
   indicaciones: '',
+  notas: '',
   coordenadas: null,
   fechaHoraRecogida: null,
 };
@@ -47,6 +50,7 @@ export interface CrearServicioReq {
   longitud: number;
   fechaHoraRecogida: string;
   indicacionesAcceso?: string;
+  notas?: string;
   lavaderoId?: string;
 }
 
@@ -63,5 +67,6 @@ export interface ServicioCreado {
   longitud: number;
   fechaHoraRecogida: string;
   indicacionesAcceso: string | null;
+  notas?: string | null;
   creadoAt: string;
 }
