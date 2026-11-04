@@ -16,6 +16,7 @@ export interface ReglasConHoraDelServidor {
   maxActivas: number;
   direccion: { min: number; max: number };
   indicacionesMax: number;
+  notasMax: number;
 }
 
 @Injectable()
@@ -36,6 +37,7 @@ export class ObtenerReglasUseCase {
       maxActivas: r.maxActivas,
       direccion: { ...r.direccion },
       indicacionesMax: r.indicacionesMax,
+      notasMax: r.notasMax,
     };
   }
 }
