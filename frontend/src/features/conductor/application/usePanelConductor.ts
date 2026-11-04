@@ -12,6 +12,10 @@ import {
 } from '@/features/didit/infrastructure/didit-licencia-api';
 import { useGeolocalizacionConductor } from './useGeolocalizacionConductor';
 import { abrirCanalConductor, abrirCanalServiciosConductor } from '../infrastructure/canalConductor';
+import {
+  consultarMisGananciasConductor,
+  type ResumenGananciasConductor,
+} from '../infrastructure/transicion-conductor.api';
 import { mensajeDeError } from '@/core/api/client';
 
 export interface ModalFeedback {
@@ -33,6 +37,8 @@ export function usePanelConductor() {
   const [cargandoServicio, setCargandoServicio] = useState<boolean>(false);
   const [detalleLicencia, setDetalleLicencia] = useState<ConductorLicenciaDetalleResponse | null>(null);
   const [cargandoLicencia, setCargandoLicencia] = useState<boolean>(false);
+  const [ganancias, setGanancias] = useState<ResumenGananciasConductor | null>(null);
+  const [cargandoGanancias, setCargandoGanancias] = useState<boolean>(false);
 
   const { gpsActivo, ubicacion, cargandoGps, errorGps, activarGps, detenerGps } =
     useGeolocalizacionConductor();
@@ -68,6 +74,19 @@ export function usePanelConductor() {
     }
   }, [user?.role, enLinea]);
 
+  const cargarGanancias = useCallback(async () => {
+    if (user?.role !== 'conductor') return;
+    setCargandoGanancias(true);
+    try {
+      const resp = await consultarMisGananciasConductor();
+      setGanancias(resp);
+    } catch {
+      // Silencioso
+    } finally {
+      setCargandoGanancias(false);
+    }
+  }, [user?.role]);
+
   const cargarDetalleLicencia = useCallback(async () => {
     if (user?.role !== 'conductor') return;
     setCargandoLicencia(true);
@@ -86,7 +105,8 @@ export function usePanelConductor() {
     useCallback(() => {
       void cargarServicioActivo();
       void cargarDetalleLicencia();
-    }, [cargarServicioActivo, cargarDetalleLicencia]),
+      void cargarGanancias();
+    }, [cargarServicioActivo, cargarDetalleLicencia, cargarGanancias]),
   );
 
 
@@ -98,6 +118,7 @@ export function usePanelConductor() {
     abrirCanalConductor(user.id, () => {
       void cargarDetalleLicencia();
       void cargarServicioActivo();
+      void cargarGanancias();
     })
       .then((c) => {
         canalActivo = c;
@@ -107,7 +128,7 @@ export function usePanelConductor() {
     return () => {
       canalActivo?.cerrar();
     };
-  }, [user?.id, user?.role, cargarDetalleLicencia, cargarServicioActivo]);
+  }, [user?.id, user?.role, cargarDetalleLicencia, cargarServicioActivo, cargarGanancias]);
 
   // HU29: cambios de los servicios del conductor en vivo (p. ej. el cliente cancela): releer el servicio activo. El contenido
   // del evento (trae la dirección) no se usa; si el canal falla se ignora y el panel se actualiza en la siguiente carga.
@@ -118,6 +139,7 @@ export function usePanelConductor() {
 
     abrirCanalServiciosConductor(conductorId, () => {
       void cargarServicioActivo();
+      void cargarGanancias();
     })
       .then((c) => {
         if (cerrado) c.cerrar();
@@ -129,7 +151,7 @@ export function usePanelConductor() {
       cerrado = true;
       canalActivo?.cerrar();
     };
-  }, [user?.role, conductorId, cargarServicioActivo]);
+  }, [user?.role, conductorId, cargarServicioActivo, cargarGanancias]);
 
   // Monitoreo de contingencia mientras el conductor está en estado "en_revision" (heartbeat)
   useEffect(() => {
@@ -244,5 +266,8 @@ export function usePanelConductor() {
     detalleLicencia,
     cargandoLicencia,
     cargarDetalleLicencia,
+    ganancias,
+    cargandoGanancias,
+    cargarGanancias,
   };
 }

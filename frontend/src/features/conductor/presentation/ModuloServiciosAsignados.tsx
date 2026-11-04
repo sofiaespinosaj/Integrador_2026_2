@@ -4,6 +4,7 @@ import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { colores, radio, tipografia } from '@/core/ui/tema';
 
 import type { ServicioActivoConductorDetalle } from '@/features/didit/infrastructure/didit-licencia-api';
+import { obtenerLiquidacionServicio } from '../domain/conductor-liquidacion';
 import type { AvanceInspeccion } from '@/features/inspeccion/domain/avance';
 import type { ReporteParaTarjeta } from '@/features/reporte-inicial/domain/acciones';
 import { accionesDeTarjeta, type AccionTarjeta, type AvanceFinalTarjeta } from '../domain/accionesTarjeta';
@@ -32,7 +33,6 @@ interface ModuloServiciosAsignadosProps {
   errorLlevarAlLavadero?: string | null;
 }
 
-const COMISION_CONDUCTOR = 0.15; // 15 % comisión/ganancia del conductor sobre el valor del servicio
 
 function obtenerVehiculo(servicio: ServicioActivoConductorDetalle) {
   const v = Array.isArray(servicio.vehiculos) ? servicio.vehiculos[0] : servicio.vehiculos;
@@ -118,9 +118,7 @@ export function ModuloServiciosAsignados({
   const lavadero = servicioActivo ? obtenerLavadero(servicioActivo) : null;
   const estadoInfo = servicioActivo ? formatearEstado(servicioActivo.estado) : null;
 
-  const gananciaMonto = servicioActivo?.precio
-    ? Math.round(Number(servicioActivo.precio) * COMISION_CONDUCTOR)
-    : Math.round(50000 * COMISION_CONDUCTOR);
+  const { gananciaMonto } = servicioActivo ? obtenerLiquidacionServicio(servicioActivo) : { gananciaMonto: 0 };
 
   const gananciaFormateada = new Intl.NumberFormat('es-CO', {
     style: 'currency',

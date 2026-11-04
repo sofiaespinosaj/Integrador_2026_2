@@ -3,7 +3,10 @@ import { Alert } from 'react-native';
 import type { MaterialCommunityIcons } from '@expo/vector-icons';
 import type { ServicioActivoConductorDetalle } from '@/features/didit/infrastructure/didit-licencia-api';
 import { registrarUbicacionConductor } from '@/features/didit/infrastructure/didit-licencia-api';
-import { transicionarServicioConductor } from '../infrastructure/transicion-conductor.api';
+import {
+  transicionarServicioConductor,
+  confirmarEntregaConforme,
+} from '../infrastructure/transicion-conductor.api';
 import { estaCercaDelLavadero } from '../domain/geofencing';
 
 export type IconoAccionConductor = ComponentProps<typeof MaterialCommunityIcons>['name'];
@@ -82,6 +85,25 @@ export function useTransicionServicio(
     if (!servicio) return;
     setCargando(true);
     try {
+      // HU22: Si está entregando el vehículo, procesar confirmación conforme con GPS y acreditación de saldo
+      if (estadoEsperado === 'en_camino_regreso' && estadoDestino === 'vehiculo_entregado') {
+        const coord = ubicacionActual || {
+          latitud: Number(servicio.latitud_recogida) || 5.0689,
+          longitud: Number(servicio.longitud_recogida) || -75.5173,
+        };
+        const res = await confirmarEntregaConforme(servicio.id, coord);
+        if (res.ok) {
+          Alert.alert(
+            '¡Servicio Finalizado!',
+            'El vehículo ha sido entregado conforme al cliente. El servicio ha finalizado y el saldo se ha acumulado para tu nómina.',
+          );
+          onExito?.();
+        } else {
+          Alert.alert('No se pudo confirmar la entrega', res.mensajeError || 'Verifica que el cliente haya validado el reporte comparativo.');
+        }
+        return;
+      }
+
       const res = await transicionarServicioConductor(servicio.id, estadoEsperado, estadoDestino);
       if (res.ok) {
         // Determinar coordenada geográfica correspondiente al nuevo hito del servicio

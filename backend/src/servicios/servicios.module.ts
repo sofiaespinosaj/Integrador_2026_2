@@ -28,6 +28,7 @@ import { SupabaseCancelacionRepositorio } from './infrastructure/supabase-cancel
 import { CancelacionServicioController } from './presentation/cancelacion-servicio.controller.js';
 import { ServiciosController } from './presentation/servicios.controller.js';
 import { CambiarEstadoServicioUseCase } from './application/cambiar-estado-servicio.use-case.js';
+import { FinalizarServicioConformeUseCase } from './application/finalizar-servicio-conforme.use-case.js';
 import { MotorEstadosGateway } from './application/motor-estados.gateway.js';
 import { PRECONDICIONES_TRANSICION } from './application/precondiciones-transicion.js';
 import { SupabaseMotorEstadosGateway } from './infrastructure/supabase-motor-estados.gateway.js';
@@ -91,6 +92,8 @@ import { CrearServicioConPagoUseCase } from './application/crear-servicio-con-pa
     // (pago y entrega → servicio_finalizado) llegará aquí.
     CambiarEstadoServicioUseCase,
     { provide: MotorEstadosGateway, useClass: SupabaseMotorEstadosGateway },
+    // HU22: finalización conforme, acreditación de saldo y cierre
+    FinalizarServicioConformeUseCase,
     // HU16: llegada al lavadero, inicio de lavado, evidencias continuas y finalización
     RegistrarLlegadaLavaderoUseCase,
     IniciarLavadoUseCase,
@@ -128,6 +131,6 @@ import { CrearServicioConPagoUseCase } from './application/crear-servicio-con-pa
     { provide: AsignacionBroadcastGateway, useClass: SupabaseAsignacionBroadcastGateway },
     AsignacionCron,
   ],
-  exports: [CrearServicioUseCase, CrearServicioConPagoUseCase],
+  exports: [CrearServicioUseCase, CrearServicioConPagoUseCase, FinalizarServicioConformeUseCase],
 })
 export class ServiciosModule {}

@@ -39,6 +39,7 @@ import {
   obtenerMensajeErrorApi,
   type EvidenciaLavadoItem,
 } from '../infrastructure/conductor-lavadero.api';
+import { obtenerLiquidacionServicio } from '../domain/conductor-liquidacion';
 
 interface PantallaDetalleServicioConductorProps {
   servicio: ServicioActivoConductorDetalle;
@@ -47,7 +48,6 @@ interface PantallaDetalleServicioConductorProps {
   onTransicionExitosa?: () => void;
 }
 
-const COMISION_CONDUCTOR = 0.15; // 15%
 const MAX_FOTOS = 8;
 const META_VIDEOS = 2;
 
@@ -223,7 +223,7 @@ export function PantallaDetalleServicioConductor({
         latitud: ubicacion.latitud,
         longitud: ubicacion.longitud,
         servicio_id: servicio.id,
-      }).catch(() => {});
+      }).catch(() => { });
     }
   }, [ubicacion, servicio.estado, servicio.id, simulandoGps]);
 
@@ -283,7 +283,7 @@ export function PantallaDetalleServicioConductor({
       latitud: coord0[1],
       longitud: coord0[0],
       servicio_id: servicio.id,
-    }).catch(() => {});
+    }).catch(() => { });
 
     if (simGpsTimerRef.current) clearInterval(simGpsTimerRef.current);
 
@@ -298,7 +298,7 @@ export function PantallaDetalleServicioConductor({
         latitud: coord[1],
         longitud: coord[0],
         servicio_id: servicio.id,
-      }).catch(() => {});
+      }).catch(() => { });
 
       if (idx >= coords.length - 1) {
         if (simGpsTimerRef.current) clearInterval(simGpsTimerRef.current);
@@ -558,8 +558,12 @@ export function PantallaDetalleServicioConductor({
   const lavadero = obtenerLavadero(servicio);
   const estadoInfo = formatearEstado(servicio.estado);
 
-  const precioTotal = servicio.precio ? Number(servicio.precio) : 50000;
-  const gananciaMonto = Math.round(precioTotal * COMISION_CONDUCTOR);
+  const {
+    precioTotal,
+    porcentaje: porcentajeConductor,
+    gananciaMonto,
+    esRealDb,
+  } = obtenerLiquidacionServicio(servicio);
 
   const formatearDinero = (monto: number) =>
     new Intl.NumberFormat('es-CO', {
@@ -570,10 +574,10 @@ export function PantallaDetalleServicioConductor({
 
   const fechaRecogida = servicio.fecha_hora_recogida
     ? new Date(servicio.fecha_hora_recogida).toLocaleTimeString('es-CO', {
-        hour: '2-digit',
-        minute: '2-digit',
-        hour12: true,
-      })
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: true,
+    })
     : '';
 
   // Formato para timestamp de llegada al lavadero aliado (HU16)
@@ -623,8 +627,8 @@ export function PantallaDetalleServicioConductor({
             {simulandoGps
               ? `Simulando avance GPS (${progresoGps}%) · Transmitiendo a la BD`
               : gpsActivo
-              ? 'GPS en vivo activo · Transmitiendo posición'
-              : 'Seguimiento de telemetría y GPS en tiempo real'}
+                ? 'GPS en vivo activo · Transmitiendo posición'
+                : 'Seguimiento de telemetría y GPS en tiempo real'}
           </Text>
         </View>
       </View>
@@ -657,9 +661,6 @@ export function PantallaDetalleServicioConductor({
           <View>
             <Text style={styles.etiquetaGanancia}>Tu ganancia estimada</Text>
             <Text style={styles.montoGanancia}>{formatearDinero(gananciaMonto)}</Text>
-          </View>
-          <View style={styles.badgeComision}>
-            <Text style={styles.textoBadgeComision}>15% tarifa</Text>
           </View>
         </View>
 
@@ -1048,6 +1049,27 @@ export function PantallaDetalleServicioConductor({
             ) : null}
           </View>
         )}
+
+      {/* HU22: Resumen de finalización exitosa y acreditación de saldo */}
+      {servicio.estado === 'servicio_finalizado' ? (
+        <View style={[styles.tarjetaOperativa, { borderColor: '#A7F3D0', backgroundColor: '#F0FDF4' }]}>
+          <View style={styles.encabezadoOperativo}>
+            <MaterialCommunityIcons name="check-decagram" size={22} color="#059669" />
+            <Text style={[styles.tituloOperativo, { color: '#065F46' }]}>Servicio Finalizado con Éxito</Text>
+          </View>
+          <Text style={[styles.descripcionOperativa, { color: '#047857' }]}>
+            El vehículo fue entregado conforme al cliente. El abono ha sido acreditado automáticamente a tu saldo acumulado sin retirar.
+          </Text>
+          {servicio.precio ? (
+            <View style={{ marginTop: 8, padding: 10, backgroundColor: '#FFFFFF', borderRadius: 8, borderWidth: 1, borderColor: '#D1FAE5', flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+              <Text style={{ fontSize: 13, color: '#374151', fontWeight: '500' }}>Ganancia acreditada ({porcentajeConductor}%):</Text>
+              <Text style={{ fontSize: 15, fontWeight: '800', color: '#059669' }}>
+                {new Intl.NumberFormat('es-CO', { style: 'currency', currency: 'COP', maximumFractionDigits: 0 }).format(Number(servicio.precio) * 0.25)}
+              </Text>
+            </View>
+          ) : null}
+        </View>
+      ) : null}
 
       <View style={styles.espacioFinal} />
 

@@ -15,6 +15,11 @@ export class ServicioLavaderoSalidaDto {
   };
   estado: string;
   precio: number;
+  gananciaLavadero?: {
+    porcentaje: number;
+    monto: number;
+    estadoPago: string;
+  };
 
   static fromEntity(e: ServicioLavaderoOperativo): ServicioLavaderoSalidaDto {
     return {
@@ -25,6 +30,7 @@ export class ServicioLavaderoSalidaDto {
       tipoLavado: e.tipoLavado,
       estado: e.estado,
       precio: e.precio,
+      gananciaLavadero: e.gananciaLavadero,
     };
   }
 }

@@ -3,8 +3,8 @@ import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { colores, radio, tipografia } from '@/core/ui/tema';
 import type { ServicioActivoConductorDetalle } from '@/features/didit/infrastructure/didit-licencia-api';
+import { obtenerLiquidacionServicio } from '../domain/conductor-liquidacion';
 
-const COMISION_CONDUCTOR = 0.15;
 
 interface TarjetaServicioConductorCompactaProps {
   servicio: ServicioActivoConductorDetalle;
@@ -20,8 +20,7 @@ export function TarjetaServicioConductorCompacta({
   const tipoLavado = Array.isArray(servicio.tipos_lavado) ? servicio.tipos_lavado[0] : servicio.tipos_lavado;
 
   const clienteNombre = cliente ? `${cliente.nombre ?? ''} ${cliente.apellido ?? ''}`.trim() : 'Cliente';
-  const precioTotal = servicio.precio ? Number(servicio.precio) : 50000;
-  const gananciaMonto = Math.round(precioTotal * COMISION_CONDUCTOR);
+  const { gananciaMonto } = obtenerLiquidacionServicio(servicio);
 
   const gananciaFormateada = new Intl.NumberFormat('es-CO', {
     style: 'currency',

@@ -27,6 +27,8 @@ import { TransicionDto } from './dto/transicion.dto.js';
 import { IniciarLavadoDto } from './dto/iniciar-lavado.dto.js';
 import { EvidenciaAdicionalDto } from './dto/evidencia-adicional.dto.js';
 import { FinalizarLavadoDto } from './dto/finalizar-lavado.dto.js';
+import { ConfirmarEntregaDto } from './dto/confirmar-entrega.dto.js';
+import { FinalizarServicioConformeUseCase } from '../application/finalizar-servicio-conforme.use-case.js';
 
 const idValido = new ParseUUIDPipe({ exceptionFactory: () => new BadRequestException('Identificador no válido') });
 
@@ -45,7 +47,16 @@ export class TransicionServicioController {
     private readonly finalizarLavadoUseCase: FinalizarLavadoUseCase,
     private readonly evidenciasRepo: EvidenciasLavadoRepositorio,
     private readonly listarEvidenciasClienteUseCase: ListarEvidenciasClienteUseCase,
+    private readonly finalizarServicioConformeUseCase: FinalizarServicioConformeUseCase,
   ) {}
+
+  // HU22: Consulta de ganancias acumuladas y liquidaciones del conductor
+  @Get('conductor/mis-ganancias')
+  @HttpCode(HttpStatus.OK)
+  @Roles('conductor')
+  obtenerMisGanancias(@CurrentUser() user: AuthUser) {
+    return this.finalizarServicioConformeUseCase.obtenerGananciasConductor(user.id);
+  }
 
   // 200 (no 201): no crea un recurso, y repetirla responde «idempotente» en vez de fallar.
   @Post(':id/transicion')
@@ -60,6 +71,22 @@ export class TransicionServicioController {
       actorId: user.id,
       motivo: dto.motivo,
       conductorId: dto.conductorId,
+    });
+  }
+
+  // HU22: Confirma entrega conforme y finaliza el servicio, cerrando canales y acreditando saldos para nómina
+  @Post(':id/confirmar-entrega')
+  @HttpCode(HttpStatus.OK)
+  @Roles('conductor')
+  confirmarEntrega(
+    @CurrentUser() user: AuthUser,
+    @Param('id', idValido) id: string,
+    @Body() dto: ConfirmarEntregaDto,
+  ) {
+    return this.finalizarServicioConformeUseCase.execute({
+      servicioId: id,
+      conductorUserId: user.id,
+      coordenadas: dto,
     });
   }
 

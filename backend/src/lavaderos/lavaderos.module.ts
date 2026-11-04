@@ -13,6 +13,7 @@ import { ActualizarTipoLavadoUseCase } from './application/actualizar-tipo-lavad
 import { EliminarTipoLavadoUseCase } from './application/eliminar-tipo-lavado.use-case.js';
 import { ListarServiciosLavaderoUseCase } from './application/listar-servicios-lavadero.use-case.js';
 import { ObtenerMiLavaderoUseCase } from './application/obtener-mi-lavadero.use-case.js';
+import { ObtenerGananciasLavaderoUseCase } from './application/obtener-ganancias-lavadero.use-case.js';
 import { LavaderosController } from './presentation/lavaderos.controller.js';
 import { DatosBancariosModule } from '../datos-bancarios/datos-bancarios.module.js';
 
@@ -32,6 +33,7 @@ import { DatosBancariosModule } from '../datos-bancarios/datos-bancarios.module.
     EliminarTipoLavadoUseCase,
     ListarServiciosLavaderoUseCase,
     ObtenerMiLavaderoUseCase,
+    ObtenerGananciasLavaderoUseCase,
     {
       provide: LavaderosRepositorio,
       useClass: SupabaseLavaderosRepositorio,
@@ -47,6 +49,7 @@ import { DatosBancariosModule } from '../datos-bancarios/datos-bancarios.module.
     CrearTipoLavadoUseCase,
     ActualizarTipoLavadoUseCase,
     EliminarTipoLavadoUseCase,
+    ObtenerGananciasLavaderoUseCase,
   ],
 })
 export class LavaderosModule {}
