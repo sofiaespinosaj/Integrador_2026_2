@@ -32,9 +32,9 @@ describe('parsearDocumento', () => {
     const porTipo = Object.fromEntries(docs.map((d) => [d.tipo, d.version]));
     expect(porTipo).toEqual({
       terminos: '2.0',
-      privacidad: '2.0',
+      privacidad: '2.1',
       terminos_conductor: '1.0',
-      aviso: '1.2',
+      aviso: '1.3',
       biometria: '1.0',
       antecedentes: '1.0',
       servicio: '1.0',

@@ -17,6 +17,7 @@ import {
   ServiciosRepositorio,
   TipoLavadoNoDisponibleError,
 } from '../domain/servicios.repositorio.js';
+import { ESTADOS_RASTREO_PERMITIDO } from '../domain/estados-rastreo.js';
 
 // Columnas que devuelve el INSERT y las lecturas (el INSERT devuelve el precio que dejó el trigger).
 const COLUMNAS_SERVICIO =
@@ -355,17 +356,6 @@ export class SupabaseServiciosRepositorio extends ServiciosRepositorio {
     let cond: FilaConductorTracking | null = null;
     let veh: FilaVehiculoTracking | null = null;
     let lav: FilaLavaderoTracking | null = null;
-
-    const ESTADOS_RASTREO_PERMITIDO = [
-      'conductor_asignado',
-      'en_camino_recogida',
-      'inspeccion_inicial',
-      'en_camino_lavadero',
-      'en_lavadero',
-      'lavado_en_proceso',
-      'lavado_terminado',
-      'en_camino_regreso',
-    ];
 
     if (svc.conductor_id) {
       try {

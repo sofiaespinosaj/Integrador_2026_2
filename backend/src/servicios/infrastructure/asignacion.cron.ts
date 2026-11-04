@@ -9,13 +9,14 @@
 //   3. Si todos los candidatos ya fueron notificados en lotes anteriores, se reutilizan
 //      los mismos conductores disponibles.
 
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, Optional } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
 import { ConfigService } from '@nestjs/config';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { randomUUID } from 'crypto';
 import { AsignacionService } from '../application/asignacion.service.js';
 import { AsignacionBroadcastGateway } from '../application/asignacion-broadcast.gateway.js';
+import { FotoObligatoriaConductor } from '../../perfil-foto/application/foto-obligatoria-conductor.js';
 
 // Ventana flexible: buscar servicios entre ahora y los próximos 120 minutos.
 const VENTANA_MAX_MINUTOS = 120; // 2 horas
@@ -48,6 +49,7 @@ export class AsignacionCron {
     private readonly asignacionService: AsignacionService,
     private readonly broadcast: AsignacionBroadcastGateway,
     config: ConfigService,
+    @Optional() private readonly fotos?: FotoObligatoriaConductor,
   ) {
     this.admin = createClient(
       config.getOrThrow<string>('SUPABASE_URL'),
@@ -191,6 +193,14 @@ export class AsignacionCron {
     );
   }
 
+  // HU44 · RF-15 — Quita de las ofertas NUEVAS a quien no tenga foto cuando la regla está activa. Solo decide a quién se le ofrece un servicio
+  // sin conductor (estado `solicitado`): no toca servicios ya asignados ni en curso, ni cambia la disponibilidad de nadie. Si no se puede
+  // comprobar la foto, el error sube y la ronda no ofrece nada (el cron reintenta al minuto).
+  private async soloConFoto(filas: FilaConductorCandidato[]): Promise<FilaConductorCandidato[]> {
+    const aptos = (await this.fotos?.conductoresAptos(filas.map((f) => f.conductor_id))) ?? null;
+    return aptos ? filas.filter((f) => aptos.has(f.conductor_id)) : filas;
+  }
+
   private async buscarCandidatos(
     svc: FilaServicioAsignable,
     excluir: Set<string>,
@@ -204,8 +214,11 @@ export class AsignacionCron {
         p_limite: MAX_CANDIDATOS + (excluir.size || 0),
       });
 
-      if (!error && Array.isArray(data) && data.length > 0) {
-        const filas = data as FilaConductorCandidato[];
+      // HU44 · RF-15: con la regla activa, solo conductores con foto. Si ninguno de los más cercanos la tiene, se cae a la consulta directa
+      // (que revisa a todos los disponibles) en vez de dar el servicio por sin conductores.
+      const conFoto = !error && Array.isArray(data) ? await this.soloConFoto(data as FilaConductorCandidato[]) : [];
+      if (conFoto.length > 0) {
+        const filas = conFoto;
         this.logger.log(
           `Conductores disponibles encontrados en BD (RPC conductores_cercanos): [Cantidad: ${filas.length}, IDs: [${filas.map((f) => f.conductor_id).join(', ')}]]`,
         );
@@ -235,9 +248,11 @@ export class AsignacionCron {
 
       if (!conductoresDisp || conductoresDisp.length === 0) return [];
 
+      // HU44 · RF-15 (null = regla apagada, sin filtro).
+      const aptos = (await this.fotos?.conductoresAptos(conductoresDisp.map((c) => c.id))) ?? null;
       const listaConDistancia: FilaConductorCandidato[] = [];
 
-      for (const cond of conductoresDisp) {
+      for (const cond of conductoresDisp.filter((c) => !aptos || aptos.has(c.id))) {
         // Obtener la última posición registrada en ubicaciones_conductor
         const { data: ultUbic } = await this.admin
           .from('ubicaciones_conductor')

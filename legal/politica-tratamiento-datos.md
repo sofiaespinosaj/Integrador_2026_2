@@ -1,6 +1,6 @@
 # Política de tratamiento de datos personales
 
-- **Versión:** 2.0
+- **Versión:** 2.1
 - **Vigente desde:** [FECHA DE ENTRADA EN VIGENCIA]
 
 > **Borrador para revisión legal. No publicar sin revisión de la empresa aliada o de un abogado.**
@@ -42,7 +42,8 @@ Tratamos tus datos según los principios de la Ley 1581, art. 4: **legalidad, fi
 | Cuenta: correo, contraseña (guardada cifrada), rol, fecha y versión de las políticas aceptadas | ✔ | ✔ |
 | Identidad: nombre, apellido, número de cédula, fecha y lugar de expedición, fecha de nacimiento, sexo | ✔ | ✔ |
 | **Biométricos (sensibles):** foto de la cédula (incluye la foto de tu rostro), foto de tu rostro, prueba de vida y resultado de la comparación | ✔ | ✔ |
-| Contacto: teléfono y foto de perfil | ✔ | ✔ |
+| Contacto: teléfono | ✔ | ✔ |
+| **Foto de perfil (opcional):** una foto que tú subes, con la cámara o desde tu galería, para que te reconozcan. No es tu foto de verificación de identidad | ✔ | ✔ |
 | Vehículo: placa, marca, línea, modelo, color, tipo, foto de la tarjeta de propiedad y si tiene seguro | ✔ | |
 | Servicio: direcciones y coordenadas de recogida y entrega, indicaciones de acceso, fechas y horas, estados | ✔ | ✔ |
 | Inspecciones: fotos del vehículo, kilometraje, reportes inicial y final, correcciones y aceptación | ✔ | ✔ |
@@ -68,6 +69,8 @@ Sobre tus datos sensibles:
 - Solo los tratamos con tu **autorización explícita y separada** (la Autorización de datos biométricos y, para conductores, la Autorización de consulta de antecedentes).
 - Si no nos das la autorización biométrica **no podemos verificar tu identidad** y, por eso, no puedes usar el servicio.
 
+Tu **foto de perfil** no la usamos para reconocerte ni la comparamos con las fotos de tu verificación de identidad. Si en el futuro quisiéramos usarla con ese fin, te pediríamos una autorización separada.
+
 ## 6. Para qué usamos tus datos (finalidades)
 
 | Datos | Finalidad |
@@ -75,6 +78,7 @@ Sobre tus datos sensibles:
 | Cuenta | Crear y proteger tu cuenta, permitirte ingresar y probar qué políticas aceptaste y cuándo |
 | Identidad y biométricos | Verificar que eres quien dices ser, que eres mayor de edad y prevenir la suplantación y el fraude, y registrar tu nombre y número de cédula verificados en tu perfil |
 | Contacto | Comunicarnos contigo sobre tus servicios, tus PQRS y cambios en estas políticas |
+| Foto de perfil | Que tú y quienes participan en un servicio se reconozcan: el cliente ve la foto del conductor asignado y, en su perfil, cada persona ve la suya |
 | Vehículo | Identificar el vehículo que se recoge, se lava y se devuelve |
 | Servicio y ubicación de recogida y entrega | Programar, prestar y dar seguimiento al servicio |
 | Inspecciones y evidencias | Dejar constancia del estado del vehículo antes y después del servicio y resolver reclamaciones por daños |
@@ -111,7 +115,7 @@ Solo compartimos tus datos con estos **encargados**, que los tratan por cuenta n
 
 Como varios encargados tratan los datos **fuera de Colombia**, se trata de **transmisiones internacionales**. Las hacemos con un **contrato de transmisión** con cada encargado, que los obliga a tratar los datos solo para las finalidades de esta política y con medidas de seguridad adecuadas (Ley 1581, art. 26; Decreto 1377, arts. 24 y 25 **[VERIFICAR]**). **[REVISIÓN LEGAL]** confirmar si cada país tiene nivel adecuado de protección según la SIC.
 
-Además, compartimos datos entre los participantes de un servicio solo en lo necesario: el conductor ve tu nombre, dirección y vehículo; tú ves el nombre, la foto y la ubicación del conductor durante el servicio; el lavadero aliado ve el vehículo. No vendemos tus datos.
+Además, compartimos datos entre los participantes de un servicio solo en lo necesario: el conductor ve tu nombre, dirección y vehículo; tú ves el **nombre completo, la foto y la ubicación del conductor mientras tu servicio está en curso**; el lavadero aliado ve el vehículo. **La foto de perfil de un conductor la ve el cliente con un servicio activo asignado a él; cada persona ve la suya; y el administrador de la Plataforma puede acceder a las fotos de perfil para atender reclamaciones y proteger la seguridad del servicio.** No vendemos tus datos.
 
 ## 10. Cuánto tiempo guardamos tus datos
 
@@ -119,6 +123,7 @@ Además, compartimos datos entre los participantes de un servicio solo en lo nec
 |---|---|---|
 | **Fotos de la cédula y del rostro** | **30 días después de completar la verificación**; luego se borran de nuestros sistemas y pedimos a Didit borrar sus copias | Solo se necesitan para verificar la identidad. Conservamos el **resultado** de la verificación (aprobada o rechazada y su fecha), sin imágenes |
 | Cuenta e identidad | Mientras tengas la cuenta, y **[PLAZO]** después de eliminarla | Atender reclamaciones pendientes |
+| **Foto de perfil** | Mientras tengas la cuenta; se borra de inmediato cuando la cambias, la quitas o eliminas tu cuenta | Solo sirve para que te reconozcan. Puedes quitarla cuando quieras desde tu perfil |
 | Servicios, pagos y facturas | **[PLAZO, por ejemplo 10 años]** | Obligaciones contables y tributarias (Código de Comercio, art. 60 **[VERIFICAR]**) |
 | Inspecciones, evidencias y chat | **[PLAZO]** después del servicio | Resolver reclamaciones por daños |
 | GPS del conductor | **[PLAZO]** después del servicio | Resolver reclamaciones sobre el recorrido |
@@ -166,7 +171,7 @@ Atiende tus solicitudes: **[ÁREA O PERSONA RESPONSABLE DE DATOS]**.
 
 ## 14. Eliminar tu cuenta
 
-Puedes pedir la eliminación de tu cuenta desde la app o por los canales anteriores. Borraremos o anonimizaremos tus datos, salvo los que debamos conservar por obligación legal o para atender reclamaciones pendientes, durante los plazos de la sección 10.
+Puedes pedir la eliminación de tu cuenta desde la app o por los canales anteriores. Borraremos o anonimizaremos tus datos, salvo los que debamos conservar por obligación legal o para atender reclamaciones pendientes, durante los plazos de la sección 10. Tu foto de perfil se borra al eliminar tu cuenta, antes de anonimizar el resto de tus datos.
 
 ## 15. Registro Nacional de Bases de Datos
 
