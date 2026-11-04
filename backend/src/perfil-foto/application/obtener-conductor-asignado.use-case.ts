@@ -47,7 +47,8 @@ export class ObtenerConductorAsignadoUseCase {
   private async resumenDe(conductor: Parameters<typeof debeMostrarResumen>[1]): Promise<ResumenRegulatorio | null> {
     if (!debeMostrarResumen(this.interruptor.activo(), conductor)) return null;
     try {
-      return await this.resumen.obtener(conductor);
+      // null = la verificación no está completa: sin resumen.
+      return (await this.resumen.obtener(conductor)) ?? null;
     } catch {
       this.logger.warn('No se pudo obtener el resumen de verificación del conductor; se entrega sin resumen');
       return null;

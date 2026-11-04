@@ -2,25 +2,25 @@ import { Injectable } from '@nestjs/common';
 import { ResumenRegulatorioConductor } from '../application/puertos.js';
 import type { ConductorLeido } from '../domain/conductor-asignado.js';
 import type { ResumenRegulatorio } from '../domain/resumen-regulatorio.js';
+import { TEXTOS_RESUMEN } from '../domain/textos-resumen.js';
 
 // ════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════
 //  SIMULADO — ESTOS DATOS NO SON REALES.  No consulta ningún servicio externo ni la tabla verificaciones_conductor.
-//  Es el ÚNICO lugar de la plataforma donde viven los textos del resumen de verificación (HU44, RF-09). HU27 (RUNT), HU34 (Policía) y
-//  HU35 (SIMIT) lo reemplazan implementando `ResumenRegulatorioConductor` con datos reales y cambiando UN `provide` en perfil-foto.module.ts;
-//  la interfaz de la app no cambia. Mientras sea simulado, la respuesta lleva `simulado: true` y la app muestra «Información de demostración».
-//  Con el interruptor RESUMEN_REGULATORIO_ACTIVO apagado (por defecto) este resumen no sale nunca. Ver README.md de la HU: checklist de salida.
+//  Ya NO está cableado en el módulo: la implementación vigente es `ResumenRegulatorioReal` (resumen-regulatorio.real.ts), que lee las consultas
+//  guardadas. Se conserva para demostraciones y pruebas: para usarlo, cambiar UN `provide` en perfil-foto.module.ts. Devuelve `simulado: true`
+//  y la app muestra «Información de demostración». Los textos vienen de domain/textos-resumen.ts (único archivo con los textos).
 // ════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════
 @Injectable()
 export class ResumenRegulatorioSimulado extends ResumenRegulatorioConductor {
   async obtener(_conductor: ConductorLeido): Promise<ResumenRegulatorio> {
     return {
       items: [
-        { fuente: 'antecedentes', etiqueta: 'Antecedentes judiciales', valor: '0' },
-        { fuente: 'runt', etiqueta: 'RUNT', valor: 'Licencia vigente' },
-        { fuente: 'simit', etiqueta: 'SIMIT', valor: '0 multas' },
+        { fuente: 'antecedentes', ...TEXTOS_RESUMEN.antecedentes },
+        { fuente: 'runt', ...TEXTOS_RESUMEN.runt },
+        { fuente: 'simit', ...TEXTOS_RESUMEN.simit },
       ],
-      pie: 'Verificado al aprobar su cuenta',
-      // No existe una columna de fecha de aprobación (diseño §1d): el pie va sin fecha.
+      pie: TEXTOS_RESUMEN.pie,
+      // El simulado no inventa una fecha de aprobación.
       verificadoAl: null,
       simulado: true,
     };

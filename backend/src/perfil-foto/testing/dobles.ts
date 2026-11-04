@@ -114,9 +114,11 @@ export class InterruptorFijo extends ConfiguracionResumen {
 export class ResumenDePrueba extends ResumenRegulatorioConductor {
   llamadas: ConductorLeido[] = [];
   falla = false;
-  async obtener(conductor: ConductorLeido): Promise<ResumenRegulatorio> {
+  devuelveNull = false;
+  async obtener(conductor: ConductorLeido): Promise<ResumenRegulatorio | null> {
     this.llamadas.push(conductor);
     if (this.falla) throw new Error('fuente caída');
+    if (this.devuelveNull) return null;
     return { items: [{ fuente: 'runt', etiqueta: 'prueba', valor: 'x' }], pie: 'pie de prueba', verificadoAl: null, simulado: true };
   }
 }

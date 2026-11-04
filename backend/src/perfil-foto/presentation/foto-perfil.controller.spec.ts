@@ -10,13 +10,13 @@ import { BorrarFotoPerfil } from '../application/borrar-foto-perfil.js';
 import { CambiarMiFotoUseCase } from '../application/cambiar-mi-foto.use-case.js';
 import { ObtenerConductorAsignadoUseCase } from '../application/obtener-conductor-asignado.use-case.js';
 import { ObtenerMiFotoUseCase } from '../application/obtener-mi-foto.use-case.js';
-import { AlmacenFotosPerfil, LecturaServicioConductor, LimitadorCambios, PerfilDeUsuario, RepositorioFotosPerfil } from '../application/puertos.js';
+import { AlmacenFotosPerfil, LecturaServicioConductor, LimitadorCambios, PerfilDeUsuario, RepositorioFotosPerfil, ResumenRegulatorioConductor } from '../application/puertos.js';
 import { QuitarMiFotoUseCase } from '../application/quitar-mi-foto.use-case.js';
 import { ErrorFotoPerfil } from '../domain/errores-foto-perfil.js';
 import { REGLAS_FOTO_PERFIL } from '../domain/reglas-foto-perfil.js';
 import { LimitadorCambiosEnMemoria } from '../infrastructure/limitador-cambios-en-memoria.js';
 import { PerfilFotoModule } from '../perfil-foto.module.js';
-import { AlmacenEnMemoria, LecturaEnMemoria, PerfilesEnMemoria, RepositorioEnMemoria, USUARIO_A } from '../testing/dobles.js';
+import { AlmacenEnMemoria, LecturaEnMemoria, PerfilesEnMemoria, RepositorioEnMemoria, ResumenDePrueba, USUARIO_A } from '../testing/dobles.js';
 import { FiltroErroresFotoPerfil } from './filtro-errores-foto-perfil.js';
 import { FotoPerfilController } from './foto-perfil.controller.js';
 
@@ -118,6 +118,8 @@ describe('PerfilFotoModule', () => {
       .useValue(new RepositorioEnMemoria())
       .overrideProvider(LecturaServicioConductor)
       .useValue(new LecturaEnMemoria())
+      .overrideProvider(ResumenRegulatorioConductor)
+      .useValue(new ResumenDePrueba())
       .overrideProvider(PerfilDeUsuario)
       .useValue(new PerfilesEnMemoria([[USUARIO_A, 'cliente']]))
       .compile();

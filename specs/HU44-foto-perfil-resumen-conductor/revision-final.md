@@ -7,7 +7,7 @@
 | RF-01, RF-02, RF-13 foto propia (ver, cambiar, quitar) | ✅ código · probado en dispositivo por Sofía (cambiar, quitar, tomar) |
 | RF-03, RF-04 almacenamiento privado, validación y límites | ✅ código y pruebas unitarias · `test:hu44` y `test:rls:hu44` (los corre Sofía) |
 | RF-05, RF-06, RF-07 conductor asignado visible para el cliente | ✅ código · probado en dispositivo por Sofía (la foto se ve y desaparece tras «vehículo entregado») |
-| RF-08, RF-09, RF-14 resumen simulado detrás de puerto e interruptor | ✅ código y pruebas · falta M-14 con el interruptor encendido (Sofía) |
+| RF-08, RF-09, RF-14 resumen detrás de puerto e interruptor | ✅ código y pruebas · **implementación REAL (D-14) desde `verificaciones_conductor`**, la simulada queda sin cablear · falta M-14 con el interruptor encendido y un conductor con las tres consultas aprobadas (Sofía) |
 | RF-10 eliminación de cuenta | ✅ código · falta `test:hu33` (Sofía) y M-18 |
 | RF-11 textos legales | 🟡 borrador en `legal-borrador.md`; **no se tocó `legal/`**; T-28 es de Sofía y Santiago |
 | RF-12 (administrador) | Eliminado por decisión de Sofía |
@@ -41,7 +41,7 @@
 
 ## Avisos adicionales
 
-- **A-5 (HU27, HU34, HU35):** el resumen está detrás del puerto `ResumenRegulatorioConductor`; ver «Puntos de extensión» del README. Hoy `verificado` lo escriben Didit, el orquestador y el panel de administrador sin consultas (R-01).
+- **A-5 (HU27, HU34, HU35):** el resumen **lee `verificaciones_conductor`** (solo `fuente`, `resultado`, `consultado_at`) y exige las tres fuentes aprobadas en su última consulta; no cambien esos valores de `fuente`/`resultado` sin avisar. R-01 queda cubierto por esta condición: aunque Didit o el panel pongan `verificado` sin consultas, el resumen no sale.
 - **A-6 URGENTE (HU34 + Sofía):** rotar las credenciales de Twilio, anti-captcha y `RUNT_SERVICE_API_KEY` expuestas en `specs/HU34-antecedentes-policia/design.md` y en el historial (incluida `origin/main`). Detalle en `design.md` R-07.
 - **Hallazgos fuera de HU44 (para el equipo):**
   - `estado_verificacion` es un **enum** con solo `pendiente`, `verificado` y `rechazado`: el DTO del panel acepta `aprobado` y el repositorio escribe `suspendido`, que fallarían en la base.
@@ -60,7 +60,7 @@ R-01 y R-02 (altas) quedan **mitigadas** por el interruptor apagado y el checkli
 **Resumen**
 - Foto de perfil opcional para cliente y conductor (cámara o galería, recorte cuadrado, sin EXIF), con «Cambiar» y «Quitar», en un bucket privado con URL firmada.
 - El cliente ve la foto y el nombre completo de su conductor asignado en la mini-tarjeta, en el marcador del mapa y en una ventana emergente; solo mientras el servicio está en curso.
-- Resumen de verificación del conductor **simulado**, detrás de un puerto y de `RESUMEN_REGULATORIO_ACTIVO` (apagado por defecto), con rótulo «Información de demostración».
+- Resumen de verificación del conductor **real**: sale de `verificaciones_conductor` y solo se muestra si la última consulta de Policía, SIMIT y RUNT está aprobada; detrás de `RESUMEN_REGULATORIO_ACTIVO` (apagado por defecto).
 - La eliminación de cuenta (HU33) borra la foto.
 
 **Base de datos:** migraciones `20261102000000_hu44_a_fotos_perfil.sql` y `20261102000100_hu44_b_bucket_perfiles.sql` (ya ejecutadas; reversas y verificaciones en `specs/HU44…/sql/`).

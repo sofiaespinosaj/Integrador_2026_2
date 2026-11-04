@@ -47,9 +47,10 @@ export abstract class LecturaServicioConductor {
 }
 
 // HU44 · T-22 · RF-09 — ÚNICO punto de donde sale el contenido del resumen de verificación del conductor. Hoy lo implementa
-// `ResumenRegulatorioSimulado` (rotulado SIMULADO); HU27, HU34 y HU35 lo reemplazan por datos reales cambiando un `provide` del módulo.
+// `ResumenRegulatorioReal` (lee `verificaciones_conductor`); existe además `ResumenRegulatorioSimulado` para demostraciones. Cambiar de
+// implementación es cambiar un `provide` del módulo. `null` = no hay resumen que mostrar (la verificación no está completa).
 export abstract class ResumenRegulatorioConductor {
-  abstract obtener(conductor: ConductorLeido): Promise<ResumenRegulatorio>;
+  abstract obtener(conductor: ConductorLeido): Promise<ResumenRegulatorio | null>;
 }
 
 // HU44 · T-22b · D-13 — Interruptor del resumen (variable RESUMEN_REGULATORIO_ACTIVO, apagado por defecto).
