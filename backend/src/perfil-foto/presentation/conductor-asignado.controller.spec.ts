@@ -5,6 +5,7 @@ import { METHOD_METADATA, PATH_METADATA } from '@nestjs/common/constants';
 import { describe, expect, it } from 'vitest';
 import { ROLES_KEY } from '../../auth/presentation/decorators/roles.decorator.js';
 import { PERMITE_POLITICAS_PENDIENTES_KEY } from '../../legal/presentation/decorators/permite-politicas-pendientes.decorator.js';
+import { ESTADOS_RASTREO_PERMITIDO } from '../../servicios/domain/estados-rastreo.js';
 import { ESTADOS_CON_CONDUCTOR_VISIBLE } from '../domain/conductor-asignado.js';
 import { ConductorAsignadoController } from './conductor-asignado.controller.js';
 import { FiltroErroresFotoPerfil } from './filtro-errores-foto-perfil.js';
@@ -44,12 +45,12 @@ describe('contrato del controlador del conductor asignado', () => {
 });
 
 describe('estados con conductor visible', () => {
-  it('son EXACTAMENTE los del rastreo de HU12 (ESTADOS_RASTREO_PERMITIDO del repositorio de servicios)', () => {
+  it('son EXACTAMENTE los del rastreo de HU12: una sola lista compartida, no una copia', () => {
+    expect(ESTADOS_CON_CONDUCTOR_VISIBLE).toBe(ESTADOS_RASTREO_PERMITIDO);
     const fuente = readFileSync(join(SRC, 'servicios', 'infrastructure', 'supabase-servicios.repositorio.ts'), 'utf8');
-    const bloque = /const ESTADOS_RASTREO_PERMITIDO = \[([\s\S]*?)\];/.exec(fuente)?.[1] ?? '';
-    const estados = [...bloque.matchAll(/'([a-z_]+)'/g)].map((m) => m[1]);
-    expect(estados.length).toBeGreaterThan(0);
-    expect([...ESTADOS_CON_CONDUCTOR_VISIBLE].sort()).toEqual([...estados].sort());
+    expect(fuente).toContain("import { ESTADOS_RASTREO_PERMITIDO } from '../domain/estados-rastreo.js';");
+    expect(fuente).not.toMatch(/const ESTADOS_RASTREO_PERMITIDO\s*=/);
+    expect(ESTADOS_RASTREO_PERMITIDO.length).toBe(8);
   });
 
   it('no incluye los estados sin conductor ni los posteriores a la entrega', () => {
