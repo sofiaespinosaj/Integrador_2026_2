@@ -7,6 +7,9 @@ export const REGLAS_FOTO_PERFIL = Object.freeze({
   // Cambios (subir o quitar) por usuario y hora; comparten el mismo contador.
   operacionesPorHora: 10,
   ventanaMs: 60 * 60 * 1000,
+  // Lecturas (GET /perfil/foto y GET /servicios/:id/conductor): cada una hace consultas y firma una URL. Por usuario y minuto.
+  lecturasPorMinuto: 60,
+  ventanaLecturasMs: 60 * 1000,
   // Vida de las URLs firmadas: el dueño ve su foto 5 minutos; un tercero (cliente con servicio asignado) 2 minutos.
   segundosUrlPropia: 300,
   segundosUrlTercero: 120,

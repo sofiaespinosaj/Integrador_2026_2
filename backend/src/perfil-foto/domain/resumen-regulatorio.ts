@@ -1,7 +1,7 @@
 import { nombreCompletoDe, type ConductorLeido } from './conductor-asignado.js';
 
 // HU44 · T-22 · RF-08, RF-09 — Resumen de verificación del conductor que ve el cliente. Este archivo NO contiene los textos del resumen: viven
-// en un solo lugar (la implementación del puerto; hoy `resumen-regulatorio.SIMULADO.ts`) para que HU27, HU34 y HU35 los reemplacen por
+// en un solo lugar (domain/textos-resumen.ts, que usa la implementación del puerto) para que HU27, HU34 y HU35 los reemplacen por
 // datos reales sin tocar la interfaz.
 
 export interface ItemResumen {

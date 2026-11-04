@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ESTADOS_CON_CONDUCTOR_VISIBLE, type ConductorLeido } from '../domain/conductor-asignado.js';
-import { AlmacenEnMemoria, InterruptorFijo, LecturaEnMemoria, RepositorioEnMemoria, ResumenDePrueba, USUARIO_A, USUARIO_B } from '../testing/dobles.js';
+import { AlmacenEnMemoria, InterruptorFijo, LecturaEnMemoria, LimitadorFijo, RepositorioEnMemoria, ResumenDePrueba, USUARIO_A, USUARIO_B } from '../testing/dobles.js';
 import { ObtenerConductorAsignadoUseCase } from './obtener-conductor-asignado.use-case.js';
 
 const SERVICIO = '11111111-1111-4111-8111-111111111111';
@@ -26,7 +26,8 @@ function armar(estado = 'en_camino_lavadero', c: ConductorLeido = conductor()) {
   const almacen = new AlmacenEnMemoria();
   const resumen = new ResumenDePrueba();
   const interruptor = new InterruptorFijo(false);
-  return { lectura, repo, almacen, resumen, interruptor, caso: new ObtenerConductorAsignadoUseCase(lectura, repo, almacen, resumen, interruptor) };
+  const lecturas = new LimitadorFijo();
+  return { lectura, repo, almacen, resumen, interruptor, lecturas, caso: new ObtenerConductorAsignadoUseCase(lectura, repo, almacen, resumen, interruptor, lecturas) };
 }
 const codigoDe = async (p: Promise<unknown>) => {
   try {
@@ -117,6 +118,28 @@ describe('HU44 · ObtenerConductorAsignadoUseCase', () => {
     const m = armar();
     expect(await codigoDe(m.caso.execute(quien, SERVICIO))).toBe('PROHIBIDO');
     expect(m.lectura.consultas).toEqual([]);
+  });
+
+  it('sin cupo de lecturas → 429 DEMASIADAS_CONSULTAS y no se consulta nada; el cupo es del usuario del token', async () => {
+    const m = armar();
+    await m.caso.execute(cliente, SERVICIO);
+    expect(m.lecturas.consultas).toEqual([USUARIO_A]);
+    m.lecturas.respuesta = { permitido: false, esperaSegundos: 15 };
+    m.lectura.consultas.length = 0;
+    try {
+      await m.caso.execute(cliente, SERVICIO);
+      expect.unreachable();
+    } catch (e) {
+      expect((e as { getStatus: () => number }).getStatus()).toBe(429);
+      expect((e as { getResponse: () => unknown }).getResponse()).toMatchObject({ code: 'DEMASIADAS_CONSULTAS', esperaSegundos: 15 });
+    }
+    expect(m.lectura.consultas).toEqual([]);
+  });
+
+  it('un actor que no es cliente recibe 403 sin gastar cupo de lecturas', async () => {
+    const m = armar();
+    expect(await codigoDe(m.caso.execute({ userId: USUARIO_A, rol: 'conductor' }, SERVICIO))).toBe('PROHIBIDO');
+    expect(m.lecturas.consultas).toEqual([]);
   });
 
   it('cliente sin fila de perfil → 403', async () => {

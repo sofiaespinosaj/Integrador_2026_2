@@ -114,7 +114,7 @@ describe('HU44 · CambiarMiFotoUseCase', () => {
   });
 
   describe('límite de ritmo', () => {
-    it('sin cupo → 429 con la espera, antes de procesar nada', async () => {
+    it('sin cupo → 429 con la espera, sin tocar el almacenamiento ni la base', async () => {
       const { almacen, limitador, caso } = armar();
       limitador.respuesta = { permitido: false, esperaSegundos: 42 };
       try {
@@ -125,6 +125,20 @@ describe('HU44 · CambiarMiFotoUseCase', () => {
         expect((e as { getResponse: () => unknown }).getResponse()).toMatchObject({ code: 'DEMASIADAS_OPERACIONES', esperaSegundos: 42 });
       }
       expect(almacen.llamadas).toEqual([]);
+    });
+
+    it('un archivo rechazado por la validación NO consume cupo (RF-04.4), ni aunque ya no quede cupo', async () => {
+      const { limitador, caso } = armar();
+      for (const archivo of [Buffer.from('no es imagen'), foto(100, 100), undefined]) {
+        try {
+          await caso.execute(actor, archivo);
+        } catch {
+          /* se espera el rechazo */
+        }
+      }
+      expect(limitador.consultas).toEqual([]);
+      limitador.respuesta = { permitido: false, esperaSegundos: 30 };
+      expect(await codigoDe(caso.execute(actor, Buffer.from('no es imagen')))).toBe('FOTO_NO_ES_JPEG');
     });
 
     it('cuenta contra el usuario del token', async () => {

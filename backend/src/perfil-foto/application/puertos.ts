@@ -40,6 +40,11 @@ export abstract class LimitadorCambios {
   abstract intentar(userId: string): ResultadoLimiteCambios;
 }
 
+// HU44 — Cupo de LECTURAS (ver mi foto, ver mi conductor) por usuario: protege las consultas y la firma de URLs.
+export abstract class LimitadorLecturas {
+  abstract intentar(userId: string): ResultadoLimiteCambios;
+}
+
 // HU44 · T-15 — Lectura (solo lectura) del servicio de un CLIENTE y de su conductor asignado. La comprobación de pertenencia vive en la
 // implementación: el servicio debe ser del cliente de ese usuario. El id del conductor nunca viene de la petición.
 export abstract class LecturaServicioConductor {
@@ -47,8 +52,8 @@ export abstract class LecturaServicioConductor {
 }
 
 // HU44 · T-22 · RF-09 — ÚNICO punto de donde sale el contenido del resumen de verificación del conductor. Hoy lo implementa
-// `ResumenRegulatorioReal` (lee `verificaciones_conductor`); existe además `ResumenRegulatorioSimulado` para demostraciones. Cambiar de
-// implementación es cambiar un `provide` del módulo. `null` = no hay resumen que mostrar (la verificación no está completa).
+// `ResumenRegulatorioReal` (lee `verificaciones_conductor`). Cambiar de implementación es cambiar un `provide` del módulo. `null` = no hay
+// resumen que mostrar (la verificación no está completa).
 export abstract class ResumenRegulatorioConductor {
   abstract obtener(conductor: ConductorLeido): Promise<ResumenRegulatorio | null>;
 }

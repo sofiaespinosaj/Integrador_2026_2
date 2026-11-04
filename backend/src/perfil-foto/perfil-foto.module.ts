@@ -10,6 +10,7 @@ import {
   ConfiguracionResumen,
   LecturaServicioConductor,
   LimitadorCambios,
+  LimitadorLecturas,
   PerfilDeUsuario,
   RepositorioFotosPerfil,
   ResumenRegulatorioConductor,
@@ -17,6 +18,7 @@ import {
 import { QuitarMiFotoUseCase } from './application/quitar-mi-foto.use-case.js';
 import { ConfiguracionResumenEntorno } from './infrastructure/configuracion-resumen-entorno.js';
 import { LimitadorCambiosEnMemoria } from './infrastructure/limitador-cambios-en-memoria.js';
+import { LimitadorLecturasEnMemoria } from './infrastructure/limitador-lecturas-en-memoria.js';
 import { ResumenRegulatorioReal } from './infrastructure/resumen-regulatorio.real.js';
 import { SupabaseAlmacenFotosPerfil } from './infrastructure/supabase-almacen-fotos-perfil.js';
 import { SupabaseLecturaServicioConductor } from './infrastructure/supabase-lectura-servicio-conductor.js';
@@ -37,12 +39,14 @@ import { FotoPerfilController } from './presentation/foto-perfil.controller.js';
     { provide: PerfilDeUsuario, useClass: SupabasePerfilDeUsuario },
     { provide: LecturaServicioConductor, useClass: SupabaseLecturaServicioConductor },
     // Resumen de verificación del conductor (HU44, RF-09, D-14): REAL, a partir de verificaciones_conductor (solo si Policía, SIMIT y RUNT
-    // están aprobados). Para una demostración se puede cambiar SOLO esta línea por ResumenRegulatorioSimulado. El interruptor
-    // RESUMEN_REGULATORIO_ACTIVO (apagado por defecto) decide si se calcula.
+    // están aprobados). Para otra fuente (HU27/HU34/HU35) se cambia SOLO esta línea. El interruptor RESUMEN_REGULATORIO_ACTIVO (apagado por
+    // defecto) decide si se calcula.
     { provide: ResumenRegulatorioConductor, useClass: ResumenRegulatorioReal },
     { provide: ConfiguracionResumen, useClass: ConfiguracionResumenEntorno },
     // Cupo de cambios por usuario, en memoria (ver limitador-cambios-en-memoria.ts: se reinicia con el contenedor).
     { provide: LimitadorCambios, useFactory: () => new LimitadorCambiosEnMemoria() },
+    // Cupo de lecturas por usuario y minuto, en memoria.
+    { provide: LimitadorLecturas, useFactory: () => new LimitadorLecturasEnMemoria() },
     // Una operación de foto a la vez por usuario (subir y quitar comparten el cerrojo).
     { provide: CerrojoPorUsuario, useFactory: () => new CerrojoPorUsuario() },
     {

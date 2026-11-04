@@ -6,11 +6,10 @@ import { ObtenerConductorAsignadoUseCase } from './application/obtener-conductor
 import type { ConductorLeido } from './domain/conductor-asignado.js';
 import { debeMostrarResumen, esCuentaEliminada } from './domain/resumen-regulatorio.js';
 import { ConfiguracionResumenEntorno } from './infrastructure/configuracion-resumen-entorno.js';
-import { ResumenRegulatorioSimulado } from './infrastructure/resumen-regulatorio.SIMULADO.js';
 import { TEXTOS_RESUMEN } from './domain/textos-resumen.js';
-import { AlmacenEnMemoria, InterruptorFijo, LecturaEnMemoria, RepositorioEnMemoria, ResumenDePrueba, USUARIO_A } from './testing/dobles.js';
+import { AlmacenEnMemoria, InterruptorFijo, LecturaEnMemoria, LimitadorFijo, RepositorioEnMemoria, ResumenDePrueba, USUARIO_A } from './testing/dobles.js';
 
-// HU44 · T-22 / T-22b · RF-08, RF-09, RF-14 · D-13. Resumen de verificación del conductor: reglas, interruptor, implementación simulada y
+// HU44 · T-22 / T-22b · RF-08, RF-09, RF-14 · D-13. Resumen de verificación del conductor: reglas, interruptor y
 // contrato de «un solo lugar» para los textos.
 const SERVICIO = '11111111-1111-4111-8111-111111111111';
 const cliente = { userId: USUARIO_A, rol: 'cliente' };
@@ -80,7 +79,7 @@ describe('resumen en la respuesta del conductor asignado', () => {
     lectura.resultado = { tipo: 'ok', estado: 'en_camino_lavadero', conductor: c };
     const resumen = new ResumenDePrueba();
     const interruptor = new InterruptorFijo(encendido);
-    const caso = new ObtenerConductorAsignadoUseCase(lectura, new RepositorioEnMemoria(), new AlmacenEnMemoria(), resumen, interruptor);
+    const caso = new ObtenerConductorAsignadoUseCase(lectura, new RepositorioEnMemoria(), new AlmacenEnMemoria(), resumen, interruptor, new LimitadorFijo());
     return { caso, resumen, interruptor };
   }
 
@@ -138,31 +137,13 @@ describe('resumen en la respuesta del conductor asignado', () => {
   });
 });
 
-describe('ResumenRegulatorioSimulado (se conserva para demostraciones)', () => {
-  const simulado = new ResumenRegulatorioSimulado();
-
-  it('los textos únicos son los de la decisión de Sofía', () => {
+describe('textos únicos del resumen (decisión de Sofía)', () => {
+  it('son exactamente los acordados', () => {
     expect(TEXTOS_RESUMEN.antecedentes).toEqual({ etiqueta: 'Antecedentes judiciales', valor: '0' });
     expect(TEXTOS_RESUMEN.runt).toEqual({ etiqueta: 'RUNT', valor: 'Licencia vigente' });
     expect(TEXTOS_RESUMEN.simit).toEqual({ etiqueta: 'SIMIT', valor: '0 multas' });
     expect(TEXTOS_RESUMEN.pie).toBe('Verificado al aprobar su cuenta');
-  });
-
-  it('devuelve exactamente las tres líneas y el pie de la decisión, rotulado como simulado', async () => {
-    expect(await simulado.obtener(conductor())).toEqual({
-      items: [
-        { fuente: 'antecedentes', etiqueta: 'Antecedentes judiciales', valor: '0' },
-        { fuente: 'runt', etiqueta: 'RUNT', valor: 'Licencia vigente' },
-        { fuente: 'simit', etiqueta: 'SIMIT', valor: '0 multas' },
-      ],
-      pie: 'Verificado al aprobar su cuenta',
-      verificadoAl: null,
-      simulado: true,
-    });
-  });
-
-  it('no depende del conductor (no consulta nada externo ni la base)', async () => {
-    expect(await simulado.obtener(conductor({ nombre: 'Otro' }))).toEqual(await simulado.obtener(conductor()));
+    expect(Object.isFrozen(TEXTOS_RESUMEN)).toBe(true);
   });
 });
 
@@ -178,7 +159,6 @@ function archivos(dir: string): string[] {
 const norm = (f: string) => f.replace(/\\/g, '/');
 const noSpec = archivos(SRC).filter((f) => f.endsWith('.ts') && !/[.]spec[.]ts$/.test(f) && !norm(f).includes('/testing/'));
 const leer = (f: string) => readFileSync(f, 'utf8');
-const SIMULADO = noSpec.find((f) => norm(f).endsWith('resumen-regulatorio.SIMULADO.ts'))!;
 const TEXTOS = noSpec.find((f) => norm(f).endsWith('domain/textos-resumen.ts'))!;
 const REAL = noSpec.find((f) => norm(f).endsWith('infrastructure/resumen-regulatorio.real.ts'))!;
 
@@ -192,21 +172,11 @@ describe('contratos de fuente: UN solo lugar para el resumen (RF-09.2)', () => {
       for (const frase of FRASES) expect(leer(f), `${norm(f)} contiene «${frase}»`).not.toContain(frase);
     }
     for (const frase of FRASES) expect(leer(TEXTOS)).toContain(frase);
-  });
+  }, 30_000); // lee todos los archivos de backend/src: con la suite completa en paralelo puede pasar de los 5 s por defecto
 
-  it('las dos implementaciones (real y simulada) toman los textos de ese archivo único', () => {
-    for (const f of [REAL, SIMULADO]) {
-      expect(leer(f)).toContain("from '../domain/textos-resumen.js'");
-      expect(leer(f)).toContain('TEXTOS_RESUMEN');
-    }
-  });
-
-  it('la implementación simulada sigue rotulada SIMULADO en el nombre del archivo, de la clase y en un comentario, y devuelve simulado: true', () => {
-    const fuente = leer(SIMULADO);
-    expect(norm(SIMULADO)).toMatch(/resumen-regulatorio[.]SIMULADO[.]ts$/);
-    expect(fuente).toMatch(/class ResumenRegulatorioSimulado/);
-    expect(fuente).toMatch(/\/\/\s+SIMULADO — ESTOS DATOS NO SON REALES/);
-    expect(fuente).toContain('simulado: true');
+  it('la implementación real toma los textos de ese archivo único', () => {
+    expect(leer(REAL)).toContain("from '../domain/textos-resumen.js'");
+    expect(leer(REAL)).toContain('TEXTOS_RESUMEN');
   });
 
   it('la implementación real NUNCA marca simulado: true y solo lee fuente, resultado y consultado_at', () => {
@@ -217,16 +187,15 @@ describe('contratos de fuente: UN solo lugar para el resumen (RF-09.2)', () => {
     expect(fuente).not.toMatch(/detalle|evidencia_url/);
   });
 
-  it('la implementación simulada no llama a ningún servicio externo ni a la base', () => {
-    const fuente = leer(SIMULADO).replace(/\/\/.*$/gm, '');
-    expect(fuente).not.toMatch(/fetch\(|axios|supabase|createClient|process\.env|ConfigService|from\('/i);
+  it('no queda código de una implementación simulada del resumen', () => {
+    expect(noSpec.filter((f) => norm(f).includes('/perfil-foto/')).some((f) => /SIMULADO/i.test(norm(f)))).toBe(false);
+    for (const f of noSpec) expect(leer(f), norm(f)).not.toContain('ResumenRegulatorioSimulado');
   });
 
-  it('el módulo cablea el puerto a la implementación REAL en UNA línea (cambiarla por la simulada es cambiar esa línea)', () => {
+  it('el módulo cablea el puerto a la implementación REAL en UNA línea (la que se cambia para otra fuente)', () => {
     const modulo = leer(join(SRC, 'perfil-foto', 'perfil-foto.module.ts'));
     expect(modulo.match(/provide: ResumenRegulatorioConductor,/g)?.length).toBe(1);
     expect(modulo).toContain('provide: ResumenRegulatorioConductor, useClass: ResumenRegulatorioReal');
-    expect(modulo.replace(/\/\/.*$/gm, '')).not.toContain('ResumenRegulatorioSimulado');
   });
 
   it('la variable RESUMEN_REGULATORIO_ACTIVO solo se lee en configuracion-resumen-entorno.ts', () => {
@@ -249,7 +218,7 @@ describe('el puerto devuelve null (verificación incompleta)', () => {
     lectura.resultado = { tipo: 'ok', estado: 'en_camino_lavadero', conductor: conductor() };
     const resumen = new ResumenDePrueba();
     resumen.devuelveNull = true;
-    const caso = new ObtenerConductorAsignadoUseCase(lectura, new RepositorioEnMemoria(), new AlmacenEnMemoria(), resumen, new InterruptorFijo(true));
+    const caso = new ObtenerConductorAsignadoUseCase(lectura, new RepositorioEnMemoria(), new AlmacenEnMemoria(), resumen, new InterruptorFijo(true), new LimitadorFijo());
     const r = await caso.execute(cliente, SERVICIO);
     expect(r.resumenRegulatorio).toBeNull();
     expect(r.conductor.nombreCompleto).toBe('JUAN MOLINA');

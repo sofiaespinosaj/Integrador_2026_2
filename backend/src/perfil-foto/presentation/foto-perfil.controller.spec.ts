@@ -5,16 +5,18 @@ import { HTTP_CODE_METADATA, METHOD_METADATA, PATH_METADATA } from '@nestjs/comm
 import { Test } from '@nestjs/testing';
 import { describe, expect, it, vi } from 'vitest';
 import { ROLES_KEY } from '../../auth/presentation/decorators/roles.decorator.js';
+import { jpegSoloEstructura } from '../../inspecciones/testing/jpeg-manual.js';
 import { PERMITE_POLITICAS_PENDIENTES_KEY } from '../../legal/presentation/decorators/permite-politicas-pendientes.decorator.js';
 import { BorrarFotoPerfil } from '../application/borrar-foto-perfil.js';
 import { CambiarMiFotoUseCase } from '../application/cambiar-mi-foto.use-case.js';
 import { ObtenerConductorAsignadoUseCase } from '../application/obtener-conductor-asignado.use-case.js';
 import { ObtenerMiFotoUseCase } from '../application/obtener-mi-foto.use-case.js';
-import { AlmacenFotosPerfil, LecturaServicioConductor, LimitadorCambios, PerfilDeUsuario, RepositorioFotosPerfil, ResumenRegulatorioConductor } from '../application/puertos.js';
+import { AlmacenFotosPerfil, LecturaServicioConductor, LimitadorCambios, LimitadorLecturas, PerfilDeUsuario, RepositorioFotosPerfil, ResumenRegulatorioConductor } from '../application/puertos.js';
 import { QuitarMiFotoUseCase } from '../application/quitar-mi-foto.use-case.js';
 import { ErrorFotoPerfil } from '../domain/errores-foto-perfil.js';
 import { REGLAS_FOTO_PERFIL } from '../domain/reglas-foto-perfil.js';
 import { LimitadorCambiosEnMemoria } from '../infrastructure/limitador-cambios-en-memoria.js';
+import { LimitadorLecturasEnMemoria } from '../infrastructure/limitador-lecturas-en-memoria.js';
 import { PerfilFotoModule } from '../perfil-foto.module.js';
 import { AlmacenEnMemoria, LecturaEnMemoria, PerfilesEnMemoria, RepositorioEnMemoria, ResumenDePrueba, USUARIO_A } from '../testing/dobles.js';
 import { FiltroErroresFotoPerfil } from './filtro-errores-foto-perfil.js';
@@ -98,6 +100,12 @@ describe('FiltroErroresFotoPerfil', () => {
     expect(res.json).toHaveBeenCalledWith(expect.objectContaining({ statusCode: 429, esperaSegundos: 75 }));
   });
 
+  it('el 429 de lecturas también lleva Retry-After', () => {
+    const res = ejecutar(new ErrorFotoPerfil('DEMASIADAS_CONSULTAS', { esperaSegundos: 12 }));
+    expect(res.setHeader).toHaveBeenCalledWith('Retry-After', '12');
+    expect(res.json).toHaveBeenCalledWith(expect.objectContaining({ statusCode: 429, code: 'DEMASIADAS_CONSULTAS', esperaSegundos: 12 }));
+  });
+
   it('el 413 de multer sale como FOTO_MUY_GRANDE en español', () => {
     const res = ejecutar(new PayloadTooLargeException());
     expect(res.status).toHaveBeenCalledWith(413);
@@ -142,9 +150,21 @@ describe('PerfilFotoModule', () => {
     const actor = { userId: USUARIO_A, rol: 'cliente' };
     for (let i = 0; i < 10; i += 1) await quitar.execute(actor);
     await expect(quitar.execute(actor)).rejects.toMatchObject({ response: { code: 'DEMASIADAS_OPERACIONES' } });
-    await expect(modulo.get(CambiarMiFotoUseCase).execute(actor, Buffer.from([1]))).rejects.toMatchObject({
+    await expect(modulo.get(CambiarMiFotoUseCase).execute(actor, jpegSoloEstructura(400, 400))).rejects.toMatchObject({
       response: { code: 'DEMASIADAS_OPERACIONES' },
     });
+    await modulo.close();
+  });
+
+  it('el cupo de lecturas (60 por minuto por usuario) está cableado y las lecturas lo respetan', async () => {
+    const modulo = await compilar();
+    expect(modulo.get(LimitadorLecturas)).toBeInstanceOf(LimitadorLecturasEnMemoria);
+    expect(REGLAS_FOTO_PERFIL.lecturasPorMinuto).toBe(60);
+    expect(REGLAS_FOTO_PERFIL.ventanaLecturasMs).toBe(60_000);
+    const ver = modulo.get(ObtenerMiFotoUseCase);
+    const actor = { userId: USUARIO_A, rol: 'cliente' };
+    for (let i = 0; i < 60; i += 1) await ver.execute(actor);
+    await expect(ver.execute(actor)).rejects.toMatchObject({ response: { code: 'DEMASIADAS_CONSULTAS' } });
     await modulo.close();
   });
 

@@ -12,6 +12,7 @@ export const ERRORES_FOTO_PERFIL = {
   FOTO_FUERA_DE_LIMITES: { estado: 422, mensaje: 'El tamaño de la foto no es válido. Elige otra' },
   FOTO_ILEGIBLE: { estado: 422, mensaje: 'La foto no se pudo leer. Prueba con otra' },
   DEMASIADAS_OPERACIONES: { estado: 429, mensaje: 'Hiciste muchos cambios de foto. Intenta de nuevo más tarde' },
+  DEMASIADAS_CONSULTAS: { estado: 429, mensaje: 'Demasiadas consultas seguidas. Espera unos segundos e inténtalo de nuevo' },
   ALMACENAMIENTO_NO_DISPONIBLE: { estado: 503, mensaje: 'No pudimos guardar tu foto. Inténtalo de nuevo' },
 } as const;
 

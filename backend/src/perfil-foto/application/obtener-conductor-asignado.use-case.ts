@@ -3,7 +3,14 @@ import { ESTADOS_CON_CONDUCTOR_VISIBLE, nombreCompletoDe, type ConductorAsignado
 import { ErrorFotoPerfil } from '../domain/errores-foto-perfil.js';
 import { REGLAS_FOTO_PERFIL, usuarioDeRuta, type ActorFotoPerfil } from '../domain/reglas-foto-perfil.js';
 import { debeMostrarResumen, type ResumenRegulatorio } from '../domain/resumen-regulatorio.js';
-import { AlmacenFotosPerfil, ConfiguracionResumen, LecturaServicioConductor, RepositorioFotosPerfil, ResumenRegulatorioConductor } from './puertos.js';
+import {
+  AlmacenFotosPerfil,
+  ConfiguracionResumen,
+  LecturaServicioConductor,
+  LimitadorLecturas,
+  RepositorioFotosPerfil,
+  ResumenRegulatorioConductor,
+} from './puertos.js';
 
 // HU44 · T-15 · RF-05, RF-07 — El cliente ve la foto y el nombre completo de SU conductor asignado.
 //  · solo el rol `cliente`, y solo de un servicio SUYO (lo comprueba la lectura); el id del conductor lo deduce el servidor del servicio;
@@ -21,10 +28,13 @@ export class ObtenerConductorAsignadoUseCase {
     private readonly almacen: AlmacenFotosPerfil,
     private readonly resumen: ResumenRegulatorioConductor,
     private readonly interruptor: ConfiguracionResumen,
+    private readonly lecturas: LimitadorLecturas,
   ) {}
 
   async execute(actor: ActorFotoPerfil, servicioId: string): Promise<ConductorAsignadoVista> {
     if (!actor.userId || actor.rol !== 'cliente') throw new ErrorFotoPerfil('PROHIBIDO');
+    const cupo = this.lecturas.intentar(actor.userId);
+    if (!cupo.permitido) throw new ErrorFotoPerfil('DEMASIADAS_CONSULTAS', { esperaSegundos: cupo.esperaSegundos });
 
     const r = await this.lectura.buscar(servicioId, actor.userId);
     if (r.tipo === 'sin_perfil') throw new ErrorFotoPerfil('PROHIBIDO');

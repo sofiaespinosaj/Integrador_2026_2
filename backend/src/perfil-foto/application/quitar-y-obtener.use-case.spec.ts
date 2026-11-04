@@ -16,12 +16,14 @@ function armar() {
   const limitador = new LimitadorFijo();
   const perfiles = new PerfilesEnMemoria([[USUARIO_A, 'cliente'], [USUARIO_B, 'conductor']]);
   const borrar = new BorrarFotoPerfil(almacen, repo);
+  const lecturas = new LimitadorFijo();
   return {
     almacen,
     repo,
     limitador,
+    lecturas,
     borrar,
-    obtener: new ObtenerMiFotoUseCase(perfiles, repo, almacen),
+    obtener: new ObtenerMiFotoUseCase(perfiles, repo, almacen, lecturas),
     quitar: new QuitarMiFotoUseCase(perfiles, limitador, new CerrojoPorUsuario(), borrar),
   };
 }
@@ -61,6 +63,27 @@ describe('HU44 · ObtenerMiFotoUseCase', () => {
     expect(await codigoDe(m.obtener.execute({ userId: USUARIO_A, rol: 'admin' }))).toBe('PROHIBIDO');
     expect(await codigoDe(m.obtener.execute({ userId: 'x', rol: 'cliente' }))).toBe('PROHIBIDO');
     expect(await codigoDe(m.obtener.execute({ userId: USUARIO_A, rol: 'conductor' }))).toBe('PROHIBIDO');
+  });
+
+  it('sin cupo de lecturas → 429 DEMASIADAS_CONSULTAS con Retry-After y sin consultar nada; cuenta contra el usuario del token', async () => {
+    const m = armar();
+    await conFoto(m);
+    await m.obtener.execute(actor);
+    expect(m.lecturas.consultas).toEqual([USUARIO_A]);
+    m.lecturas.respuesta = { permitido: false, esperaSegundos: 20 };
+    try {
+      await m.obtener.execute(actor);
+      expect.unreachable();
+    } catch (e) {
+      expect((e as { getStatus: () => number }).getStatus()).toBe(429);
+      expect((e as { getResponse: () => unknown }).getResponse()).toMatchObject({ code: 'DEMASIADAS_CONSULTAS', esperaSegundos: 20 });
+    }
+  });
+
+  it('un actor no permitido recibe 403 sin gastar cupo de lecturas', async () => {
+    const m = armar();
+    expect(await codigoDe(m.obtener.execute({ userId: USUARIO_A, rol: 'admin' }))).toBe('PROHIBIDO');
+    expect(m.lecturas.consultas).toEqual([]);
   });
 
   it('falla de Storage al firmar → 503', async () => {

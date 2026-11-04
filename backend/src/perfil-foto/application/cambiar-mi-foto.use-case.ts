@@ -11,7 +11,7 @@ import { AlmacenFotosPerfil, LimitadorCambios, PerfilDeUsuario, RepositorioFotos
 // (analizarJpeg, de HU13, sin modificarlo), quita EXIF/XMP/IPTC y lo posterior al fin de imagen, y guarda exactamente los bytes limpios.
 //
 // Orden y compensación (diseño §4):
-//  1. actor y perfil → 2. cupo → 3. validar y limpiar → 4. subir el archivo nuevo → 5. guardar la fila
+//  1. actor y perfil → 2. validar y limpiar → 3. cupo (solo cuentan los cambios válidos) → 4. subir el archivo nuevo → 5. guardar la fila
 //     (si falla: se borra el archivo nuevo y la foto anterior queda intacta, B16) → 6. borrar los demás archivos del usuario
 //     (el anterior, o huérfanos de un fallo viejo); si esto falla NO rompe el cambio: se limpia en el siguiente cambio o al quitar/eliminar.
 @Injectable()
@@ -29,9 +29,6 @@ export class CambiarMiFotoUseCase {
   async execute(actor: ActorFotoPerfil, archivo: Buffer | undefined): Promise<EstadoFotoPerfil> {
     const rol = await exigirActor(actor, this.perfiles);
 
-    const cupo = this.limitador.intentar(actor.userId);
-    if (!cupo.permitido) throw new ErrorFotoPerfil('DEMASIADAS_OPERACIONES', { esperaSegundos: cupo.esperaSegundos });
-
     if (!archivo || archivo.length === 0) throw new ErrorFotoPerfil('FALTA_ARCHIVO');
     if (archivo.length > REGLAS_FOTO_PERFIL.maxBytes) throw new ErrorFotoPerfil('FOTO_MUY_GRANDE');
 
@@ -40,6 +37,11 @@ export class CambiarMiFotoUseCase {
     const { ancho, alto } = analisis;
     const { ladoMin, ladoMax } = REGLAS_FOTO_PERFIL;
     if (ancho < ladoMin || alto < ladoMin || ancho > ladoMax || alto > ladoMax) throw new ErrorFotoPerfil('FOTO_FUERA_DE_LIMITES');
+
+    // El cupo solo cuenta los cambios que pasaron la validación (RF-04.4: los intentos rechazados no cuentan); se comprueba antes de tocar el
+    // almacenamiento. La validación es barata (≤ 2 MB, sin decodificar píxeles).
+    const cupo = this.limitador.intentar(actor.userId);
+    if (!cupo.permitido) throw new ErrorFotoPerfil('DEMASIADAS_OPERACIONES', { esperaSegundos: cupo.esperaSegundos });
 
     return this.cerrojo.ejecutar(actor.userId, async () => {
       const ruta = `${actor.userId.toLowerCase()}/${randomUUID()}.jpg`;
