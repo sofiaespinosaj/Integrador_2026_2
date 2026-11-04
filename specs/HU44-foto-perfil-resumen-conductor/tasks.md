@@ -95,7 +95,7 @@ Cada tarea y cada entrega se compara contra esta tabla: ninguna medición puede 
 | **T-26** ✅ (escrito; lo corre Sofía) | **`probar-flujo-hu33.mjs`**: S13 incluye `fotos_perfil` y el bucket `perfiles-fotos`, y un caso con foto. (Sofía corre `test:hu33` completo y `test:hu44`.) | `backend/scripts/probar-flujo-hu33.mjs` | Sofía lo corre y pega el resultado | RF-10 |
 | **T-27** ✅ (borrador en `legal-borrador.md`; no se tocó `legal/`) | **HU32 (texto legal)**: redactar los cambios de §6 en `legal/*.md` (sin versionar aún). | `legal/politica-tratamiento-datos.md`, `autorizacion-antecedentes-conductores.md`, `aviso-privacidad.md` | Borrador listo para Santiago | RF-11 |
 | **T-28** 👤☐ | **Merge de HU32 a la rama + `legal:sync`** con versión nueva y mensaje a Santiago (Sofía; yo dejo el texto del aviso en `avisos-equipo.md`). | — | Versión vigente nueva | RF-11, R-03 |
-| **T-29** ☐ | **Build y reinicio**; medición final (tsc, vitest, lint, export) frente a la línea base; `README.md` de la HU con «Puntos de extensión» (cómo reemplazar el resumen simulado: implementar el puerto y cambiar un `provide`) y **«Checklist de salida a producción»**: (1) texto legal vigente (R-02: política, aviso y autorización con `legal:sync`); (2) interruptor `RESUMEN_REGULATORIO_ACTIVO` encendido a propósito y solo en el entorno decidido; (3) puerto real implementado o condición estricta D-14 adoptada, y retirado el rótulo de demostración; (4) acuerdo de equipo sobre quién escribe `estado_verificacion = 'verificado'` (hoy Didit, el orquestador y el panel de administrador) y `revision-final.md` con descripción del PR. | `specs/HU44…/README.md`, `revision-final.md` | no peor que la línea base | RNF-06 |
+| **T-29** ✅ (build hecho; reinicia Sofía) | **Build y reinicio**; medición final (tsc, vitest, lint, export) frente a la línea base; `README.md` de la HU con «Puntos de extensión» (cómo reemplazar el resumen simulado: implementar el puerto y cambiar un `provide`) y **«Checklist de salida a producción»**: (1) texto legal vigente (R-02: política, aviso y autorización con `legal:sync`); (2) interruptor `RESUMEN_REGULATORIO_ACTIVO` encendido a propósito y solo en el entorno decidido; (3) puerto real implementado o condición estricta D-14 adoptada, y retirado el rótulo de demostración; (4) acuerdo de equipo sobre quién escribe `estado_verificacion = 'verificado'` (hoy Didit, el orquestador y el panel de administrador) y `revision-final.md` con descripción del PR. | `specs/HU44…/README.md`, `revision-final.md` | no peor que la línea base | RNF-06 |
 | **T-30** 👤☐ | **Pruebas manuales E3** y PR contra `develop` (lo abre Sofía). | — | Sofía marca y abre el PR | RF-08, RF-10 |
 
 **Fin de E3:** push y aviso «HU44 lista».
@@ -135,7 +135,7 @@ Cuentas desechables creadas y limpiadas por Sofía. **iPhone:** **por verificar 
 
 | Aviso | Para | Contenido |
 |---|---|---|
-| **A-1** | Dueños de **HU19, HU21, HU36** | HU44 inserta un componente (`TarjetaConductorAsignado`) en `servicios/[id]/index.tsx` (solo cliente). No toca el resto del archivo; si reordenan JSX, conservar esa línea. |
+| **A-1 (revisado)** | Dueños de **HU12 y HU36** | HU44 modifica `MapaSeguimientoCliente.tsx` (seguimiento del cliente, de HU12): la mini-tarjeta muestra la foto del conductor y abre una ventana al tocar foto o nombre, y el marcador del mapa lleva su foto. Cambio aditivo; si reordenan ese archivo, conservar el hook `useConductorAsignado`, `AvatarConductor`, `ModalConductor` y el campo `conductorFotoUrl` del payload. `servicios/[id]/index.tsx` NO se toca. |
 | **A-2** | Dueños de **HU40, HU39** y quien edite el perfil | HU44 inserta `<AvatarPerfil/>` bajo el encabezado de `perfil.tsx`. |
 | **A-3** | Todos | `app.json` gana el plugin `expo-image-picker` (requiere nuevo build nativo; Expo Go no cambia). `app.module.ts` importa `PerfilFotoModule`. Variable nueva `RESUMEN_REGULATORIO_ACTIVO` (apagada) en `.env.example`. Nuevas tablas/bucket: `fotos_perfil` y `perfiles-fotos`; migraciones `20261102000000` y `…0100` (renombrables si colisionan). |
 | **A-4** | **HU33** (cuenta) | Paso nuevo `foto_perfil` en la eliminación de cuenta y cambio en `test:hu33` (S13). |
@@ -167,5 +167,17 @@ Cuentas desechables creadas y limpiadas por Sofía. **iPhone:** **por verificar 
 | Backend `oxlint src/ test/` | 0 / 0 | 0 / 0 | = |
 | Frontend `tsc --noEmit` | 0 errores | 0 errores | = |
 | Frontend `vitest run` | 164 archivos · 2500 pruebas | 170 archivos · **2618** pruebas (+118 de HU44) | ✅ |
+| Frontend `expo lint` | exit 0, sin avisos | exit 0, sin avisos | = |
+| Frontend `expo export --platform android` | exit 0 | exit 0 | = |
+
+## Mediciones finales (T-29) frente a la línea base
+
+| Medición | Línea base | Final | |
+|---|---|---|---|
+| Backend `tsc --noEmit` | 0 errores | 0 errores | = |
+| Backend `vitest run` | 253 archivos · 5180 pruebas | 266 archivos · **5439** pruebas | ✅ |
+| Backend `oxlint src/ test/` | 0 / 0 | 0 / 0 | = |
+| Frontend `tsc --noEmit` | 0 errores | 0 errores | = |
+| Frontend `vitest run` | 164 archivos · 2500 pruebas | 171 archivos · **2651** pruebas | ✅ |
 | Frontend `expo lint` | exit 0, sin avisos | exit 0, sin avisos | = |
 | Frontend `expo export --platform android` | exit 0 | exit 0 | = |
