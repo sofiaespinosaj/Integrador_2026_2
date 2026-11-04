@@ -388,7 +388,12 @@ try {
   prueba('el cliente dueño recibe el nombre completo de su conductor', vc.status === 200 && vc.body?.conductor?.nombreCompleto === B.nombreCompleto, `estado ${vc.status}`);
   const fotoC = vc.body?.conductor?.fotoUrl ? await descargar(vc.body.conductor.fotoUrl) : { status: 0 };
   prueba('y la foto del conductor: URL firmada que entrega un image/jpeg', fotoC.status === 200 && /image\/jpeg/.test(fotoC.tipo ?? ''), `estado ${fotoC.status}`);
-  prueba('la respuesta solo trae nombre, apellido, nombreCompleto y fotoUrl (sin ids, teléfono ni verificación) y resumenRegulatorio es null mientras E3 no llegue', Object.keys(vc.body?.conductor ?? {}).sort().join(',') === 'apellido,fotoUrl,nombre,nombreCompleto' && vc.body?.resumenRegulatorio === null);
+  prueba('el conductor trae solo nombre, apellido, nombreCompleto y fotoUrl (sin ids, teléfono ni datos de verificación)', Object.keys(vc.body?.conductor ?? {}).sort().join(',') === 'apellido,fotoUrl,nombre,nombreCompleto');
+  // El resumen depende del interruptor RESUMEN_REGULATORIO_ACTIVO del backend de prueba: apagado (por defecto) → null; encendido → el conductor
+  // de la prueba está `verificado` y recibe el resumen simulado (3 líneas, pie, sin fecha, simulado: true). Se aceptan las dos situaciones.
+  const rr = vc.body?.resumenRegulatorio;
+  const resumenOk = rr === null || (Array.isArray(rr?.items) && rr.items.length === 3 && typeof rr.pie === 'string' && rr.verificadoAl === null && rr.simulado === true && Object.keys(rr).sort().join(',') === 'items,pie,simulado,verificadoAl');
+  prueba(`resumenRegulatorio: ${rr === null ? 'null (interruptor apagado)' : 'presente (interruptor encendido), con la forma esperada y simulado: true'}`, resumenOk);
   const inexistente = await verConductor(A.token, randomUUID());
   const ajeno = await verConductor(K.token, servicio);
   prueba('otro cliente → 404 NO_ENCONTRADO, idéntico al de un servicio que no existe', ajeno.status === 404 && ajeno.body?.code === 'NO_ENCONTRADO' && JSON.stringify(ajeno.body) === JSON.stringify(inexistente.body), `estado ${ajeno.status}`);
