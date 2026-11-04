@@ -16,6 +16,7 @@ import { PoliticasGuard } from './legal/presentation/politicas.guard.js';
 import { RequiereAceptacionGuard } from './legal/presentation/requiere-aceptacion.guard.js';
 import { ServiciosModule } from './servicios/servicios.module.js';
 import { InspeccionesModule } from './inspecciones/inspecciones.module.js';
+import { PerfilFotoModule } from './perfil-foto/perfil-foto.module.js';
 import { ReportesComparativoModule } from './reportes-comparativo/reportes-comparativo.module.js';
 import { ReportesInicialModule } from './reportes-inicial/reportes-inicial.module.js';
 import { LavaderosModule } from './lavaderos/lavaderos.module.js';
@@ -85,6 +86,8 @@ import { validateEnv } from './config/env.validation.js';
     DatosBancariosModule,
     // HU39: Recordatorios predictivos de lavado según historial de uso y clima local
     RecordatoriosModule,
+    // HU44: foto de perfil de clientes y conductores (bucket privado perfiles-fotos)
+    PerfilFotoModule,
   ],
   providers: [
     // Registrados aquí (no en main.ts) para que también apliquen en las pruebas e2e.

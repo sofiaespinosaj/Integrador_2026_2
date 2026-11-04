@@ -14,6 +14,7 @@ import * as crypto from 'crypto';
 import { ConfigService } from '@nestjs/config';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { VerificacionesOrchestratorService } from '../../verificaciones/verificaciones-orchestrator.service.js';
+import { FotoObligatoriaConductor } from '../../perfil-foto/application/foto-obligatoria-conductor.js';
 import type { AuthUser } from '../../auth/domain/auth-user.js';
 import type {
   DiditCreateSessionResponse,
@@ -89,6 +90,7 @@ export class DiditLicenciaService {
     private readonly apiClient: DiditApiClient,
     private readonly config: ConfigService,
     @Optional() private readonly orchestrator?: VerificacionesOrchestratorService,
+    @Optional() private readonly fotoConductor?: FotoObligatoriaConductor,
   ) {
     const url = config.getOrThrow<string>('SUPABASE_URL');
     const serviceKey = config.getOrThrow<string>('SUPABASE_SERVICE_ROLE_KEY');
@@ -886,6 +888,9 @@ export class DiditLicenciaService {
           'No puedes ponerte en línea: debes adjuntar la certificación bancaria en formato PDF y esperar la aprobación del administrador.',
         );
       }
+
+      // HU44 · RF-15: foto de perfil obligatoria (detrás del interruptor FOTO_CONDUCTOR_OBLIGATORIA; apagado = no hace nada).
+      await this.fotoConductor?.exigirParaPonerseEnLinea(user.id);
     }
 
     if (!enLinea) {

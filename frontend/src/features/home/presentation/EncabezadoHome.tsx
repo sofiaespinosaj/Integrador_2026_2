@@ -3,6 +3,8 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colores, radio, tipografia } from '@/core/ui/tema';
 import { useChatNotificaciones } from '@/features/chat/application/ChatNotificacionesContext';
+// HU44: foto de perfil al lado de la campana (si la hay).
+import { AvatarEncabezado } from '@/features/perfil-foto/presentation/AvatarEncabezado';
 import { indicadorNotificaciones } from '../domain/notificaciones';
 
 interface Props {
@@ -16,7 +18,7 @@ interface Props {
   onAvatar: () => void;
 }
 
-// Marca, campana y avatar con iniciales, y debajo el saludo. No hay foto de perfil en el sistema ni se muestra el
+// Marca, campana y avatar (la foto de perfil si la hay; si no, las iniciales), y debajo el saludo. No se muestra el
 // correo ni el rol.
 export function EncabezadoHome({ saludo, iniciales, pendientes: propPendientes, onCampana, onAvatar }: Props) {
   const insets = useSafeAreaInsets();
@@ -52,13 +54,13 @@ export function EncabezadoHome({ saludo, iniciales, pendientes: propPendientes, 
           </Pressable>
 
           <Pressable onPress={onAvatar} accessibilityRole="button" accessibilityLabel="Ir a mi perfil" style={styles.boton}>
-            <View style={styles.avatar}>
+            <AvatarEncabezado lado={36}>
               {iniciales ? (
                 <Text style={styles.iniciales}>{iniciales}</Text>
               ) : (
                 <MaterialCommunityIcons name="account-outline" size={22} color={colores.azul} />
               )}
-            </View>
+            </AvatarEncabezado>
           </Pressable>
         </View>
       </View>
@@ -107,14 +109,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   indicadorTexto: { ...tipografia.ayuda, fontWeight: '700', color: colores.blanco },
-  avatar: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: colores.espuma,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
   iniciales: { ...tipografia.etiqueta, color: colores.azulProfundo },
   saludo: { ...tipografia.titulo, paddingHorizontal: 16, paddingTop: 16, color: colores.texto },
 });

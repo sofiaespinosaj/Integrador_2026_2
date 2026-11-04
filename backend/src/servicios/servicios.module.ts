@@ -66,9 +66,11 @@ import { ReportesComparativoModule } from '../reportes-comparativo/reportes-comp
 import { AdminDashboardModule } from '../admin-dashboard/admin-dashboard.module.js';
 import { PagosModule } from '../pagos/pagos.module.js';
 import { CrearServicioConPagoUseCase } from './application/crear-servicio-con-pago.use-case.js';
+// HU44 (RF-15): el cron de asignación pregunta qué conductores tienen foto cuando la regla está activa.
+import { PerfilFotoModule } from '../perfil-foto/perfil-foto.module.js';
 
 @Module({
-  imports: [ConfigModule, VerificacionesModule, ReportesInicialModule, InspeccionesModule, ReportesComparativoModule, AdminDashboardModule, PagosModule],
+  imports: [ConfigModule, VerificacionesModule, ReportesInicialModule, InspeccionesModule, ReportesComparativoModule, AdminDashboardModule, PagosModule, PerfilFotoModule],
   controllers: [ServiciosController, CancelacionServicioController, TransicionServicioController, AdminTrazabilidadController, AsignacionController],
   providers: [
     {
