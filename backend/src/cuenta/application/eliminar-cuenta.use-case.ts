@@ -9,6 +9,8 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { AuthGateway } from '../../auth/application/auth.gateway.js';
+// HU44: el mismo borrado de «Quitar foto» (idempotente) se usa al eliminar la cuenta.
+import { BorrarFotoPerfil } from '../../perfil-foto/application/borrar-foto-perfil.js';
 import type { AuthUser } from '../../auth/domain/auth-user.js';
 import {
   CODIGO_ELIMINACION_FALLIDA,
@@ -39,6 +41,7 @@ export class EliminarCuentaUseCase {
     private readonly repo: CuentaRepository,
     private readonly auth: AuthGateway,
     private readonly didit: DiditBorradoGateway,
+    private readonly fotoPerfil: BorrarFotoPerfil,
   ) {}
 
   async ejecutar(user: AuthUser, canal: CanalSolicitud = 'app'): Promise<ResultadoEliminacion> {
@@ -80,6 +83,12 @@ export class EliminarCuentaUseCase {
     let paso: PasoEliminacion = 'didit';
     try {
       await this.borrarEnDidit(solicitudId);
+
+      // HU44 · RF-10: la foto de perfil (archivo en Storage y fila) se borra ANTES de anonimizar. Es idempotente y no depende de las filas
+      // personales (lista la carpeta del usuario), así que un reintento tras un corte la termina. Si falla, la solicitud queda «fallida» en
+      // este paso y la persona conserva su cuenta para reintentar.
+      paso = 'foto_perfil';
+      await this.fotoPerfil.ejecutar(user.id);
 
       paso = 'anonimizar';
       const anonimizada = await this.repo.anonimizar(user.id, solicitudId);

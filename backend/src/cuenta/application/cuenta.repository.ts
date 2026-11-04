@@ -11,7 +11,8 @@ export class CuentaNoEnEliminacionError extends Error {
 
 export type CanalSolicitud = 'app' | 'web';
 export type RolCuenta = 'cliente' | 'conductor';
-export type PasoEliminacion = 'didit' | 'anonimizar' | 'auth' | 'cerrar';
+// 'foto_perfil' (HU44): borrado de la foto de perfil, entre Didit y la anonimización.
+export type PasoEliminacion = 'didit' | 'foto_perfil' | 'anonimizar' | 'auth' | 'cerrar';
 
 export type ResultadoInicio =
   | { tipo: 'iniciada'; solicitudId: string }
