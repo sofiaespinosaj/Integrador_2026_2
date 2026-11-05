@@ -81,7 +81,6 @@ interface FilaServicioTracking {
   latitud_entrega: number | null;
   longitud_entrega: number | null;
   indicaciones_acceso: string | null;
-  notas?: string | null;
   conductor_id: string | null;
   lavadero_id: string | null;
   vehiculo_id: string | null;
