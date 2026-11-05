@@ -122,5 +122,40 @@ values
   ('vehiculo_entregado', 'servicio_finalizado', 'sistema', false)
 on conflict do nothing;
 
+
+-- 5. Backfill retroactivo para servicios finalizados antes de HU22
+insert into public.liquidaciones_servicio (
+  servicio_id,
+  monto_total,
+  porcentaje_comision_admin,
+  monto_comision_admin,
+  lavadero_id,
+  porcentaje_lavadero,
+  monto_neto_lavadero,
+  estado_pago_lavadero,
+  conductor_id,
+  porcentaje_conductor,
+  monto_neto_conductor,
+  estado_pago_conductor
+)
+select 
+  s.id as servicio_id,
+  coalesce(s.precio, 0) as monto_total,
+  35.00,
+  round(coalesce(s.precio, 0) * 0.35, 2),
+  s.lavadero_id,
+  40.00,
+  round(coalesce(s.precio, 0) * 0.40, 2),
+  'pendiente',
+  s.conductor_id,
+  25.00,
+  round(coalesce(s.precio, 0) - round(coalesce(s.precio, 0) * 0.35, 2) - round(coalesce(s.precio, 0) * 0.40, 2), 2),
+  'pendiente'
+from public.servicios s
+where s.estado = 'servicio_finalizado'
+  and s.conductor_id is not null
+  and s.lavadero_id is not null
+on conflict (servicio_id) do nothing;
+
 commit;
 

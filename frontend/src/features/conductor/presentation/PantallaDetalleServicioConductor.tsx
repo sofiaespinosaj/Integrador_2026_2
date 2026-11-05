@@ -1063,7 +1063,7 @@ export function PantallaDetalleServicioConductor({
             <View style={{ marginTop: 8, padding: 10, backgroundColor: '#FFFFFF', borderRadius: 8, borderWidth: 1, borderColor: '#D1FAE5', flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
               <Text style={{ fontSize: 13, color: '#374151', fontWeight: '500' }}>Ganancia acreditada ({porcentajeConductor}%):</Text>
               <Text style={{ fontSize: 15, fontWeight: '800', color: '#059669' }}>
-                {new Intl.NumberFormat('es-CO', { style: 'currency', currency: 'COP', maximumFractionDigits: 0 }).format(Number(servicio.precio) * 0.25)}
+                {formatearDinero(gananciaMonto)}
               </Text>
             </View>
           ) : null}

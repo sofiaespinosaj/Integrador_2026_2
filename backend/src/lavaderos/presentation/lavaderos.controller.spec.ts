@@ -245,4 +245,21 @@ describe('LavaderosController (HU20 & HU24)', () => {
       expect((res[0] as any).correoCliente).toBeUndefined();
     });
   });
+
+  describe('Resumen de Ganancias y Liquidaciones (HU22)', () => {
+    it('delega en obtenerGananciasLavaderoUseCase al invocar obtenerMisGanancias', async () => {
+      const mockResumen = {
+        saldoPendiente: 16000,
+        saldoLiquidado: 12000,
+        totalGanado: 28000,
+        serviciosCompletados: 2,
+        liquidaciones: [],
+      };
+      mockObtenerGananciasLavadero.execute.mockResolvedValueOnce(mockResumen);
+
+      const res = await controller.obtenerMisGanancias(mockUser);
+      expect(mockObtenerGananciasLavadero.execute).toHaveBeenCalledWith(mockUser.id);
+      expect(res).toEqual(mockResumen);
+    });
+  });
 });

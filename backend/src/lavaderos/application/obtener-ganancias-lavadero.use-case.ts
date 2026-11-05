@@ -1,7 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
-import { calcularLiquidacion } from '../../servicios/domain/liquidacion.js';
 
 export interface ItemLiquidacionLavadero {
   id: string;
@@ -51,41 +50,7 @@ export class ObtenerGananciasLavaderoUseCase {
       };
     }
 
-    // 2. Auto-sincronizar servicios finalizados que no tengan liquidación registrada aún
-    const { data: svcsFinalizados } = await this.admin
-      .from('servicios')
-      .select('id, precio, lavadero_id, conductor_id')
-      .eq('lavadero_id', lavadero.id)
-      .eq('estado', 'servicio_finalizado');
-
-    if (svcsFinalizados && svcsFinalizados.length > 0) {
-      for (const s of svcsFinalizados) {
-        if (!s.conductor_id || !s.lavadero_id) {
-          this.logger.warn(`Servicio ${s.id} omitido en auto-sincronización de lavadero: conductor_id o lavadero_id ausente.`);
-          continue;
-        }
-        const desglose = calcularLiquidacion(Number(s.precio) || 0);
-        await this.admin.from('liquidaciones_servicio').upsert(
-          {
-            servicio_id: s.id,
-            monto_total: desglose.montoTotal,
-            porcentaje_comision_admin: desglose.porcentajeAdmin,
-            monto_comision_admin: desglose.comisionAdmin,
-            lavadero_id: s.lavadero_id,
-            porcentaje_lavadero: desglose.porcentajeLavadero,
-            monto_neto_lavadero: desglose.montoLavadero,
-            estado_pago_lavadero: 'pendiente',
-            conductor_id: s.conductor_id,
-            porcentaje_conductor: desglose.porcentajeConductor,
-            monto_neto_conductor: desglose.montoConductor,
-            estado_pago_conductor: 'pendiente',
-          },
-          { onConflict: 'servicio_id', ignoreDuplicates: true },
-        );
-      }
-    }
-
-    // 3. Consultar liquidaciones asociadas al lavadero
+    // 2. Consultar liquidaciones asociadas al lavadero
     const { data: liquidaciones, error: errLiq } = await this.admin
       .from('liquidaciones_servicio')
       .select('id, servicio_id, monto_total, porcentaje_lavadero, monto_neto_lavadero, estado_pago_lavadero, created_at, liquidado_at')

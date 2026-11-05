@@ -3,11 +3,13 @@ import { api } from '@/core/api/client';
 import {
   transicionarServicioConductor,
   confirmarEntregaConforme,
+  consultarMisGananciasConductor,
 } from './transicion-conductor.api';
 
 vi.mock('@/core/api/client', () => ({
   api: {
     post: vi.fn(),
+    get: vi.fn(),
   },
   mensajeDeError: vi.fn((err: any) => err?.response?.data?.message || err?.message || 'Error desconocido'),
 }));
@@ -91,5 +93,22 @@ describe('transicion-conductor.api (HU09 / HU22)', () => {
       expect(res.mensajeError).toContain('reporte comparativo');
     });
   });
-});
 
+  describe('consultarMisGananciasConductor (HU22)', () => {
+    it('consulta GET /servicios/conductor/mis-ganancias y retorna el resumen de saldos', async () => {
+      const mockResumen = {
+        saldoPendiente: 24000,
+        saldoLiquidado: 40000,
+        totalGanado: 64000,
+        serviciosCompletados: 4,
+        liquidaciones: [],
+      };
+      vi.mocked(api.get).mockResolvedValueOnce({ data: mockResumen } as any);
+
+      const res = await consultarMisGananciasConductor();
+
+      expect(api.get).toHaveBeenCalledWith('/servicios/conductor/mis-ganancias');
+      expect(res).toEqual(mockResumen);
+    });
+  });
+});

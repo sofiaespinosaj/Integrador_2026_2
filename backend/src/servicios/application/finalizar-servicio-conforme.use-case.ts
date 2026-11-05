@@ -125,7 +125,7 @@ export class FinalizarServicioConformeUseCase {
       .eq('id', servicioId);
 
     if (errUpdateSvc) {
-      this.logger.warn(`No se pudo actualizar auditoría de entrega en servicio ${servicioId}: ${errUpdateSvc.message}`);
+      this.logger.error(`No se pudo actualizar auditoría de entrega en servicio ${servicioId}: ${errUpdateSvc.message}`);
     }
 
     // 5. Acreditación atómica de saldos (HU22 -> Insumo Nómina HU41)
@@ -185,40 +185,6 @@ export class FinalizarServicioConformeUseCase {
         serviciosCompletados: 0,
         liquidaciones: [],
       };
-    }
-
-    // Auto-sincronizar servicios finalizados que no tengan liquidación registrada aún
-    const { data: svcsFinalizados } = await this.admin
-      .from('servicios')
-      .select('id, precio, lavadero_id, conductor_id')
-      .eq('conductor_id', cond.id)
-      .eq('estado', 'servicio_finalizado');
-
-    if (svcsFinalizados && svcsFinalizados.length > 0) {
-      for (const s of svcsFinalizados) {
-        if (!s.conductor_id || !s.lavadero_id) {
-          this.logger.warn(`Servicio ${s.id} omitido en auto-sincronización de conductor: conductor_id o lavadero_id ausente.`);
-          continue;
-        }
-        const desglose = calcularLiquidacion(Number(s.precio) || 0);
-        await this.admin.from('liquidaciones_servicio').upsert(
-          {
-            servicio_id: s.id,
-            monto_total: desglose.montoTotal,
-            porcentaje_comision_admin: desglose.porcentajeAdmin,
-            monto_comision_admin: desglose.comisionAdmin,
-            lavadero_id: s.lavadero_id,
-            porcentaje_lavadero: desglose.porcentajeLavadero,
-            monto_neto_lavadero: desglose.montoLavadero,
-            estado_pago_lavadero: 'pendiente',
-            conductor_id: s.conductor_id,
-            porcentaje_conductor: desglose.porcentajeConductor,
-            monto_neto_conductor: desglose.montoConductor,
-            estado_pago_conductor: 'pendiente',
-          },
-          { onConflict: 'servicio_id', ignoreDuplicates: true },
-        );
-      }
     }
 
     const { data: liquidaciones, error: errLiq } = await this.admin
