@@ -275,6 +275,7 @@ describe('CrearServicioUseCase', () => {
         latitud: SOLICITUD.latitud,
         longitud: SOLICITUD.longitud,
         indicacionesAcceso: 'Llaves en portería',
+        notas: null,
       });
       expect(datos).not.toHaveProperty('precio');
       expect(datos).not.toHaveProperty('estado');
@@ -289,6 +290,19 @@ describe('CrearServicioUseCase', () => {
       const { indicacionesAcceso: _omitida, ...sin } = SOLICITUD;
       await useCase.execute('u-1', sin);
       expect((repo.crear.mock.calls[0][0] as { indicacionesAcceso: unknown }).indicacionesAcceso).toBeNull();
+    });
+
+    it('con notas transmite notas al repositorio (HUM4)', async () => {
+      const { repo, useCase } = preparar();
+      const conNotas = { ...SOLICITUD, notas: 'Cuidado con retrovisor derecho' };
+      await useCase.execute('u-1', conNotas);
+      expect((repo.crear.mock.calls[0][0] as { notas: unknown }).notas).toBe('Cuidado con retrovisor derecho');
+    });
+
+    it('sin notas envía null (HUM4)', async () => {
+      const { repo, useCase } = preparar();
+      await useCase.execute('u-1', SOLICITUD);
+      expect((repo.crear.mock.calls[0][0] as { notas: unknown }).notas).toBeNull();
     });
 
     it('con lavaderoId transmite lavaderoId al repositorio', async () => {

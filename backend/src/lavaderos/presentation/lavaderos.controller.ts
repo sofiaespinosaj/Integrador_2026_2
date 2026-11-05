@@ -30,6 +30,7 @@ import { ActualizarTipoLavadoUseCase } from '../application/actualizar-tipo-lava
 import { EliminarTipoLavadoUseCase } from '../application/eliminar-tipo-lavado.use-case.js';
 import { ListarServiciosLavaderoUseCase } from '../application/listar-servicios-lavadero.use-case.js';
 import { ObtenerMiLavaderoUseCase } from '../application/obtener-mi-lavadero.use-case.js';
+import { ObtenerGananciasLavaderoUseCase } from '../application/obtener-ganancias-lavadero.use-case.js';
 import { AsignarLavaderoDto } from './dto/asignar-lavadero.dto.js';
 import { LavaderoSalidaDto } from './dto/lavadero-salida.dto.js';
 import { TipoLavadoLavaderoSalidaDto } from './dto/tipo-lavado-lavadero-salida.dto.js';
@@ -55,6 +56,7 @@ export class LavaderosController {
     private readonly eliminarTipoLavadoUseCase: EliminarTipoLavadoUseCase,
     private readonly listarServiciosLavaderoUseCase: ListarServiciosLavaderoUseCase,
     private readonly obtenerMiLavaderoUseCase: ObtenerMiLavaderoUseCase,
+    private readonly obtenerGananciasLavaderoUseCase: ObtenerGananciasLavaderoUseCase,
   ) {}
 
   private extractToken(authHeader?: string, req?: Request): string {
@@ -81,10 +83,18 @@ export class LavaderosController {
   }
 
   /**
-   * GET /lavaderos/mi-lavadero
-   * Obtiene el lavadero registrado por el usuario autenticado actual.
-   * Se declara antes de :id para evitar colisión de rutas en NestJS.
+   * GET /lavaderos/mis-ganancias
+   * Resumen de ganancias acumuladas sin retirar, transferidas y desglose de liquidaciones del lavadero.
    */
+  @Get('mis-ganancias')
+  @Roles('lavadero', 'admin')
+  @HttpCode(HttpStatus.OK)
+  async obtenerMisGanancias(
+    @CurrentUser() user: AuthUser,
+  ) {
+    return this.obtenerGananciasLavaderoUseCase.execute(user.id);
+  }
+
   @Get('mi-lavadero')
   @Roles('lavadero', 'admin')
   @HttpCode(HttpStatus.OK)

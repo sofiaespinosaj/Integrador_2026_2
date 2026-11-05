@@ -127,6 +127,20 @@ async function borrar(tabla, columna, valores) {
   if (error) nota(`⚠ no se pudo borrar de ${tabla}.${columna}: ${error.code}`);
 }
 
+// HU44: borra la carpeta `<user_id>/` del bucket privado perfiles-fotos y la fila de fotos_perfil de ids de PRUEBA. Solo ids que la corrida creó.
+const BUCKET_PERFILES = 'perfiles-fotos';
+async function archivosDePerfil(userId) {
+  const { data } = await admin.storage.from(BUCKET_PERFILES).list(userId, { limit: 100 });
+  return (data ?? []).map((o) => o.name);
+}
+async function borrarFotosPerfil(users) {
+  for (const id of new Set(users.filter(Boolean))) {
+    const nombres = await archivosDePerfil(id).catch(() => []);
+    if (nombres.length > 0) await admin.storage.from(BUCKET_PERFILES).remove(nombres.map((n) => `${id}/${n}`));
+  }
+  await borrar('fotos_perfil', 'user_id', users);
+}
+
 // Borra, en orden, todo lo que cuelga de un conjunto de ids de PRUEBA. No borra usuarios de Auth.
 async function limpiarConjunto(c) {
   const servicios = new Set(c.servicios ?? []);
@@ -150,6 +164,7 @@ async function limpiarConjunto(c) {
   await borrar('conductores', 'id', c.conductores ?? []); // licencias, categorías y verificaciones caen en cascada
   await borrar('clientes', 'id', c.clientes ?? []);
   await borrar('verificaciones_rostro', 'user_id', c.users ?? []);
+  await borrarFotosPerfil(c.users ?? []); // HU44: archivos del bucket perfiles-fotos y filas de fotos_perfil
   await borrar('aceptaciones_politica', 'user_id', c.users ?? []);
   await borrar('estado_cuenta', 'user_id', c.users ?? []);
   await borrar('solicitudes_eliminacion', 'user_id', c.users ?? []);
@@ -231,6 +246,8 @@ async function limpiarTodo() {
     conductores: await cuenta('conductores', 'id', conjunto.conductores),
     estadoCuenta: await cuenta('estado_cuenta', 'user_id', conjunto.users),
     aceptaciones: await cuenta('aceptaciones_politica', 'user_id', conjunto.users),
+    fotosPerfil: await cuenta('fotos_perfil', 'user_id', conjunto.users),
+    archivosFotoPerfil: (await Promise.all(conjunto.users.map((u) => archivosDePerfil(u).catch(() => [])))).reduce((n, l) => n + l.length, 0),
     administradores: await cuenta('administradores', 'user_id', conjunto.users),
     cuentasAuth,
   };
@@ -445,11 +462,21 @@ async function escenarioS1() {
   const pqCerrada = await ins('pqrs', { usuario_id: A.id, tipo: 'queja', estado: 'cerrado', asunto: `Asunto de ${A.originales.nombre}`, descripcion: `Descripción con ${A.originales.telefono}`, respuesta_admin: `Respuesta que cita a ${A.originales.nombre}` });
   const pqAbierta = await ins('pqrs', { usuario_id: A.id, tipo: 'peticion', estado: 'abierto', asunto: 'Abierta intacta', descripcion: 'Descripción abierta intacta' });
   rastro.pqrs.push(pqCerrada, pqAbierta);
-  const pago = await ins('pagos', { servicio_id: sFin, concepto: 'servicio', monto: 50000, estado: 'aprobado', pasarela: 'hu33', referencia_pasarela: `REF-${CORRIDA}`, requiere_factura: false });
+  const pago = await ins('pagos', { servicio_id: sFin, concepto: 'servicio', monto: 50000, estado: 'pagado', pasarela: 'hu33', referencia_pasarela: `REF-${CORRIDA}`, requiere_factura: false });
   rastro.pagos.push(pago);
   await insSinId('ubicaciones_conductor', { servicio_id: sFin, conductor_id: C.conductorId, latitud: 5.07, longitud: -75.51 });
   await insSinId('verificaciones_rostro', { user_id: A.id, intento: 1, coincidencia: 99, prueba_vida: true, resultado: 'aprobado', foto_path: 'hu33/prueba.jpg' });
   await aceptarPoliticas(A);
+  // HU44 · S1: la cuenta tiene foto de perfil (archivo + fila en fotos_perfil) y además un archivo huérfano de un fallo viejo en su carpeta.
+  const rutaFoto = `${A.id}/${randomUUID()}.jpg`;
+  const rutaHuerfana = `${A.id}/${randomUUID()}.jpg`;
+  const bytesFoto = Buffer.from([0xff, 0xd8, 0xff, 0xd9]);
+  for (const ruta of [rutaFoto, rutaHuerfana]) {
+    const { error: eSube } = await admin.storage.from(BUCKET_PERFILES).upload(ruta, bytesFoto, { contentType: 'image/jpeg', upsert: false });
+    if (eSube) throw new Error(`No se pudo sembrar la foto de perfil de prueba (¿migraciones A y B de HU44 ejecutadas?): ${eSube.message}`);
+  }
+  await insSinId('fotos_perfil', { user_id: A.id, rol: 'cliente', ruta: rutaFoto });
+  const archivosAntes = (await archivosDePerfil(A.id)).length;
   // Sembrar servicios ya crea filas de historial (servicios_historial es AFTER INSERT OR UPDATE OF estado): el conteo «antes» se
   // toma DESPUÉS de sembrar, y lo que se comprueba es que anonimizar_cuenta no lo cambia (S8).
   const historialAntes = await totalIn('historial_estados', 'servicio_id', [sFin, sCan]);
@@ -457,6 +484,7 @@ async function escenarioS1() {
   const r = await eliminarCuentaDePrueba(A);
   prueba('S1 · responde 200 { estado: completada, diditPendiente: false }', r.status === 200 && r.body?.estado === 'completada' && r.body?.diditPendiente === false, `estado ${r.status}, cuerpo ${JSON.stringify(r.body)}`);
   prueba('S1 · el usuario de Auth ya no existe', !(await existeEnAuth(A.id)));
+  prueba('S1 (HU44) · la foto de perfil se borró: sin archivos en <user_id>/ (ni el vigente ni el huérfano) y sin fila en fotos_perfil', archivosAntes === 2 && (await archivosDePerfil(A.id)).length === 0 && (await total('fotos_perfil', 'user_id', A.id)) === 0, `archivos antes ${archivosAntes}, después ${(await archivosDePerfil(A.id)).length}`);
 
   const cli = await una('clientes', 'id', A.clienteId);
   prueba('S1 · el perfil queda anonimizado (nombre, apellido, cédula y correo neutros; sin teléfono, fechas ni fotos)',
@@ -579,7 +607,7 @@ async function escenarioS2() {
   const { data: rechazadas } = await admin.from('solicitudes_eliminacion').select('codigo_rechazo, user_id').eq('estado', 'rechazada').gte('atendida_at', INICIO);
   prueba('S2 · los rechazos quedan registrados con su código y sin UUID', ['SERVICIO_EN_CURSO', 'SERVICIOS_SOLICITADOS', 'PAGO_PENDIENTE'].every((c) => (rechazadas ?? []).some((x) => x.codigo_rechazo === c && x.user_id === null)));
 
-  await admin.from('pagos').update({ estado: 'aprobado' }).eq('id', pago);
+  await admin.from('pagos').update({ estado: 'pagado' }).eq('id', pago);
   r = await eliminarCuentaDePrueba(B);
   prueba('S2 · con todo cerrado, elimina (200) aunque tenga una PQRS ABIERTA', r.status === 200, `estado ${r.status}, cuerpo ${JSON.stringify(r.body)}`);
   const abierta = await una('pqrs', 'id', pq, 'asunto, descripcion, usuario_id');
@@ -819,7 +847,7 @@ async function escenarioS9() {
   rastro.pagos.push(pago);
   r = await http_('POST', '/cuenta/biometria/revocar', { token: U.token });
   prueba('S9 · con un pago pendiente, revocar → 409 PAGO_PENDIENTE', r.status === 409 && r.body?.code === 'PAGO_PENDIENTE');
-  await admin.from('pagos').update({ estado: 'aprobado' }).eq('id', pago);
+  await admin.from('pagos').update({ estado: 'pagado' }).eq('id', pago);
   r = await http_('POST', '/cuenta/biometria/revocar', { token: U.token });
   prueba('S9 · con todo cerrado y una PQRS ABIERTA, revocar funciona (200): la PQRS no bloquea', r.status === 200 && r.body?.estado === 'desactivada');
   r = await http_('POST', '/cuenta/biometria/revocar', { token: U.token });

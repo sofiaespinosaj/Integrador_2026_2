@@ -1,5 +1,5 @@
 import React, { useState, useCallback, useEffect } from 'react';
-import { StyleSheet, View, ScrollView, Pressable, Text } from 'react-native';
+import { StyleSheet, View, ScrollView, Pressable, Text, RefreshControl } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { router, useFocusEffect, type Href } from 'expo-router';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
@@ -49,6 +49,8 @@ export function PanelConductor() {
     modalContenido,
     abrirModal,
     cerrarModal,
+    ganancias,
+    cargarGanancias,
   } = usePanelConductor();
 
   const [datosBancarios, setDatosBancarios] = useState<DatosBancariosRespuesta | null>(null);
@@ -234,6 +236,16 @@ export function PanelConductor() {
   const nombreConductor = user?.names || '';
   const { conteoNoLeidas } = useChatNotificaciones();
   const { noLeidas: noLeidasReporte } = useNotificacionesReporte();
+  const [refrescando, setRefrescando] = useState(false);
+  const alRefrescar = useCallback(async () => {
+    setRefrescando(true);
+    await Promise.all([
+      cargarServicioActivo(),
+      cargarGanancias(),
+      cargarBancarios(),
+    ]);
+    setRefrescando(false);
+  }, [cargarServicioActivo, cargarGanancias, cargarBancarios]);
 
   return (
     <View style={styles.raiz}>
@@ -252,6 +264,14 @@ export function PanelConductor() {
         style={styles.scroll}
         contentContainerStyle={[styles.contenido, { paddingBottom: insets.bottom + 32 }]}
         showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl
+            refreshing={refrescando}
+            onRefresh={alRefrescar}
+            colors={[colores.azul]}
+            tintColor={colores.azul}
+          />
+        }
       >
         <View style={styles.columna}>
           {/* Banner de datos bancarios pendientes de aprobación o registro (HU40) */}
@@ -343,8 +363,11 @@ export function PanelConductor() {
 
           {/* Métricas rápidas del día (Hoy $0 COP, 0 Servicios completados - Rating eliminado) */}
           <TarjetasMetricas
-            gananciasHoy="$0 COP"
-            serviciosCompletados={0}
+            saldoPendiente={ganancias?.saldoPendiente ?? 0}
+            saldoLiquidado={ganancias?.saldoLiquidado ?? 0}
+            totalGanado={ganancias?.totalGanado ?? 0}
+            serviciosCompletados={ganancias?.serviciosCompletados ?? 0}
+            liquidaciones={ganancias?.liquidaciones ?? []}
           />
 
           {/* Mapa interactivo y visualizador de demanda */}

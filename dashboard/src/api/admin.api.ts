@@ -4,6 +4,7 @@ import type {
   ActualizarTipoLavadoAdminInput,
   AlertaDto,
   ClienteListado,
+  ConductorEnVivoDto,
   ConductorListado,
   CrearLavaderoAdminInput,
   CrearTipoLavadoAdminInput,
@@ -98,6 +99,10 @@ export const adminApi = {
     const qs = params.toString();
     return apiFetch<PaginaDto<ConductorListado>>(`/admin/conductores${qs ? `?${qs}` : ''}`);
   },
+
+  // HUM3: Monitoreo en vivo de conductores disponibles
+  getConductoresEnVivo: () =>
+    apiFetch<ConductorEnVivoDto[]>('/admin/conductores/en-vivo'),
 
   getConductorDetalle: (id: string) =>
     apiFetch<ConductorListado>(`/admin/conductores/${id}`),

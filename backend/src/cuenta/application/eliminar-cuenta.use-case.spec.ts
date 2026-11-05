@@ -8,6 +8,7 @@ import {
 } from '@nestjs/common';
 import type { AuthGateway } from '../../auth/application/auth.gateway.js';
 import type { AuthUser } from '../../auth/domain/auth-user.js';
+import type { BorrarFotoPerfil } from '../../perfil-foto/application/borrar-foto-perfil.js';
 import { CuentaNoEnEliminacionError, type CuentaRepository } from './cuenta.repository.js';
 import type { DiditBorradoGateway } from './didit-borrado.gateway.js';
 import { EliminarCuentaUseCase } from './eliminar-cuenta.use-case.js';
@@ -38,12 +39,14 @@ function preparar() {
     deleteUser: marcar('deleteUser', undefined),
   };
   const didit = { borrarSesion: marcar('didit', undefined) };
+  const fotoPerfil = { ejecutar: marcar('foto_perfil', undefined) };
   const useCase = new EliminarCuentaUseCase(
     repo as unknown as CuentaRepository,
     auth as unknown as AuthGateway,
     didit as unknown as DiditBorradoGateway,
+    fotoPerfil as unknown as BorrarFotoPerfil,
   );
-  return { repo, auth, didit, useCase, llamadas };
+  return { repo, auth, didit, fotoPerfil, useCase, llamadas };
 }
 
 const fallo = async (promesa: Promise<unknown>) => {
@@ -64,7 +67,7 @@ describe('EliminarCuentaUseCase', () => {
     };
   });
 
-  it('camino feliz: valida, borra en Didit, anonimiza, borra el usuario de Auth y cierra, en ese orden', async () => {
+  it('camino feliz: valida, borra en Didit, borra la foto de perfil, anonimiza, borra el usuario de Auth y cierra, en ese orden', async () => {
     const { useCase, llamadas, repo } = preparar();
     await expect(useCase.ejecutar(USER)).resolves.toEqual({ estado: 'completada', diditPendiente: false });
     expect(llamadas).toEqual([
@@ -75,6 +78,7 @@ describe('EliminarCuentaUseCase', () => {
       'confirmar',
       'didit',
       'confirmar',
+      'foto_perfil',
       'anonimizar',
       'deleteUser',
       'cerrar',
@@ -209,6 +213,64 @@ describe('EliminarCuentaUseCase', () => {
       expect(e).toBeInstanceOf(InternalServerErrorException);
       expect((e.getResponse() as { code: string }).code).toBe('ELIMINACION_FALLIDA');
       expect(repo.marcarFallida).toHaveBeenCalledWith(SOLICITUD, paso);
+    });
+
+    // HU44 · RF-10: la foto de perfil se borra ANTES de anonimizar, con el mismo borrado de «Quitar foto».
+    describe('foto de perfil (HU44)', () => {
+      it('se borra la foto del usuario del token, después de Didit y antes de anonimizar', async () => {
+        const { useCase, fotoPerfil, llamadas } = preparar();
+        await useCase.ejecutar(USER);
+        expect(fotoPerfil.ejecutar).toHaveBeenCalledTimes(1);
+        expect(fotoPerfil.ejecutar).toHaveBeenCalledWith('user-1');
+        expect(llamadas.lastIndexOf('didit')).toBeLessThan(llamadas.indexOf('foto_perfil'));
+        expect(llamadas.indexOf('foto_perfil')).toBeLessThan(llamadas.indexOf('anonimizar'));
+      });
+
+      it('si falla, la solicitud queda fallida en el paso «foto_perfil», no se anonimiza ni se borra el usuario de Auth, y es un 500 ELIMINACION_FALLIDA', async () => {
+        const { useCase, repo, auth, fotoPerfil } = preparar();
+        fotoPerfil.ejecutar.mockRejectedValue(new Error('storage caído'));
+        const e = await fallo(useCase.ejecutar(USER));
+        expect(e).toBeInstanceOf(InternalServerErrorException);
+        expect((e.getResponse() as { code: string }).code).toBe('ELIMINACION_FALLIDA');
+        expect(repo.marcarFallida).toHaveBeenCalledWith(SOLICITUD, 'foto_perfil');
+        expect(repo.anonimizar).not.toHaveBeenCalled();
+        expect(auth.deleteUser).not.toHaveBeenCalled();
+      });
+
+      it('el reintento tras el fallo completa la eliminación (el borrado de la foto es idempotente)', async () => {
+        const { useCase, fotoPerfil, repo } = preparar();
+        fotoPerfil.ejecutar.mockRejectedValueOnce(new Error('storage caído')).mockResolvedValueOnce(undefined);
+        await fallo(useCase.ejecutar(USER));
+        await expect(useCase.ejecutar(USER)).resolves.toMatchObject({ estado: 'completada' });
+        expect(fotoPerfil.ejecutar).toHaveBeenCalledTimes(2);
+        expect(repo.cerrarEliminacion).toHaveBeenCalledTimes(1);
+      });
+
+      it('el registro del fallo no incluye el id del usuario ni la ruta', async () => {
+        const { useCase, fotoPerfil } = preparar();
+        fotoPerfil.ejecutar.mockRejectedValue(new Error('x'));
+        await fallo(useCase.ejecutar(USER));
+        const texto = logs.error.mock.calls.map((c: unknown[]) => String(c[0])).join(' ');
+        expect(texto).toContain('foto_perfil');
+        expect(texto).not.toContain('user-1');
+        expect(texto).not.toContain('persona@prueba.co');
+      });
+
+      it('un bloqueo (servicio en curso) se detecta ANTES de tocar la foto: la foto no se borra', async () => {
+        const { useCase, repo, fotoPerfil } = preparar();
+        repo.iniciarEliminacion.mockResolvedValue({ tipo: 'bloqueo', codigo: 'SERVICIO_EN_CURSO' } as never);
+        await fallo(useCase.ejecutar(USER));
+        expect(fotoPerfil.ejecutar).not.toHaveBeenCalled();
+      });
+
+      it('un administrador o un lavadero no pasan por aquí: la foto no se toca', async () => {
+        const { useCase, auth, fotoPerfil } = preparar();
+        auth.getUserRole.mockResolvedValue('admin');
+        await fallo(useCase.ejecutar(USER));
+        auth.getUserRole.mockResolvedValue('lavadero');
+        await fallo(useCase.ejecutar(USER));
+        expect(fotoPerfil.ejecutar).not.toHaveBeenCalled();
+      });
     });
 
     it('si falla anonimizar, NO se borra el usuario de Auth (la persona conserva el acceso para reintentar)', async () => {

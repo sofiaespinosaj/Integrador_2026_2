@@ -228,3 +228,30 @@ export async function getServiciosLavadero(
   return data;
 }
 
+
+export interface ItemLiquidacionLavadero {
+  id: string;
+  servicioId: string;
+  montoTotal: number;
+  porcentajeLavadero: number;
+  montoNetoLavadero: number;
+  estadoPagoLavadero: 'pendiente' | 'liquidado';
+  createdAt: string;
+  liquidadoAt?: string | null;
+}
+
+export interface ResumenGananciasLavadero {
+  saldoPendiente: number;
+  saldoLiquidado: number;
+  totalGanado: number;
+  serviciosCompletados: number;
+  liquidaciones: ItemLiquidacionLavadero[];
+}
+
+/**
+ * Obtiene el resumen financiero de ganancias acumuladas y liquidaciones del lavadero aliado.
+ */
+export async function getMisGananciasLavadero(): Promise<ResumenGananciasLavadero> {
+  const { data } = await api.get<ResumenGananciasLavadero>('/lavaderos/mis-ganancias');
+  return data;
+}

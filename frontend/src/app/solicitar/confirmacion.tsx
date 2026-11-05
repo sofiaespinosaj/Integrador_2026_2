@@ -77,6 +77,9 @@ export default function ConfirmacionScreen() {
   if (servicioCreado.indicacionesAcceso) {
     filas.push({ etiqueta: 'Indicaciones de acceso', valor: servicioCreado.indicacionesAcceso });
   }
+  if (servicioCreado.notas) {
+    filas.push({ etiqueta: 'Recomendaciones especiales', valor: servicioCreado.notas });
+  }
 
   return (
     <FondoLavado titulo={esPendientePago ? 'Reserva creada' : 'Solicitud confirmada'} subtitulo="" encabezadoFijo sinTarjeta>

@@ -3,11 +3,13 @@
 export interface LimitesTexto {
   direccion: { min: number; max: number };
   indicacionesMax: number;
+  notasMax: number;
 }
 
 export const LIMITES_PROVISIONALES: LimitesTexto = {
   direccion: { min: 5, max: 200 },
   indicacionesMax: 500,
+  notasMax: 300,
 };
 
 // Sin espacios al inicio ni al final, como los normaliza el backend antes de contar.
@@ -17,6 +19,12 @@ export function normalizarDireccion(texto: string): string {
 
 // Vacío o solo espacios cuenta como «sin indicaciones» (undefined).
 export function normalizarIndicaciones(texto: string): string | undefined {
+  const limpio = texto.trim();
+  return limpio === '' ? undefined : limpio;
+}
+
+// Vacío o solo espacios cuenta como «sin notas» (undefined).
+export function normalizarNotas(texto: string): string | undefined {
   const limpio = texto.trim();
   return limpio === '' ? undefined : limpio;
 }
@@ -40,7 +48,21 @@ export function validarIndicaciones(texto: string, limites: LimitesTexto = LIMIT
   return null;
 }
 
+// Las notas o recomendaciones especiales son opcionales (HUM4): vacías son válidas; solo se rechaza pasar del máximo (300).
+export function validarNotas(texto: string, limites: LimitesTexto = LIMITES_PROVISIONALES): string | null {
+  const notas = normalizarNotas(texto);
+  if (notas !== undefined && notas.length > limites.notasMax) {
+    return `Las notas no pueden pasar de ${limites.notasMax} caracteres`;
+  }
+  return null;
+}
+
 // «123/500»: lo que muestra el contador del campo de indicaciones.
 export function contadorIndicaciones(texto: string, limites: LimitesTexto = LIMITES_PROVISIONALES): string {
   return `${normalizarIndicaciones(texto)?.length ?? 0}/${limites.indicacionesMax}`;
+}
+
+// «123/300»: lo que muestra el contador del campo de notas.
+export function contadorNotas(texto: string, limites: LimitesTexto = LIMITES_PROVISIONALES): string {
+  return `${normalizarNotas(texto)?.length ?? 0}/${limites.notasMax}`;
 }

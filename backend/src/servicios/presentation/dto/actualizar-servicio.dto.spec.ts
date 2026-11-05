@@ -25,6 +25,10 @@ describe('ActualizarServicioDto', () => {
       expect(dto.direccion).toBeUndefined();
     });
 
+    it('solo las notas (HUM4)', async () => {
+      expect(await validar({ notas: 'No usar cera' })).toMatchObject({ notas: 'No usar cera' });
+    });
+
     it('solo las indicaciones', async () => {
       expect(await validar({ indicacionesAcceso: 'En portería' })).toMatchObject({ indicacionesAcceso: 'En portería' });
     });
@@ -64,6 +68,32 @@ describe('ActualizarServicioDto', () => {
 
     it('no es texto → 400', async () => {
       expect(await mensajeDe({ indicacionesAcceso: 5 })).toBe('Las indicaciones de acceso no son válidas');
+    });
+  });
+
+  describe('notas: vacío = borrar (HUM4)', () => {
+    it.each(['', '   '])('«%s» queda como texto vacío (no como ausente)', async (texto) => {
+      expect((await validar({ notas: texto })).notas).toBe('');
+    });
+
+    it('null también se acepta', async () => {
+      expect((await validar({ notas: null })).notas).toBeNull();
+    });
+
+    it('más de 300 caracteres → 400', async () => {
+      expect(await mensajeDe({ notas: 'a'.repeat(301) })).toBe(
+        'Las notas no pueden pasar de 300 caracteres',
+      );
+    });
+
+    it('no es texto → 400', async () => {
+      expect(await mensajeDe({ notas: 5 })).toBe('Las notas no son válidas');
+    });
+
+    it('texto válido se acepta y recorta extremos', async () => {
+      expect(await validar({ notas: '  No usar silicona en llantas  ' })).toMatchObject({
+        notas: 'No usar silicona en llantas',
+      });
     });
   });
 

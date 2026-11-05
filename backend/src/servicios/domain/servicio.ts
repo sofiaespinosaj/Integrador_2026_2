@@ -1,4 +1,4 @@
-// Lo que el cliente pide al crear un servicio (HU06). Es todo lo que viaja: nunca precio, estado,
+// Lo que el cliente pide al crear un servicio (HU06 / HUM4). Es todo lo que viaja: nunca precio, estado,
 // cliente, conductor, lavadero ni dirección de entrega.
 export interface SolicitudNuevoServicio {
   id: string;
@@ -10,6 +10,7 @@ export interface SolicitudNuevoServicio {
   // Instante UTC en ISO 8601 con «Z».
   fechaHoraRecogida: string;
   indicacionesAcceso?: string;
+  notas?: string;
   lavaderoId?: string;
 }
 
@@ -25,6 +26,7 @@ export interface DatosNuevoServicio {
   latitud: number;
   longitud: number;
   indicacionesAcceso: string | null;
+  notas: string | null;
   lavaderoId?: string;
 }
 
@@ -43,6 +45,7 @@ export interface ServicioCreado {
   // ISO 8601 en UTC.
   fechaHoraRecogida: string;
   indicacionesAcceso: string | null;
+  notas?: string | null;
   creadoAt: string;
 }
 
@@ -78,6 +81,7 @@ export interface ServicioDetalle {
   // ISO 8601 en UTC.
   fechaHoraRecogida: string;
   indicacionesAcceso: string | null;
+  notas: string | null;
   creadoAt: string;
   acciones: AccionesServicio;
 }
@@ -98,6 +102,7 @@ export interface CambiosServicio {
   fechaHoraRecogida?: string;
   // Texto vacío o nulo = borrar las indicaciones.
   indicacionesAcceso?: string | null;
+  notas?: string | null;
 }
 
 // Lo que el repositorio actualiza al editar (UPDATE atómico). Los cambios ya vienen validados y las
@@ -109,4 +114,3 @@ export interface DatosActualizacion {
   limiteEdicion: Date;
   cambios: CambiosServicio;
 }
-

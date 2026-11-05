@@ -172,6 +172,10 @@ export class AdminDashboardService {
     return this.repo.listarConductores(q.estado, normalizarPaginacion(q.page, q.limit));
   }
 
+  listarConductoresDisponiblesEnVivo() {
+    return this.repo.listarConductoresDisponiblesEnVivo();
+  }
+
   async detalleConductor(id: string) {
     const c = await this.repo.obtenerConductor(id);
     if (!c) throw new NotFoundException('Conductor no encontrado');

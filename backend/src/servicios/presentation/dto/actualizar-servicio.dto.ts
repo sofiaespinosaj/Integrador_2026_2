@@ -17,7 +17,7 @@ import { REGLAS_SOLICITUD } from '../../domain/reglas-solicitud.js';
 import type { CambiosServicio } from '../../domain/servicio.js';
 
 const recortar = ({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() : value);
-// A diferencia de la creación, aquí un texto vacío NO es «ausente»: es borrar las indicaciones.
+// A diferencia de la creación, aquí un texto vacío NO es «ausente»: es borrar las indicaciones o notas.
 const recortarIndicaciones = ({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() : value);
 
 const MSG_UBICACION = 'La ubicación no es válida';
@@ -73,4 +73,13 @@ export class ActualizarServicioDto implements CambiosServicio {
   })
   @IsString({ message: 'Las indicaciones de acceso no son válidas' })
   indicacionesAcceso?: string | null;
+
+  // Texto vacío (o null) = borrar las notas.
+  @IsOptional()
+  @Transform(recortarIndicaciones)
+  @MaxLength(REGLAS_SOLICITUD.notasMax, {
+    message: `Las notas no pueden pasar de ${REGLAS_SOLICITUD.notasMax} caracteres`,
+  })
+  @IsString({ message: 'Las notas no son válidas' })
+  notas?: string | null;
 }

@@ -76,6 +76,12 @@ export interface ActualizarTipoLavadoInput {
   activo?: boolean;
 }
 
+export interface GananciaLavaderoDetalle {
+  porcentaje: number;
+  monto: number;
+  estadoPago: 'pendiente' | 'liquidado' | string;
+}
+
 export interface ServicioOperativoLavadero {
   id: string;
   placaVehiculo: string;
@@ -91,4 +97,5 @@ export interface ServicioOperativoLavadero {
   };
   estado: string;
   precio: number;
+  gananciaLavadero?: GananciaLavaderoDetalle;
 }

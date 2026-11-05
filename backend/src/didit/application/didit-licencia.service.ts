@@ -14,6 +14,7 @@ import * as crypto from 'crypto';
 import { ConfigService } from '@nestjs/config';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { VerificacionesOrchestratorService } from '../../verificaciones/verificaciones-orchestrator.service.js';
+import { FotoObligatoriaConductor } from '../../perfil-foto/application/foto-obligatoria-conductor.js';
 import type { AuthUser } from '../../auth/domain/auth-user.js';
 import type {
   DiditCreateSessionResponse,
@@ -89,6 +90,7 @@ export class DiditLicenciaService {
     private readonly apiClient: DiditApiClient,
     private readonly config: ConfigService,
     @Optional() private readonly orchestrator?: VerificacionesOrchestratorService,
+    @Optional() private readonly fotoConductor?: FotoObligatoriaConductor,
   ) {
     const url = config.getOrThrow<string>('SUPABASE_URL');
     const serviceKey = config.getOrThrow<string>('SUPABASE_SERVICE_ROLE_KEY');
@@ -886,6 +888,9 @@ export class DiditLicenciaService {
           'No puedes ponerte en línea: debes adjuntar la certificación bancaria en formato PDF y esperar la aprobación del administrador.',
         );
       }
+
+      // HU44 · RF-15: foto de perfil obligatoria (detrás del interruptor FOTO_CONDUCTOR_OBLIGATORIA; apagado = no hace nada).
+      await this.fotoConductor?.exigirParaPonerseEnLinea(user.id);
     }
 
     if (!enLinea) {
@@ -948,6 +953,7 @@ export class DiditLicenciaService {
       longitud_entrega: number;
       fecha_hora_recogida: string;
       indicaciones_acceso?: string | null;
+      notas?: string | null;
       created_at: string;
       precio?: number;
       lavadero_id?: string | null;
@@ -974,7 +980,7 @@ export class DiditLicenciaService {
     const { data: servicio, error: errorServicio } = await this.admin
       .from('servicios')
       .select(
-        'id, cliente_id, vehiculo_id, tipo_lavado_id, lavadero_id, estado, direccion_recogida, latitud_recogida, longitud_recogida, fecha_hora_recogida, indicaciones_acceso, created_at, precio, vehiculos(placa, marca, linea), tipos_lavado(nombre), clientes(nombre, apellido), lavaderos(nombre, direccion)',
+        'id, cliente_id, vehiculo_id, tipo_lavado_id, lavadero_id, estado, direccion_recogida, latitud_recogida, longitud_recogida, fecha_hora_recogida, indicaciones_acceso, notas, created_at, precio, vehiculos(placa, marca, linea), tipos_lavado(nombre), clientes(nombre, apellido), lavaderos(nombre, direccion), liquidaciones_servicio(monto_total, porcentaje_conductor, monto_neto_conductor, estado_pago_conductor)',
       )
       .eq('conductor_id', conductor.id)
       .in('estado', [
@@ -1023,7 +1029,7 @@ export class DiditLicenciaService {
     const { data, error: errorServicios } = await this.admin
       .from('servicios')
       .select(
-        'id, cliente_id, vehiculo_id, tipo_lavado_id, lavadero_id, estado, direccion_recogida, latitud_recogida, longitud_recogida, fecha_hora_recogida, indicaciones_acceso, created_at, precio, vehiculos(placa, marca, linea), tipos_lavado(nombre), clientes(nombre, apellido), lavaderos(nombre, direccion)',
+        'id, cliente_id, vehiculo_id, tipo_lavado_id, lavadero_id, estado, direccion_recogida, latitud_recogida, longitud_recogida, fecha_hora_recogida, indicaciones_acceso, notas, created_at, precio, vehiculos(placa, marca, linea), tipos_lavado(nombre), clientes(nombre, apellido), lavaderos(nombre, direccion), liquidaciones_servicio(monto_total, porcentaje_conductor, monto_neto_conductor, estado_pago_conductor)',
       )
       .eq('conductor_id', conductor.id)
       .in('estado', ['vehiculo_entregado', 'servicio_finalizado', 'cancelado'])

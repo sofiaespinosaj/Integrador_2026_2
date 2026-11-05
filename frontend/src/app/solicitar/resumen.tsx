@@ -3,6 +3,7 @@ import { useCallback, useRef, useState } from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import { Aviso } from '@/core/ui/Aviso';
 import { Boton } from '@/core/ui/Boton';
+import { CampoTexto } from '@/core/ui/CampoTexto';
 import { FondoLavado } from '@/core/ui/FondoLavado';
 import { colores } from '@/core/ui/tema';
 import { mensajeDeError } from '@/core/api/client';
@@ -24,7 +25,7 @@ import type {
 import { datosPagadorIniciales, datosPagoReq, validarDatosPagadorPSE } from '@/features/servicios/domain/pagos';
 import type { ReglasSolicitud, ServicioCreado } from '@/features/servicios/domain/solicitud';
 import type { TipoLavado } from '@/features/servicios/domain/tipos';
-import { normalizarDireccion, normalizarIndicaciones, validarDireccion } from '@/features/servicios/domain/validaciones';
+import { contadorNotas, normalizarDireccion, normalizarIndicaciones, normalizarNotas, validarDireccion, validarNotas } from '@/features/servicios/domain/validaciones';
 import { consultarEstadoPago, crearServicioConPago, getBancosPSE } from '@/features/servicios/infrastructure/pagos.api';
 import { abrirPasarelaPSE } from '@/features/servicios/infrastructure/pasarela';
 import { getCatalogo, getReglas } from '@/features/servicios/infrastructure/servicios.api';
@@ -48,7 +49,7 @@ export default function ResumenScreen() {
   const seleccion = useExigirSeleccion();
   const { lavadero } = useLavaderoAsignado();
   const { user } = useAuth();
-  const { datos, asegurarId, registrarFalloDeEnvio, registrarCreado } = useSolicitud();
+  const { datos, actualizar, asegurarId, registrarFalloDeEnvio, registrarCreado } = useSolicitud();
   // HU28: aceptación de la política de servicio (casilla sin marcar al empezar; se registra al solicitar).
   const politica = usePoliticaServicio();
   const [fase, setFase] = useState<Fase>('cargando');
@@ -193,10 +194,12 @@ export default function ResumenScreen() {
   // HU21: Si el método es PSE, los datos del pagador deben ser válidos según las reglas de Megapagos
   const validacionPse = validarDatosPagadorPSE(datosPagadorPse);
   const metodoValido = subMetodo !== 'pse' || validacionPse.valido;
+  const errorNotas = validarNotas(datos.notas ?? '');
 
   // HU28: además, la política de servicio debe estar aceptada o la casilla marcada.
   const puedeConfirmar =
     fase === 'listo' &&
+    !errorNotas &&
     datosCompletos &&
     !horaYaNoVale &&
     !tipoNoDisponible &&
@@ -253,6 +256,7 @@ export default function ResumenScreen() {
         longitud: datos.coordenadas.longitud,
         fechaHoraRecogida: horaElegida,
         indicacionesAcceso: normalizarIndicaciones(datos.indicaciones),
+        notas: normalizarNotas(datos.notas),
         pago: datosPagoReq(subMetodo, datosPagadorPse),
       });
       // Éxito (201 o 200): se mantiene el envío «en curso» para que ningún toque tardío envíe de nuevo.
@@ -379,6 +383,22 @@ export default function ResumenScreen() {
 
           <ResumenSolicitud filas={filas} nota="El vehículo se devolverá en la misma dirección." />
 
+          {/* HUM4: Campo de notas o recomendaciones especiales del cliente */}
+          <View style={styles.seccionNotas}>
+            <CampoTexto
+              etiqueta="Recomendaciones o notas especiales para el lavado (Opcional)"
+              icono="clipboard-text-outline"
+              lineas={3}
+              value={datos.notas ?? ''}
+              onChangeText={(texto) => actualizar({ notas: texto })}
+              placeholder="Ej.: Cuidado con el espejo retrovisor derecho, no aplicar abrillantador en llantas..."
+              autoCapitalize="sentences"
+              maxLength={300}
+              ayuda={errorNotas ?? contadorNotas(datos.notas ?? '')}
+              ayudaError={errorNotas !== null}
+            />
+          </View>
+
           <SelectorMetodoPago
             subMetodo={subMetodo}
             onCambioSubMetodo={setSubMetodo}
@@ -432,5 +452,6 @@ export default function ResumenScreen() {
 const styles = StyleSheet.create({
   centro: { paddingVertical: 32, alignItems: 'center' },
   bloque: { marginBottom: 4 },
+  seccionNotas: { marginTop: 14, marginBottom: 6 },
   separado: { marginBottom: 16 },
 });

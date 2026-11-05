@@ -20,6 +20,7 @@ export interface ServicioDetalle {
   // ISO 8601 en UTC.
   fechaHoraRecogida: string;
   indicacionesAcceso: string | null;
+  notas?: string | null;
   creadoAt: string;
   acciones: Acciones;
 }
@@ -37,4 +38,5 @@ export interface CambiosServicioReq {
   longitud?: number;
   fechaHoraRecogida?: string;
   indicacionesAcceso?: string;
+  notas?: string;
 }

@@ -51,11 +51,12 @@ describe('PanelConductor y submódulos (HU25)', () => {
     expect(codigoEncabezado).toContain('¡Hola,');
   });
 
-  it('TarjetasMetricas muestra Hoy y Servicios completados en 2 columnas equilibradas', () => {
-    expect(codigoMetricas).toContain('Hoy');
+  it('TarjetasMetricas muestra Sin retirar, Pagado y Servicios completados con desglose', () => {
+    expect(codigoMetricas).toContain('Sin retirar');
+    expect(codigoMetricas).toContain('Pagado');
     expect(codigoMetricas).toContain('Servicios');
-    expect(codigoMetricas).toContain('trending-up');
     expect(codigoMetricas).toContain('car-wash');
+    expect(codigoMetricas).toContain('Ver desglose detallado de ganancias');
   });
 
   it('PanelConductor integra los módulos de inspección y reportes de IA', () => {

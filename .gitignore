@@ -47,6 +47,11 @@ env/
 *.pid
 docker-compose.override.yml
 
+# ==== Herramientas de IA (configuración local) ====
+.claude/
+.opencode/
+CLAUDE.md
+
 # ==== IDE ====
 .vscode/
 .idea/

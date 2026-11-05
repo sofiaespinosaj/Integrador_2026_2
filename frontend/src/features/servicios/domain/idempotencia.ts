@@ -1,7 +1,7 @@
 import { esPoliticaPendiente } from './politica-servicio';
 import type { DatosSolicitud } from './solicitud';
 import type { SeleccionLavado } from './tipos';
-import { normalizarDireccion, normalizarIndicaciones } from './validaciones';
+import { normalizarDireccion, normalizarIndicaciones, normalizarNotas } from './validaciones';
 
 // Identificador de la solicitud (HU06, RF-27). Es el `id` del servicio: si la respuesta se pierde y se reenvía
 // con el mismo id, el backend devuelve el mismo servicio en vez de crear otro. Por eso el id solo debe
@@ -26,6 +26,7 @@ export function huellaSolicitud(datos: DatosSolicitud, seleccion: CamposSeleccio
     datos.coordenadas?.longitud ?? null,
     datos.fechaHoraRecogida,
     normalizarIndicaciones(datos.indicaciones) ?? null,
+    normalizarNotas(datos.notas ?? '') ?? null,
   ]);
 }
 
@@ -48,13 +49,14 @@ export function resolverIdSolicitud(
 // conserva, para que tras aceptar el reintento devuelva el mismo servicio (200) y no cree otro.
 export function debeReutilizarId(error: unknown): boolean {
   if (esPoliticaPendiente(error)) return true;
-  const respuesta = (error as { response?: { status?: unknown } } | null | undefined)?.response;
-  if (typeof respuesta?.status !== 'number') return true;
+  const respuesta = (error as { response?: { status?: number } } | null)?.response;
+  if (!respuesta || typeof respuesta.status !== 'number') return true;
   return respuesta.status >= 500;
 }
 
-// Qué id queda guardado después de un intento fallido: el mismo si el resultado es incierto, ninguno si el
-// servidor rechazó la solicitud.
-export function idTrasError(actual: IdSolicitud | null, error: unknown): IdSolicitud | null {
-  return debeReutilizarId(error) ? actual : null;
+// Actualiza el id tras un intento de envío que falló: lo conserva si el resultado fue incierto (red, 5xx)
+// y lo descarta si el servidor lo rechazó (4xx), para que el siguiente intento use otro id.
+export function idTrasError(previo: IdSolicitud | null, error: unknown): IdSolicitud | null {
+  if (!previo) return null;
+  return debeReutilizarId(error) ? previo : null;
 }

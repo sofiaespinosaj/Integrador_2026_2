@@ -98,6 +98,7 @@ export interface ServicioDetalleAdmin extends ServicioListado {
   lavadero: { id: string; nombre: string; direccion: string | null } | null;
   indicacionesAcceso: string | null;
   montoCobroDesplazamiento: number;
+  notas: string | null;
 }
 
 export interface EventoTrazabilidadAdmin {
@@ -191,6 +192,16 @@ export interface ConductorListado {
   estadoDisponibilidad: string | null;
   rostroVerificado: boolean;
   vencimientoLicencia: string | null;
+}
+
+export interface ConductorEnVivoDto {
+  id: string;
+  nombreCompleto: string;
+  telefono: string | null;
+  estadoDisponibilidad: string;
+  latitud: number;
+  longitud: number;
+  ultimaActualizacion: string;
 }
 
 export interface ClienteListado {
