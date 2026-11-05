@@ -20,6 +20,7 @@ import { esChatSoloLectura } from '@/features/chat/domain/estado-chat';
 import type { MensajeUI } from '@/features/chat/domain/mensaje';
 import { BannerModoSoloLectura } from '@/features/chat/presentation/BannerModoSoloLectura';
 import { BarraEntradaMensaje } from '@/features/chat/presentation/BarraEntradaMensaje';
+import { AvisoChatModal } from '@/features/chat/presentation/AvisoChatModal';
 import { BurbujaMensaje } from '@/features/chat/presentation/BurbujaMensaje';
 
 import { useChatNotificaciones } from '@/features/chat/application/ChatNotificacionesContext';
@@ -45,6 +46,8 @@ export default function PantallaChatServicio() {
     enviando,
     enviarMensaje,
     recargar,
+    avisoPendiente,
+    alAceptarAviso,
   } = useChatServicio(servicioId, estaEnFoco);
 
   // Lista de mensajes con clave id estrictamente única para evitar advertencias de FlatList
@@ -271,6 +274,9 @@ export default function PantallaChatServicio() {
           </>
         )}
       </KeyboardAvoidingView>
+
+      {/* HU45: hasta aceptar el aviso del chat, el modal cubre toda la vista. Salir (Atrás, «Ahora no») no habilita el chat. */}
+      {avisoPendiente ? <AvisoChatModal onAceptado={alAceptarAviso} onSalir={volver} /> : null}
     </View>
   );
 }

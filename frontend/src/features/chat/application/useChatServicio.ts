@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { alRenovarSesion, mensajeDeError } from '@/core/api/client';
 import { useAuth } from '@/features/auth/application/AuthContext';
+import { esAvisoChatPendiente } from '../domain/aviso-chat';
 import type { EstadoChatServicioUI, MensajeUI } from '../domain/mensaje';
 import { abrirCanalChat, type CanalChat } from '../infrastructure/canalChat';
 import { chatApi } from '../infrastructure/chat.api';
@@ -22,6 +23,8 @@ export function useChatServicio(servicioId: string, estaEnFoco: boolean = true) 
   const [estadoChat, setEstadoChat] = useState<EstadoChatServicioUI | null>(null);
   const [mensajes, setMensajes] = useState<MensajeUI[]>([]);
   const [enviando, setEnviando] = useState(false);
+  // HU45: el servidor pidió aceptar el aviso del chat (403 con código). Hasta aceptar no se carga ni se escucha nada.
+  const [avisoPendiente, setAvisoPendiente] = useState(false);
 
   const enFocoRef = useRef(estaEnFoco);
   const canalRef = useRef<CanalChat | null>(null);
@@ -36,11 +39,11 @@ export function useChatServicio(servicioId: string, estaEnFoco: boolean = true) 
   }, [estadoChat]);
 
   useEffect(() => {
-    if (estaEnFoco) {
+    if (estaEnFoco && !avisoPendiente) {
       removerNotificacionesPorServicio(servicioId);
       void chatApi.marcarLeido(servicioId).catch(() => {});
     }
-  }, [servicioId, estaEnFoco, removerNotificacionesPorServicio]);
+  }, [servicioId, estaEnFoco, avisoPendiente, removerNotificacionesPorServicio]);
 
   const marcarLeidosRemotos = useCallback(async () => {
     try {
@@ -50,7 +53,8 @@ export function useChatServicio(servicioId: string, estaEnFoco: boolean = true) 
     }
   }, [servicioId]);
 
-  const cargar = useCallback(async () => {
+  // Devuelve verdadero si cargó el historial; falso si falló o si falta aceptar el aviso del chat.
+  const cargar = useCallback(async (): Promise<boolean> => {
     try {
       const data = await chatApi.obtenerHistorialYEstado(servicioId);
       setError(null);
@@ -95,18 +99,24 @@ export function useChatServicio(servicioId: string, estaEnFoco: boolean = true) 
         return deduplicar([...base, ...extras]);
       });
       setCargando(false);
+      return true;
     } catch (e) {
-      setError(mensajeDeError(e));
+      if (esAvisoChatPendiente(e)) {
+        setError(null);
+        setAvisoPendiente(true);
+      } else {
+        setError(mensajeDeError(e));
+      }
       setCargando(false);
+      return false;
     }
   }, [servicioId, user?.id]);
 
   // Carga inicial y suscripción al canal WebSocket
   useEffect(() => {
     let cancelado = false;
-    const timerCarga = setTimeout(() => {
-      void cargar();
-    }, 0);
+    // Con el aviso pendiente no se pide el historial ni se abre el canal; al aceptar, este efecto se vuelve a ejecutar.
+    if (avisoPendiente) return;
 
     const iniciarCanal = async () => {
       const rolOpuestoLabel = user?.role === 'conductor' ? 'Cliente' : 'Conductor';
@@ -194,7 +204,15 @@ export function useChatServicio(servicioId: string, estaEnFoco: boolean = true) 
       }
     };
 
-    void iniciarCanal();
+    // Primero el historial: si el servidor pide el aviso, el canal en tiempo real ni se abre (HU45, RF-07.4).
+    // Tras abrir el canal se recarga una vez para no perder un mensaje llegado entre la carga y la suscripción.
+    const timerCarga = setTimeout(() => {
+      void (async () => {
+        if (!(await cargar()) || cancelado) return;
+        await iniciarCanal();
+        if (!cancelado) void cargar();
+      })();
+    }, 0);
     const desuscribirRenovacion = alRenovarSesion((nuevoToken) => {
       canalRef.current?.renovarToken(nuevoToken);
     });
@@ -205,7 +223,7 @@ export function useChatServicio(servicioId: string, estaEnFoco: boolean = true) 
       desuscribirRenovacion();
       canalRef.current?.cerrar();
     };
-  }, [servicioId, cargar, marcarLeidosRemotos, user?.id, user?.role]);
+  }, [servicioId, cargar, marcarLeidosRemotos, avisoPendiente, user?.id, user?.role]);
 
   const enviarMensaje = useCallback(
     async (contenido: string) => {
@@ -245,6 +263,12 @@ export function useChatServicio(servicioId: string, estaEnFoco: boolean = true) 
           );
         });
       } catch (err) {
+        if (esAvisoChatPendiente(err)) {
+          // Cambió la versión del aviso con el chat abierto: no queda un mensaje «fallido»; el texto vuelve a la caja.
+          setMensajes((prev) => prev.filter((m) => m.id !== tempId));
+          setAvisoPendiente(true);
+          throw err;
+        }
         setMensajes((prev) =>
           prev.map((m) =>
             m.id === tempId ? { ...m, estadoEnvio: 'fallido' } : m,
@@ -258,6 +282,12 @@ export function useChatServicio(servicioId: string, estaEnFoco: boolean = true) 
     [servicioId, user, enviando],
   );
 
+  // El servidor confirmó la aceptación: el efecto de carga se ejecuta de nuevo y el chat se habilita.
+  const alAceptarAviso = useCallback(() => {
+    setCargando(true);
+    setAvisoPendiente(false);
+  }, []);
+
   return {
     cargando,
     error,
@@ -266,5 +296,7 @@ export function useChatServicio(servicioId: string, estaEnFoco: boolean = true) 
     enviando,
     enviarMensaje,
     recargar: cargar,
+    avisoPendiente,
+    alAceptarAviso,
   };
 }
