@@ -25,11 +25,14 @@ import type {
   ServicioOperativoLavadero,
   TipoLavadoLavadero,
 } from '../domain/lavadero';
+import { TarjetasMetricas } from '@/features/conductor/presentation/TarjetasMetricas';
 import {
   actualizarEstadoLavadero,
   getMiLavadero,
+  getMisGananciasLavadero,
   getServiciosLavadero,
   getTiposLavadoPorLavadero,
+  type ResumenGananciasLavadero,
 } from '../infrastructure/lavaderos.api';
 import { formatearCop } from '@/features/servicios/domain/precio';
 import { formatearDuracionMinutos } from '../domain/catalogo';
@@ -43,6 +46,7 @@ export function PanelLavadero() {
   const [servicios, setServicios] = useState<TipoLavadoLavadero[]>([]);
   const [serviciosActivos, setServiciosActivos] = useState<ServicioOperativoLavadero[]>([]);
   const [datosBancarios, setDatosBancarios] = useState<DatosBancariosRespuesta | null>(null);
+  const [ganancias, setGanancias] = useState<ResumenGananciasLavadero | null>(null);
   const [cargando, setCargando] = useState(true);
   const [refrescando, setRefrescando] = useState(false);
   const [cambiandoEstado, setCambiandoEstado] = useState(false);
@@ -64,12 +68,14 @@ export function PanelLavadero() {
       setLavadero(miLavadero);
       setDatosBancarios(bancarios);
       if (miLavadero) {
-        const [misServicios, activos] = await Promise.all([
+        const [misServicios, activos, resGanancias] = await Promise.all([
           getTiposLavadoPorLavadero(miLavadero.id),
           getServiciosLavadero('activos').catch(() => []),
+          getMisGananciasLavadero().catch(() => null),
         ]);
         setServicios(misServicios);
         setServiciosActivos(activos);
+        setGanancias(resGanancias);
       }
     } catch (e: any) {
       setError(mensajeDeError(e));
@@ -378,6 +384,19 @@ export function PanelLavadero() {
                 </View>
               </View>
             </View>
+          </View>
+
+          {/* Métricas financieras del Lavadero Aliado (Tarjetas Sin retirar, Pagado, Servicios + Desglose) */}
+          <View style={{ marginBottom: 16 }}>
+            <TarjetasMetricas
+              saldoPendiente={ganancias?.saldoPendiente ?? 0}
+              saldoLiquidado={ganancias?.saldoLiquidado ?? 0}
+              totalGanado={ganancias?.totalGanado ?? 0}
+              serviciosCompletados={ganancias?.serviciosCompletados ?? 0}
+              liquidaciones={ganancias?.liquidaciones ?? []}
+              tituloModal="Ganancias del Lavadero"
+              subtituloModal="Liquidación automática por servicios de lavado realizados"
+            />
           </View>
 
           {/* Banner de datos bancarios pendientes de aprobación o registro (HU40) */}

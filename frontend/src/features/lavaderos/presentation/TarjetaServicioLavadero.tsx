@@ -25,6 +25,12 @@ export function TarjetaServicioLavadero({ servicio }: Props) {
       ? 'Finalizado'
       : servicio.estado.replace(/_/g, ' ');
 
+  const gananciaMonto =
+    servicio.gananciaLavadero?.monto ?? Math.round(Number(servicio.precio || 0) * 0.4);
+  const porcentajeGanancia = servicio.gananciaLavadero?.porcentaje ?? 40;
+  const estadoPago = servicio.gananciaLavadero?.estadoPago ?? 'pendiente';
+  const esPagado = estadoPago === 'liquidado';
+
   return (
     <View style={styles.tarjeta}>
       <View style={styles.filaHeader}>
@@ -59,8 +65,36 @@ export function TarjetaServicioLavadero({ servicio }: Props) {
           <Text style={styles.valorPrincipal}>{servicio.tipoLavado?.nombre || 'General'}</Text>
         </View>
         <View style={styles.columnaInfoDerecha}>
-          <Text style={styles.label}>{esFinalizado ? 'Cobrado' : 'Tarifa'}</Text>
+          <Text style={styles.label}>{esFinalizado ? 'Cobrado cliente' : 'Tarifa total'}</Text>
           <Text style={styles.valorPrecio}>{formatearCop(servicio.precio)}</Text>
+        </View>
+      </View>
+
+      {/* Caja de Ganancia del Lavadero Aliado */}
+      <View style={styles.cajaGanancia}>
+        <View style={styles.filaGananciaTexto}>
+          <View style={styles.iconoGanancia}>
+            <MaterialCommunityIcons name="wallet-outline" size={16} color="#047857" />
+          </View>
+          <View>
+            <Text style={styles.labelGanancia}>Tu ganancia ({porcentajeGanancia}%)</Text>
+            <Text style={styles.valorGanancia}>{formatearCop(gananciaMonto)}</Text>
+          </View>
+        </View>
+        <View
+          style={[
+            styles.badgePago,
+            esPagado ? styles.badgePagoRealizado : styles.badgePagoPendiente,
+          ]}
+        >
+          <Text
+            style={[
+              styles.textoBadgePago,
+              esPagado ? styles.textoBadgePagoRealizado : styles.textoBadgePagoPendiente,
+            ]}
+          >
+            {esPagado ? 'Pagado' : 'Sin retirar'}
+          </Text>
         </View>
       </View>
 
@@ -171,6 +205,67 @@ const styles = StyleSheet.create({
     ...tipografia.cuerpoFuerte,
     color: colores.azulProfundo,
     fontSize: 15,
+  },
+  cajaGanancia: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    backgroundColor: '#F0FDF4',
+    borderWidth: 1,
+    borderColor: '#BBF7D0',
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    marginBottom: 10,
+  },
+  filaGananciaTexto: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  iconoGanancia: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: '#DCFCE7',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  labelGanancia: {
+    fontSize: 11,
+    color: '#15803D',
+    fontWeight: '600',
+    textTransform: 'uppercase',
+  },
+  valorGanancia: {
+    ...tipografia.cuerpoFuerte,
+    fontSize: 15,
+    color: '#047857',
+  },
+  badgePago: {
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 6,
+  },
+  badgePagoPendiente: {
+    backgroundColor: '#DCFCE7',
+    borderWidth: 1,
+    borderColor: '#86EFAC',
+  },
+  badgePagoRealizado: {
+    backgroundColor: '#DBEAFE',
+    borderWidth: 1,
+    borderColor: '#93C5FD',
+  },
+  textoBadgePago: {
+    fontSize: 11,
+    fontWeight: '700',
+  },
+  textoBadgePagoPendiente: {
+    color: '#15803D',
+  },
+  textoBadgePagoRealizado: {
+    color: '#1D4ED8',
   },
   filaFecha: {
     flexDirection: 'row',

@@ -41,5 +41,9 @@ export interface ServicioLavaderoOperativo {
   };
   estado: string;
   precio: number;
+  gananciaLavadero?: {
+    porcentaje: number;
+    monto: number;
+    estadoPago: string;
+  };
 }
-
