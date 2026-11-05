@@ -25,7 +25,7 @@ const existente = (tipo: string, version: string, activo: boolean, contenido_md 
 });
 
 describe('parsearDocumento', () => {
-  it('lee los 7 documentos reales de legal/ con su tipo y versión', () => {
+  it('lee los 8 documentos reales de legal/ con su tipo y versión', () => {
     const docs = readdirSync(DIR)
       .filter((f) => f.endsWith('.md') && f !== 'README.md')
       .map((f) => parsearDocumento(f, readFileSync(join(DIR, f), 'utf8')));
@@ -38,6 +38,7 @@ describe('parsearDocumento', () => {
       biometria: '1.0',
       antecedentes: '1.0',
       servicio: '1.0',
+      chat: '1.0',
     });
     expect(docs.find((d) => d.tipo === 'privacidad')?.titulo).toBe('Política de tratamiento de datos personales');
   });
