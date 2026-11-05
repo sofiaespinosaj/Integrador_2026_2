@@ -1,5 +1,5 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest';
-import { NotFoundException, ConflictException } from '@nestjs/common';
+import { NotFoundException, ConflictException, InternalServerErrorException } from '@nestjs/common';
 import type { ConfigService } from '@nestjs/config';
 import { FinalizarServicioConformeUseCase } from './finalizar-servicio-conforme.use-case.js';
 import type { CambiarEstadoServicioUseCase } from './cambiar-estado-servicio.use-case.js';
@@ -199,5 +199,115 @@ describe('FinalizarServicioConformeUseCase (HU22)', () => {
     expect(resultado.liquidacion.comisionAdmin).toBe(11200);
     expect(resultado.liquidacion.montoLavadero).toBe(12800);
     expect(resultado.liquidacion.montoConductor).toBe(8000);
+  });
+  it('lanza ConflictException si el servicio no tiene pago confirmado (estado_pago !== pagado)', async () => {
+    vi.spyOn(mockSupabaseAdmin, 'from').mockReturnValue({
+      select: vi.fn().mockReturnThis(),
+      eq: vi.fn().mockReturnThis(),
+      maybeSingle: vi.fn().mockResolvedValue({
+        data: {
+          id: 'svc-1',
+          estado: 'en_camino_regreso',
+          estado_pago: 'pendiente',
+          conductor_id: 'cond-1',
+          lavadero_id: 'lav-1',
+          conductores: { user_id: 'usr-cond-1' },
+        },
+        error: null,
+      }),
+    });
+
+    await expect(
+      useCase.execute({
+        servicioId: 'svc-1',
+        conductorUserId: 'usr-cond-1',
+        coordenadas: { latitud: 5.068, longitud: -75.517 },
+      }),
+    ).rejects.toThrow(new ConflictException('No se puede finalizar un servicio sin pago confirmado'));
+  });
+
+  it('en reintento con estado servicio_finalizado pero sin liquidación en BD, repara la inconsistencia y persiste la liquidación', async () => {
+    const servicioMock = {
+      id: 'svc-1',
+      estado: 'servicio_finalizado',
+      estado_pago: 'pagado',
+      precio: 32000,
+      conductor_id: 'cond-uuid',
+      lavadero_id: 'lav-uuid',
+      conductores: { user_id: 'usr-cond-1' },
+    };
+
+    const upsertSpy = vi.fn().mockResolvedValue({ error: null });
+
+    vi.spyOn(mockSupabaseAdmin, 'from').mockImplementation(((table: any) => {
+      if (table === 'servicios') {
+        return {
+          select: vi.fn().mockReturnThis(),
+          eq: vi.fn().mockReturnThis(),
+          maybeSingle: vi.fn().mockResolvedValue({ data: servicioMock, error: null }),
+        } as any;
+      }
+      if (table === 'liquidaciones_servicio') {
+        return {
+          select: vi.fn().mockReturnThis(),
+          eq: vi.fn().mockReturnThis(),
+          maybeSingle: vi.fn().mockResolvedValue({ data: null, error: null }),
+          upsert: upsertSpy,
+        } as any;
+      }
+      return {} as any;
+    }) as any);
+
+    const resultado = await useCase.execute({
+      servicioId: 'svc-1',
+      conductorUserId: 'usr-cond-1',
+      coordenadas: { latitud: 5.0689, longitud: -75.5173 },
+    });
+
+    expect(resultado.finalizado).toBe(true);
+    expect(resultado.estado).toBe('servicio_finalizado');
+    expect(upsertSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        servicio_id: 'svc-1',
+        monto_total: 32000,
+        monto_neto_conductor: 8000,
+        monto_neto_lavadero: 12800,
+      }),
+      { onConflict: 'servicio_id', ignoreDuplicates: true },
+    );
+  });
+
+  it('lanza InternalServerErrorException si la actualización de auditoría de entrega falla', async () => {
+    const servicioMock = {
+      id: 'svc-1',
+      estado: 'en_camino_regreso',
+      estado_pago: 'pagado',
+      precio: 32000,
+      conductor_id: 'cond-uuid',
+      lavadero_id: 'lav-uuid',
+      conductores: { user_id: 'usr-cond-1' },
+    };
+
+    vi.spyOn(mockSupabaseAdmin, 'from').mockImplementation(((table: any) => {
+      if (table === 'servicios') {
+        return {
+          select: vi.fn().mockReturnThis(),
+          eq: vi.fn().mockReturnThis(),
+          maybeSingle: vi.fn().mockResolvedValue({ data: servicioMock, error: null }),
+          update: vi.fn().mockReturnValue({
+            eq: vi.fn().mockResolvedValue({ error: { message: 'DB connection timeout' } }),
+          }),
+        } as any;
+      }
+      return {} as any;
+    }) as any);
+
+    await expect(
+      useCase.execute({
+        servicioId: 'svc-1',
+        conductorUserId: 'usr-cond-1',
+        coordenadas: { latitud: 5.0689, longitud: -75.5173 },
+      }),
+    ).rejects.toThrow(new InternalServerErrorException('Error al registrar la auditoría de entrega'));
   });
 });

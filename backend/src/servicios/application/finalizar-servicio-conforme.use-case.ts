@@ -53,6 +53,10 @@ export class FinalizarServicioConformeUseCase {
       throw new NotFoundException('Servicio no encontrado');
     }
 
+    if (servicio.estado_pago !== 'pagado') {
+      throw new ConflictException('No se puede finalizar un servicio sin pago confirmado');
+    }
+
     const rawCond = Array.isArray(servicio.conductores) ? servicio.conductores[0] : servicio.conductores;
     const userIdConductorAsignado = (rawCond as { user_id?: string } | undefined)?.user_id;
     if (!userIdConductorAsignado || userIdConductorAsignado !== conductorUserId) {
@@ -64,24 +68,45 @@ export class FinalizarServicioConformeUseCase {
     }
 
     if (servicio.estado === 'servicio_finalizado') {
-      // Idempotencia: si ya está finalizado, retornar liquidación existente
+      // Idempotencia: si ya está finalizado, retornar liquidación existente o auto-reparar
       const { data: liqExistente } = await this.admin
         .from('liquidaciones_servicio')
         .select('*')
         .eq('servicio_id', servicioId)
         .maybeSingle();
 
-      const desglose = liqExistente
-        ? {
-            montoTotal: Number(liqExistente.monto_total),
-            comisionAdmin: Number(liqExistente.monto_comision_admin),
-            montoLavadero: Number(liqExistente.monto_neto_lavadero),
-            montoConductor: Number(liqExistente.monto_neto_conductor),
-            porcentajeAdmin: Number(liqExistente.porcentaje_comision_admin),
-            porcentajeLavadero: Number(liqExistente.porcentaje_lavadero),
-            porcentajeConductor: Number(liqExistente.porcentaje_conductor),
-          }
-        : calcularLiquidacion(Number(servicio.precio));
+      let desglose: DesgloseLiquidacion;
+      if (liqExistente) {
+        desglose = {
+          montoTotal: Number(liqExistente.monto_total),
+          comisionAdmin: Number(liqExistente.monto_comision_admin),
+          montoLavadero: Number(liqExistente.monto_neto_lavadero),
+          montoConductor: Number(liqExistente.monto_neto_conductor),
+          porcentajeAdmin: Number(liqExistente.porcentaje_comision_admin),
+          porcentajeLavadero: Number(liqExistente.porcentaje_lavadero),
+          porcentajeConductor: Number(liqExistente.porcentaje_conductor),
+        };
+      } else {
+        desglose = calcularLiquidacion(Number(servicio.precio));
+        // Auto-reparar la liquidación omitida en el intento previo
+        await this.admin.from('liquidaciones_servicio').upsert(
+          {
+            servicio_id: servicioId,
+            monto_total: desglose.montoTotal,
+            porcentaje_comision_admin: desglose.porcentajeAdmin,
+            monto_comision_admin: desglose.comisionAdmin,
+            lavadero_id: servicio.lavadero_id,
+            porcentaje_lavadero: desglose.porcentajeLavadero,
+            monto_neto_lavadero: desglose.montoLavadero,
+            estado_pago_lavadero: 'pendiente',
+            conductor_id: servicio.conductor_id,
+            porcentaje_conductor: desglose.porcentajeConductor,
+            monto_neto_conductor: desglose.montoConductor,
+            estado_pago_conductor: 'pendiente',
+          },
+          { onConflict: 'servicio_id', ignoreDuplicates: true },
+        );
+      }
 
       return {
         finalizado: true,
@@ -125,7 +150,8 @@ export class FinalizarServicioConformeUseCase {
       .eq('id', servicioId);
 
     if (errUpdateSvc) {
-      this.logger.error(`No se pudo actualizar auditoría de entrega en servicio ${servicioId}: ${errUpdateSvc.message}`);
+      this.logger.error(`Error al registrar auditoría de entrega en servicio ${servicioId}: ${errUpdateSvc.message}`);
+      throw new InternalServerErrorException('Error al registrar la auditoría de entrega');
     }
 
     // 5. Acreditación atómica de saldos (HU22 -> Insumo Nómina HU41)

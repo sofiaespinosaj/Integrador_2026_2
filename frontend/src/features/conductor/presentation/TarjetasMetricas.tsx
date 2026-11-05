@@ -26,8 +26,7 @@ interface TarjetasMetricasProps {
   saldoLiquidado?: number;
   totalGanado?: number;
   serviciosCompletados?: number;
-  liquidaciones?: (ItemLiquidacionConductor | ItemLiquidacionVisual | any)[];
-  onPressVerDetalle?: () => void;
+  liquidaciones?: (ItemLiquidacionConductor | ItemLiquidacionVisual)[];
   tituloModal?: string;
   subtituloModal?: string;
 }
@@ -205,20 +204,21 @@ export function TarjetasMetricas({
                 keyExtractor={(item) => item.id}
                 showsVerticalScrollIndicator={false}
                 renderItem={({ item }) => {
+                  const itemVis = item as ItemLiquidacionVisual;
                   const estadoPago =
-                    item.estadoPagoLavadero ??
-                    item.estadoPagoConductor ??
-                    item.estadoPago ??
+                    itemVis.estadoPagoLavadero ??
+                    itemVis.estadoPagoConductor ??
+                    itemVis.estadoPago ??
                     'pendiente';
                   const montoNeto =
-                    item.montoNetoLavadero ??
-                    item.montoNetoConductor ??
-                    item.montoNeto ??
+                    itemVis.montoNetoLavadero ??
+                    itemVis.montoNetoConductor ??
+                    itemVis.montoNeto ??
                     0;
                   const porcentaje =
-                    item.porcentajeLavadero ??
-                    item.porcentajeConductor ??
-                    item.porcentaje ??
+                    itemVis.porcentajeLavadero ??
+                    itemVis.porcentajeConductor ??
+                    itemVis.porcentaje ??
                     0;
                   const esPagado = estadoPago === 'liquidado';
 

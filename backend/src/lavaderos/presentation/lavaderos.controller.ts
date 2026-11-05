@@ -83,11 +83,6 @@ export class LavaderosController {
   }
 
   /**
-   * GET /lavaderos/mi-lavadero
-   * Obtiene el lavadero registrado por el usuario autenticado actual.
-   * Se declara antes de :id para evitar colisión de rutas en NestJS.
-   */
-  /**
    * GET /lavaderos/mis-ganancias
    * Resumen de ganancias acumuladas sin retirar, transferidas y desglose de liquidaciones del lavadero.
    */
