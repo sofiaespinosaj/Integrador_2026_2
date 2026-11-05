@@ -396,3 +396,106 @@ describe('HUM3 · listarConductoresDisponiblesEnVivo', () => {
     expect(filtrosAplicados).toContainEqual({ col: 'estado_verificacion', val: 'verificado' });
   });
 });
+
+describe('HU-M5 · Búsqueda sanitizada y filtros en repositorios (Conductores, Clientes, Vehículos)', () => {
+  const config = { getOrThrow: () => 'https://prueba.test' } as unknown as ConfigService;
+  const mockCrypto = {
+    encriptar: (v: string) => `enc:${v}`,
+    enmascarar: (v: string) => `••••${v.slice(-4)}`,
+  };
+
+  function crearMockDb() {
+    const llamadas: { metodo: string; args: unknown[] }[] = [];
+    const consultaMock: any = {};
+    const chainMethods = ['select', 'eq', 'or', 'order'];
+    for (const m of chainMethods) {
+      consultaMock[m] = (...args: unknown[]) => {
+        llamadas.push({ metodo: m, args });
+        return consultaMock;
+      };
+    }
+    consultaMock.range = (...args: unknown[]) => {
+      llamadas.push({ metodo: 'range', args });
+      return Promise.resolve({ data: [], error: null, count: 0 });
+    };
+
+    const mockDb = {
+      from: (tabla: string) => {
+        llamadas.push({ metodo: 'from', args: [tabla] });
+        return consultaMock;
+      },
+    };
+    return { mockDb, llamadas };
+  }
+
+  it('listarConductores sanitiza caracteres PostgREST y aplica filtros de estado y disponibilidad', async () => {
+    const { mockDb, llamadas } = crearMockDb();
+    const repo = new SupabaseAdminDashboardRepositorio(config, mockCrypto as any);
+    (repo as unknown as { db: unknown }).db = mockDb;
+
+    await repo.listarConductores('verificado', { page: 1, limit: 15 }, 'Juan, %Pedro"', 'disponible');
+
+    const llamadaTabla = llamadas.find((l) => l.metodo === 'from');
+    expect(llamadaTabla?.args).toEqual(['conductores']);
+
+    const llamadasEq = llamadas.filter((l) => l.metodo === 'eq');
+    expect(llamadasEq).toContainEqual({ metodo: 'eq', args: ['estado_verificacion', 'verificado'] });
+    expect(llamadasEq).toContainEqual({ metodo: 'eq', args: ['estado_disponibilidad', 'disponible'] });
+
+    const llamadaOr = llamadas.find((l) => l.metodo === 'or');
+    expect(llamadaOr?.args[0]).toBe('nombre.ilike.%Juan Pedro%,apellido.ilike.%Juan Pedro%,cedula.ilike.%Juan Pedro%,telefono.ilike.%Juan Pedro%');
+  });
+
+  it('listarConductores no invoca .or(...) si el término de búsqueda solo contenía caracteres especiales', async () => {
+    const { mockDb, llamadas } = crearMockDb();
+    const repo = new SupabaseAdminDashboardRepositorio(config, mockCrypto as any);
+    (repo as unknown as { db: unknown }).db = mockDb;
+
+    await repo.listarConductores(undefined, { page: 1, limit: 15 }, '  %,,"()\'  ', undefined);
+
+    const llamadaOr = llamadas.find((l) => l.metodo === 'or');
+    expect(llamadaOr).toBeUndefined();
+  });
+
+  it('listarClientes sanitiza búsqueda y aplica filtro verificado', async () => {
+    const { mockDb, llamadas } = crearMockDb();
+    const repo = new SupabaseAdminDashboardRepositorio(config, mockCrypto as any);
+    (repo as unknown as { db: unknown }).db = mockDb;
+
+    await repo.listarClientes({ page: 2, limit: 10 }, 'Carlos% "Gomez', 'verificado');
+
+    expect(llamadas[0]).toEqual({ metodo: 'from', args: ['clientes'] });
+    const llamadaEq = llamadas.find((l) => l.metodo === 'eq');
+    expect(llamadaEq).toEqual({ metodo: 'eq', args: ['rostro_verificado', true] });
+
+    const llamadaOr = llamadas.find((l) => l.metodo === 'or');
+    expect(llamadaOr?.args[0]).toBe('nombre.ilike.%Carlos Gomez%,apellido.ilike.%Carlos Gomez%,correo.ilike.%Carlos Gomez%,cedula.ilike.%Carlos Gomez%,telefono.ilike.%Carlos Gomez%');
+
+    const llamadaRange = llamadas.find((l) => l.metodo === 'range');
+    expect(llamadaRange?.args).toEqual([10, 19]);
+  });
+
+  it('listarClientes aplica filtro sin_verificar mediante cláusula .or', async () => {
+    const { mockDb, llamadas } = crearMockDb();
+    const repo = new SupabaseAdminDashboardRepositorio(config, mockCrypto as any);
+    (repo as unknown as { db: unknown }).db = mockDb;
+
+    await repo.listarClientes({ page: 1, limit: 15 }, undefined, 'sin_verificar');
+
+    const llamadasOr = llamadas.filter((l) => l.metodo === 'or');
+    expect(llamadasOr.some((l) => l.args[0] === 'rostro_verificado.is.null,rostro_verificado.eq.false')).toBe(true);
+  });
+
+  it('listarVehiculos sanitiza término de búsqueda y consulta placa, marca, linea y color', async () => {
+    const { mockDb, llamadas } = crearMockDb();
+    const repo = new SupabaseAdminDashboardRepositorio(config, mockCrypto as any);
+    (repo as unknown as { db: unknown }).db = mockDb;
+
+    await repo.listarVehiculos({ page: 1, limit: 20 }, 'ABC-(123)%"');
+
+    expect(llamadas[0]).toEqual({ metodo: 'from', args: ['vehiculos'] });
+    const llamadaOr = llamadas.find((l) => l.metodo === 'or');
+    expect(llamadaOr?.args[0]).toBe('placa.ilike.%ABC-123%,marca.ilike.%ABC-123%,linea.ilike.%ABC-123%,color.ilike.%ABC-123%');
+  });
+});
+

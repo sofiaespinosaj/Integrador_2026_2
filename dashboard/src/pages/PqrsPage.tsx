@@ -1,8 +1,10 @@
 import { useState, useEffect, type FC } from 'react';
 import { Link } from 'react-router-dom';
-import { adminApi } from '../api/admin.api';
+import { adminApi, obtenerTodosLosRegistros } from '../api/admin.api';
 import type { EstadoPqrs, PqrsDetalleAdmin, TipoPqrs } from '../api/tipos';
 import { PqrsEstadoBadge, PqrsTipoBadge } from '../components/ui/Badge';
+import { exportarTablaAPdf, type ColumnaPdf } from '../utils/exportarPdf';
+import { ExportPdfButton } from '../components/ui/ExportPdfButton';
 import {
   AlertTriangle,
   ChevronLeft,
@@ -16,6 +18,28 @@ import {
   ExternalLink,
 } from 'lucide-react';
 
+const COLUMNAS_PDF_PQRS: ColumnaPdf<PqrsDetalleAdmin>[] = [
+  { header: 'Radicado', accessor: (p) => `#${p.radicado}` },
+  { header: 'Tipo', accessor: (p) => p.tipo?.toUpperCase() || 'N/A' },
+  { header: 'Asunto', accessor: (p) => p.asunto || 'Sin asunto' },
+  {
+    header: 'Solicitante',
+    accessor: (p) =>
+      p.usuario?.nombre
+        ? `${p.usuario.nombre} ${p.usuario.apellido || ''}`.trim()
+        : p.usuario?.email || 'N/A',
+  },
+  { header: 'Servicio', accessor: (p) => (p.servicio_id ? `...${p.servicio_id.slice(-8)}` : 'N/A') },
+  { header: 'Estado', accessor: (p) => p.estado?.replace('_', ' ') || 'N/A' },
+  {
+    header: 'Fecha Radicación',
+    accessor: (p) =>
+      p.created_at
+        ? new Date(p.created_at).toLocaleString('es-CO', { dateStyle: 'short', timeStyle: 'short' })
+        : 'N/A',
+  },
+];
+
 export const PqrsPage: FC = () => {
   const [items, setItems] = useState<PqrsDetalleAdmin[]>([]);
   const [total, setTotal] = useState<number>(0);
@@ -24,6 +48,7 @@ export const PqrsPage: FC = () => {
   const [tipo, setTipo] = useState<string>('');
   const [buscar, setBuscar] = useState<string>('');
   const [loading, setLoading] = useState<boolean>(true);
+  const [exportando, setExportando] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -61,6 +86,41 @@ export const PqrsPage: FC = () => {
   const enGestion = items.filter((i) => i.estado === 'en_proceso').length;
   const respondidas = items.filter((i) => i.estado === 'resuelto' || i.estado === 'cerrado').length;
 
+  const handleExportarPdf = async () => {
+    setExportando(true);
+    setError(null);
+    try {
+      const todasLasPqrs = await obtenerTodosLosRegistros((p, l) =>
+        adminApi.getPqrs({
+          estado: (estado as EstadoPqrs) || undefined,
+          tipo: (tipo as TipoPqrs) || undefined,
+          buscar: buscar.trim() || undefined,
+          page: p,
+          limit: l,
+        }),
+      );
+
+      const filtrosActivos: string[] = [];
+      if (buscar.trim()) filtrosActivos.push(`Búsqueda: "${buscar.trim()}"`);
+      if (estado) filtrosActivos.push(`Estado: ${estado}`);
+      if (tipo) filtrosActivos.push(`Tipo: ${tipo}`);
+
+      exportarTablaAPdf({
+        titulo: 'Reporte de Gestión de PQRS',
+        subtituloFiltros: filtrosActivos.join(' | ') || 'Todas las PQRS',
+        nombreArchivo: 'reporte-pqrs',
+        columnas: COLUMNAS_PDF_PQRS,
+        datos: todasLasPqrs,
+        orientacion: 'landscape',
+        formato: 'letter',
+      });
+    } catch (err: any) {
+      setError(err?.message || 'Error al exportar las PQRS a PDF.');
+    } finally {
+      setExportando(false);
+    }
+  };
+
   return (
     <div>
       {/* Encabezado */}
@@ -73,6 +133,13 @@ export const PqrsPage: FC = () => {
             Supervisión, radicación y respuesta formal a peticiones, quejas, reclamos y sugerencias
           </p>
         </div>
+
+        <ExportPdfButton
+          onClick={handleExportarPdf}
+          disabled={loading || total === 0}
+          cargando={exportando}
+          totalRegistros={total}
+        />
       </div>
 
       {/* KPI Cards Rápidos */}

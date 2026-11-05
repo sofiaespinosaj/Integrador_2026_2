@@ -195,4 +195,63 @@ describe('AdminDashboardService', () => {
       expect(repo.listarConductoresDisponiblesEnVivo).toHaveBeenCalledTimes(1);
     });
   });
+
+  describe('HU-M5: parámetros de búsqueda y filtrado en listados de administración', () => {
+    it('listarConductores transfiere correctamente estado, buscar, disponibilidad y paginación al repositorio', async () => {
+      const repo = mockRepo();
+      const service = new AdminDashboardService(repo);
+      const controller = new AdminDashboardController(service);
+
+      await controller.conductores({
+        page: 2,
+        limit: 15,
+        estado: 'verificado',
+        disponibilidad: 'disponible',
+        buscar: 'Carlos Gomez',
+      });
+
+      expect(repo.listarConductores).toHaveBeenCalledWith(
+        'verificado',
+        { page: 2, limit: 15 },
+        'Carlos Gomez',
+        'disponible',
+      );
+    });
+
+    it('listarClientes transfiere correctamente buscar, estado y paginación al repositorio', async () => {
+      const repo = mockRepo();
+      const service = new AdminDashboardService(repo);
+      const controller = new AdminDashboardController(service);
+
+      await controller.clientes({
+        page: 3,
+        limit: 15,
+        buscar: 'Ana Diaz',
+        estado: 'verificado',
+      });
+
+      expect(repo.listarClientes).toHaveBeenCalledWith(
+        { page: 3, limit: 15 },
+        'Ana Diaz',
+        'verificado',
+      );
+    });
+
+    it('listarVehiculos transfiere correctamente buscar y paginación al repositorio', async () => {
+      const repo = mockRepo();
+      const service = new AdminDashboardService(repo);
+      const controller = new AdminDashboardController(service);
+
+      await controller.vehiculos({
+        page: 1,
+        limit: 15,
+        buscar: 'ABC123',
+      });
+
+      expect(repo.listarVehiculos).toHaveBeenCalledWith(
+        { page: 1, limit: 15 },
+        'ABC123',
+      );
+    });
+  });
 });

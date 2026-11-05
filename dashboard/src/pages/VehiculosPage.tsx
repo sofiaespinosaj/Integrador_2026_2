@@ -1,24 +1,45 @@
 import { useState, useEffect, type FC } from 'react';
-import { adminApi } from '../api/admin.api';
+import { adminApi, obtenerTodosLosRegistros } from '../api/admin.api';
 import type { VehiculoListado } from '../api/tipos';
-import { AlertTriangle, ChevronLeft, ChevronRight } from 'lucide-react';
+import { exportarTablaAPdf, type ColumnaPdf } from '../utils/exportarPdf';
+import { ExportPdfButton } from '../components/ui/ExportPdfButton';
+import { useDebounce } from '../hooks/useDebounce';
+import { AlertTriangle, ChevronLeft, ChevronRight, Search } from 'lucide-react';
+
+const COLUMNAS_PDF_VEHICULOS: ColumnaPdf<VehiculoListado>[] = [
+  { header: 'Placa', accessor: (v) => v.placa },
+  { header: 'Marca', accessor: (v) => v.marca || 'N/A' },
+  {
+    header: 'Línea / Modelo',
+    accessor: (v) => `${v.linea || 'N/A'}${v.modelo ? ` (${v.modelo})` : ''}`,
+  },
+  { header: 'Color', accessor: (v) => v.color || 'Sin color' },
+];
 
 export const VehiculosPage: FC = () => {
   const [vehiculos, setVehiculos] = useState<VehiculoListado[]>([]);
   const [total, setTotal] = useState<number>(0);
   const [page, setPage] = useState<number>(1);
+  const [busqueda, setBusqueda] = useState<string>('');
+  const busquedaDebounced = useDebounce(busqueda, 300);
   const [loading, setLoading] = useState<boolean>(true);
+  const [exportando, setExportando] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     let ignore = false;
     adminApi
-      .getVehiculos(page, 15)
+      .getVehiculos({
+        page,
+        limit: 15,
+        buscar: busquedaDebounced.trim() || undefined,
+      })
       .then((res) => {
         if (!ignore) {
           setVehiculos(res.items);
           setTotal(res.total);
           setLoading(false);
+          setError(null);
         }
       })
       .catch((err: any) => {
@@ -30,17 +51,91 @@ export const VehiculosPage: FC = () => {
     return () => {
       ignore = true;
     };
-  }, [page]);
+  }, [page, busquedaDebounced]);
+
+  const handleExportarPdf = async () => {
+    setExportando(true);
+    setError(null);
+    try {
+      const todosLosVehiculos = await obtenerTodosLosRegistros((p, l) =>
+        adminApi.getVehiculos({
+          page: p,
+          limit: l,
+          buscar: busquedaDebounced.trim() || undefined,
+        }),
+      );
+
+      exportarTablaAPdf({
+        titulo: 'Reporte de Vehículos Vinculados',
+        subtituloFiltros: busquedaDebounced.trim()
+          ? `Búsqueda: "${busquedaDebounced.trim()}"`
+          : 'Todos los vehículos',
+        nombreArchivo: 'reporte-vehiculos',
+        columnas: COLUMNAS_PDF_VEHICULOS,
+        datos: todosLosVehiculos,
+        orientacion: 'landscape',
+        formato: 'letter',
+      });
+    } catch (err: any) {
+      setError(err.message || 'Error al exportar los vehículos a PDF.');
+    } finally {
+      setExportando(false);
+    }
+  };
 
   return (
     <div>
-      <div style={{ marginBottom: '24px' }}>
-        <h2 style={{ fontSize: '24px', fontWeight: 800, letterSpacing: '-0.5px' }}>
-          Vehículos Vinculados
-        </h2>
-        <p style={{ fontSize: '13px', color: 'var(--text-sub)', marginTop: '2px' }}>
-          Inventario automotriz habilitado para el servicio de lavado
-        </p>
+      <div
+        style={{
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'center',
+          marginBottom: '24px',
+          flexWrap: 'wrap',
+          gap: '16px',
+        }}
+      >
+        <div>
+          <h2 style={{ fontSize: '24px', fontWeight: 800, letterSpacing: '-0.5px' }}>
+            Vehículos Vinculados
+          </h2>
+          <p style={{ fontSize: '13px', color: 'var(--text-sub)', marginTop: '2px' }}>
+            Inventario automotriz habilitado para el servicio de lavado
+          </p>
+        </div>
+
+        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+          <div style={{ position: 'relative', minWidth: '240px' }}>
+            <input
+              type="text"
+              placeholder="Filtrar por placa, marca, línea o color..."
+              className="input-field"
+              style={{ width: '100%', padding: '8px 12px 8px 32px', fontSize: '13px' }}
+              value={busqueda}
+              onChange={(e) => {
+                setBusqueda(e.target.value);
+                setPage(1);
+              }}
+            />
+            <Search
+              size={14}
+              style={{
+                position: 'absolute',
+                left: '10px',
+                top: '11px',
+                color: 'var(--text-muted)',
+                pointerEvents: 'none',
+              }}
+            />
+          </div>
+
+          <ExportPdfButton
+            onClick={handleExportarPdf}
+            disabled={loading || total === 0}
+            cargando={exportando}
+            totalRegistros={total}
+          />
+        </div>
       </div>
 
       {error && (
@@ -71,14 +166,14 @@ export const VehiculosPage: FC = () => {
               ) : vehiculos.length === 0 ? (
                 <tr>
                   <td colSpan={4} style={{ textAlign: 'center', padding: '40px', color: 'var(--text-sub)' }}>
-                    No hay vehículos registrados en el sistema.
+                    No se encontraron vehículos bajo los filtros aplicados.
                   </td>
                 </tr>
               ) : (
                 vehiculos.map((v) => (
                   <tr key={v.id}>
                     <td>
-                      <strong style={{ fontSize: '15px', letterSpacing: '1px', color: '#e0e7ff' }}>
+                      <strong style={{ fontSize: '15px', letterSpacing: '1px', color: 'var(--primary)' }}>
                         {v.placa}
                       </strong>
                     </td>
@@ -98,7 +193,9 @@ export const VehiculosPage: FC = () => {
 
         {/* Paginación */}
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '16px 20px', borderTop: '1px solid var(--border-color)', fontSize: '13px', color: 'var(--text-sub)' }}>
-          <div>Total: {total} vehículos</div>
+          <div>
+            Mostrando {vehiculos.length} de {total} vehículos
+          </div>
           <div style={{ display: 'flex', gap: '8px' }}>
             <button
               onClick={() => {
@@ -120,7 +217,7 @@ export const VehiculosPage: FC = () => {
                 setLoading(true);
                 setPage((p) => p + 1);
               }}
-              disabled={vehiculos.length < 15 || loading}
+              disabled={page * 15 >= total || loading}
               className="btn btn-secondary"
               style={{ padding: '6px 12px', fontSize: '12px', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
             >

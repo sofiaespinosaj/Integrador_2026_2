@@ -8,10 +8,12 @@ import {
   ActualizarEstadoClienteDto,
   ActualizarEstadoConductorDto,
   AlertasQueryDto,
+  ClientesQueryDto,
   ConductoresQueryDto,
   PaginaQueryDto,
   RangoQueryDto,
   ServiciosQueryDto,
+  VehiculosQueryDto,
 } from './dto/consultas.dto.js';
 
 const idValido = new ParseUUIDPipe({ exceptionFactory: () => new BadRequestException('Identificador no válido') });
@@ -85,7 +87,7 @@ export class AdminDashboardController {
   }
 
   @Get('clientes')
-  clientes(@Query() q: PaginaQueryDto) {
+  clientes(@Query() q: ClientesQueryDto) {
     return this.servicio.listarClientes(q);
   }
 
@@ -95,7 +97,7 @@ export class AdminDashboardController {
   }
 
   @Get('vehiculos')
-  vehiculos(@Query() q: PaginaQueryDto) {
+  vehiculos(@Query() q: VehiculosQueryDto) {
     return this.servicio.listarVehiculos(q);
   }
 
