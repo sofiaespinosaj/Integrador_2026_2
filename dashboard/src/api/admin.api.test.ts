@@ -74,3 +74,4 @@ describe('obtenerTodosLosRegistros', () => {
     expect(MAX_PAGINAS_EXPORTACION).toBe(50);
   });
 });
+
