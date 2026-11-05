@@ -1,12 +1,35 @@
-import { useState, useEffect, type FC } from 'react';
+import { useState, useEffect, useMemo, type FC } from 'react';
 import { adminApi } from '../api/admin.api';
 import type { ClienteListado } from '../api/tipos';
-import { CheckCircle2, AlertTriangle, ChevronLeft, ChevronRight, UserCheck, RotateCcw } from 'lucide-react';
+import { exportarTablaAPdf, type ColumnaPdf } from '../utils/exportarPdf';
+import { ExportPdfButton } from '../components/ui/ExportPdfButton';
+import {
+  CheckCircle2,
+  AlertTriangle,
+  ChevronLeft,
+  ChevronRight,
+  UserCheck,
+  RotateCcw,
+  Search,
+} from 'lucide-react';
+
+const COLUMNAS_PDF_CLIENTES: ColumnaPdf<ClienteListado>[] = [
+  { header: 'Nombre Completo', accessor: (c) => c.nombre || 'Sin nombre' },
+  { header: 'Correo Electrónico', accessor: (c) => c.correo || 'N/A' },
+  { header: 'Cédula', accessor: (c) => c.cedula || 'N/A' },
+  { header: 'Teléfono', accessor: (c) => c.telefono || 'Sin registrar' },
+  {
+    header: 'Estado Verificación',
+    accessor: (c) => (c.rostroVerificado ? 'Verificado' : 'Sin verificar'),
+  },
+];
 
 export const ClientesPage: FC = () => {
   const [clientes, setClientes] = useState<ClienteListado[]>([]);
   const [total, setTotal] = useState<number>(0);
   const [page, setPage] = useState<number>(1);
+  const [busqueda, setBusqueda] = useState<string>('');
+  const [filtroEstado, setFiltroEstado] = useState<string>('');
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
   const [procesandoId, setProcesandoId] = useState<string | null>(null);
@@ -35,6 +58,44 @@ export const ClientesPage: FC = () => {
     };
   }, [page]);
 
+  // Estado sincronizado de datos filtrados que el usuario ve en pantalla
+  const clientesFiltrados = useMemo(() => {
+    const termino = busqueda.trim().toLowerCase();
+    return clientes.filter((c) => {
+      const coincideBusqueda =
+        !termino ||
+        (c.nombre && c.nombre.toLowerCase().includes(termino)) ||
+        (c.correo && c.correo.toLowerCase().includes(termino)) ||
+        (c.cedula && c.cedula.toLowerCase().includes(termino)) ||
+        (c.telefono && c.telefono.toLowerCase().includes(termino));
+
+      const estaVerificado = Boolean(c.rostroVerificado);
+      const coincideEstado =
+        !filtroEstado ||
+        (filtroEstado === 'verificado' && estaVerificado) ||
+        (filtroEstado === 'sin_verificar' && !estaVerificado);
+
+      return coincideBusqueda && coincideEstado;
+    });
+  }, [clientes, busqueda, filtroEstado]);
+
+  const handleExportarPdf = () => {
+    const filtrosActivos: string[] = [];
+    if (busqueda.trim()) filtrosActivos.push(`Búsqueda: "${busqueda.trim()}"`);
+    if (filtroEstado === 'verificado') filtrosActivos.push('Estado: Verificados');
+    if (filtroEstado === 'sin_verificar') filtrosActivos.push('Estado: Sin verificar');
+
+    exportarTablaAPdf({
+      titulo: 'Reporte de Usuarios / Clientes Registrados',
+      subtituloFiltros: filtrosActivos.join(' | ') || `Página ${page}`,
+      nombreArchivo: 'reporte-usuarios-clientes',
+      columnas: COLUMNAS_PDF_CLIENTES,
+      datos: clientesFiltrados,
+      orientacion: 'landscape',
+      formato: 'letter',
+    });
+  };
+
   const handleCambiarVerificacion = async (id: string, verificado: boolean) => {
     setProcesandoId(id);
     setError(null);
@@ -57,13 +118,64 @@ export const ClientesPage: FC = () => {
 
   return (
     <div>
-      <div style={{ marginBottom: '24px' }}>
-        <h2 style={{ fontSize: '24px', fontWeight: 800, letterSpacing: '-0.5px' }}>
-          Clientes Registrados
-        </h2>
-        <p style={{ fontSize: '13px', color: 'var(--text-sub)', marginTop: '2px' }}>
-          Supervisión de usuarios y gestión de verificación en la plataforma
-        </p>
+      <div
+        style={{
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'center',
+          marginBottom: '24px',
+          flexWrap: 'wrap',
+          gap: '16px',
+        }}
+      >
+        <div>
+          <h2 style={{ fontSize: '24px', fontWeight: 800, letterSpacing: '-0.5px' }}>
+            Clientes Registrados
+          </h2>
+          <p style={{ fontSize: '13px', color: 'var(--text-sub)', marginTop: '2px' }}>
+            Supervisión de usuarios y gestión de verificación en la plataforma
+          </p>
+        </div>
+
+        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+          <div style={{ position: 'relative', minWidth: '240px' }}>
+            <input
+              type="text"
+              placeholder="Buscar por nombre, correo o cédula..."
+              className="input-field"
+              style={{ width: '100%', padding: '8px 12px 8px 32px', fontSize: '13px' }}
+              value={busqueda}
+              onChange={(e) => setBusqueda(e.target.value)}
+            />
+            <Search
+              size={14}
+              style={{
+                position: 'absolute',
+                left: '10px',
+                top: '11px',
+                color: 'var(--text-muted)',
+                pointerEvents: 'none',
+              }}
+            />
+          </div>
+
+          <select
+            className="input-field"
+            style={{ width: 'auto', padding: '8px 14px', fontSize: '13px' }}
+            value={filtroEstado}
+            onChange={(e) => setFiltroEstado(e.target.value)}
+          >
+            <option value="">Todos los estados</option>
+            <option value="verificado">Verificados</option>
+            <option value="sin_verificar">Sin verificar</option>
+          </select>
+
+          <ExportPdfButton
+            onClick={handleExportarPdf}
+            disabled={loading || clientesFiltrados.length === 0}
+            totalRegistros={clientesFiltrados.length}
+          />
+        </div>
       </div>
 
       {error && (
@@ -100,14 +212,14 @@ export const ClientesPage: FC = () => {
                     Cargando listado de clientes...
                   </td>
                 </tr>
-              ) : clientes.length === 0 ? (
+              ) : clientesFiltrados.length === 0 ? (
                 <tr>
                   <td colSpan={6} style={{ textAlign: 'center', padding: '40px', color: 'var(--text-sub)' }}>
-                    No hay clientes registrados en la plataforma.
+                    No se encontraron clientes bajo los filtros aplicados.
                   </td>
                 </tr>
               ) : (
-                clientes.map((c) => {
+                clientesFiltrados.map((c) => {
                   const estaVerificado = Boolean(c.rostroVerificado);
                   return (
                     <tr key={c.id}>
@@ -197,7 +309,9 @@ export const ClientesPage: FC = () => {
 
         {/* Paginación */}
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '16px 20px', borderTop: '1px solid var(--border-color)', fontSize: '13px', color: 'var(--text-sub)' }}>
-          <div>Total: {total} clientes</div>
+          <div>
+            Mostrando {clientesFiltrados.length} de {total} clientes
+          </div>
           <div style={{ display: 'flex', gap: '8px' }}>
             <button
               onClick={() => {

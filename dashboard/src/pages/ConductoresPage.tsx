@@ -1,13 +1,37 @@
-import { useState, useEffect, type FC } from 'react';
+import { useState, useEffect, useMemo, type FC } from 'react';
 import { adminApi } from '../api/admin.api';
 import type { ConductorListado } from '../api/tipos';
-import { CheckCircle2, XCircle, AlertTriangle, ChevronLeft, ChevronRight, UserCheck } from 'lucide-react';
+import { exportarTablaAPdf, type ColumnaPdf } from '../utils/exportarPdf';
+import { ExportPdfButton } from '../components/ui/ExportPdfButton';
+import {
+  CheckCircle2,
+  XCircle,
+  AlertTriangle,
+  ChevronLeft,
+  ChevronRight,
+  UserCheck,
+  Search,
+} from 'lucide-react';
+
+const COLUMNAS_PDF_CONDUCTORES: ColumnaPdf<ConductorListado>[] = [
+  { header: 'Nombre del Conductor', accessor: (c) => c.nombre || 'Sin nombre' },
+  { header: 'Cédula', accessor: (c) => c.cedula || 'N/A' },
+  { header: 'Teléfono', accessor: (c) => c.telefono || 'Sin registrar' },
+  { header: 'Estado Verificación', accessor: (c) => c.estadoVerificacion || 'Sin registrar' },
+  { header: 'Disponibilidad', accessor: (c) => c.estadoDisponibilidad || 'bloqueado' },
+  {
+    header: 'Biometría Facial',
+    accessor: (c) => (c.rostroVerificado ? 'Verificado' : 'Sin verificar'),
+  },
+  { header: 'Vencimiento Licencia', accessor: (c) => c.vencimientoLicencia || 'No registrada' },
+];
 
 export const ConductoresPage: FC = () => {
   const [conductores, setConductores] = useState<ConductorListado[]>([]);
   const [total, setTotal] = useState<number>(0);
   const [page, setPage] = useState<number>(1);
   const [estado, setEstado] = useState<string>('');
+  const [busqueda, setBusqueda] = useState<string>('');
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
   const [procesandoId, setProcesandoId] = useState<string | null>(null);
@@ -40,7 +64,37 @@ export const ConductoresPage: FC = () => {
     };
   }, [page, estado]);
 
-  const handleCambiarEstado = async (id: string, nuevoEstado: 'verificado' | 'aprobado' | 'pendiente' | 'rechazado') => {
+  const conductoresFiltrados = useMemo(() => {
+    const termino = busqueda.trim().toLowerCase();
+    if (!termino) return conductores;
+    return conductores.filter(
+      (c) =>
+        (c.nombre && c.nombre.toLowerCase().includes(termino)) ||
+        (c.cedula && c.cedula.toLowerCase().includes(termino)) ||
+        (c.telefono && c.telefono.toLowerCase().includes(termino)),
+    );
+  }, [conductores, busqueda]);
+
+  const handleExportarPdf = () => {
+    const filtrosActivos: string[] = [];
+    if (estado) filtrosActivos.push(`Estado: ${estado}`);
+    if (busqueda.trim()) filtrosActivos.push(`Búsqueda: "${busqueda.trim()}"`);
+
+    exportarTablaAPdf({
+      titulo: 'Reporte de Conductores Registrados',
+      subtituloFiltros: filtrosActivos.join(' | ') || `Página ${page}`,
+      nombreArchivo: 'reporte-conductores',
+      columnas: COLUMNAS_PDF_CONDUCTORES,
+      datos: conductoresFiltrados,
+      orientacion: 'landscape',
+      formato: 'letter',
+    });
+  };
+
+  const handleCambiarEstado = async (
+    id: string,
+    nuevoEstado: 'verificado' | 'aprobado' | 'pendiente' | 'rechazado',
+  ) => {
     setProcesandoId(id);
     setError(null);
     setMensajeExito(null);
@@ -58,7 +112,16 @@ export const ConductoresPage: FC = () => {
 
   return (
     <div>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '24px', flexWrap: 'wrap', gap: '16px' }}>
+      <div
+        style={{
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'center',
+          marginBottom: '24px',
+          flexWrap: 'wrap',
+          gap: '16px',
+        }}
+      >
         <div>
           <h2 style={{ fontSize: '24px', fontWeight: 800, letterSpacing: '-0.5px' }}>
             Conductores Registrados
@@ -68,7 +131,28 @@ export const ConductoresPage: FC = () => {
           </p>
         </div>
 
-        <div>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+          <div style={{ position: 'relative', minWidth: '220px' }}>
+            <input
+              type="text"
+              placeholder="Buscar por nombre, cédula o tel..."
+              className="input-field"
+              style={{ width: '100%', padding: '8px 12px 8px 32px', fontSize: '13px' }}
+              value={busqueda}
+              onChange={(e) => setBusqueda(e.target.value)}
+            />
+            <Search
+              size={14}
+              style={{
+                position: 'absolute',
+                left: '10px',
+                top: '11px',
+                color: 'var(--text-muted)',
+                pointerEvents: 'none',
+              }}
+            />
+          </div>
+
           <select
             className="input-field"
             style={{ width: 'auto', padding: '8px 14px', fontSize: '13px' }}
@@ -86,6 +170,12 @@ export const ConductoresPage: FC = () => {
             <option value="rechazado">Rechazados</option>
             <option value="sin_registrar">Sin Registrar</option>
           </select>
+
+          <ExportPdfButton
+            onClick={handleExportarPdf}
+            disabled={loading || conductoresFiltrados.length === 0}
+            totalRegistros={conductoresFiltrados.length}
+          />
         </div>
       </div>
 
@@ -125,14 +215,14 @@ export const ConductoresPage: FC = () => {
                     Cargando listado de conductores...
                   </td>
                 </tr>
-              ) : conductores.length === 0 ? (
+              ) : conductoresFiltrados.length === 0 ? (
                 <tr>
                   <td colSpan={8} style={{ textAlign: 'center', padding: '40px', color: 'var(--text-sub)' }}>
                     No se encontraron conductores bajo este filtro.
                   </td>
                 </tr>
               ) : (
-                conductores.map((c) => {
+                conductoresFiltrados.map((c) => {
                   const esVerificado = c.estadoVerificacion === 'verificado' || c.estadoVerificacion === 'aprobado';
                   return (
                     <tr key={c.id}>
@@ -215,7 +305,9 @@ export const ConductoresPage: FC = () => {
 
         {/* Paginación */}
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '16px 20px', borderTop: '1px solid var(--border-color)', fontSize: '13px', color: 'var(--text-sub)' }}>
-          <div>Total: {total} conductores</div>
+          <div>
+            Mostrando {conductoresFiltrados.length} de {total} conductores
+          </div>
           <div style={{ display: 'flex', gap: '8px' }}>
             <button
               onClick={() => {
