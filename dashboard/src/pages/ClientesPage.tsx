@@ -3,6 +3,7 @@ import { adminApi, obtenerTodosLosRegistros } from '../api/admin.api';
 import type { ClienteListado } from '../api/tipos';
 import { exportarTablaAPdf, type ColumnaPdf } from '../utils/exportarPdf';
 import { ExportPdfButton } from '../components/ui/ExportPdfButton';
+import { useDebounce } from '../hooks/useDebounce';
 import {
   CheckCircle2,
   AlertTriangle,
@@ -29,6 +30,7 @@ export const ClientesPage: FC = () => {
   const [total, setTotal] = useState<number>(0);
   const [page, setPage] = useState<number>(1);
   const [busqueda, setBusqueda] = useState<string>('');
+  const busquedaDebounced = useDebounce(busqueda, 300);
   const [filtroEstado, setFiltroEstado] = useState<string>('');
   const [loading, setLoading] = useState<boolean>(true);
   const [exportando, setExportando] = useState<boolean>(false);
@@ -42,7 +44,7 @@ export const ClientesPage: FC = () => {
       .getClientes({
         page,
         limit: 15,
-        buscar: busqueda.trim() || undefined,
+        buscar: busquedaDebounced.trim() || undefined,
         estado: filtroEstado || undefined,
       })
       .then((res) => {
@@ -62,7 +64,7 @@ export const ClientesPage: FC = () => {
     return () => {
       ignore = true;
     };
-  }, [page, busqueda, filtroEstado]);
+  }, [page, busquedaDebounced, filtroEstado]);
 
   const handleExportarPdf = async () => {
     setExportando(true);
@@ -72,13 +74,13 @@ export const ClientesPage: FC = () => {
         adminApi.getClientes({
           page: p,
           limit: l,
-          buscar: busqueda.trim() || undefined,
+          buscar: busquedaDebounced.trim() || undefined,
           estado: filtroEstado || undefined,
         }),
       );
 
       const filtrosActivos: string[] = [];
-      if (busqueda.trim()) filtrosActivos.push(`Búsqueda: "${busqueda.trim()}"`);
+      if (busquedaDebounced.trim()) filtrosActivos.push(`Búsqueda: "${busquedaDebounced.trim()}"`);
       if (filtroEstado === 'verificado') filtrosActivos.push('Estado: Verificados');
       if (filtroEstado === 'sin_verificar') filtrosActivos.push('Estado: Sin verificar');
 

@@ -3,6 +3,7 @@ import { adminApi, obtenerTodosLosRegistros } from '../api/admin.api';
 import type { VehiculoListado } from '../api/tipos';
 import { exportarTablaAPdf, type ColumnaPdf } from '../utils/exportarPdf';
 import { ExportPdfButton } from '../components/ui/ExportPdfButton';
+import { useDebounce } from '../hooks/useDebounce';
 import { AlertTriangle, ChevronLeft, ChevronRight, Search } from 'lucide-react';
 
 const COLUMNAS_PDF_VEHICULOS: ColumnaPdf<VehiculoListado>[] = [
@@ -20,6 +21,7 @@ export const VehiculosPage: FC = () => {
   const [total, setTotal] = useState<number>(0);
   const [page, setPage] = useState<number>(1);
   const [busqueda, setBusqueda] = useState<string>('');
+  const busquedaDebounced = useDebounce(busqueda, 300);
   const [loading, setLoading] = useState<boolean>(true);
   const [exportando, setExportando] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
@@ -30,7 +32,7 @@ export const VehiculosPage: FC = () => {
       .getVehiculos({
         page,
         limit: 15,
-        buscar: busqueda.trim() || undefined,
+        buscar: busquedaDebounced.trim() || undefined,
       })
       .then((res) => {
         if (!ignore) {
@@ -49,7 +51,7 @@ export const VehiculosPage: FC = () => {
     return () => {
       ignore = true;
     };
-  }, [page, busqueda]);
+  }, [page, busquedaDebounced]);
 
   const handleExportarPdf = async () => {
     setExportando(true);
@@ -59,14 +61,14 @@ export const VehiculosPage: FC = () => {
         adminApi.getVehiculos({
           page: p,
           limit: l,
-          buscar: busqueda.trim() || undefined,
+          buscar: busquedaDebounced.trim() || undefined,
         }),
       );
 
       exportarTablaAPdf({
         titulo: 'Reporte de Vehículos Vinculados',
-        subtituloFiltros: busqueda.trim()
-          ? `Búsqueda: "${busqueda.trim()}"`
+        subtituloFiltros: busquedaDebounced.trim()
+          ? `Búsqueda: "${busquedaDebounced.trim()}"`
           : 'Todos los vehículos',
         nombreArchivo: 'reporte-vehiculos',
         columnas: COLUMNAS_PDF_VEHICULOS,

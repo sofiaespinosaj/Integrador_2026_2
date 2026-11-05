@@ -168,8 +168,8 @@ export class AdminDashboardService {
     };
   }
 
-  listarConductores(q: { estado?: string; page?: number; limit?: number; buscar?: string }) {
-    return this.repo.listarConductores(q.estado, normalizarPaginacion(q.page, q.limit), q.buscar);
+  listarConductores(q: { estado?: string; page?: number; limit?: number; buscar?: string; disponibilidad?: string }) {
+    return this.repo.listarConductores(q.estado, normalizarPaginacion(q.page, q.limit), q.buscar, q.disponibilidad);
   }
 
   listarConductoresDisponiblesEnVivo() {

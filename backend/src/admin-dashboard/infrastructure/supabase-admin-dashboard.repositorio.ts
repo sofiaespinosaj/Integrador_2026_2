@@ -515,9 +515,10 @@ export class SupabaseAdminDashboardRepositorio extends AdminDashboardRepositorio
   private static readonly COLUMNAS_CONDUCTOR =
     'id, nombre, apellido, cedula, telefono, estado_verificacion, estado_disponibilidad, rostro_verificado, vencimiento_licencia';
 
-  async listarConductores(estado: string | undefined, pag: Paginacion, buscar?: string): Promise<PaginaDto<ConductorListado>> {
+  async listarConductores(estado: string | undefined, pag: Paginacion, buscar?: string, disponibilidad?: string): Promise<PaginaDto<ConductorListado>> {
     let consulta = this.db.from('conductores').select(SupabaseAdminDashboardRepositorio.COLUMNAS_CONDUCTOR, { count: 'exact' });
     if (estado) consulta = consulta.eq('estado_verificacion', estado);
+    if (disponibilidad) consulta = consulta.eq('estado_disponibilidad', disponibilidad);
     if (buscar && buscar.trim()) {
       const term = buscar.replace(/[,()%"']/g, '').trim();
       if (term) {

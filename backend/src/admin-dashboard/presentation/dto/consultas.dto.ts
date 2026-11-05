@@ -69,6 +69,11 @@ export class ConductoresQueryDto extends PaginaQueryDto {
 
   @IsOptional()
   @IsString()
+  @MaxLength(30)
+  disponibilidad?: string;
+
+  @IsOptional()
+  @IsString()
   @MaxLength(100)
   buscar?: string;
 }

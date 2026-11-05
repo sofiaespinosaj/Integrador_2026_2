@@ -91,9 +91,10 @@ export const adminApi = {
     apiFetch<TelemetriaServicioDto>(`/admin/servicios/${id}/telemetria`),
 
   // Conductores
-  getConductores: (filtro: { estado?: string; page?: number; limit?: number; buscar?: string } = {}) => {
+  getConductores: (filtro: { estado?: string; page?: number; limit?: number; buscar?: string; disponibilidad?: string } = {}) => {
     const params = new URLSearchParams();
     if (filtro.estado) params.append('estado', filtro.estado);
+    if (filtro.disponibilidad) params.append('disponibilidad', filtro.disponibilidad);
     if (filtro.buscar) params.append('buscar', filtro.buscar);
     if (filtro.page) params.append('page', String(filtro.page));
     if (filtro.limit) params.append('limit', String(filtro.limit));
@@ -237,21 +238,25 @@ export const adminApi = {
     }),
 };
 
+export const MAX_PAGINAS_EXPORTACION = 50;
+
 /**
  * Consulta de forma paginada y acumulativa todas las páginas de un recurso en el servidor,
  * garantizando la exportación completa de los registros coincidentes sin omitir datos.
+ * Incluye una cota de seguridad (MAX_PAGINAS_EXPORTACION) para prevenir bucles excesivos.
  */
 export async function obtenerTodosLosRegistros<T>(
   fetcher: (page: number, limit: number) => Promise<{ items: T[]; total: number }>,
   batchSize = 100,
+  maxPaginas = MAX_PAGINAS_EXPORTACION,
 ): Promise<T[]> {
   const primera = await fetcher(1, batchSize);
-  const items = [...primera.items];
-  const total = primera.total;
+  const items = [...(primera?.items ?? [])];
+  const total = primera?.total ?? 0;
   let page = 2;
-  while (items.length < total) {
+  while (items.length < total && page <= maxPaginas) {
     const siguiente = await fetcher(page, batchSize);
-    if (!siguiente.items || siguiente.items.length === 0) break;
+    if (!siguiente?.items || siguiente.items.length === 0) break;
     items.push(...siguiente.items);
     page++;
   }

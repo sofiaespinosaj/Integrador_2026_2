@@ -3,6 +3,7 @@ import { adminApi, obtenerTodosLosRegistros } from '../api/admin.api';
 import type { ConductorListado } from '../api/tipos';
 import { exportarTablaAPdf, type ColumnaPdf } from '../utils/exportarPdf';
 import { ExportPdfButton } from '../components/ui/ExportPdfButton';
+import { useDebounce } from '../hooks/useDebounce';
 import {
   CheckCircle2,
   XCircle,
@@ -31,7 +32,9 @@ export const ConductoresPage: FC = () => {
   const [total, setTotal] = useState<number>(0);
   const [page, setPage] = useState<number>(1);
   const [estado, setEstado] = useState<string>('');
+  const [disponibilidad, setDisponibilidad] = useState<string>('');
   const [busqueda, setBusqueda] = useState<string>('');
+  const busquedaDebounced = useDebounce(busqueda, 300);
   const [loading, setLoading] = useState<boolean>(true);
   const [exportando, setExportando] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
@@ -43,7 +46,8 @@ export const ConductoresPage: FC = () => {
     adminApi
       .getConductores({
         estado: estado || undefined,
-        buscar: busqueda.trim() || undefined,
+        disponibilidad: disponibilidad || undefined,
+        buscar: busquedaDebounced.trim() || undefined,
         page,
         limit: 15,
       })
@@ -64,7 +68,7 @@ export const ConductoresPage: FC = () => {
     return () => {
       ignore = true;
     };
-  }, [page, estado, busqueda]);
+  }, [page, estado, disponibilidad, busquedaDebounced]);
 
   const handleExportarPdf = async () => {
     setExportando(true);
@@ -73,15 +77,17 @@ export const ConductoresPage: FC = () => {
       const todosLosConductores = await obtenerTodosLosRegistros((p, l) =>
         adminApi.getConductores({
           estado: estado || undefined,
-          buscar: busqueda.trim() || undefined,
+          disponibilidad: disponibilidad || undefined,
+          buscar: busquedaDebounced.trim() || undefined,
           page: p,
           limit: l,
         }),
       );
 
       const filtrosActivos: string[] = [];
-      if (estado) filtrosActivos.push(`Estado: ${estado}`);
-      if (busqueda.trim()) filtrosActivos.push(`Búsqueda: "${busqueda.trim()}"`);
+      if (estado) filtrosActivos.push(`Verificación: ${estado}`);
+      if (disponibilidad) filtrosActivos.push(`Disponibilidad: ${disponibilidad}`);
+      if (busquedaDebounced.trim()) filtrosActivos.push(`Búsqueda: "${busquedaDebounced.trim()}"`);
 
       exportarTablaAPdf({
         titulo: 'Reporte de Conductores Registrados',
@@ -180,6 +186,23 @@ export const ConductoresPage: FC = () => {
             <option value="aprobado">Aprobados</option>
             <option value="rechazado">Rechazados</option>
             <option value="sin_registrar">Sin Registrar</option>
+          </select>
+
+          <select
+            className="input-field"
+            style={{ width: 'auto', padding: '8px 14px', fontSize: '13px' }}
+            value={disponibilidad}
+            onChange={(e) => {
+              setLoading(true);
+              setDisponibilidad(e.target.value);
+              setPage(1);
+            }}
+          >
+            <option value="">Todas las disponibilidades</option>
+            <option value="disponible">Disponibles</option>
+            <option value="ocupado">Ocupados</option>
+            <option value="inactivo">Inactivos</option>
+            <option value="bloqueado">Bloqueados</option>
           </select>
 
           <ExportPdfButton
