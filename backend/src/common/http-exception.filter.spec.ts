@@ -109,4 +109,11 @@ describe('HttpExceptionFilter', () => {
       expect(r.cuerpo).toEqual({ statusCode: 418, message: 'x', code: 'OTRO' });
     });
   });
+
+  it('el 403 del aviso del chat (HU45) lleva exactamente { statusCode, message, code: AVISO_CHAT_PENDIENTE }', () => {
+    const message = 'Debes aceptar el aviso de privacidad y términos de uso del chat para enviar mensajes';
+    const r = ejecutar(new ForbiddenException({ message, code: 'AVISO_CHAT_PENDIENTE' }));
+    expect(r.estado).toBe(403);
+    expect(r.cuerpo).toEqual({ statusCode: 403, message, code: 'AVISO_CHAT_PENDIENTE' });
+  });
 });
