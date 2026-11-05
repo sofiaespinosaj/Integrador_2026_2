@@ -25,9 +25,9 @@ Base: `requirements.md` y `design.md` (pendientes de aprobación). Una tarea = u
 
 | ID | Tarea | Hecho cuando | Cubre |
 |---|---|---|---|
-| **T-00** ☐ | **Línea base** en `develop` + esta carpeta: backend `tsc`, `vitest`, `oxlint`; frontend `tsc`, `vitest`, `expo lint`, `expo export --platform android` (una a la vez; salida a la carpeta temporal). Se anota en «Mediciones» de este archivo. | Tabla de línea base llena | RNF |
+| **T-00** ✅ | **Línea base** medida el 2026-11-05 en `feature/HU45-aviso-chat` (= `develop` en `a26b499` + solo documentos), una suite a la vez; resultados en «Mediciones». | Tabla de línea base llena | RNF |
 | **T-01** ✅ | Spec revisada y aprobada por Sofía (2026-11-05); Q-01..Q-09 cerradas. | «Adelante» recibido | Todas |
-| **T-02** 👤☐ | **Consultas de solo lectura** en la base compartida (las escribo en `sql/A-verificar.sql` y `sql/B-verificar.sql`; las ejecuta Sofía y me pega el resultado **sin datos personales**, solo definiciones y conteos): (1) `pg_get_constraintdef` de `documentos_legales_tipo_check` y `aceptaciones_politica_tipo_check`; (2) `count(*)` por tipo en `aceptaciones_politica` y las filas de `documentos_legales` (tipo, versión, activo); (3) las políticas de `mensajes`; (4) cuántas filas hay en `mensajes` y en cuántos servicios (para Q-06). | Resultado pegado; confirma que no hay `chat` ni `resumen_verificacion` en los `CHECK` | RF-01, RF-13, R-04 |
+| **T-02** 👤⏳ 🚧 | **Consultas de solo lectura** — **escritas** en `sql/A-verificar.sql` y `sql/B-verificar.sql`; **las ejecuta Sofía y me pega el resultado** (solo definiciones y conteos, nunca contenido de mensajes): (A) definición de los dos `CHECK`, los tipos que la comparación exacta extraería, conteos por tipo, versiones publicadas y que no exista aún `chat`/`resumen_verificacion`; (B) políticas RLS, privilegios, triggers y publicación Realtime de `mensajes`, y volumen existente (Q-06). **Espero el resultado antes de T-03.** | Resultado pegado; confirma la lista de tipos actual y la política de inserción | RF-01, RF-13, R-04 |
 
 ---
 
@@ -147,10 +147,10 @@ Cuentas desechables: un cliente, un conductor, un servicio en estado con conduct
 
 | Medición | Línea base (T-00) | E4 (T-24) | Final (T-29) |
 |---|---|---|---|
-| Backend `npx tsc --noEmit` | — | — | — |
-| Backend `npx vitest run` | — | — | — |
-| Backend `npx oxlint src/ test/` | — | — | — |
-| Frontend `npx tsc --noEmit` | — | — | — |
-| Frontend `npx vitest run` | — | — | — |
-| Frontend `npx expo lint` | — | — | — |
-| Frontend `npx expo export --platform android` | — | — | — |
+| Backend `npx tsc --noEmit` | 0 errores | — | — |
+| Backend `npx vitest run` | 272 archivos · **5551 pruebas** en verde | — | — |
+| Backend `npx oxlint src/ test/` | exit 0, sin avisos | — | — |
+| Frontend `npx tsc --noEmit` | 0 errores | — | — |
+| Frontend `npx vitest run` | 175 archivos · **2690 pruebas** en verde | — | — |
+| Frontend `npx expo lint` | exit 0, sin avisos | — | — |
+| Frontend `npx expo export --platform android` | exit 0 (bundle Android 7,5 MB; salida a la carpeta temporal) | — | — |
