@@ -310,4 +310,29 @@ describe('FinalizarServicioConformeUseCase (HU22)', () => {
       }),
     ).rejects.toThrow(new InternalServerErrorException('Error al registrar la auditoría de entrega'));
   });
+  it('lanza ConflictException si el servicio no está en un estado apto para entrega (ej. en_lavadero)', async () => {
+    const servicioMock = {
+      id: 'svc-1',
+      estado: 'en_lavadero',
+      estado_pago: 'pagado',
+      precio: 32000,
+      conductor_id: 'cond-uuid',
+      lavadero_id: 'lav-uuid',
+      conductores: { user_id: 'usr-cond-1' },
+    };
+
+    vi.spyOn(mockSupabaseAdmin, 'from').mockReturnValue({
+      select: vi.fn().mockReturnThis(),
+      eq: vi.fn().mockReturnThis(),
+      maybeSingle: vi.fn().mockResolvedValue({ data: servicioMock, error: null }),
+    });
+
+    await expect(
+      useCase.execute({
+        servicioId: 'svc-1',
+        conductorUserId: 'usr-cond-1',
+        coordenadas: { latitud: 5.0689, longitud: -75.5173 },
+      }),
+    ).rejects.toThrow(ConflictException);
+  });
 });

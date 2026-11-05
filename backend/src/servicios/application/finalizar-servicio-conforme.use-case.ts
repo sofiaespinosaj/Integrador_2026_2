@@ -117,6 +117,16 @@ export class FinalizarServicioConformeUseCase {
       };
     }
 
+    if (
+      servicio.estado !== 'en_camino_regreso' &&
+      servicio.estado !== 'vehiculo_entregado' &&
+      servicio.estado !== 'servicio_finalizado'
+    ) {
+      throw new ConflictException(
+        `El servicio no está en estado apto para confirmar entrega (estado actual: ${servicio.estado})`,
+      );
+    }
+
     // 2. Transición hacia vehiculo_entregado (si está en camino de regreso)
     if (servicio.estado === 'en_camino_regreso') {
       await this.cambiarEstado.execute({

@@ -252,7 +252,7 @@ export function TarjetasMetricas({
                           <Text style={styles.itemTotalServicio}>
                             Total servicio: {formatearCOP(item.montoTotal)}
                           </Text>
-                          <Text style={styles.itemGananciaConductor}>
+                          <Text style={styles.itemMontoGanancia}>
                             + {formatearCOP(montoNeto)} ({porcentaje}%)
                           </Text>
                         </View>
@@ -531,7 +531,7 @@ const styles = StyleSheet.create({
     fontSize: 11,
     color: colores.textoSuave,
   },
-  itemGananciaConductor: {
+  itemMontoGanancia: {
     fontSize: 14,
     fontWeight: '800',
     color: '#047857',

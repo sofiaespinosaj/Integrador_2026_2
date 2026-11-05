@@ -4,11 +4,12 @@
 
 begin;
 
--- 1. Eliminar filas insertadas en la matriz de transiciones
+-- 1. Eliminar regla de conductor en la matriz de transiciones (si fue aplicada)
+-- NOTA CRÍTICA: NO borrar el rol 'sistema', pues dicha transición pertenece a HU09.
 delete from public.transiciones_estado
 where origen = 'vehiculo_entregado'
   and destino = 'servicio_finalizado'
-  and rol in ('conductor', 'sistema');
+  and rol = 'conductor';
 
 -- 2. Eliminar columnas de auditoría en public.servicios
 alter table public.servicios
@@ -20,4 +21,3 @@ alter table public.servicios
 drop table if exists public.liquidaciones_servicio cascade;
 
 commit;
-

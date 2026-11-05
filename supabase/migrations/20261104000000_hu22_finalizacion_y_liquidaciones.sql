@@ -115,15 +115,13 @@ alter table public.servicios
   add column if not exists latitud_entrega_real numeric null,
   add column if not exists longitud_entrega_real numeric null;
 
--- 4. Asegurar transición en la matriz
-insert into public.transiciones_estado (origen, destino, rol, requiere_motivo)
-values 
-  ('vehiculo_entregado', 'servicio_finalizado', 'conductor', false),
-  ('vehiculo_entregado', 'servicio_finalizado', 'sistema', false)
-on conflict do nothing;
+-- 4. Matriz de transiciones:
+-- La transición ('vehiculo_entregado' -> 'servicio_finalizado', rol: 'sistema')
+-- ya se encuentra garantizada desde la migración original de la HU09 (20261007130100_hu09_b_transicion.sql).
+-- El conductor transiciona hasta 'vehiculo_entregado' y la finalización la efectúa el backend como rol 'sistema'.
 
 
--- 5. Backfill retroactivo para servicios finalizados antes de HU22
+-- 5. Backfill retroactivo para servicios finalizados antes de HU22 (con salvaguardas FK)
 insert into public.liquidaciones_servicio (
   servicio_id,
   monto_total,
@@ -155,6 +153,8 @@ from public.servicios s
 where s.estado = 'servicio_finalizado'
   and s.conductor_id is not null
   and s.lavadero_id is not null
+  and exists (select 1 from public.conductores c where c.id = s.conductor_id)
+  and exists (select 1 from public.lavaderos l where l.id = s.lavadero_id)
 on conflict (servicio_id) do nothing;
 
 commit;
