@@ -19,6 +19,7 @@ export const TIPO_POR_ARCHIVO: Record<string, string> = {
   'autorizacion-biometricos': 'biometria',
   'autorizacion-antecedentes-conductores': 'antecedentes',
   'politica-servicio-cancelacion': 'servicio',
+  'aviso-chat': 'chat',
 };
 
 export interface DocumentoLegal {

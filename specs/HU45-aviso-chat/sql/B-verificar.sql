@@ -6,7 +6,7 @@
 -- el contenido de los mensajes.
 -- ============================================================
 select jsonb_pretty(jsonb_build_object(
-  -- 1. Políticas RLS (ANTES: debe existir participantes_envian_mensajes_activos con cmd INSERT;
+  -- 1. Políticas RLS (ANTES (2026-11-05): dos políticas INSERT, participantes_envian_mensajes_activos y participantes_escriben_si_servicio_activo;
   --    DESPUÉS: ninguna política INSERT)
   'politicas', (
     select coalesce(jsonb_agg(jsonb_build_object(

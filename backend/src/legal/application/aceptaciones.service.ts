@@ -29,6 +29,7 @@ const MSG_FALTA: Record<TipoAceptable, string> = {
   antecedentes: 'Debes aceptar la autorización de consulta de antecedentes',
   biometria: 'Debes aceptar la autorización de datos biométricos',
   servicio: 'Debes aceptar la política de servicio y cancelación',
+  chat: 'Debes aceptar el aviso de privacidad y términos de uso del chat',
 };
 
 export interface EstadoAceptacion {

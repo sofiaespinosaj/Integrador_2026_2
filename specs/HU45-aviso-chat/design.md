@@ -185,13 +185,26 @@ La comprobación compara el **conjunto exacto** de tipos (literales extraídos d
 
 ### 4.2 Migración B — `20261105000100_hu45_b_cerrar_insercion_mensajes.sql` (NO EJECUTADA — la ejecuta Sofía)
 
+**Hallazgo de `B-verificar.sql` (2026-11-05): hay DOS políticas `INSERT` para participantes**, no una:
+
+| Política | `with_check` | ¿Está en el repositorio? |
+|---|---|---|
+| `participantes_envian_mensajes_activos` | remitente = usuario, es participante y el servicio está en un estado operativo | Sí (`20261015120000_hu23_chat_mensajes.sql`) |
+| `participantes_escriben_si_servicio_activo` | remitente = usuario, es participante y `servicio_activo(servicio_id)` | **No**: existe solo en la base (y la función `servicio_activo()`); deriva de la base compartida |
+
+La base también tiene políticas duplicadas de lectura (`participantes_leen_chat`, `participantes_y_admin_leen_mensajes`) y de `leido_at` (`receptor_marca_leido`, `receptor_marca_leido_mensajes`), y `admin_todo` (`ALL`, solo `es_admin()`). `anon` y `authenticated` tienen todos los privilegios de tabla (valor por defecto de Supabase): **RLS es la única barrera**. Con solo quitar la política de HU23 la inserción directa **seguiría abierta** por la otra. Por eso la migración elimina **las dos**:
+
 ```sql
 begin;
 drop policy if exists "participantes_envian_mensajes_activos" on public.mensajes;
+drop policy if exists "participantes_escriben_si_servicio_activo" on public.mensajes;
+-- comprobación final: si queda alguna política con cmd = 'INSERT' sobre mensajes, lanza excepción y deshace todo
 commit;
 ```
 
-Sin política de `insert` para `authenticated`, la inserción con el token del usuario queda denegada por RLS; la API (llave de servicio) no pasa por RLS y sigue escribiendo. Se conservan el trigger de teléfonos, la política de lectura, la de `leido_at` y la publicación en Realtime. **Verificado (§1.a, búsqueda en todo el repositorio):** ningún cliente —app, panel, scripts `test:hu*`/`test:rls*`— inserta en `mensajes` con token de usuario; `probar-flujo-hu33.mjs` inserta con la llave de servicio y no se afecta. **`B-verificar.sql`:** lista las políticas de `mensajes` (debe faltar la de inserción). **`B-reversa.sql`:** recrea la política tal como está en `20261015120000_hu23_chat_mensajes.sql` (se copia literal). La prueba RLS (`probar-rls-hu45.mjs`, la corre Sofía) intenta insertar con el token de un participante y espera rechazo. Ver Q-03.
+Sin política `INSERT` para participantes, la inserción con el token queda denegada por RLS; la API (llave de servicio) no pasa por RLS y sigue escribiendo. **Se conservan** `admin_todo` (el administrador no es un cliente sujeto al aviso), las políticas de lectura y de `leido_at`, el trigger `trg_sanitizar_mensaje_telefono` (`habilitado: O`) y la publicación en Realtime (`en_realtime: true`). **Verificado (§1.a, búsqueda en todo el repositorio):** ningún cliente —app, panel, scripts `test:hu*`/`test:rls*`— inserta en `mensajes` con token de usuario; `probar-flujo-hu33.mjs` inserta con la llave de servicio y no se afecta.
+
+**`B-verificar.sql`** (una fila JSON): ANTES, dos políticas `INSERT`; DESPUÉS, ninguna (queda `admin_todo` con `ALL`); sigue el trigger y `en_realtime: true`. **`B-reversa.sql`:** recrea las dos políticas: la de HU23 copiada del archivo de HU23 y la otra con la expresión del resultado de `B-verificar.sql` (requiere que `servicio_activo()` siga existiendo; HU45 no la toca). La prueba RLS (`probar-rls-hu45.mjs`, la corre Sofía) intenta insertar con el token de un participante y espera rechazo; el administrador no se prueba como cliente. **Riesgo nuevo R-11** (§9): la deriva entre la base y el repositorio. Ver Q-03 (decidida: sí).
 
 ---
 
@@ -309,7 +322,7 @@ Avisos concretos en `tasks.md` (A-1 a A-6). Los envía Sofía.
 | ID | Gravedad | Riesgo | Mitigación |
 |---|---|---|---|
 | **R-01** | **Alta** | **Orden de salida.** Si el backend con el control se despliega **antes** de `legal:sync`, **ningún cliente puede enviar** (no hay versión vigente: `aceptoVigente` es falso, `POST /aceptaciones` da 404). | Orden fijo: migración A → `legal:sync --excluir privacidad,aviso` (publica `chat`) → build y reinicio del backend → app. Está en `tasks.md` como punto de control. **No hay interruptor** (decisión de Sofía, Q-09): el orden lo controla quien despliega. |
-| **R-02** | **Alta** | **Inserción directa en `mensajes`** con el token del cliente (RLS actual) se salta el aviso, el límite de 30/min y la validación de la API. | Migración B (D-10, Q-03). Sin ella, el control del servidor es evitable. |
+| **R-02** | **Alta** | **Inserción directa en `mensajes`** con el token del cliente se salta el aviso, el límite de 30/min y la validación de la API. **La base tiene dos políticas `INSERT` (una no está en el repositorio): quitar solo la de HU23 no habría cerrado nada.** | Migración B elimina las dos y verifica al final que no queda ninguna `INSERT` (D-10, Q-03). |
 | **R-03** | **Alta** | **Un mismo `legal:sync` publica todo `legal/`.** Con `aviso-chat.md` en `legal/` y la política 2.1 / aviso 1.3 (con texto inexacto para el conductor) ahí también, un `legal:sync` sin `--excluir` los publica y obliga a todos a re-aceptar un texto incorrecto. | `--excluir privacidad,aviso` documentado; `--simular` obligatorio antes; la salida debe mostrar solo `chat`. |
 | **R-04** | Media | Dos migraciones reescriben el mismo `CHECK` (HU45 ahora; HU44 después). Quien vaya segundo puede borrar el tipo del primero. | Verificación previa que falla con mensaje claro (§4.1) y la regla escrita; HU44 debe partir de la lista vigente. |
 | **R-05** | Media | Cobertura del conductor: sin cláusula, el conductor es monitoreado sin aviso. Y subir `terminos_conductor` re-pide aceptación a **todos** los conductores. | RF-10 y Q-01/Q-08: una sola publicación junto con HU44 si es posible. |
@@ -317,7 +330,8 @@ Avisos concretos en `tasks.md` (A-1 a A-6). Los envía Sofía.
 | **R-07** | Baja | HU33: las aceptaciones de una cuenta eliminada (migración 3, pendiente) deben decidirse; HU45 solo agrega un tipo más a esa tabla. | Anotado; sin cambio en HU45. |
 | **R-08** | Baja | Realtime: un cliente podría suscribirse directo al canal y ver mensajes sin aceptar. Hay RLS de lectura por participante. | El aviso protege el **consentimiento al monitoreo**, no la confidencialidad frente al propio participante; se acepta. La app no abre el canal sin aceptar. |
 | **R-09** | Baja | El modal usa el texto en Markdown del servidor: un documento largo se lee mal en pantallas pequeñas. | Texto corto (≈ 1 página) en el borrador; el modal desplaza. |
-| **R-10** | Baja | iPhone bloqueado por la versión del SDK en Expo Go (memoria de HU19): las pruebas manuales de iOS pueden no poder hacerse. | La prueba iOS se marca «cuando haya dispositivo»; el comportamiento no depende de la plataforma excepto Atrás/gesto. |
+$1
+| **R-11** | Baja | **Deriva entre la base y el repositorio:** `participantes_escriben_si_servicio_activo`, `servicio_activo()` y políticas duplicadas de lectura y `leido_at` existen en la base compartida sin migración en el repositorio. HU45 solo toca las de inserción. | `B-reversa.sql` las recrea con la expresión real; queda anotado para quien ordene las políticas de `mensajes` (fuera de HU45). |
 
 ---
 
