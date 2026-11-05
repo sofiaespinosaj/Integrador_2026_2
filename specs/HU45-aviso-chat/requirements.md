@@ -7,6 +7,8 @@ Base: `design.md` §1 (diagnóstico) y las propuestas de Sofía del encargo del 
 **Historia (propuesta para el backlog, la agrega Sofía):**
 > Como administrador necesito que el cliente acepte un aviso de términos específico antes de su primera conversación por chat con un conductor, para garantizar que entiende que las conversaciones son monitoreadas, almacenadas y auditadas por la administración para seguridad, soporte y cumplimiento.
 
+**Revisión de Sofía (2026-11-05):** spec aprobada. Q-01 (a), con la cláusula del conductor (T-28) para después · Q-02 sí · Q-03 sí · Q-04 sí · Q-05 no exigir en solo lectura · Q-06 conservar sin tocar · Q-07 `chat` / `aviso-chat.md` · Q-08 solo el aviso del chat (`--excluir privacidad,aviso`) · Q-09 **sin interruptor**.
+
 **Marcas de estado** (frente a `develop` en `a26b499`): ⬜ falta · 🟡 parcial · ✅ ya existe.
 
 ---
@@ -61,7 +63,7 @@ Base: `design.md` §1 (diagnóstico) y las propuestas de Sofía del encargo del 
 5. **Dado** el orden actual del envío, **entonces** el nuevo control va **después** de comprobar el modo (`deshabilitado` y `solo_lectura` conservan su mensaje) y antes de guardar.
 6. **Dado** que el cliente pega el token y llama directo a la API de Supabase (`mensajes`), **entonces** no puede insertar: la inserción por RLS se cierra (ver `design.md` §4.2 y Q-03).
 
-### RF-07 Lectura bloqueada hasta aceptar — ⬜ (propuesta, ver Q-02)
+### RF-07 Lectura bloqueada hasta aceptar — ⬜ (decidido, Q-02)
 **EARS:** IF un cliente sin aceptación vigente pide el historial o marca como leído un chat activo THEN el servidor SHALL responder 403 con `AVISO_CHAT_PENDIENTE`.
 1. **Dado** un cliente sin aceptación, **cuando** llama `GET /servicios/:id/chat` o `PATCH /servicios/:id/chat/leido` de un chat activo, **entonces** 403 con el código y no se marca ningún mensaje como leído (el conductor no ve «leído» antes de que el cliente haya aceptado y visto algo).
 2. **Dado** un cliente sin aceptación, **cuando** llama `GET /servicios/:id/chat/estado`, **entonces** responde 200 como hoy (la app necesita el modo y el otro participante).
@@ -79,10 +81,11 @@ Base: `design.md` §1 (diagnóstico) y las propuestas de Sofía del encargo del 
 1. **Dado** una nueva versión publicada mientras el chat está abierto, **cuando** el cliente envía, **entonces** aparece el modal, el texto escrito sigue en la caja y no se duplica ni se pierde.
 2. **Dado** que acepta, **entonces** puede enviar de nuevo el mensaje que había escrito.
 
-### RF-10 Cobertura del conductor — ⬜ (propuesta, ver Q-01)
+### RF-10 Cobertura del conductor — ⬜ (decidido, Q-01 = a; publicación diferida a T-28)
 **EARS:** The Plataforma SHALL informar al conductor, en sus términos y condiciones (documento `terminos_conductor`), que las conversaciones del chat son monitoreadas, almacenadas y auditadas por la administración.
 1. **Dado** el texto de la cláusula (`legal-borrador.md` §3), **cuando** Sofía lo apruebe y publique, **entonces** los conductores lo aceptan por el mecanismo de re-aceptación existente (HU32, RF-12).
 2. El conductor no ve el modal ni se le exige nada en el chat (RF-06.3).
+3. La cláusula se publica **más adelante** (T-28), junto con los textos corregidos de HU44 y **antes de que conductores reales usen el chat**; HU45 no la publica.
 
 ### RF-11 Texto legal del aviso — ⬜
 **EARS:** The aviso SHALL cubrir: monitoreo, almacenamiento y auditoría por la administración con fines de seguridad, soporte y cumplimiento; la regla de no compartir teléfonos; la conservación; y los derechos del titular.
@@ -112,7 +115,7 @@ Base: `design.md` §1 (diagnóstico) y las propuestas de Sofía del encargo del 
 | CB-05 | **Versión nueva** | RF-02.2 y RF-09. Entre que el modal carga y se toca el botón puede cambiar: 409 `VERSION_NO_VIGENTE` (RF-05.5). |
 | CB-06 | **Cuenta eliminada o en eliminación** | `EstadoCuentaGuard` ya impide usar la API; el modal no llega a mostrarse. Las aceptaciones de una cuenta eliminada siguen la regla de HU33 (migración 3, pendiente; ver `design.md` §9 R-07). |
 | CB-07 | **Cliente sin servicio con conductor** | Chat `deshabilitado`: «Chat no disponible aún», sin modal (RF-03.2). |
-| CB-08 | **Servicio terminado o cancelado (solo lectura)** | Sin modal; historial legible; no se puede enviar. Propuesta, ver Q-05. |
+| CB-08 | **Servicio terminado o cancelado (solo lectura)** | Sin modal; historial legible; no se puede enviar. Decidido (Q-05). |
 | CB-09 | **Conductor escribe antes de que el cliente acepte** | Se permite (el conductor no necesita el aviso). El mensaje se guarda; el cliente no lo ve ni se marca leído hasta que acepta (RF-07). La notificación en la app puede mostrar el texto del conductor (ver Q-04). |
 | CB-10 | **Mensajes ya existentes** | RF-13. |
 | CB-11 | **El texto legal no está publicado (`legal:sync` pendiente)** | `POST /aceptaciones` responde 404 «No hay una versión vigente de ese documento» y el guard del envío rechaza (`aceptoVigente` es falso sin versión vigente): **ningún cliente puede enviar** hasta correr `legal:sync`. Por eso el orden de salida es: migración → despliegue → `legal:sync` (ver `tasks.md` y `design.md` R-01). |
@@ -152,6 +155,6 @@ Base: `design.md` §1 (diagnóstico) y las propuestas de Sofía del encargo del 
 
 ---
 
-## 5. Preguntas abiertas (resumen; el detalle y la recomendación están en `design.md` §10)
+## 5. Decisiones sobre las preguntas abiertas
 
-Q-01 cobertura del conductor · Q-02 bloquear lectura · Q-03 cerrar inserción directa en `mensajes` · Q-04 notificaciones con el texto del conductor · Q-05 solo lectura sin aviso · Q-06 mensajes anteriores a HU45 · Q-07 nombre del tipo y del archivo · Q-08 coordinación de versiones con HU44 · Q-09 interruptor de despliegue.
+Todas cerradas el 2026-11-05 (tabla en `design.md` §10): Q-01 (a) con T-28 diferido · Q-02 sí · Q-03 sí · Q-04 sí · Q-05 no en solo lectura · Q-06 conservar · Q-07 `chat` · Q-08 solo el aviso del chat · Q-09 sin interruptor.

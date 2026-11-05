@@ -4,6 +4,8 @@ Base: `requirements.md` y `design.md` (pendientes de aprobación). Una tarea = u
 
 **Leyenda:** 👤 acción de Sofía · 🚧 **punto de control** (me detengo y espero tu «adelante») · RF/RS/CB = `requirements.md` · D-/R-/Q- = `design.md` · ☐ pendiente · ✅ se marca al terminar cada tarea.
 
+**Decisiones de Sofía (2026-11-05):** Q-01 (a) con T-28 para después · Q-02 sí · Q-03 sí · Q-04 sí · Q-05 no en solo lectura · Q-06 conservar · Q-07 `chat` · Q-08 solo el aviso (`--excluir privacidad,aviso`) · Q-09 **sin interruptor**. Orden de ejecución pedido: T-00 → T-02 (🚧 espero el resultado) → T-03..T-08 con pruebas primero → 🚧 antes de T-09.
+
 **Reglas que siguen vigentes:**
 - Las migraciones y los `.sql` los escribo yo y **no los ejecuto**; los ejecuta Sofía. No toco Docker ni la base compartida.
 - Las suites (`vitest`, `tsc`, `lint`) corren **de una en una y solas**. Los `test:hu*` y `test:rls:hu45` los corre Sofía.
@@ -24,7 +26,7 @@ Base: `requirements.md` y `design.md` (pendientes de aprobación). Una tarea = u
 | ID | Tarea | Hecho cuando | Cubre |
 |---|---|---|---|
 | **T-00** ☐ | **Línea base** en `develop` + esta carpeta: backend `tsc`, `vitest`, `oxlint`; frontend `tsc`, `vitest`, `expo lint`, `expo export --platform android` (una a la vez; salida a la carpeta temporal). Se anota en «Mediciones» de este archivo. | Tabla de línea base llena | RNF |
-| **T-01** 👤☐ 🚧 | **Revisar y aprobar la spec** y responder **Q-01 a Q-09** (`design.md` §10). Sin esto no empiezo T-03 en adelante. | «Adelante» con las respuestas | Todas |
+| **T-01** ✅ | Spec revisada y aprobada por Sofía (2026-11-05); Q-01..Q-09 cerradas. | «Adelante» recibido | Todas |
 | **T-02** 👤☐ | **Consultas de solo lectura** en la base compartida (las escribo en `sql/A-verificar.sql` y `sql/B-verificar.sql`; las ejecuta Sofía y me pega el resultado **sin datos personales**, solo definiciones y conteos): (1) `pg_get_constraintdef` de `documentos_legales_tipo_check` y `aceptaciones_politica_tipo_check`; (2) `count(*)` por tipo en `aceptaciones_politica` y las filas de `documentos_legales` (tipo, versión, activo); (3) las políticas de `mensajes`; (4) cuántas filas hay en `mensajes` y en cuántos servicios (para Q-06). | Resultado pegado; confirma que no hay `chat` ni `resumen_verificacion` en los `CHECK` | RF-01, RF-13, R-04 |
 
 ---
@@ -34,12 +36,12 @@ Base: `requirements.md` y `design.md` (pendientes de aprobación). Una tarea = u
 | ID | Tarea | Archivos | Hecho cuando | Cubre |
 |---|---|---|---|---|
 | **T-03** ☐ | **Migración A** (`20261105000000_hu45_a_tipo_chat.sql`, encabezado **«NO EJECUTADA — la ejecuta Sofía»**) con `A-verificar.sql` y `A-reversa.sql` (la reversa borra antes las filas `chat`). | `supabase/migrations/`, `specs/HU45-aviso-chat/sql/` | Archivos escritos, sin ejecutar | RF-01, RF-12 |
-| **T-04** ☐ | **Afinar la comprobación previa** de la migración A con la definición real que devolvió T-02 (la expresión regular de `design.md` §4.1 es una red de seguridad, no la lógica). | Migración A | La comprobación acepta exactamente la lista actual y rechaza cualquier otra | R-04 |
-| **T-05** ☐ | **Migración B** (`20261105000100_hu45_b_cerrar_insercion_mensajes.sql`, **NO EJECUTADA**) con `B-verificar.sql` y `B-reversa.sql` (recrea la política tal como estaba en HU23). *Solo si Q-03 = sí.* | Ídem | Archivos escritos | RS-04, R-02 |
+| **T-04** ☐ | **Comparación exacta de tipos en la migración A** (en lugar de una regex): extrae los literales de `pg_get_constraintdef`, los ordena y compara contra el conjunto esperado; si difiere, falla con «esperado / encontrado» y no cambia nada. Se confirma contra la definición real que devuelva T-02 (formato de los literales). | Migración A | La comprobación pasa con la lista actual y falla —probado en una copia local de la lógica, sin tocar la base— si falta o sobra un tipo | R-04 |
+| **T-05** ☐ | **Migración B** (`20261105000100_hu45_b_cerrar_insercion_mensajes.sql`, **NO EJECUTADA**) con `B-verificar.sql` y `B-reversa.sql` (recrea la política tal como estaba en HU23). | Ídem | Archivos escritos | RS-04, R-02 |
 | **T-06** ☐ | **Backend legal:** `'chat'` en `TIPOS_DOCUMENTO` y en `ACEPTABLES_POR_ROL.cliente` (no en `DOCUMENTOS_REGISTRO`); `MSG_FALTA['chat']`; `CODIGO_AVISO_CHAT_PENDIENTE`. **Pruebas primero:** `chat` aceptable por cliente y rechazado (400) por conductor, lavadero y admin; `pendientes()` NO lo lista; `aceptoVigente(...,'chat')`; `POST /aceptaciones` con `version` vieja → 409. | `backend/src/legal/domain/{documento,codigos}.ts`, `application/aceptaciones.service.ts` y sus `.spec.ts` | `vitest` de `legal/` en verde | RF-01, RF-02, RS-02 |
 | **T-07** ☐ | **`legal:sync`:** `'aviso-chat': 'chat'` en `TIPO_POR_ARCHIVO`. Pruebas: `parsearDocumento('aviso-chat.md', …)` da tipo `chat`; `leerExcluidos` acepta `chat`; el plan de un `aviso-chat.md` nuevo es `insertar_y_activar`. | `backend/scripts/legal-sync.ts` y `.spec.ts` | Pruebas del script en verde | RF-01, RF-12 |
 | **T-08** ☐ | **Prueba de coherencia de tipos** (RF-12, D-11): `TIPOS_DOCUMENTO` ↔ `TIPO_POR_ARCHIVO` ↔ lista de la app (`documentos.ts` leído como texto) ↔ `MSG_FALTA`. Debe fallar, con el nombre del tipo, si falta uno. | `backend/src/legal/tipos-coherencia.spec.ts` | Verde y, probado a mano quitando un tipo, rojo | RF-12 |
-| **T-09** 👤☐ 🚧 **PC-1** | **Ejecutar la migración A** (primero `A-verificar.sql`, luego la migración, luego `A-verificar.sql` otra vez) y, si Q-03 = sí, **la B** (con `B-verificar.sql`). Me pegas el resultado. | — | `chat` aparece en ambos `CHECK`; 0 filas de `chat`; falta la política de inserción de `mensajes` | RF-01, RS-04 |
+| **T-09** 👤☐ 🚧 **PC-1** | **Ejecutar la migración A** (primero `A-verificar.sql`, luego la migración, luego `A-verificar.sql` otra vez) y **la B** (con `B-verificar.sql`). Me pegas el resultado. | — | `chat` aparece en ambos `CHECK`; 0 filas de `chat`; falta la política de inserción de `mensajes` | RF-01, RS-04 |
 
 **Fin de E1:** push y aviso «E1 lista».
 
@@ -49,10 +51,10 @@ Base: `requirements.md` y `design.md` (pendientes de aprobación). Una tarea = u
 
 | ID | Tarea | Archivos | Hecho cuando | Cubre |
 |---|---|---|---|---|
-| **T-10** ☐ | **Puerto y adaptador:** `ConsultaAvisoChat` (dominio del chat) y su adaptador sobre `AceptacionesService.aceptoVigente(userId,'chat')`; `ChatModule` importa `LegalModule`. Si Q-09 = sí, el adaptador devuelve «aceptó» mientras `AVISO_CHAT_OBLIGATORIO` esté apagado (interruptor en `.env.example`). | `backend/src/chat/domain/`, `infrastructure/`, `chat.module.ts` | Compila; `tsc` limpio | D-4, R-01 |
+| **T-10** ☐ | **Puerto y adaptador:** `ConsultaAvisoChat` (dominio del chat) y su adaptador sobre `AceptacionesService.aceptoVigente(userId,'chat')`; `ChatModule` importa `LegalModule`. Sin interruptor (Q-09). | `backend/src/chat/domain/`, `infrastructure/`, `chat.module.ts` | Compila; `tsc` limpio | D-4, R-01 |
 | **T-11** ☐ | **Envío:** control del aviso tras comprobar el modo, solo para el cliente y modo `activo`. **Pruebas primero** (casos de uso con repositorio y puerto simulados): cliente sin aceptación → 403 con `code`; con aceptación → guarda; conductor sin aceptación → guarda; no participante → 403 de participante; `deshabilitado` y `solo_lectura` → su 403 de siempre (no el del aviso); **no se llama a `guardarMensaje`** cuando se rechaza; mensaje vacío sigue dando 400 primero. | `backend/src/chat/application/enviar-mensaje.use-case.ts` y `chat-use-cases.spec.ts` | Verde | RF-06, CB-09 |
-| **T-12** ☐ | **Lectura y «leído»** (si Q-02 = sí): `ListarMensajesUseCase` y `MarcarLeidoUseCase` comprueban el aviso **antes** de `marcarLeidos` y de listar, solo para el cliente y modo `activo`. Pruebas: 403 con `code` y **sin llamar** a `marcarLeidos`/`listarMensajes`; `estado` sigue 200; conductor y admin sin cambios; `solo_lectura` sin control (Q-05). | `list…use-case.ts`, `marcar-leido.use-case.ts`, specs | Verde | RF-07 |
-| **T-13** ☐ | **Contrato HTTP:** prueba del controlador/filtro de que el cuerpo del 403 es exactamente `{ statusCode, message, code }` y que los demás errores del chat **no** llevan `code`. | `backend/src/chat/presentation/chat.controller*.spec.ts`, `common/http-exception.filter.spec.ts` | Verde | RS-07 |
+| **T-12** ☐ | **Lectura y «leído»** (Q-02 = sí): `ListarMensajesUseCase` y `MarcarLeidoUseCase` comprueban el aviso **antes** de `marcarLeidos` y de listar, solo para el cliente y modo `activo`. Pruebas: 403 con `code` y **sin llamar** a `marcarLeidos`/`listarMensajes`; `estado` sigue 200; conductor y admin sin cambios; `solo_lectura` sin control (Q-05). | `list…use-case.ts`, `marcar-leido.use-case.ts`, specs | Verde | RF-07 |
+| **T-13** ☐ | **Una sola prueba del 403:** el cuerpo es exactamente `{ statusCode: 403, message, code: 'AVISO_CHAT_PENDIENTE' }` (prueba del filtro con la excepción real del caso de uso). | `backend/src/common/http-exception.filter.spec.ts` | Verde | RS-07 |
 
 **Línea base a vigilar:** `vitest` del backend no baja de la cifra de T-00 (solo sube).
 
@@ -80,7 +82,7 @@ Se hace con el backend ya arriba. Pruebas de la lógica pura primero (`vitest`),
 | **T-20** ☐ | **Dominio:** `esAvisoChatPendiente(error)` (lee `code`), textos del modal, `puedeAceptar(fase)`, y `'chat'` en `TipoDocumento`. **Pruebas:** 403 con el código → verdadero; 403 sin código u otro estado → falso; 409 `VERSION_NO_VIGENTE` → versión nueva; el botón solo se activa con el texto cargado. | `features/chat/domain/aviso-chat.ts`, `core/legal/documentos.ts` y `.test.ts` | Verde | RF-04, RF-05 |
 | **T-21** ☐ | **Hook `useAvisoChat`:** cargar `obtenerDocumento('aviso-chat')` + `estadoAceptacion('chat')`, aceptar con la `version` mostrada, doble toque seguro, manejo de red/5xx/409, sin disco. Pruebas con el cliente simulado. | `features/chat/application/useAvisoChat.ts` y test | Verde | RF-05, CB-01..03 |
 | **T-22** ☐ | **Componente `AvisoChatModal`:** `Modal` a pantalla completa, sin cierre al tocar fuera, `onRequestClose` = salir, «Ahora no», título como encabezado, área táctil ≥ 44 dp, Markdown con el renderizador existente (sin modificar `app/legal/[doc].tsx`). Prueba de fuente (como `PoliticaServicio.fuente.test.ts`): no tiene botón de cerrar que habilite el chat. | `features/chat/presentation/AvisoChatModal.tsx` y test | Verde | RF-04, RF-08 |
-| **T-23** ☐ | **Integración:** `useChatServicio` expone `avisoPendiente` (historial 403 con código o envío 403 con código), quita el mensaje temporal en el segundo caso, no abre el canal hasta aceptar y recarga al aceptar; `chat.tsx` muestra el modal. **Pruebas:** al entrar con 403 no se llama a `abrirCanalChat`; el texto escrito no se pierde (RF-09); un 403 sin código sigue mostrando el error normal. | `useChatServicio.ts`, `chat.tsx` y tests | Verde | RF-07, RF-09 |
+| **T-23** ☐ | **Integración:** `useChatServicio` expone `avisoPendiente` (historial 403 con código o envío 403 con código), quita el mensaje temporal en el segundo caso, **no llama a `marcarLeido` (efecto de foco, líneas 39-43) ni abre el canal** mientras haya aviso pendiente y recarga al aceptar; `chat.tsx` muestra el modal. `ChatNotificacionesContext` no cambia (Q-04). **Pruebas:** al entrar con 403 no se llama a `abrirCanalChat` ni a `marcarLeido`; el texto escrito no se pierde (RF-09); un 403 sin código sigue mostrando el error normal. | `useChatServicio.ts`, `chat.tsx` y tests | Verde | RF-07, RF-09 |
 | **T-24** ☐ | **Mediciones de E4** frente a T-00: `tsc`, `vitest`, `expo lint`, `expo export --platform android`. | Tabla de «Mediciones» llena | RNF |
 
 **Fin de E4:** push y aviso «E4 lista». 🚧 **Punto de control 3.**
@@ -92,7 +94,7 @@ Se hace con el backend ya arriba. Pruebas de la lógica pura primero (`vitest`),
 | ID | Tarea | Hecho cuando |
 |---|---|---|
 | **T-25** ☐ | **`scripts/probar-flujo-hu45.mjs` + `npm run test:hu45`** (con **servicios reales** y cuentas desechables de Sofía): (1) cliente nuevo no tiene `chat` pendiente al iniciar sesión (`GET /aceptaciones/pendientes` sin `chat`); (2) cliente sin aceptación: `POST …/mensajes` 403 `AVISO_CHAT_PENDIENTE`, `GET …/chat` 403, `PATCH …/leido` 403, `GET …/estado` 200; (3) conductor puede enviar; (4) `POST /aceptaciones {tipo:'chat'}` 201 y repetido no duplica; (5) tras aceptar el cliente envía y lee; (6) `version` vieja → 409; (7) conductor/lavadero/admin → 400; (8) mensaje del cliente sin aceptación **no** quedó guardado. **La corre Sofía.** Rastro: borra al final lo que creó. |
-| **T-26** ☐ | **`scripts/probar-rls-hu45.mjs` + `npm run test:rls:hu45`** (si Q-03 = sí): con el token de un participante, `insert` directo en `mensajes` es rechazado; `select` de sus mensajes sigue funcionando; Realtime sigue entregando. **La corre Sofía.** |
+| **T-26** ☐ | **`scripts/probar-rls-hu45.mjs` + `npm run test:rls:hu45`** (Q-03 = sí): con el token de un participante, `insert` directo en `mensajes` es rechazado; `select` de sus mensajes sigue funcionando; Realtime sigue entregando. **La corre Sofía.** |
 | **T-27** 👤☐ | **Pruebas manuales en dispositivo** (tabla siguiente) y **medición de rendimiento** con un servicio real: tiempo de envío con y sin el control (R-06). |
 
 ### Pruebas manuales (las hace Sofía; yo no puedo)
@@ -103,20 +105,18 @@ Cuentas desechables: un cliente, un conductor, un servicio en estado con conduct
 |---|---|---|---|
 | **M-01** | Android | Cliente nuevo abre el chat de su servicio activo | Aparece el modal a pantalla completa con el título y el texto; la barra de escribir no se alcanza |
 | **M-02** | Android | Tocar fuera del modal | No se cierra |
-| **M-03** | Android | Presionar Atrás con el modal | Sale al detalle del servicio; **al volver a abrir el chat, el modal reaparece** y no se pudo escribir |
-| **M-04** | Android | «Aceptar y continuar» con red | Modal se cierra de inmediato, se ve el historial, se puede enviar |
-| **M-05** | Android | «Aceptar y continuar» con el modo avión | Error con reintento; modal abierto; el chat no se habilita |
-| **M-06** | Android | Doble toque rápido en «Aceptar y continuar» | Una sola fila nueva en `aceptaciones_politica` (lo cuento con la consulta de Sofía) |
-| **M-07** | Android | Cerrar la app con el modal abierto y abrir otra vez el chat | El modal reaparece |
-| **M-08** | Android | Cliente que ya aceptó abre otro servicio con chat activo | No hay modal |
-| **M-09** | Android | Cliente sin aceptar; el conductor ya le escribió | El cliente ve el modal; después de aceptar ve el mensaje; el conductor ve «leído» solo después |
-| **M-10** | Android | Publicar una versión 1.1 de prueba con el chat abierto y enviar | Aparece el modal, el texto escrito sigue en la caja, no queda mensaje «fallido» |
-| **M-11** | Android | Conductor abre el chat | **Nunca** ve el modal y puede enviar |
-| **M-12** | Android | Servicio finalizado, cliente que nunca aceptó | Sin modal; historial legible; no puede enviar (solo lectura) |
-| **M-13** | Android | Cliente sin conductor asignado | «Chat no disponible aún», sin modal |
-| **M-14** | iOS (cuando haya dispositivo; R-10) | M-01, M-02, M-04 y gesto de volver/«Ahora no» | Mismo resultado que Android; el gesto no habilita el chat |
-| **M-15** | Ambas | Segundo dispositivo: aceptar en A, abrir el chat en B | B no muestra modal |
-| **M-16** | Ambas | Lector de pantalla | El título se lee como encabezado y el botón como botón |
+| **M-03** | Android | Presionar Atrás con el modal | Sale al detalle del servicio y no se pudo escribir |
+| **M-04** | Android | «Aceptar y continuar» con red | El modal se cierra de inmediato, se ve el historial y se puede enviar |
+| **M-05** | Android | «Aceptar y continuar» con el modo avión | Error con reintento; el modal sigue; el chat no se habilita |
+| **M-06** | Android | Doble toque rápido en «Aceptar y continuar»; y, con un cliente que **no** aceptó, cerrar la app con el modal abierto y volver a abrir el chat | Una sola fila nueva en `aceptaciones_politica` (conteo de Sofía); el modal reaparece |
+| **M-07** | Android | Cliente que ya aceptó abre otro servicio con chat activo | No hay modal |
+| **M-08** | Android | Cliente sin aceptar; el conductor ya le escribió | El cliente ve el modal; tras aceptar ve el mensaje; el conductor ve «leído» solo después |
+| **M-09** | Android | Publicar una versión 1.1 de prueba con el chat abierto y enviar | Aparece el modal, el texto escrito sigue en la caja y no queda mensaje «fallido» |
+| **M-10** | Android | Conductor abre el chat | **Nunca** ve el modal y puede enviar |
+| **M-11** | Android | Servicio finalizado con cliente que nunca aceptó; y cliente sin conductor asignado | Finalizado: sin modal, historial legible, no puede enviar. Sin conductor: «Chat no disponible aún», sin modal |
+| **M-12** | Ambas | Segundo dispositivo: aceptar en A, abrir el chat en B | B no muestra modal |
+| **M-13** | iOS — **cuando haya dispositivo** (R-10) | M-01, M-02, M-04 y gesto de volver/«Ahora no» | Mismo resultado que Android; el gesto no habilita el chat |
+| **M-14** | Ambas — **cuando haya dispositivo** | Lector de pantalla | El título se lee como encabezado y el botón como botón |
 
 ---
 
@@ -124,8 +124,8 @@ Cuentas desechables: un cliente, un conductor, un servicio en estado con conduct
 
 | ID | Tarea | Hecho cuando |
 |---|---|---|
-| **T-28** 👤☐ | **Cláusula del conductor** (Q-01): si se aprueba, aplicar `legal-borrador.md` §3 en `terminos-conductores.md` en la **versión que decida Q-08** y publicarla con `legal:sync` y mensaje a Santiago. *No se hace hasta decidir con HU44.* | Decisión registrada; si aplica, versión vigente |
-| **T-29** ☐ | **Revisión final:** `README.md` de la HU (qué cambia, orden de salida, cómo apagar el interruptor, receta para el tipo nuevo), `revision-final.md` con la descripción del PR, medición final frente a T-00, lista de archivos compartidos tocados. Un commit local solo con la carpeta de la spec cuando se apruebe la Fase 3. | Documentos listos |
+| **T-28** 👤☐ **DIFERIDA (Q-01 = a)** | **Cláusula del conductor:** aplicar `legal-borrador.md` §3 en `terminos-conductores.md` en la versión que se decida con HU44, junto con los textos corregidos de HU44, `legal:sync` y mensaje a Santiago. **Debe estar publicada antes de que conductores reales usen el chat.** No se hace en el PR de HU45. | Cláusula vigente antes del uso real | RF-10 |
+| **T-29** ☐ | **Revisión final:** `README.md` de la HU (qué cambia, orden de salida, receta para el tipo nuevo), `revision-final.md` con la descripción del PR, medición final frente a T-00, lista de archivos compartidos tocados. Un commit local solo con la carpeta de la spec cuando se apruebe la Fase 3. | Documentos listos |
 | **T-30** 👤☐ | **Enviar los avisos** (tabla siguiente), abrir el PR a `develop` y, tras fusionar, actualizar la memoria de progreso. | PR abierto |
 
 ---

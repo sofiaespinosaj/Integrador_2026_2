@@ -1,7 +1,7 @@
 # HU45 — Aviso de privacidad y términos de uso del chat · Diseño (Fase 2)
 
 - **Cubre:** RF-01 a RF-13, RS-01 a RS-09 y CB-01 a CB-15 de [requirements.md](requirements.md).
-- **Estado:** borrador para revisión de Sofía (2026-11-05). Nada implementado.
+- **Estado:** **aprobado por Sofía el 2026-11-05** con las decisiones de §10 (Q-01 a Q-09 cerradas) y los ajustes 1–7 de su revisión incorporados. Nada implementado todavía.
 - **Rama:** `feature/HU45-aviso-chat`, desde `develop` en `a26b499` (HU44, HU22 y HUM4 ya fusionadas).
 - **Resumen:** un tipo de documento nuevo `chat` con el mecanismo de HU32 (tabla, versionado, `aceptaciones_politica`); el servidor exige la aceptación de la versión vigente al **enviar** y al **leer** el historial de un chat activo (403 `AVISO_CHAT_PENDIENTE`); la app lo pide al abrir el chat con un modal que no se puede cerrar sin aceptar; se cierra además la inserción directa en `mensajes`; el conductor se cubre con una cláusula en sus términos.
 
@@ -23,9 +23,10 @@ HU23 **no tiene carpeta en `specs/`** (se implementó sin spec); lo que sigue sa
 | Cuándo se habilita | `domain/reglas-chat.ts` `determinarModoChat` | `activo`: de `conductor_asignado` a `vehiculo_entregado`. `solo_lectura`: `servicio_finalizado`, `cancelado`. `deshabilitado`: `solicitado` y cualquier otro. |
 | Regla de teléfonos | `sanitizarPrivacidadContenido` (API) + trigger (BD) | Reemplaza celulares colombianos y secuencias de 7 a 10 dígitos por «[teléfono oculto por seguridad]». La app avisa mientras se escribe (`detectarTelefonoEnBorrador`). |
 | Orden del envío | `enviar-mensaje.use-case.ts` | Vacío/1000 → 404 servicio → 403 no participante → 403 `deshabilitado`/`solo_lectura` → sanitizar → guardar. |
-| Escritor | `SupabaseChatRepositorio` usa la **llave de servicio** | El cliente de la app **no inserta**: solo escucha por Realtime. Verificado: ningún archivo de `frontend/src` ni del `dashboard` hace `.from('mensajes')`. |
+| Escritor | `SupabaseChatRepositorio` usa la **llave de servicio** | El cliente de la app **no inserta**: solo escucha por Realtime. **Búsqueda en todo el repositorio (2026-11-05):** (1) `frontend/src`: ningún `.from('mensajes')`; el único envío es `POST /servicios/:id/chat/mensajes` (`chat.api.ts:21`); (2) `dashboard/src`: solo lee, vía `GET /admin/servicios/:id/chat` (`admin.api.ts:87`, `ChatDisputa.tsx`); (3) scripts `test:hu*` y `test:rls*`: el único que toca `mensajes` es `probar-flujo-hu33.mjs` (líneas 456, 457, 639, 640), que inserta con el cliente **`admin` (llave de servicio)**, no con token de usuario, así que la migración B no lo afecta; ningún `probar-rls-*.mjs` ni otro `probar-flujo-*.mjs` menciona `mensajes`; (4) `ocr_service`, `runt_service`, `infra`, `backend/test`: nada. **No existe ningún insert en `mensajes` con token de usuario.** |
 | App | `frontend/src/app/(app)/servicios/[id]/chat.tsx`, `features/chat/*` | Un hook `useChatServicio` (carga historial, abre el canal, envío optimista con estado `fallido`), `BarraEntradaMensaje` (restaura el texto si el envío falla), `BotonAccesoChat`, banner de solo lectura. |
 | Notificaciones in-app | `ChatNotificacionesContext`, `BannerNotificacionInApp` | Muestran el texto del mensaje entrante. |
+| Quién llama a los endpoints del chat en la app (búsqueda 2026-11-05) | Solo `useChatServicio.ts` llama a `GET /servicios/:id/chat` (línea 55) y a `PATCH …/leido` (líneas 41 —al ganar foco— y 47 —al llegar un mensaje del otro, línea 173—); `BotonAccesoChat.tsx:32`, `notificaciones.tsx:44` y `ChatNotificacionesContext.tsx:337` solo **navegan** a la pantalla. `GET …/chat/estado` lo usa `ChatNotificacionesContext.tsx:265` (para el nombre; **no se bloquea**). | **No hay polling del historial ni de «leído» fuera del chat.** Sí hay polling cada 8 s de `GET /notificaciones` (`ChatNotificacionesContext.tsx:138`) y un canal Realtime global sobre `mensajes` (≈ línea 220): ninguno cambia con HU45 (Q-04). |
 | Cuenta eliminada | `anonimizar_cuenta` (HU33) | Deja `contenido = 'Mensaje eliminado'` en los mensajes del usuario. |
 
 ### 1.b Mecanismo de aceptación de HU32 y cómo se pide hoy
@@ -135,20 +136,31 @@ begin;
 
 do $$
 declare
-  v_doc text; v_ace text;
+  -- Conjuntos exactos esperados HOY (ordenados). Si difieren, no se cambia nada.
+  v_esperado_doc text[] := array['antecedentes','aviso','biometria','privacidad','servicio','terminos','terminos_conductor'];
+  v_esperado_ace text[] := array['antecedentes','biometria','privacidad','servicio','terminos','terminos_conductor'];
+  v_def_doc text; v_def_ace text;
+  v_real_doc text[]; v_real_ace text[];
 begin
-  select pg_get_constraintdef(oid) into v_doc from pg_constraint
+  select pg_get_constraintdef(oid) into v_def_doc from pg_constraint
    where conname = 'documentos_legales_tipo_check' and conrelid = 'public.documentos_legales'::regclass;
-  select pg_get_constraintdef(oid) into v_ace from pg_constraint
+  select pg_get_constraintdef(oid) into v_def_ace from pg_constraint
    where conname = 'aceptaciones_politica_tipo_check' and conrelid = 'public.aceptaciones_politica'::regclass;
-  if v_doc is null or v_ace is null then raise exception 'No existe uno de los CHECK de tipo'; end if;
-  -- la lista actual debe contener solo los tipos conocidos (ni más ni menos)
-  if v_doc !~ 'terminos.*terminos_conductor.*privacidad.*aviso.*biometria.*antecedentes.*servicio'
-     or v_doc ~ 'chat' or v_doc ~ 'resumen_verificacion' then
-    raise exception 'documentos_legales_tipo_check cambió: %', v_doc;
+  if v_def_doc is null or v_def_ace is null then
+    raise exception 'HU45-A: falta uno de los CHECK de tipo (documentos_legales o aceptaciones_politica)';
   end if;
-  if v_ace ~ 'chat' or v_ace ~ 'resumen_verificacion' then
-    raise exception 'aceptaciones_politica_tipo_check cambió: %', v_ace;
+
+  -- Tipos = literales entre comillas de la definición, sin repetir y ordenados.
+  select coalesce(array_agg(t order by t), '{}') into v_real_doc from (
+    select distinct m[1] as t from regexp_matches(v_def_doc, '''([a-z_]+)''', 'g') as m) x;
+  select coalesce(array_agg(t order by t), '{}') into v_real_ace from (
+    select distinct m[1] as t from regexp_matches(v_def_ace, '''([a-z_]+)''', 'g') as m) x;
+
+  if v_real_doc is distinct from v_esperado_doc then
+    raise exception 'HU45-A: documentos_legales_tipo_check no tiene los tipos esperados. Esperado: %. Encontrado: %. No se cambió nada; parte de la lista vigente.', v_esperado_doc, v_real_doc;
+  end if;
+  if v_real_ace is distinct from v_esperado_ace then
+    raise exception 'HU45-A: aceptaciones_politica_tipo_check no tiene los tipos esperados. Esperado: %. Encontrado: %. No se cambió nada; parte de la lista vigente.', v_esperado_ace, v_real_ace;
   end if;
 end $$;
 
@@ -163,7 +175,7 @@ alter table public.aceptaciones_politica add constraint aceptaciones_politica_ti
 commit;
 ```
 
-La expresión regular de comprobación se afina en T-04 contra la definición real (lo verifica `A-verificar.sql` primero). Es solo una red de seguridad: lo importante es la regla escrita abajo.
+La comprobación compara el **conjunto exacto** de tipos (literales extraídos de `pg_get_constraintdef`, sin repetir y ordenados) contra el esperado; si difiere —falta uno, sobra uno, p. ej. `resumen_verificacion`, o ya existe `chat`— lanza una excepción con lo esperado y lo encontrado y **no cambia nada** (la migración corre en una transacción). La extracción por comillas la confirma T-02 contra la definición real antes de ejecutar (T-04).
 
 **Regla para la próxima HU que agregue un tipo (HU44, `resumen_verificacion`):** su migración parte de la lista **vigente en la base** (que ya incluye `chat`) y la reescribe completa. Quien ejecute segundo no puede copiar la lista de la spec de la otra HU. Por eso las dos migraciones fallan con un mensaje claro si la lista no es la esperada.
 
@@ -179,7 +191,7 @@ drop policy if exists "participantes_envian_mensajes_activos" on public.mensajes
 commit;
 ```
 
-Sin política de `insert` para `authenticated`, la inserción con el token del usuario queda denegada por RLS; la API (llave de servicio) no pasa por RLS y sigue escribiendo. Se conservan el trigger de teléfonos, la política de lectura, la de `leido_at` y la publicación en Realtime. **Verificado en el código:** ningún cliente (app ni panel) inserta en `mensajes` por su cuenta. **`B-verificar.sql`:** lista las políticas de `mensajes` (debe faltar la de inserción). **`B-reversa.sql`:** recrea la política tal como está en `20261015120000_hu23_chat_mensajes.sql` (se copia literal). La prueba RLS (`probar-rls-hu45.mjs`, la corre Sofía) intenta insertar con el token de un participante y espera rechazo. Ver Q-03.
+Sin política de `insert` para `authenticated`, la inserción con el token del usuario queda denegada por RLS; la API (llave de servicio) no pasa por RLS y sigue escribiendo. Se conservan el trigger de teléfonos, la política de lectura, la de `leido_at` y la publicación en Realtime. **Verificado (§1.a, búsqueda en todo el repositorio):** ningún cliente —app, panel, scripts `test:hu*`/`test:rls*`— inserta en `mensajes` con token de usuario; `probar-flujo-hu33.mjs` inserta con la llave de servicio y no se afecta. **`B-verificar.sql`:** lista las políticas de `mensajes` (debe faltar la de inserción). **`B-reversa.sql`:** recrea la política tal como está en `20261015120000_hu23_chat_mensajes.sql` (se copia literal). La prueba RLS (`probar-rls-hu45.mjs`, la corre Sofía) intenta insertar con el token de un participante y espera rechazo. Ver Q-03.
 
 ---
 
@@ -254,7 +266,7 @@ export abstract class ConsultaAvisoChat {
 | `features/chat/domain/aviso-chat.ts` (nuevo) | Textos de la app, `esAvisoChatPendiente(error)` (lee `code`, como `esVersionNoVigente`), `puedeAceptar(fase)`. Lógica pura, probada sin pantalla. |
 | `features/chat/application/useAvisoChat.ts` (nuevo) | Hook: fases, cargar el documento y la versión, aceptar con `version`, manejar 409. |
 | `features/chat/presentation/AvisoChatModal.tsx` (nuevo) | Modal a pantalla completa con título, vigencia, texto en Markdown (mismo renderizador de `app/legal/[doc].tsx`: se extrae solo lo necesario o se importa, **sin cambiar** la pantalla de documentos), «Aceptar y continuar», «Ahora no». |
-| `features/chat/application/useChatServicio.ts` | `cargar()` reconoce `AVISO_CHAT_PENDIENTE` y expone `avisoPendiente`; `enviarMensaje` con ese código quita el mensaje temporal (no queda «fallido») y levanta `avisoPendiente`; el canal no se abre hasta que no haya aviso pendiente. |
+| `features/chat/application/useChatServicio.ts` | `cargar()` reconoce `AVISO_CHAT_PENDIENTE` y expone `avisoPendiente`; `enviarMensaje` con ese código quita el mensaje temporal (no queda «fallido») y levanta `avisoPendiente`; el canal no se abre hasta que no haya aviso pendiente, y el efecto que llama `marcarLeido` al ganar foco (`useChatServicio.ts:39-43`) no se ejecuta mientras haya aviso pendiente. |
 | `app/(app)/servicios/[id]/chat.tsx` | Renderiza `AvisoChatModal` cuando `avisoPendiente`; `onSalir` = `volver()` existente. Nada más cambia. |
 | `core/legal/documentos.ts` | `'chat'` en `TipoDocumento` (el cuerpo de las funciones no cambia). |
 | `core/legal/aceptaciones.ts` | Sin cambios (`estadoAceptacion('chat')` y `aceptar('chat', version)` ya sirven). |
@@ -296,12 +308,12 @@ Avisos concretos en `tasks.md` (A-1 a A-6). Los envía Sofía.
 
 | ID | Gravedad | Riesgo | Mitigación |
 |---|---|---|---|
-| **R-01** | **Alta** | **Orden de salida.** Si el backend con el control se despliega **antes** de `legal:sync`, **ningún cliente puede enviar** (no hay versión vigente: `aceptoVigente` es falso, `POST /aceptaciones` da 404). | Orden fijo: migración A → `legal:sync --excluir privacidad,aviso` (publica `chat`) → build y reinicio del backend → app. Está en `tasks.md` como punto de control. Puede dejarse el control detrás de un interruptor (Q-09, opcional): `AVISO_CHAT_OBLIGATORIO` (apagado hasta publicar). |
+| **R-01** | **Alta** | **Orden de salida.** Si el backend con el control se despliega **antes** de `legal:sync`, **ningún cliente puede enviar** (no hay versión vigente: `aceptoVigente` es falso, `POST /aceptaciones` da 404). | Orden fijo: migración A → `legal:sync --excluir privacidad,aviso` (publica `chat`) → build y reinicio del backend → app. Está en `tasks.md` como punto de control. **No hay interruptor** (decisión de Sofía, Q-09): el orden lo controla quien despliega. |
 | **R-02** | **Alta** | **Inserción directa en `mensajes`** con el token del cliente (RLS actual) se salta el aviso, el límite de 30/min y la validación de la API. | Migración B (D-10, Q-03). Sin ella, el control del servidor es evitable. |
 | **R-03** | **Alta** | **Un mismo `legal:sync` publica todo `legal/`.** Con `aviso-chat.md` en `legal/` y la política 2.1 / aviso 1.3 (con texto inexacto para el conductor) ahí también, un `legal:sync` sin `--excluir` los publica y obliga a todos a re-aceptar un texto incorrecto. | `--excluir privacidad,aviso` documentado; `--simular` obligatorio antes; la salida debe mostrar solo `chat`. |
 | **R-04** | Media | Dos migraciones reescriben el mismo `CHECK` (HU45 ahora; HU44 después). Quien vaya segundo puede borrar el tipo del primero. | Verificación previa que falla con mensaje claro (§4.1) y la regla escrita; HU44 debe partir de la lista vigente. |
 | **R-05** | Media | Cobertura del conductor: sin cláusula, el conductor es monitoreado sin aviso. Y subir `terminos_conductor` re-pide aceptación a **todos** los conductores. | RF-10 y Q-01/Q-08: una sola publicación junto con HU44 si es posible. |
-| **R-06** | Baja | Rendimiento: cada envío/lectura del cliente hace 2 consultas (`documentos_legales` vigente + `aceptaciones_politica`). | Sin caché (D-12). T-27 mide con servicio real; si molesta, caché de 60 s **por versión** (no por booleano). |
+| **R-06** | Baja | Rendimiento: cada envío/lectura del cliente hace 2 consultas (`documentos_legales` vigente + `aceptaciones_politica`). **No hay polling del historial** (búsqueda del 2026-11-05): `GET /servicios/:id/chat` y `PATCH …/leido` solo salen de `useChatServicio` (al abrir, al ganar foco y al llegar un mensaje del otro). Sí se consulta `GET /notificaciones` cada 8 s, pero **no lleva control de aviso** (Q-04), así que no suma consultas. | Sin caché (D-12). T-27 mide con servicio real; si molesta, caché de 60 s **por versión** (no por booleano). |
 | **R-07** | Baja | HU33: las aceptaciones de una cuenta eliminada (migración 3, pendiente) deben decidirse; HU45 solo agrega un tipo más a esa tabla. | Anotado; sin cambio en HU45. |
 | **R-08** | Baja | Realtime: un cliente podría suscribirse directo al canal y ver mensajes sin aceptar. Hay RLS de lectura por participante. | El aviso protege el **consentimiento al monitoreo**, no la confidencialidad frente al propio participante; se acepta. La app no abre el canal sin aceptar. |
 | **R-09** | Baja | El modal usa el texto en Markdown del servidor: un documento largo se lee mal en pantallas pequeñas. | Texto corto (≈ 1 página) en el borrador; el modal desplaza. |
@@ -309,16 +321,16 @@ Avisos concretos en `tasks.md` (A-1 a A-6). Los envía Sofía.
 
 ---
 
-## 10. Preguntas abiertas para Sofía
+## 10. Decisiones de Sofía (2026-11-05) — todas las preguntas cerradas
 
-| ID | Pregunta | Recomendación |
+| ID | Decisión | Efecto en la spec |
 |---|---|---|
-| **Q-01** | **¿Cómo se cubre al conductor?** Opciones: (a) cláusula en `terminos_conductor` con re-aceptación general; (b) cláusula + aviso corto, no bloqueante, en la primera apertura del chat del conductor; (c) dejarlo para otra HU. | (a), publicada junto con los cambios de HU44 (una sola re-aceptación). (b) es un cambio de interfaz que no pidió. |
-| **Q-02** | ¿Bloquear también la lectura (historial y «leído») o solo el envío? | Bloquear lectura y «leído» (D-6): evita falsos «leído» y deja al servidor como única barrera. Si prefieres lo mínimo, se quitan RF-07 y dos casos de uso. |
-| **Q-03** | ¿Cerrar la inserción directa en `mensajes` (migración B)? | Sí. Es una migración extra y compartida con HU23, pero sin ella el control es evitable (R-02). |
-| **Q-04** | ¿Las notificaciones in-app y `/notificaciones` pueden seguir mostrando al cliente el texto del conductor antes de que acepte? | Sí (es contenido del conductor). Si no, se filtran en `ListarNotificacionesNoLeidas` para el cliente sin aceptación. |
-| **Q-05** | En solo lectura (servicio finalizado/cancelado), ¿el cliente que nunca aceptó debe ver el aviso para leer el historial? | No: el aviso se exige en chat activo (cuando puede escribir). |
-| **Q-06** | Los mensajes anteriores a HU45 se escribieron sin aviso. ¿Se conservan y se tratan igual? | Sí, sin tocarlos (RF-13). Si el equipo legal considera que no están cubiertos, es una decisión de retención, no de esta HU. Si no hay datos reales en producción, no aplica. |
-| **Q-07** | Nombre del tipo y del archivo: `chat` / `aviso-chat.md` (propuesto) frente a `aviso_chat`. | `chat`. |
-| **Q-08** | ¿Publicamos el aviso del chat solo, o junto con los textos pendientes de HU44 (política 3.0, aviso, términos de conductores, `resumen_verificacion`) para una sola re-aceptación? | Solo el aviso del chat ahora (`--excluir privacidad,aviso`) y lo demás cuando HU44 corrija sus textos. |
-| **Q-09** | ¿Quieres un interruptor `AVISO_CHAT_OBLIGATORIO` (apagado hasta publicar el texto), como el de HU44? | Sí si el despliegue puede adelantarse a `legal:sync`; no si Sofía controla el orden (R-01). |
+| **Q-01** | **(a)** Cláusula en `terminos_conductor`; **T-28 queda para después**, junto con los textos corregidos de HU44 y **antes de que conductores reales usen el chat**. | RF-10 y T-28 diferidos; sin código. |
+| **Q-02** | **Sí:** se bloquean historial y «leído» además del envío. | RF-07 y T-12 vigentes. |
+| **Q-03** | **Sí:** migración B. | T-05, T-26 y A-6 vigentes. |
+| **Q-04** | **Sí:** las notificaciones pueden mostrar el texto del conductor. | Sin filtro en `/notificaciones`. |
+| **Q-05** | **No** exigir el aviso en solo lectura. | RF-03.3 y CB-08. |
+| **Q-06** | Conservar los mensajes anteriores **sin tocarlos**. | RF-13. |
+| **Q-07** | `chat` / `aviso-chat.md`. | D-1. |
+| **Q-08** | Publicar **solo** el aviso del chat con `--excluir privacidad,aviso`. | T-17 y T-18. |
+| **Q-09** | **No hay interruptor** `AVISO_CHAT_OBLIGATORIO`. | Quitado de R-01, T-10 y T-29; el orden de salida (R-01) es la única protección. |

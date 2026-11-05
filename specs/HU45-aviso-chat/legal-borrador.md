@@ -1,6 +1,6 @@
 # HU45 — Borrador legal del aviso del chat (T-14) · «texto nuevo»
 
-**Estado (2026-11-05): borrador para aprobación de Sofía. No se ha tocado `legal/` ni corrido `legal:sync`.**
+**Estado (2026-11-05): spec aprobada; este borrador sigue pendiente de aprobación de Sofía (T-14). No se ha tocado `legal/` ni corrido `legal:sync`.** Ajustes de la revisión incorporados (alcance del bloqueo, sin promesa de borrado, `[VERIFICAR]` de Supabase). La cláusula del conductor (§3) se publica después (T-28, Q-01).
 
 | Pieza | Qué es | Cuándo se aplica |
 |---|---|---|
@@ -67,7 +67,7 @@ La administración **no usa** tus conversaciones para publicidad ni las vende o 
 
 ## 5. Cuánto tiempo se guardan
 
-Guardamos el chat mientras tengas el servicio y durante **[PLAZO]** después de terminarlo, para resolver reclamaciones por daños. **[REVISIÓN LEGAL]** Debe ser el mismo plazo de la Política de tratamiento de datos (sección «Cuánto tiempo guardamos tus datos»). Pasado el plazo, los mensajes se borran o se anonimizan.
+Guardamos el chat mientras tengas el servicio y durante **[PLAZO]** después de terminarlo, para resolver reclamaciones por daños. **[REVISIÓN LEGAL]** Debe ser el mismo plazo de la Política de tratamiento de datos (sección «Cuánto tiempo guardamos tus datos»). **[REVISIÓN LEGAL]** Borrar o anonimizar los mensajes al vencer el plazo requiere un proceso que hoy no existe; por eso este texto no promete el borrado.
 
 Si eliminas tu cuenta, tus mensajes dejan de mostrar tu contenido («Mensaje eliminado»), salvo lo que la ley nos obligue a conservar.
 
@@ -75,11 +75,11 @@ Si eliminas tu cuenta, tus mensajes dejan de mostrar tu contenido («Mensaje eli
 
 Como titular de tus datos puedes **conocer, actualizar, rectificar y suprimir** tus datos, pedir **prueba de esta autorización**, **revocarla** y quejarte ante la **Superintendencia de Industria y Comercio** (Ley 1581 de 2012, art. 8). Ejércelos desde la sección **PQRS de la app** (tipo «Datos personales») o escribiendo a [CORREO DE PROTECCIÓN DE DATOS]. Respondemos en los plazos de la ley: consultas en 10 días hábiles (prorrogables 5) y reclamos en 15 (prorrogables 8). **[VERIFICAR]**
 
-Responder o no es tu decisión, pero **sin aceptar este aviso no puedes escribir ni ver el chat** de tu servicio. Todo lo demás (solicitar, seguir tu servicio, pagar, calificar) sigue funcionando. Si quieres que dejemos de tratar los datos de tu chat, pídelo en la sección **PQRS**; sin esta autorización no podemos ofrecerte el chat.
+**Sin aceptar este aviso no puedes abrir ni escribir en el chat de un servicio en curso.** Todo lo demás (solicitar, seguir tu servicio, pagar, calificar) sigue funcionando. Si quieres que dejemos de tratar los datos de tu chat, pídelo en la sección **PQRS**; sin esta autorización no podemos ofrecerte el chat.
 
 ## 7. Quién es el responsable
 
-[RAZÓN SOCIAL], NIT [NIT], operadora de [NOMBRE COMERCIAL], con domicilio en [DOMICILIO]. Contacto de datos: [CORREO DE PROTECCIÓN DE DATOS]. Los datos del chat los guarda nuestro proveedor de infraestructura Supabase (EE. UU.), como encargado que los trata por nuestra cuenta; el detalle de encargados y transmisiones internacionales está en la **Política de tratamiento de datos personales**.
+[RAZÓN SOCIAL], NIT [NIT], operadora de [NOMBRE COMERCIAL], con domicilio en [DOMICILIO]. Contacto de datos: [CORREO DE PROTECCIÓN DE DATOS]. Los datos del chat los guarda nuestro proveedor de infraestructura Supabase (EE. UU.) **[VERIFICAR]**, como encargado que los trata por nuestra cuenta; el detalle de encargados y transmisiones internacionales está en la **Política de tratamiento de datos personales**. **[VERIFICAR]** El país y el encargado deben coincidir con lo que dice esa política (§9).
 
 ## 8. Más información
 
@@ -103,7 +103,7 @@ Al tocar **«Aceptar y continuar»** declaras que leíste este aviso y que autor
 - «Los mensajes no se pueden editar ni borrar»: la API no ofrece esas acciones al usuario.
 - «No usa tus conversaciones para publicidad ni las vende»: no existe ningún uso comercial. Es una promesa de negocio que Santiago debe confirmar.
 - **«Quiénes son las personas autorizadas» y «registro de quién consulta»:** hoy no existe un registro de accesos del administrador al chat. **Es un riesgo de cumplimiento**, no del software de HU45; queda para otra HU si la empresa lo exige.
-- «Sin aceptar este aviso no puedes escribir ni ver el chat»: coincide con la decisión D-6 (envío, historial y «leído» bloqueados). Si Sofía decide bloquear solo el envío (Q-02), se cambia a «no puedes escribir en el chat».
+- «Sin aceptar este aviso no puedes abrir ni escribir en el chat de un servicio en curso»: coincide con D-6 (envío, historial y «leído» bloqueados, solo con el chat activo; en solo lectura no se exige, Q-05).
 - Revocación: **no existe una pantalla para revocar la aceptación del chat** (solo la de biometría, por HU33). Por eso el texto remite a PQRS en lugar de prometer un botón. Si la empresa exige revocación en la app, es otra HU.
 - **Plazo de conservación (`[PLAZO]`)** y **«se borran o se anonimizan»:** hoy no hay proceso que borre mensajes vencidos (la retención de `retencion/` cubre fotos biométricas). El texto no puede afirmar un borrado que no existe; por eso queda como `[PLAZO]` con revisión legal (RS-09).
 
