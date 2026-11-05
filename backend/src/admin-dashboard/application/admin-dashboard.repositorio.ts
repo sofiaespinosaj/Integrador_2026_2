@@ -37,6 +37,7 @@ export interface ServicioListado {
 export interface ServicioDetalleAdmin extends ServicioListado {
   lavadero: { id: string; nombre: string; direccion: string | null } | null;
   indicacionesAcceso: string | null;
+  notas: string | null;
   montoCobroDesplazamiento: number;
 }
 

@@ -11,7 +11,7 @@ import { EstadoBadge } from '../components/ui/Badge';
 import { LineaTiempo } from '../components/servicio/LineaTiempo';
 import { ChatDisputa } from '../components/servicio/ChatDisputa';
 import { TelemetriaIA } from '../components/servicio/TelemetriaIA';
-import { Clock, Activity, MessageSquare, ChevronLeft, AlertTriangle } from 'lucide-react';
+import { Clock, Activity, MessageSquare, ChevronLeft, AlertTriangle, FileText } from 'lucide-react';
 
 export const ServicioDetallePage: FC = () => {
   const { id } = useParams<{ id: string }>();
@@ -169,6 +169,26 @@ export const ServicioDetallePage: FC = () => {
             )}
           </div>
         )}
+
+        <div style={{ marginTop: '14px', paddingTop: '14px', borderTop: '1px solid var(--border-color)', fontSize: '13px' }}>
+          <div style={{ display: 'flex', alignItems: 'flex-start', gap: '8px' }}>
+            <FileText size={16} style={{ color: servicio.notas ? '#8b5cf6' : 'var(--text-sub)', marginTop: '2px', flexShrink: 0 }} />
+            <div style={{ flex: 1 }}>
+              <span style={{ color: 'var(--text-sub)', display: 'block', marginBottom: '4px', fontWeight: 600 }}>
+                Notas o recomendaciones especiales del cliente:
+              </span>
+              {servicio.notas ? (
+                <div style={{ margin: 0, color: 'var(--text-main)', whiteSpace: 'pre-wrap', lineHeight: 1.5, background: 'rgba(139, 92, 246, 0.08)', padding: '10px 14px', borderRadius: '8px', border: '1px solid rgba(139, 92, 246, 0.2)' }}>
+                  {servicio.notas}
+                </div>
+              ) : (
+                <span style={{ color: 'var(--text-sub)', fontStyle: 'italic' }}>
+                  Sin instrucciones o recomendaciones especiales del cliente.
+                </span>
+              )}
+            </div>
+          </div>
+        </div>
       </div>
 
       {/* Navegación por Pestañas */}

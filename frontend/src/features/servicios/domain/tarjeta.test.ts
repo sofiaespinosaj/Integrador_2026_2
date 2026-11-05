@@ -82,6 +82,16 @@ describe('filasDetalle', () => {
     expect(etiquetas).not.toContain('Indicaciones de acceso');
   });
 
+  it('con notas agrega la fila de recomendaciones especiales (HUM4)', () => {
+    const filas = filasDetalle({ ...REAL, notas: 'Cuidado con retrovisor' });
+    expect(filas).toContainEqual({ etiqueta: 'Recomendaciones especiales', valor: 'Cuidado con retrovisor' });
+  });
+
+  it('sin notas no agrega la fila de recomendaciones especiales (HUM4)', () => {
+    const etiquetas = filasDetalle({ ...REAL, notas: null }).map((f) => f.etiqueta);
+    expect(etiquetas).not.toContain('Recomendaciones especiales');
+  });
+
   it('un precio inválido nunca se pinta como NaN', () => {
     const fila = filasDetalle({ ...REAL, precio: Number.NaN }).find((f) => f.etiqueta === 'Precio');
     expect(fila?.valor).toBe('Precio no disponible');

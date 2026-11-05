@@ -24,6 +24,7 @@ describe('ObtenerReglasUseCase', () => {
       maxActivas: 3,
       direccion: { min: 5, max: 200 },
       indicacionesMax: 500,
+      notasMax: 300,
     });
     r.diasHabiles.push(0);
     expect(REGLAS_SOLICITUD.diasHabiles).toEqual([1, 2, 3, 4, 5, 6]);

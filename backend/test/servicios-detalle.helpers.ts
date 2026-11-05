@@ -93,6 +93,7 @@ export function repositorioDetalleEnMemoria() {
       indicacionesAcceso: null,
       creadoAt: '2026-10-05T01:24:32.250Z',
       ...parcial,
+      notas: parcial.notas ?? null,
     };
     estado.servicios.set(id, s);
     return s;

@@ -386,7 +386,7 @@ export class SupabaseAdminDashboardRepositorio extends AdminDashboardRepositorio
   async obtenerServicio(id: string): Promise<ServicioDetalleAdmin | null> {
     const { data, error } = await this.db
       .from('servicios')
-      .select(`${SupabaseAdminDashboardRepositorio.COLUMNAS_LISTA}, lavadero_id, indicaciones_acceso`)
+      .select(`${SupabaseAdminDashboardRepositorio.COLUMNAS_LISTA}, lavadero_id, indicaciones_acceso, notas`)
       .eq('id', id)
       .maybeSingle();
     if (error) this.fallo('servicio', error);
@@ -409,6 +409,7 @@ export class SupabaseAdminDashboardRepositorio extends AdminDashboardRepositorio
       ...this.aListado(f, clientes, conductores),
       lavadero,
       indicacionesAcceso: texto(f.indicaciones_acceso),
+      notas: texto(f.notas),
       montoCobroDesplazamiento: monto,
     };
   }

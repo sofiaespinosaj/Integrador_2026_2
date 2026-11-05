@@ -5,6 +5,7 @@ import type { DatosSolicitud } from './solicitud';
 const DATOS: DatosSolicitud = {
   direccion: 'Cra 23 # 45-12, torre 2',
   indicaciones: 'Llaves en portería',
+  notas: '',
   coordenadas: { latitud: 5.0703, longitud: -75.5138 },
   fechaHoraRecogida: '2026-10-07T12:00:00.000Z',
 };
@@ -25,6 +26,7 @@ describe('huellaSolicitud', () => {
   it.each([
     ['la dirección', { ...DATOS, direccion: 'Cra 23 # 45-13, torre 2' }, SELECCION],
     ['las indicaciones', { ...DATOS, indicaciones: 'Llaves con el vigilante' }, SELECCION],
+    ['las notas', { ...DATOS, notas: 'No usar cera' }, SELECCION],
     ['la latitud', { ...DATOS, coordenadas: { latitud: 5.0704, longitud: -75.5138 } }, SELECCION],
     ['la longitud', { ...DATOS, coordenadas: { latitud: 5.0703, longitud: -75.5139 } }, SELECCION],
     ['la fecha y hora', { ...DATOS, fechaHoraRecogida: '2026-10-07T12:30:00.000Z' }, SELECCION],

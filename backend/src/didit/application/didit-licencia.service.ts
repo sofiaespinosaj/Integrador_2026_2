@@ -953,6 +953,7 @@ export class DiditLicenciaService {
       longitud_entrega: number;
       fecha_hora_recogida: string;
       indicaciones_acceso?: string | null;
+      notas?: string | null;
       created_at: string;
       precio?: number;
       lavadero_id?: string | null;
@@ -979,7 +980,7 @@ export class DiditLicenciaService {
     const { data: servicio, error: errorServicio } = await this.admin
       .from('servicios')
       .select(
-        'id, cliente_id, vehiculo_id, tipo_lavado_id, lavadero_id, estado, direccion_recogida, latitud_recogida, longitud_recogida, fecha_hora_recogida, indicaciones_acceso, created_at, precio, vehiculos(placa, marca, linea), tipos_lavado(nombre), clientes(nombre, apellido), lavaderos(nombre, direccion), liquidaciones_servicio(monto_total, porcentaje_conductor, monto_neto_conductor, estado_pago_conductor)',
+        'id, cliente_id, vehiculo_id, tipo_lavado_id, lavadero_id, estado, direccion_recogida, latitud_recogida, longitud_recogida, fecha_hora_recogida, indicaciones_acceso, notas, created_at, precio, vehiculos(placa, marca, linea), tipos_lavado(nombre), clientes(nombre, apellido), lavaderos(nombre, direccion), liquidaciones_servicio(monto_total, porcentaje_conductor, monto_neto_conductor, estado_pago_conductor)',
       )
       .eq('conductor_id', conductor.id)
       .in('estado', [
@@ -1028,7 +1029,7 @@ export class DiditLicenciaService {
     const { data, error: errorServicios } = await this.admin
       .from('servicios')
       .select(
-        'id, cliente_id, vehiculo_id, tipo_lavado_id, lavadero_id, estado, direccion_recogida, latitud_recogida, longitud_recogida, fecha_hora_recogida, indicaciones_acceso, created_at, precio, vehiculos(placa, marca, linea), tipos_lavado(nombre), clientes(nombre, apellido), lavaderos(nombre, direccion), liquidaciones_servicio(monto_total, porcentaje_conductor, monto_neto_conductor, estado_pago_conductor)',
+        'id, cliente_id, vehiculo_id, tipo_lavado_id, lavadero_id, estado, direccion_recogida, latitud_recogida, longitud_recogida, fecha_hora_recogida, indicaciones_acceso, notas, created_at, precio, vehiculos(placa, marca, linea), tipos_lavado(nombre), clientes(nombre, apellido), lavaderos(nombre, direccion), liquidaciones_servicio(monto_total, porcentaje_conductor, monto_neto_conductor, estado_pago_conductor)',
       )
       .eq('conductor_id', conductor.id)
       .in('estado', ['vehiculo_entregado', 'servicio_finalizado', 'cancelado'])

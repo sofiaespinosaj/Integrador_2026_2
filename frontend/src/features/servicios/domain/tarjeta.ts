@@ -58,5 +58,8 @@ export function filasDetalle(servicio: ServicioDetalle): FilaDetalle[] {
   if (servicio.indicacionesAcceso) {
     filas.push({ etiqueta: 'Indicaciones de acceso', valor: servicio.indicacionesAcceso });
   }
+  if (servicio.notas) {
+    filas.push({ etiqueta: 'Recomendaciones especiales', valor: servicio.notas });
+  }
   return filas;
 }

@@ -49,6 +49,7 @@ export class ActualizarServicioUseCase {
         ...cambios,
         // Indicaciones vacías = borrarlas.
         ...(cambios.indicacionesAcceso !== undefined && { indicacionesAcceso: cambios.indicacionesAcceso || null }),
+        ...(cambios.notas !== undefined && { notas: cambios.notas || null }),
       },
     });
     if (!actualizado) throw new ConflictException(MSG_NO_EDITABLE);

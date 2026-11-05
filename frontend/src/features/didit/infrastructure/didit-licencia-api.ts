@@ -107,6 +107,7 @@ export interface ServicioActivoConductorDetalle {
   longitud_entrega: number;
   fecha_hora_recogida: string;
   indicaciones_acceso?: string | null;
+  notas?: string | null;
   created_at: string;
   precio?: number;
   lavadero_id?: string | null;

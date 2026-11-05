@@ -58,6 +58,22 @@ describe('CrearServicioConPagoUseCase', () => {
     expect(res).toEqual({ servicio: SERVICIO_CREADO, creado: true, pago: DETALLE });
   });
 
+  it('propaga intactas las notas especiales a crearServicioUseCase (HUM4)', async () => {
+    const { useCase, crearServicio } = crear();
+    const solicitudConNotas: SolicitudNuevoServicioConPago = {
+      ...SOLICITUD,
+      notas: 'No aplicar silicona en llantas y cuidado con baúl',
+    };
+    await useCase.execute('user-1', solicitudConNotas);
+
+    expect(crearServicio.execute).toHaveBeenCalledWith(
+      'user-1',
+      expect.objectContaining({
+        notas: 'No aplicar silicona en llantas y cuidado con baúl',
+      }),
+    );
+  });
+
   it('si faltan datos del pagador responde 400 SIN crear el servicio', async () => {
     const { useCase, crearServicio, iniciarPago } = crear();
     vi.mocked(iniciarPago.prepararPagador).mockRejectedValue(new BadRequestException('Para pagar con PSE completa: x'));

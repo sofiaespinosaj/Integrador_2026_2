@@ -32,6 +32,7 @@ export const crearServicio = async (req: CrearServicioReq): Promise<ServicioCrea
     longitud: req.longitud,
     fechaHoraRecogida: req.fechaHoraRecogida,
     ...(req.indicacionesAcceso !== undefined ? { indicacionesAcceso: req.indicacionesAcceso } : {}),
+    ...(req.notas !== undefined ? { notas: req.notas } : {}),
     ...(req.lavaderoId !== undefined ? { lavaderoId: req.lavaderoId } : {}),
   };
   const response = await api.post<ServicioCreado>('/servicios', cuerpo);
