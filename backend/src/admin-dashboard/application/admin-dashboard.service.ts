@@ -168,8 +168,8 @@ export class AdminDashboardService {
     };
   }
 
-  listarConductores(q: { estado?: string; page?: number; limit?: number }) {
-    return this.repo.listarConductores(q.estado, normalizarPaginacion(q.page, q.limit));
+  listarConductores(q: { estado?: string; page?: number; limit?: number; buscar?: string }) {
+    return this.repo.listarConductores(q.estado, normalizarPaginacion(q.page, q.limit), q.buscar);
   }
 
   listarConductoresDisponiblesEnVivo() {
@@ -188,8 +188,8 @@ export class AdminDashboardService {
     return c;
   }
 
-  listarClientes(q: { page?: number; limit?: number }) {
-    return this.repo.listarClientes(normalizarPaginacion(q.page, q.limit));
+  listarClientes(q: { page?: number; limit?: number; buscar?: string; estado?: string }) {
+    return this.repo.listarClientes(normalizarPaginacion(q.page, q.limit), q.buscar, q.estado);
   }
 
   async actualizarEstadoCliente(id: string, verificado: boolean) {
@@ -198,8 +198,8 @@ export class AdminDashboardService {
     return cl;
   }
 
-  listarVehiculos(q: { page?: number; limit?: number }) {
-    return this.repo.listarVehiculos(normalizarPaginacion(q.page, q.limit));
+  listarVehiculos(q: { page?: number; limit?: number; buscar?: string }) {
+    return this.repo.listarVehiculos(normalizarPaginacion(q.page, q.limit), q.buscar);
   }
 
   listarLavaderos(q: { page?: number; limit?: number }) {

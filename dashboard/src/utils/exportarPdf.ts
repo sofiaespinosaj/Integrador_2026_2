@@ -155,7 +155,7 @@ function rgbStr([r, g, b]: RGB): string {
 /**
  * Construye el archivo binario PDF 1.4 nativo (sin librerías externas) a partir de una lista de streams de página.
  */
-export function construirDocumentoPdfNativo(
+function construirDocumentoPdfNativo(
   pageStreams: string[],
   pageWidth: number,
   pageHeight: number,
@@ -243,7 +243,6 @@ export function exportarTablaAPdf<T>({
 
   const marginX = 36; // ~12.7 mm
   const tableWidth = pageWidth - marginX * 2;
-  const headerTopEnd = 114; // Inicio de la tabla desde el borde superior (en pt)
   const footerReserve = 44; // Espacio reservado en el borde inferior para el pie de página
 
   const ahora = new Date();
@@ -257,38 +256,90 @@ export function exportarTablaAPdf<T>({
     hour12: true,
   });
 
-  // Cálculo proporcional de anchos de columna según longitud de cabeceras y contenido
-  const colWeights = columnas.map((col, idx) => {
-    if (typeof col.cellWidth === 'number' && col.cellWidth > 0) {
-      return col.cellWidth;
-    }
-    let maxLen = col.header.length + 2;
-    const sampleSize = Math.min(datos.length, 25);
-    for (let i = 0; i < sampleSize; i++) {
-      const val = col.accessor(datos[i]);
-      const str = val === null || val === undefined || val === '' ? 'N/A' : String(val);
-      if (str.length > maxLen) maxLen = Math.min(str.length, 38);
-    }
-    return Math.max(maxLen, idx === 0 ? 10 : 8);
-  });
-
-  const totalWeight = colWeights.reduce((acc, w) => acc + w, 0) || 1;
-  const colWidths = colWeights.map((w) => (w / totalWeight) * tableWidth);
+  const textoFiltro = subtituloFiltros
+    ? `Filtros aplicados: ${subtituloFiltros}`
+    : 'Filtros aplicados: Ninguno (Vista actual)';
+  const filtroLines = wrapText(textoFiltro, tableWidth, 9, false);
+  const headerTopEnd = 80 + 15 + filtroLines.length * 12 + 7;
 
   const fontSizeHeader = 9;
   const fontSizeBody = 8.5;
   const lineHeight = 11.5;
   const cellPaddingX = 6;
   const cellPaddingY = 5.5;
-  const tableHeaderHeight = 24;
 
-  // Preparar filas con word-wrapping por celda
+  // Ancho mínimo necesario por columna para garantizar que ninguna palabra del encabezado desborde
+  const minColWidths = columnas.map((col) => {
+    if (typeof col.cellWidth === 'number' && col.cellWidth > 0) {
+      return col.cellWidth;
+    }
+    const words = col.header.split(/\s+/);
+    const maxWordW = Math.max(...words.map((w) => measureTextWidth(w, fontSizeHeader, true)));
+    return Math.max(maxWordW + cellPaddingX * 2 + 2, 34);
+  });
+
+  // Cálculo proporcional de anchos de columna según longitud de cabeceras y contenido
+  const colWeights = columnas.map((col, idx) => {
+    if (typeof col.cellWidth === 'number' && col.cellWidth > 0) {
+      return col.cellWidth;
+    }
+    let maxLen = col.header.length + 2;
+    const sampleSize = Math.min(datos.length, 30);
+    for (let i = 0; i < sampleSize; i++) {
+      const val = col.accessor(datos[i]);
+      const str = val === null || val === undefined || val === '' ? 'N/A' : String(val);
+      if (str.length > maxLen) maxLen = Math.min(str.length, 38);
+    }
+    return Math.max(maxLen, idx === 0 ? 12 : 8);
+  });
+
+  const totalWeight = colWeights.reduce((acc, w) => acc + w, 0) || 1;
+  let colWidths = colWeights.map((w) => (w / totalWeight) * tableWidth);
+
+  // Asegurar que cada columna cumpla con su ancho mínimo para evitar cortes
+  let huboAjusteMinimo = false;
+  colWidths = colWidths.map((w, idx) => {
+    if (w < minColWidths[idx]) {
+      huboAjusteMinimo = true;
+      return minColWidths[idx];
+    }
+    return w;
+  });
+
+  if (huboAjusteMinimo) {
+    const totalAsignado = colWidths.reduce((a, b) => a + b, 0);
+    if (totalAsignado > tableWidth) {
+      const factorEscala = tableWidth / totalAsignado;
+      colWidths = colWidths.map((w) => w * factorEscala);
+    }
+  }
+
+  // Envoltura de texto de encabezados por celda
+  const headerLinesPerCol = columnas.map((col, colIdx) => {
+    const maxCellTextWidth = Math.max(16, colWidths[colIdx] - cellPaddingX * 2);
+    return wrapText(col.header, maxCellTextWidth, fontSizeHeader, true);
+  });
+  const maxHeaderLines = Math.max(1, ...headerLinesPerCol.map((l) => l.length));
+  const tableHeaderHeight = Math.max(24, maxHeaderLines * 11 + cellPaddingY * 2);
+
+  // Preparar filas con word-wrapping por celda y protección de desborde vertical
+  const maxAllowedRowLines = Math.max(
+    3,
+    Math.floor((pageHeight - headerTopEnd - tableHeaderHeight - footerReserve - cellPaddingY * 2) / lineHeight),
+  );
+
   const preparedRows = datos.map((fila) => {
     const cellLines = columnas.map((col, colIdx) => {
       const raw = col.accessor(fila);
       const text = raw === null || raw === undefined || raw === '' ? 'N/A' : String(raw);
-      const maxCellTextWidth = Math.max(20, colWidths[colIdx] - cellPaddingX * 2);
-      return wrapText(text, maxCellTextWidth, fontSizeBody, false);
+      const maxCellTextWidth = Math.max(16, colWidths[colIdx] - cellPaddingX * 2);
+      const lines = wrapText(text, maxCellTextWidth, fontSizeBody, false);
+      if (lines.length > maxAllowedRowLines) {
+        const truncated = lines.slice(0, maxAllowedRowLines);
+        truncated[maxAllowedRowLines - 1] = `${truncated[maxAllowedRowLines - 1]}...`;
+        return truncated;
+      }
+      return lines;
     });
     const maxLines = Math.max(1, ...cellLines.map((l) => l.length));
     const rowHeight = maxLines * lineHeight + cellPaddingY * 2;
@@ -432,11 +483,10 @@ export function exportarTablaAPdf<T>({
     // Título dinámico de la vista
     drawText(titulo, marginX, 80, 'F2', 13.5, [11, 61, 145], 'left');
 
-    // Resumen de filtros aplicados en pantalla
-    const textoFiltro = subtituloFiltros
-      ? `Filtros aplicados: ${subtituloFiltros}`
-      : 'Filtros aplicados: Ninguno (Vista actual)';
-    drawText(textoFiltro, marginX, 95, 'F3', 9, [91, 107, 127], 'left');
+    // Resumen de filtros aplicados en pantalla (multilínea segura)
+    filtroLines.forEach((fLine, fIdx) => {
+      drawText(fLine, marginX, 95 + fIdx * 12, 'F3', 9, [91, 107, 127], 'left');
+    });
 
     // ================= 2. ENCABEZADO DE LA TABLA =================
     let colX = marginX;
@@ -445,22 +495,27 @@ export function exportarTablaAPdf<T>({
     columnas.forEach((col, colIdx) => {
       const w = colWidths[colIdx];
       const align = col.align || 'left';
-      const textX =
-        align === 'right'
-          ? colX + w - cellPaddingX
-          : align === 'center'
-            ? colX + w / 2
-            : colX + cellPaddingX;
+      const lines = headerLinesPerCol[colIdx];
 
-      drawText(
-        col.header,
-        textX,
-        headerTopEnd + 15.5,
-        'F2',
-        fontSizeHeader,
-        [255, 255, 255],
-        align,
-      );
+      lines.forEach((lineText, lineIdx) => {
+        const textY = headerTopEnd + cellPaddingY + 8 + lineIdx * 11;
+        const textX =
+          align === 'right'
+            ? colX + w - cellPaddingX
+            : align === 'center'
+              ? colX + w / 2
+              : colX + cellPaddingX;
+
+        drawText(
+          lineText,
+          textX,
+          textY,
+          'F2',
+          fontSizeHeader,
+          [255, 255, 255],
+          align,
+        );
+      });
       colX += w;
     });
 
@@ -529,9 +584,12 @@ export function exportarTablaAPdf<T>({
 
   // Descarga directa en navegador si existe `document` y `URL.createObjectURL`
   if (typeof window !== 'undefined' && typeof document !== 'undefined') {
-    const blob = new Blob([pdfBytes.buffer as ArrayBuffer], { type: 'application/pdf' });
+    const blob = new Blob([pdfBytes as unknown as BlobPart], { type: 'application/pdf' });
     const url = URL.createObjectURL(blob);
-    const fechaArchivo = ahora.toISOString().slice(0, 10);
+    const año = ahora.getFullYear();
+    const mes = String(ahora.getMonth() + 1).padStart(2, '0');
+    const dia = String(ahora.getDate()).padStart(2, '0');
+    const fechaArchivo = `${año}-${mes}-${dia}`;
     const link = document.createElement('a');
     link.href = url;
     link.download = `${nombreArchivo}_${fechaArchivo}.pdf`;

@@ -91,9 +91,10 @@ export const adminApi = {
     apiFetch<TelemetriaServicioDto>(`/admin/servicios/${id}/telemetria`),
 
   // Conductores
-  getConductores: (filtro: { estado?: string; page?: number; limit?: number } = {}) => {
+  getConductores: (filtro: { estado?: string; page?: number; limit?: number; buscar?: string } = {}) => {
     const params = new URLSearchParams();
     if (filtro.estado) params.append('estado', filtro.estado);
+    if (filtro.buscar) params.append('buscar', filtro.buscar);
     if (filtro.page) params.append('page', String(filtro.page));
     if (filtro.limit) params.append('limit', String(filtro.limit));
     const qs = params.toString();
@@ -114,8 +115,23 @@ export const adminApi = {
     }),
 
   // Clientes
-  getClientes: (page = 1, limit = 20) =>
-    apiFetch<PaginaDto<ClienteListado>>(`/admin/clientes?page=${page}&limit=${limit}`),
+  getClientes: (
+    filtro: { page?: number; limit?: number; buscar?: string; estado?: string } | number = 1,
+    limit?: number,
+  ) => {
+    const params = new URLSearchParams();
+    if (typeof filtro === 'number') {
+      params.append('page', String(filtro));
+      if (limit) params.append('limit', String(limit));
+    } else {
+      if (filtro.page) params.append('page', String(filtro.page));
+      if (filtro.limit) params.append('limit', String(filtro.limit));
+      if (filtro.buscar) params.append('buscar', filtro.buscar);
+      if (filtro.estado) params.append('estado', filtro.estado);
+    }
+    const qs = params.toString();
+    return apiFetch<PaginaDto<ClienteListado>>(`/admin/clientes${qs ? `?${qs}` : ''}`);
+  },
 
   actualizarEstadoCliente: (id: string, verificado: boolean) =>
     apiFetch<ClienteListado>(`/admin/clientes/${id}/estado`, {
@@ -124,12 +140,39 @@ export const adminApi = {
     }),
 
   // Vehículos
-  getVehiculos: (page = 1, limit = 20) =>
-    apiFetch<PaginaDto<VehiculoListado>>(`/admin/vehiculos?page=${page}&limit=${limit}`),
+  getVehiculos: (
+    filtro: { page?: number; limit?: number; buscar?: string } | number = 1,
+    limit?: number,
+  ) => {
+    const params = new URLSearchParams();
+    if (typeof filtro === 'number') {
+      params.append('page', String(filtro));
+      if (limit) params.append('limit', String(limit));
+    } else {
+      if (filtro.page) params.append('page', String(filtro.page));
+      if (filtro.limit) params.append('limit', String(filtro.limit));
+      if (filtro.buscar) params.append('buscar', filtro.buscar);
+    }
+    const qs = params.toString();
+    return apiFetch<PaginaDto<VehiculoListado>>(`/admin/vehiculos${qs ? `?${qs}` : ''}`);
+  },
 
   // Lavaderos
-  getLavaderos: (page = 1, limit = 20) =>
-    apiFetch<PaginaDto<LavaderoListado>>(`/admin/lavaderos?page=${page}&limit=${limit}`),
+  getLavaderos: (
+    filtro: { page?: number; limit?: number } | number = 1,
+    limit?: number,
+  ) => {
+    const params = new URLSearchParams();
+    if (typeof filtro === 'number') {
+      params.append('page', String(filtro));
+      if (limit) params.append('limit', String(limit));
+    } else {
+      if (filtro.page) params.append('page', String(filtro.page));
+      if (filtro.limit) params.append('limit', String(filtro.limit));
+    }
+    const qs = params.toString();
+    return apiFetch<PaginaDto<LavaderoListado>>(`/admin/lavaderos${qs ? `?${qs}` : ''}`);
+  },
 
   // HU30: PQRS
   getPqrs: (filtro: FiltroPqrs = {}) => {
@@ -193,4 +236,25 @@ export const adminApi = {
       body: JSON.stringify(datos),
     }),
 };
+
+/**
+ * Consulta de forma paginada y acumulativa todas las páginas de un recurso en el servidor,
+ * garantizando la exportación completa de los registros coincidentes sin omitir datos.
+ */
+export async function obtenerTodosLosRegistros<T>(
+  fetcher: (page: number, limit: number) => Promise<{ items: T[]; total: number }>,
+  batchSize = 100,
+): Promise<T[]> {
+  const primera = await fetcher(1, batchSize);
+  const items = [...primera.items];
+  const total = primera.total;
+  let page = 2;
+  while (items.length < total) {
+    const siguiente = await fetcher(page, batchSize);
+    if (!siguiente.items || siguiente.items.length === 0) break;
+    items.push(...siguiente.items);
+    page++;
+  }
+  return items;
+}
 

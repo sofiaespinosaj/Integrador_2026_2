@@ -1,6 +1,6 @@
 import { useState, useEffect, type FC } from 'react';
 import { Link } from 'react-router-dom';
-import { adminApi } from '../api/admin.api';
+import { adminApi, obtenerTodosLosRegistros } from '../api/admin.api';
 import type { ServicioListado } from '../api/tipos';
 import { EstadoBadge } from '../components/ui/Badge';
 import { exportarTablaAPdf, type ColumnaPdf } from '../utils/exportarPdf';
@@ -28,7 +28,9 @@ const COLUMNAS_PDF_SERVICIOS: ColumnaPdf<ServicioListado>[] = [
   {
     header: 'Fecha de Creación',
     accessor: (s) =>
-      new Date(s.creadoAt).toLocaleString('es-CO', { dateStyle: 'short', timeStyle: 'short' }),
+      s.creadoAt
+        ? new Date(s.creadoAt).toLocaleString('es-CO', { dateStyle: 'short', timeStyle: 'short' })
+        : 'N/A',
   },
 ];
 
@@ -42,6 +44,7 @@ export const ServiciosPage: FC = () => {
   const [placa, setPlaca] = useState<string>('');
   const [fecha, setFecha] = useState<string>('');
   const [loading, setLoading] = useState<boolean>(true);
+  const [exportando, setExportando] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -86,23 +89,43 @@ export const ServiciosPage: FC = () => {
 
   const hayFiltrosActivos = Boolean(estado || cliente || conductor || placa || fecha);
 
-  const handleExportarPdf = () => {
-    const filtrosActivos: string[] = [];
-    if (cliente.trim()) filtrosActivos.push(`Cliente: "${cliente.trim()}"`);
-    if (conductor.trim()) filtrosActivos.push(`Conductor: "${conductor.trim()}"`);
-    if (placa.trim()) filtrosActivos.push(`Placa: ${placa.trim()}`);
-    if (fecha) filtrosActivos.push(`Fecha: ${fecha}`);
-    if (estado) filtrosActivos.push(`Estado: ${estado}`);
+  const handleExportarPdf = async () => {
+    setExportando(true);
+    setError(null);
+    try {
+      const todosLosServicios = await obtenerTodosLosRegistros((p, l) =>
+        adminApi.getServicios({
+          estado: estado || undefined,
+          cliente: cliente.trim() || undefined,
+          conductor: conductor.trim() || undefined,
+          placa: placa.trim() || undefined,
+          fecha: fecha || undefined,
+          page: p,
+          limit: l,
+        }),
+      );
 
-    exportarTablaAPdf({
-      titulo: 'Reporte de Historial y Supervisión de Servicios',
-      subtituloFiltros: filtrosActivos.join(' | ') || `Página ${page}`,
-      nombreArchivo: 'reporte-historial-servicios',
-      columnas: COLUMNAS_PDF_SERVICIOS,
-      datos: servicios,
-      orientacion: 'landscape',
-      formato: 'letter',
-    });
+      const filtrosActivos: string[] = [];
+      if (cliente.trim()) filtrosActivos.push(`Cliente: "${cliente.trim()}"`);
+      if (conductor.trim()) filtrosActivos.push(`Conductor: "${conductor.trim()}"`);
+      if (placa.trim()) filtrosActivos.push(`Placa: ${placa.trim()}`);
+      if (fecha) filtrosActivos.push(`Fecha: ${fecha}`);
+      if (estado) filtrosActivos.push(`Estado: ${estado}`);
+
+      exportarTablaAPdf({
+        titulo: 'Reporte de Historial y Supervisión de Servicios',
+        subtituloFiltros: filtrosActivos.join(' | ') || 'Todos los servicios',
+        nombreArchivo: 'reporte-historial-servicios',
+        columnas: COLUMNAS_PDF_SERVICIOS,
+        datos: todosLosServicios,
+        orientacion: 'landscape',
+        formato: 'letter',
+      });
+    } catch (err: any) {
+      setError(err.message || 'Error al exportar los servicios a PDF.');
+    } finally {
+      setExportando(false);
+    }
   };
 
   return (
@@ -119,8 +142,9 @@ export const ServiciosPage: FC = () => {
 
         <ExportPdfButton
           onClick={handleExportarPdf}
-          disabled={loading || servicios.length === 0}
-          totalRegistros={servicios.length}
+          disabled={loading || total === 0}
+          cargando={exportando}
+          totalRegistros={total}
         />
       </div>
 

@@ -1,5 +1,5 @@
-import { useState, useEffect, useMemo, type FC } from 'react';
-import { adminApi } from '../api/admin.api';
+import { useState, useEffect, type FC } from 'react';
+import { adminApi, obtenerTodosLosRegistros } from '../api/admin.api';
 import type { ConductorListado } from '../api/tipos';
 import { exportarTablaAPdf, type ColumnaPdf } from '../utils/exportarPdf';
 import { ExportPdfButton } from '../components/ui/ExportPdfButton';
@@ -33,6 +33,7 @@ export const ConductoresPage: FC = () => {
   const [estado, setEstado] = useState<string>('');
   const [busqueda, setBusqueda] = useState<string>('');
   const [loading, setLoading] = useState<boolean>(true);
+  const [exportando, setExportando] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
   const [procesandoId, setProcesandoId] = useState<string | null>(null);
   const [mensajeExito, setMensajeExito] = useState<string | null>(null);
@@ -42,6 +43,7 @@ export const ConductoresPage: FC = () => {
     adminApi
       .getConductores({
         estado: estado || undefined,
+        buscar: busqueda.trim() || undefined,
         page,
         limit: 15,
       })
@@ -62,33 +64,39 @@ export const ConductoresPage: FC = () => {
     return () => {
       ignore = true;
     };
-  }, [page, estado]);
+  }, [page, estado, busqueda]);
 
-  const conductoresFiltrados = useMemo(() => {
-    const termino = busqueda.trim().toLowerCase();
-    if (!termino) return conductores;
-    return conductores.filter(
-      (c) =>
-        (c.nombre && c.nombre.toLowerCase().includes(termino)) ||
-        (c.cedula && c.cedula.toLowerCase().includes(termino)) ||
-        (c.telefono && c.telefono.toLowerCase().includes(termino)),
-    );
-  }, [conductores, busqueda]);
+  const handleExportarPdf = async () => {
+    setExportando(true);
+    setError(null);
+    try {
+      const todosLosConductores = await obtenerTodosLosRegistros((p, l) =>
+        adminApi.getConductores({
+          estado: estado || undefined,
+          buscar: busqueda.trim() || undefined,
+          page: p,
+          limit: l,
+        }),
+      );
 
-  const handleExportarPdf = () => {
-    const filtrosActivos: string[] = [];
-    if (estado) filtrosActivos.push(`Estado: ${estado}`);
-    if (busqueda.trim()) filtrosActivos.push(`Búsqueda: "${busqueda.trim()}"`);
+      const filtrosActivos: string[] = [];
+      if (estado) filtrosActivos.push(`Estado: ${estado}`);
+      if (busqueda.trim()) filtrosActivos.push(`Búsqueda: "${busqueda.trim()}"`);
 
-    exportarTablaAPdf({
-      titulo: 'Reporte de Conductores Registrados',
-      subtituloFiltros: filtrosActivos.join(' | ') || `Página ${page}`,
-      nombreArchivo: 'reporte-conductores',
-      columnas: COLUMNAS_PDF_CONDUCTORES,
-      datos: conductoresFiltrados,
-      orientacion: 'landscape',
-      formato: 'letter',
-    });
+      exportarTablaAPdf({
+        titulo: 'Reporte de Conductores Registrados',
+        subtituloFiltros: filtrosActivos.join(' | ') || 'Todos los conductores',
+        nombreArchivo: 'reporte-conductores',
+        columnas: COLUMNAS_PDF_CONDUCTORES,
+        datos: todosLosConductores,
+        orientacion: 'landscape',
+        formato: 'letter',
+      });
+    } catch (err: any) {
+      setError(err.message || 'Error al exportar conductores a PDF.');
+    } finally {
+      setExportando(false);
+    }
   };
 
   const handleCambiarEstado = async (
@@ -139,7 +147,10 @@ export const ConductoresPage: FC = () => {
               className="input-field"
               style={{ width: '100%', padding: '8px 12px 8px 32px', fontSize: '13px' }}
               value={busqueda}
-              onChange={(e) => setBusqueda(e.target.value)}
+              onChange={(e) => {
+                setBusqueda(e.target.value);
+                setPage(1);
+              }}
             />
             <Search
               size={14}
@@ -173,8 +184,9 @@ export const ConductoresPage: FC = () => {
 
           <ExportPdfButton
             onClick={handleExportarPdf}
-            disabled={loading || conductoresFiltrados.length === 0}
-            totalRegistros={conductoresFiltrados.length}
+            disabled={loading || total === 0}
+            cargando={exportando}
+            totalRegistros={total}
           />
         </div>
       </div>
@@ -215,14 +227,14 @@ export const ConductoresPage: FC = () => {
                     Cargando listado de conductores...
                   </td>
                 </tr>
-              ) : conductoresFiltrados.length === 0 ? (
+              ) : conductores.length === 0 ? (
                 <tr>
                   <td colSpan={8} style={{ textAlign: 'center', padding: '40px', color: 'var(--text-sub)' }}>
                     No se encontraron conductores bajo este filtro.
                   </td>
                 </tr>
               ) : (
-                conductoresFiltrados.map((c) => {
+                conductores.map((c) => {
                   const esVerificado = c.estadoVerificacion === 'verificado' || c.estadoVerificacion === 'aprobado';
                   return (
                     <tr key={c.id}>
@@ -306,7 +318,7 @@ export const ConductoresPage: FC = () => {
         {/* Paginación */}
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '16px 20px', borderTop: '1px solid var(--border-color)', fontSize: '13px', color: 'var(--text-sub)' }}>
           <div>
-            Mostrando {conductoresFiltrados.length} de {total} conductores
+            Mostrando {conductores.length} de {total} conductores
           </div>
           <div style={{ display: 'flex', gap: '8px' }}>
             <button
@@ -329,7 +341,7 @@ export const ConductoresPage: FC = () => {
                 setLoading(true);
                 setPage((p) => p + 1);
               }}
-              disabled={conductores.length < 15 || loading}
+              disabled={page * 15 >= total || loading}
               className="btn btn-secondary"
               style={{ padding: '6px 12px', fontSize: '12px', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
             >

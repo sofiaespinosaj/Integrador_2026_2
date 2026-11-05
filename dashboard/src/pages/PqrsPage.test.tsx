@@ -9,6 +9,7 @@ vi.mock('../api/admin.api', () => ({
   adminApi: {
     getPqrs: vi.fn(),
   },
+  obtenerTodosLosRegistros: vi.fn(async () => []),
 }));
 
 describe('PqrsPage Component', () => {
@@ -116,6 +117,23 @@ describe('PqrsPage Component', () => {
 
     await waitFor(() => {
       expect(screen.getByText('Fallo de conexión al servidor')).toBeInTheDocument();
+    });
+  });
+
+  it('renderiza el botón para Exportar a PDF en la cabecera', async () => {
+    vi.mocked(adminApi.getPqrs).mockResolvedValueOnce({
+      items: mockPqrs,
+      total: mockPqrs.length,
+    });
+
+    render(
+      <MemoryRouter>
+        <PqrsPage />
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /exportar a pdf/i })).toBeInTheDocument();
     });
   });
 });

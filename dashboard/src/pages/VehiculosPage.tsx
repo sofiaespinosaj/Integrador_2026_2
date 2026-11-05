@@ -1,5 +1,5 @@
-import { useState, useEffect, useMemo, type FC } from 'react';
-import { adminApi } from '../api/admin.api';
+import { useState, useEffect, type FC } from 'react';
+import { adminApi, obtenerTodosLosRegistros } from '../api/admin.api';
 import type { VehiculoListado } from '../api/tipos';
 import { exportarTablaAPdf, type ColumnaPdf } from '../utils/exportarPdf';
 import { ExportPdfButton } from '../components/ui/ExportPdfButton';
@@ -21,17 +21,23 @@ export const VehiculosPage: FC = () => {
   const [page, setPage] = useState<number>(1);
   const [busqueda, setBusqueda] = useState<string>('');
   const [loading, setLoading] = useState<boolean>(true);
+  const [exportando, setExportando] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     let ignore = false;
     adminApi
-      .getVehiculos(page, 15)
+      .getVehiculos({
+        page,
+        limit: 15,
+        buscar: busqueda.trim() || undefined,
+      })
       .then((res) => {
         if (!ignore) {
           setVehiculos(res.items);
           setTotal(res.total);
           setLoading(false);
+          setError(null);
         }
       })
       .catch((err: any) => {
@@ -43,33 +49,36 @@ export const VehiculosPage: FC = () => {
     return () => {
       ignore = true;
     };
-  }, [page]);
+  }, [page, busqueda]);
 
-  const vehiculosFiltrados = useMemo(() => {
-    const termino = busqueda.trim().toLowerCase();
-    if (!termino) return vehiculos;
-    return vehiculos.filter(
-      (v) =>
-        (v.placa && v.placa.toLowerCase().includes(termino)) ||
-        (v.marca && v.marca.toLowerCase().includes(termino)) ||
-        (v.linea && v.linea.toLowerCase().includes(termino)) ||
-        (v.color && v.color.toLowerCase().includes(termino)) ||
-        (v.modelo && String(v.modelo).includes(termino)),
-    );
-  }, [vehiculos, busqueda]);
+  const handleExportarPdf = async () => {
+    setExportando(true);
+    setError(null);
+    try {
+      const todosLosVehiculos = await obtenerTodosLosRegistros((p, l) =>
+        adminApi.getVehiculos({
+          page: p,
+          limit: l,
+          buscar: busqueda.trim() || undefined,
+        }),
+      );
 
-  const handleExportarPdf = () => {
-    exportarTablaAPdf({
-      titulo: 'Reporte de Vehículos Vinculados',
-      subtituloFiltros: busqueda.trim()
-        ? `Búsqueda: "${busqueda.trim()}"`
-        : `Página ${page}`,
-      nombreArchivo: 'reporte-vehiculos',
-      columnas: COLUMNAS_PDF_VEHICULOS,
-      datos: vehiculosFiltrados,
-      orientacion: 'landscape',
-      formato: 'letter',
-    });
+      exportarTablaAPdf({
+        titulo: 'Reporte de Vehículos Vinculados',
+        subtituloFiltros: busqueda.trim()
+          ? `Búsqueda: "${busqueda.trim()}"`
+          : 'Todos los vehículos',
+        nombreArchivo: 'reporte-vehiculos',
+        columnas: COLUMNAS_PDF_VEHICULOS,
+        datos: todosLosVehiculos,
+        orientacion: 'landscape',
+        formato: 'letter',
+      });
+    } catch (err: any) {
+      setError(err.message || 'Error al exportar los vehículos a PDF.');
+    } finally {
+      setExportando(false);
+    }
   };
 
   return (
@@ -101,7 +110,10 @@ export const VehiculosPage: FC = () => {
               className="input-field"
               style={{ width: '100%', padding: '8px 12px 8px 32px', fontSize: '13px' }}
               value={busqueda}
-              onChange={(e) => setBusqueda(e.target.value)}
+              onChange={(e) => {
+                setBusqueda(e.target.value);
+                setPage(1);
+              }}
             />
             <Search
               size={14}
@@ -117,8 +129,9 @@ export const VehiculosPage: FC = () => {
 
           <ExportPdfButton
             onClick={handleExportarPdf}
-            disabled={loading || vehiculosFiltrados.length === 0}
-            totalRegistros={vehiculosFiltrados.length}
+            disabled={loading || total === 0}
+            cargando={exportando}
+            totalRegistros={total}
           />
         </div>
       </div>
@@ -148,14 +161,14 @@ export const VehiculosPage: FC = () => {
                     Cargando listado de vehículos...
                   </td>
                 </tr>
-              ) : vehiculosFiltrados.length === 0 ? (
+              ) : vehiculos.length === 0 ? (
                 <tr>
                   <td colSpan={4} style={{ textAlign: 'center', padding: '40px', color: 'var(--text-sub)' }}>
                     No se encontraron vehículos bajo los filtros aplicados.
                   </td>
                 </tr>
               ) : (
-                vehiculosFiltrados.map((v) => (
+                vehiculos.map((v) => (
                   <tr key={v.id}>
                     <td>
                       <strong style={{ fontSize: '15px', letterSpacing: '1px', color: 'var(--primary)' }}>
@@ -179,7 +192,7 @@ export const VehiculosPage: FC = () => {
         {/* Paginación */}
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '16px 20px', borderTop: '1px solid var(--border-color)', fontSize: '13px', color: 'var(--text-sub)' }}>
           <div>
-            Mostrando {vehiculosFiltrados.length} de {total} vehículos
+            Mostrando {vehiculos.length} de {total} vehículos
           </div>
           <div style={{ display: 'flex', gap: '8px' }}>
             <button
@@ -202,7 +215,7 @@ export const VehiculosPage: FC = () => {
                 setLoading(true);
                 setPage((p) => p + 1);
               }}
-              disabled={vehiculos.length < 15 || loading}
+              disabled={page * 15 >= total || loading}
               className="btn btn-secondary"
               style={{ padding: '6px 12px', fontSize: '12px', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
             >

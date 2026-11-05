@@ -78,4 +78,87 @@ describe('exportarTablaAPdf (motor PDF 1.4 nativo cero dependencias)', () => {
     expect(pdfContent).toContain('2 de 3');
     expect(pdfContent).toContain('3 de 3');
   });
+
+  it('se adapta correctamente al formato Oficio (legal) en orientación landscape', () => {
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+
+    interface LavaderoTest {
+      nombre: string;
+    }
+
+    const bytes = exportarTablaAPdf<LavaderoTest>({
+      titulo: 'Reporte de Lavaderos Aliados e Institucionales',
+      nombreArchivo: 'reporte-lavaderos',
+      columnas: [{ header: 'Nombre', accessor: (d) => d.nombre }],
+      datos: [{ nombre: 'Lavadero Central' }],
+      formato: 'legal',
+      orientacion: 'landscape',
+    });
+
+    let pdfContent = '';
+    for (let i = 0; i < bytes.length; i++) {
+      pdfContent += String.fromCharCode(bytes[i]);
+    }
+
+    expect(pdfContent).toContain('/MediaBox [0 0 1008.00 612.00]');
+    expect(pdfContent).toContain('Reporte de Lavaderos Aliados e Institucionales');
+  });
+
+  it('genera un documento válido con 0 registros sin lanzar errores', () => {
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+
+    interface VehiculoTest {
+      placa: string;
+    }
+
+    const bytes = exportarTablaAPdf<VehiculoTest>({
+      titulo: 'Reporte de Vehículos Vinculados',
+      nombreArchivo: 'reporte-vehiculos',
+      columnas: [{ header: 'Placa', accessor: (d) => d.placa }],
+      datos: [],
+    });
+
+    let pdfContent = '';
+    for (let i = 0; i < bytes.length; i++) {
+      pdfContent += String.fromCharCode(bytes[i]);
+    }
+
+    expect(pdfContent.startsWith('%PDF-1.4')).toBe(true);
+    expect(pdfContent).toContain('Registros exportados: 0');
+    expect(pdfContent).toContain('1 de 1');
+  });
+
+  it('soporta encabezados extensos con envoltura multilínea y filtros largos sin desbordamiento', () => {
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+
+    interface FilaCompleja {
+      id: string;
+      nombre: string;
+      estado: string;
+    }
+
+    const bytes = exportarTablaAPdf<FilaCompleja>({
+      titulo: 'Reporte de Supervisión Operativa Completa',
+      subtituloFiltros:
+        'Estado: Activo | Búsqueda: "Usuario con nombre muy largo para verificar salto de línea" | Fecha: 2026-11-05',
+      nombreArchivo: 'reporte-supervision-completa',
+      columnas: [
+        { header: 'Identificador del Registro', accessor: (f) => f.id },
+        { header: 'Nombre Completo o Razón Social', accessor: (f) => f.nombre },
+        { header: 'Estado de Verificación Actual', accessor: (f) => f.estado },
+      ],
+      datos: [
+        { id: '1', nombre: 'Carlos Andrés Pérez Rodríguez', estado: 'Verificado' },
+      ],
+    });
+
+    let pdfContent = '';
+    for (let i = 0; i < bytes.length; i++) {
+      pdfContent += String.fromCharCode(bytes[i]);
+    }
+
+    expect(pdfContent.startsWith('%PDF-1.4')).toBe(true);
+    expect(pdfContent).toContain('Identificador');
+    expect(pdfContent).toContain('Reporte de Supervis');
+  });
 });

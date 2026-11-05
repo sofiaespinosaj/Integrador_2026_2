@@ -149,15 +149,15 @@ export abstract class AdminDashboardRepositorio {
   abstract reportesDeServicio(servicioId: string): Promise<ReporteTelemetria[]>;
   abstract rostrosDeServicio(servicioId: string): Promise<VerificacionRostro[]>;
 
-  abstract listarConductores(estado: string | undefined, pag: Paginacion): Promise<PaginaDto<ConductorListado>>;
+  abstract listarConductores(estado: string | undefined, pag: Paginacion, buscar?: string): Promise<PaginaDto<ConductorListado>>;
   abstract listarConductoresDisponiblesEnVivo(): Promise<ConductorEnVivoDto[]>;
   abstract obtenerConductor(id: string): Promise<ConductorListado | null>;
   abstract actualizarEstadoConductor(id: string, estado: string): Promise<ConductorListado | null>;
 
-  abstract listarClientes(pag: Paginacion): Promise<PaginaDto<ClienteListado>>;
+  abstract listarClientes(pag: Paginacion, buscar?: string, estado?: string): Promise<PaginaDto<ClienteListado>>;
   abstract actualizarEstadoCliente(id: string, verificado: boolean): Promise<ClienteListado | null>;
 
-  abstract listarVehiculos(pag: Paginacion): Promise<PaginaDto<VehiculoListado>>;
+  abstract listarVehiculos(pag: Paginacion, buscar?: string): Promise<PaginaDto<VehiculoListado>>;
   abstract listarLavaderos(pag: Paginacion): Promise<PaginaDto<LavaderoListado>>;
   abstract crearLavadero(datos: {
     nombre: string;

@@ -66,6 +66,30 @@ export class ConductoresQueryDto extends PaginaQueryDto {
   @IsString()
   @MaxLength(30)
   estado?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  buscar?: string;
+}
+
+export class ClientesQueryDto extends PaginaQueryDto {
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  buscar?: string;
+
+  @IsOptional()
+  @IsString()
+  @IsIn(['verificado', 'sin_verificar'], { message: 'estado debe ser verificado o sin_verificar' })
+  estado?: string;
+}
+
+export class VehiculosQueryDto extends PaginaQueryDto {
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  buscar?: string;
 }
 
 const TIPOS: TipoAlerta[] = ['reporte_escalado', 'ia_baja_confianza', 'rostro_fallido', 'conductor_pendiente'];
