@@ -11,7 +11,8 @@ import { EstadoBadge } from '../components/ui/Badge';
 import { LineaTiempo } from '../components/servicio/LineaTiempo';
 import { ChatDisputa } from '../components/servicio/ChatDisputa';
 import { TelemetriaIA } from '../components/servicio/TelemetriaIA';
-import { Clock, Activity, MessageSquare, ChevronLeft, AlertTriangle, FileText } from 'lucide-react';
+import { descargarHistorialChatTxt, descargarHistorialChatPdf } from '../utils/exportarChat';
+import { Clock, Activity, MessageSquare, ChevronLeft, AlertTriangle, FileText, Download } from 'lucide-react';
 
 export const ServicioDetallePage: FC = () => {
   const { id } = useParams<{ id: string }>();
@@ -75,6 +76,18 @@ export const ServicioDetallePage: FC = () => {
 
   const formatCOP = (val: number) =>
     new Intl.NumberFormat('es-CO', { style: 'currency', currency: 'COP', maximumFractionDigits: 0 }).format(val);
+
+  const tieneMensajes = Boolean(chat?.mensajes && chat.mensajes.length > 0);
+
+  const handleDescargarChatTxt = () => {
+    if (!chat || !tieneMensajes) return;
+    descargarHistorialChatTxt(chat, servicio);
+  };
+
+  const handleDescargarChatPdf = () => {
+    if (!chat || !tieneMensajes) return;
+    descargarHistorialChatPdf(chat, servicio);
+  };
 
   if (loading) {
     return (
@@ -260,7 +273,83 @@ export const ServicioDetallePage: FC = () => {
 
         {activeTab === 'chat' && (
           <div>
-            <h3 className="card-title">Auditoría del Chat Cliente - Conductor</h3>
+            <div
+              style={{
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                marginBottom: '16px',
+                flexWrap: 'wrap',
+                gap: '12px',
+              }}
+            >
+              <h3 className="card-title" style={{ margin: 0 }}>
+                Auditoría del Chat Cliente - Conductor
+              </h3>
+
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                <button
+                  type="button"
+                  onClick={handleDescargarChatTxt}
+                  disabled={!tieneMensajes}
+                  className="btn btn-secondary"
+                  title={
+                    !tieneMensajes
+                      ? 'No hay mensajes en este servicio para exportar'
+                      : 'Descargar historial de conversación en archivo de texto (.txt)'
+                  }
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '8px',
+                    fontSize: '13px',
+                    opacity: tieneMensajes ? 1 : 0.6,
+                    cursor: tieneMensajes ? 'pointer' : 'not-allowed',
+                  }}
+                >
+                  <FileText size={15} />
+                  <span>Descargar Chat</span>
+                  {!tieneMensajes && (
+                    <span
+                      style={{
+                        fontSize: '11px',
+                        background: 'rgba(239, 68, 68, 0.15)',
+                        color: '#ef4444',
+                        padding: '2px 6px',
+                        borderRadius: '4px',
+                        fontWeight: 600,
+                      }}
+                    >
+                      Sin mensajes
+                    </span>
+                  )}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleDescargarChatPdf}
+                  disabled={!tieneMensajes}
+                  className="btn btn-secondary"
+                  title={
+                    !tieneMensajes
+                      ? 'No hay mensajes en este servicio para exportar'
+                      : 'Exportar historial de conversación en PDF (.pdf)'
+                  }
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '8px',
+                    fontSize: '13px',
+                    opacity: tieneMensajes ? 1 : 0.6,
+                    cursor: tieneMensajes ? 'pointer' : 'not-allowed',
+                  }}
+                >
+                  <Download size={15} />
+                  <span>Exportar a PDF</span>
+                </button>
+              </div>
+            </div>
+
             {errorChat ? (
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px', color: '#f87171', padding: '12px 0' }}>
                 <AlertTriangle size={16} />
