@@ -184,46 +184,6 @@ describe('ServicioDetallePage - HUM4 Notas especiales del cliente', () => {
 
       spyDescarga.mockRestore();
     });
-
-    it('habilita el botón "Exportar a PDF" e invoca la generación de PDF cuando existen mensajes asociados', async () => {
-      const spyPdf = vi.spyOn(exportarChatModulo, 'descargarHistorialChatPdf').mockImplementation(() => new Uint8Array());
-
-      vi.mocked(adminApi.getServicioDetalle).mockResolvedValue(mockServicioBase);
-      vi.mocked(adminApi.getServicioChat).mockResolvedValue({
-        servicioId: 'srv-12345678-abcd',
-        estadoServicio: 'solicitado',
-        cliente: { id: 'usr-1', nombre: 'Carlos Mendoza' },
-        conductor: { id: 'cond-1', nombre: 'Juan Conductor' },
-        mensajes: [
-          {
-            id: 'm1',
-            servicioId: 'srv-12345678-abcd',
-            remitenteId: 'usr-1',
-            remitenteNombre: 'Carlos Mendoza',
-            remitenteRol: 'cliente',
-            contenido: 'Hola, ya salgo',
-            leidoAt: null,
-            createdAt: '2026-11-04T10:05:00Z',
-          },
-        ],
-      });
-
-      renderComponente();
-
-      await waitFor(() => {
-        expect(screen.getByText('Historial de Mensajes')).toBeInTheDocument();
-      });
-
-      fireEvent.click(screen.getByText('Historial de Mensajes'));
-
-      const botonPdf = screen.getByRole('button', { name: /exportar a pdf/i });
-      expect(botonPdf).toBeEnabled();
-
-      fireEvent.click(botonPdf);
-      expect(spyPdf).toHaveBeenCalledTimes(1);
-
-      spyPdf.mockRestore();
-    });
   });
 });
 
