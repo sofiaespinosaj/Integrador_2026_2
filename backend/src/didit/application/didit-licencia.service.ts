@@ -14,6 +14,7 @@ import * as crypto from 'crypto';
 import { ConfigService } from '@nestjs/config';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { VerificacionesOrchestratorService } from '../../verificaciones/verificaciones-orchestrator.service.js';
+import { FotoObligatoriaConductor } from '../../perfil-foto/application/foto-obligatoria-conductor.js';
 import type { AuthUser } from '../../auth/domain/auth-user.js';
 import type {
   DiditCreateSessionResponse,
@@ -89,6 +90,7 @@ export class DiditLicenciaService {
     private readonly apiClient: DiditApiClient,
     private readonly config: ConfigService,
     @Optional() private readonly orchestrator?: VerificacionesOrchestratorService,
+    @Optional() private readonly fotoConductor?: FotoObligatoriaConductor,
   ) {
     const url = config.getOrThrow<string>('SUPABASE_URL');
     const serviceKey = config.getOrThrow<string>('SUPABASE_SERVICE_ROLE_KEY');
@@ -648,9 +650,9 @@ export class DiditLicenciaService {
       estado_disponibilidad: conductor.estado_disponibilidad || 'inactivo',
       licencia: licencia
         ? {
-            ...licencia,
-            categorias,
-          }
+          ...licencia,
+          categorias,
+        }
         : null,
     };
   }
@@ -886,6 +888,9 @@ export class DiditLicenciaService {
           'No puedes ponerte en línea: debes adjuntar la certificación bancaria en formato PDF y esperar la aprobación del administrador.',
         );
       }
+
+      // HU44 · RF-15: foto de perfil obligatoria (detrás del interruptor FOTO_CONDUCTOR_OBLIGATORIA; apagado = no hace nada).
+      await this.fotoConductor?.exigirParaPonerseEnLinea(user.id);
     }
 
     if (!enLinea) {
@@ -975,7 +980,7 @@ export class DiditLicenciaService {
     const { data: servicio, error: errorServicio } = await this.admin
       .from('servicios')
       .select(
-        'id, cliente_id, vehiculo_id, tipo_lavado_id, lavadero_id, estado, direccion_recogida, latitud_recogida, longitud_recogida, fecha_hora_recogida, indicaciones_acceso, notas, created_at, precio, vehiculos(placa, marca, linea), tipos_lavado(nombre), clientes(nombre, apellido), lavaderos(nombre, direccion)',
+        'id, cliente_id, vehiculo_id, tipo_lavado_id, lavadero_id, estado, direccion_recogida, latitud_recogida, longitud_recogida, fecha_hora_recogida, indicaciones_acceso, notas, created_at, precio, vehiculos(placa, marca, linea), tipos_lavado(nombre), clientes(nombre, apellido), lavaderos(nombre, direccion), liquidaciones_servicio(monto_total, porcentaje_conductor, monto_neto_conductor, estado_pago_conductor)',
       )
       .eq('conductor_id', conductor.id)
       .in('estado', [
@@ -1024,7 +1029,7 @@ export class DiditLicenciaService {
     const { data, error: errorServicios } = await this.admin
       .from('servicios')
       .select(
-        'id, cliente_id, vehiculo_id, tipo_lavado_id, lavadero_id, estado, direccion_recogida, latitud_recogida, longitud_recogida, fecha_hora_recogida, indicaciones_acceso, notas, created_at, precio, vehiculos(placa, marca, linea), tipos_lavado(nombre), clientes(nombre, apellido), lavaderos(nombre, direccion)',
+        'id, cliente_id, vehiculo_id, tipo_lavado_id, lavadero_id, estado, direccion_recogida, latitud_recogida, longitud_recogida, fecha_hora_recogida, indicaciones_acceso, notas, created_at, precio, vehiculos(placa, marca, linea), tipos_lavado(nombre), clientes(nombre, apellido), lavaderos(nombre, direccion), liquidaciones_servicio(monto_total, porcentaje_conductor, monto_neto_conductor, estado_pago_conductor)',
       )
       .eq('conductor_id', conductor.id)
       .in('estado', ['vehiculo_entregado', 'servicio_finalizado', 'cancelado'])
@@ -1127,7 +1132,7 @@ export class DiditLicenciaService {
         if (velocidadKmh > 160 && distanciaMetros > 800) {
           this.logger.warn(
             `[ALERTA SEGURIDAD GPS] Conductor [${conductor.id}] reportó salto anómalo: ` +
-              `${Math.round(distanciaMetros)}m en ${segundos.toFixed(1)}s (~${Math.round(velocidadKmh)} km/h). Rechazando telemetría falsa.`,
+            `${Math.round(distanciaMetros)}m en ${segundos.toFixed(1)}s (~${Math.round(velocidadKmh)} km/h). Rechazando telemetría falsa.`,
           );
           throw new BadRequestException(
             'Telemetría GPS anómala o inconsistente (salto excesivo de posición detectado).',
@@ -1181,64 +1186,64 @@ export class DiditLicenciaService {
     if (servInfo) {
       try {
         const estado = servInfo.estado;
-          let origLat: number | null = null;
-          let origLng: number | null = null;
-          let destLat: number | null = null;
-          let destLng: number | null = null;
+        let origLat: number | null = null;
+        let origLng: number | null = null;
+        let destLat: number | null = null;
+        let destLng: number | null = null;
 
-          if (estado === 'en_camino_lavadero') {
-            // Traslado del vehículo desde el punto de recogida hacia el lavadero aliado
-            origLat = Number(servInfo.latitud_recogida);
-            origLng = Number(servInfo.longitud_recogida);
-            if (servInfo.lavadero_id) {
-              const { data: lav } = await this.admin
-                .from('lavaderos')
-                .select('latitud, longitud')
-                .eq('id', servInfo.lavadero_id)
-                .maybeSingle();
-              if (lav?.latitud && lav?.longitud) {
-                destLat = Number(lav.latitud);
-                destLng = Number(lav.longitud);
-              }
-            }
-          } else if (estado === 'en_camino_regreso') {
-            // Retorno del vehículo desde el lavadero aliado hacia el cliente
-            destLat = Number(servInfo.latitud_recogida);
-            destLng = Number(servInfo.longitud_recogida);
-            if (servInfo.lavadero_id) {
-              const { data: lav } = await this.admin
-                .from('lavaderos')
-                .select('latitud, longitud')
-                .eq('id', servInfo.lavadero_id)
-                .maybeSingle();
-              if (lav?.latitud && lav?.longitud) {
-                origLat = Number(lav.latitud);
-                origLng = Number(lav.longitud);
-              }
+        if (estado === 'en_camino_lavadero') {
+          // Traslado del vehículo desde el punto de recogida hacia el lavadero aliado
+          origLat = Number(servInfo.latitud_recogida);
+          origLng = Number(servInfo.longitud_recogida);
+          if (servInfo.lavadero_id) {
+            const { data: lav } = await this.admin
+              .from('lavaderos')
+              .select('latitud, longitud')
+              .eq('id', servInfo.lavadero_id)
+              .maybeSingle();
+            if (lav?.latitud && lav?.longitud) {
+              destLat = Number(lav.latitud);
+              destLng = Number(lav.longitud);
             }
           }
-
-          if ((estado === 'en_camino_lavadero' || estado === 'en_camino_regreso') && origLat && origLng && destLat && destLng) {
-            // Holgura en carretera de ~2.4 km (0.022 grados)
-            const margenSeguro = 0.022;
-            const minLat = Math.min(origLat, destLat) - margenSeguro;
-            const maxLat = Math.max(origLat, destLat) + margenSeguro;
-            const minLng = Math.min(origLng, destLng) - margenSeguro;
-            const maxLng = Math.max(origLng, destLng) + margenSeguro;
-
-            const fueraDeCorredor = lat < minLat || lat > maxLat || lng < minLng || lng > maxLng;
-            if (fueraDeCorredor) {
-              desvioDetectado = true;
-              advertenciaDesvio = 'Atención: Posible desvío detectado fuera de la ruta autorizada hacia el destino.';
-              this.logger.warn(
-                `[SEGURIDAD - DESVÍO DE RUTA] Conductor [${conductor.id}] para servicio [${servicioId}] se desvía del corredor (${lat}, ${lng}).`,
-              );
+        } else if (estado === 'en_camino_regreso') {
+          // Retorno del vehículo desde el lavadero aliado hacia el cliente
+          destLat = Number(servInfo.latitud_recogida);
+          destLng = Number(servInfo.longitud_recogida);
+          if (servInfo.lavadero_id) {
+            const { data: lav } = await this.admin
+              .from('lavaderos')
+              .select('latitud, longitud')
+              .eq('id', servInfo.lavadero_id)
+              .maybeSingle();
+            if (lav?.latitud && lav?.longitud) {
+              origLat = Number(lav.latitud);
+              origLng = Number(lav.longitud);
             }
           }
-        } catch (err: unknown) {
-          this.logger.error(`Error verificando corredor de ruta: ${err instanceof Error ? err.message : String(err)}`);
         }
+
+        if ((estado === 'en_camino_lavadero' || estado === 'en_camino_regreso') && origLat && origLng && destLat && destLng) {
+          // Holgura en carretera de ~2.4 km (0.022 grados)
+          const margenSeguro = 0.022;
+          const minLat = Math.min(origLat, destLat) - margenSeguro;
+          const maxLat = Math.max(origLat, destLat) + margenSeguro;
+          const minLng = Math.min(origLng, destLng) - margenSeguro;
+          const maxLng = Math.max(origLng, destLng) + margenSeguro;
+
+          const fueraDeCorredor = lat < minLat || lat > maxLat || lng < minLng || lng > maxLng;
+          if (fueraDeCorredor) {
+            desvioDetectado = true;
+            advertenciaDesvio = 'Atención: Posible desvío detectado fuera de la ruta autorizada hacia el destino.';
+            this.logger.warn(
+              `[SEGURIDAD - DESVÍO DE RUTA] Conductor [${conductor.id}] para servicio [${servicioId}] se desvía del corredor (${lat}, ${lng}).`,
+            );
+          }
+        }
+      } catch (err: unknown) {
+        this.logger.error(`Error verificando corredor de ruta: ${err instanceof Error ? err.message : String(err)}`);
       }
+    }
 
     const payload: Record<string, any> = {
       conductor_id: conductor.id,

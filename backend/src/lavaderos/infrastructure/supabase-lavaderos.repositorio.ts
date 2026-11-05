@@ -377,7 +377,7 @@ export class SupabaseLavaderosRepositorio extends LavaderosRepositorio {
 
     let query = client
       .from('servicios')
-      .select('id, estado, fecha_hora_recogida, precio, vehiculos(placa, marca, linea), tipos_lavado(id, nombre)')
+      .select('id, estado, fecha_hora_recogida, precio, vehiculos(placa, marca, linea), tipos_lavado(id, nombre), liquidaciones_servicio(monto_total, porcentaje_lavadero, monto_neto_lavadero, estado_pago_lavadero)')
       .eq('lavadero_id', lavaderoId);
 
     if (filtro === 'historial') {
@@ -395,6 +395,25 @@ export class SupabaseLavaderosRepositorio extends LavaderosRepositorio {
     return (data || []).map((row: any) => {
       const vehiculo = Array.isArray(row.vehiculos) ? row.vehiculos[0] : row.vehiculos;
       const tipo = Array.isArray(row.tipos_lavado) ? row.tipos_lavado[0] : row.tipos_lavado;
+      const liq = Array.isArray(row.liquidaciones_servicio)
+        ? row.liquidaciones_servicio[0]
+        : row.liquidaciones_servicio;
+
+      let gananciaLavadero;
+      if (liq) {
+        gananciaLavadero = {
+          porcentaje: Number(liq.porcentaje_lavadero ?? 40),
+          monto: Number(liq.monto_neto_lavadero ?? (Number(row.precio || 0) * 0.4)),
+          estadoPago: liq.estado_pago_lavadero ?? 'pendiente',
+        };
+      } else if (row.precio) {
+        gananciaLavadero = {
+          porcentaje: 40,
+          monto: Math.round(Number(row.precio) * 0.4),
+          estadoPago: 'pendiente',
+        };
+      }
+
       return {
         id: row.id,
         placaVehiculo: vehiculo?.placa ?? 'N/A',
@@ -412,6 +431,7 @@ export class SupabaseLavaderosRepositorio extends LavaderosRepositorio {
         },
         estado: row.estado,
         precio: Number(row.precio ?? 0),
+        gananciaLavadero,
       };
     });
   }

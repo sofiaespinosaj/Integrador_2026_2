@@ -72,6 +72,7 @@ describe('LavaderosController (HU20 & HU24)', () => {
   const mockEliminarTipoLavado = { execute: vi.fn() };
   const mockListarServiciosLavadero = { execute: vi.fn() };
   const mockObtenerMiLavadero = { execute: vi.fn() };
+  const mockObtenerGananciasLavadero = { execute: vi.fn() };
 
   const controller = new LavaderosController(
     mockListarLavaderos as any,
@@ -86,6 +87,7 @@ describe('LavaderosController (HU20 & HU24)', () => {
     mockEliminarTipoLavado as any,
     mockListarServiciosLavadero as any,
     mockObtenerMiLavadero as any,
+    mockObtenerGananciasLavadero as any,
   );
 
   const mockUser = { id: 'usr-lav-1', role: 'lavadero' } as unknown as AuthUser;
@@ -241,6 +243,23 @@ describe('LavaderosController (HU20 & HU24)', () => {
       expect((res[0] as any).cliente).toBeUndefined();
       expect((res[0] as any).telefonoCliente).toBeUndefined();
       expect((res[0] as any).correoCliente).toBeUndefined();
+    });
+  });
+
+  describe('Resumen de Ganancias y Liquidaciones (HU22)', () => {
+    it('delega en obtenerGananciasLavaderoUseCase al invocar obtenerMisGanancias', async () => {
+      const mockResumen = {
+        saldoPendiente: 16000,
+        saldoLiquidado: 12000,
+        totalGanado: 28000,
+        serviciosCompletados: 2,
+        liquidaciones: [],
+      };
+      mockObtenerGananciasLavadero.execute.mockResolvedValueOnce(mockResumen);
+
+      const res = await controller.obtenerMisGanancias(mockUser);
+      expect(mockObtenerGananciasLavadero.execute).toHaveBeenCalledWith(mockUser.id);
+      expect(res).toEqual(mockResumen);
     });
   });
 });

@@ -86,6 +86,13 @@ export async function actualizarDisponibilidadConductor(
   return data;
 }
 
+export interface LiquidacionServicioResumen {
+  monto_total: number;
+  porcentaje_conductor: number;
+  monto_neto_conductor: number;
+  estado_pago_conductor: 'pendiente' | 'liquidado';
+}
+
 export interface ServicioActivoConductorDetalle {
   id: string;
   cliente_id: string;
@@ -111,6 +118,7 @@ export interface ServicioActivoConductorDetalle {
     | { nombre?: string; direccion?: string; latitud?: number | string; longitud?: number | string }
     | { nombre?: string; direccion?: string; latitud?: number | string; longitud?: number | string }[]
     | null;
+  liquidaciones_servicio?: LiquidacionServicioResumen | LiquidacionServicioResumen[] | null;
 }
 
 export interface ServicioActivoConductorResponse {

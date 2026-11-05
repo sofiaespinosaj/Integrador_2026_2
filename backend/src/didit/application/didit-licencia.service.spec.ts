@@ -1074,3 +1074,59 @@ describe('DiditLicenciaService', () => {
     });
   });
 });
+
+// HU44 · RF-15 — «Ponerse en línea» exige la foto de perfil (detrás del interruptor). Pausar nunca la exige.
+describe('DiditLicenciaService.actualizarDisponibilidad · foto obligatoria (HU44, RF-15)', () => {
+  const conductor: AuthUser = { id: 'user-uuid-1', email: 'conductor@lavacarti.com', role: 'conductor' };
+
+  function armar(fotoConductor: { exigirParaPonerseEnLinea: (id: string) => Promise<void> } | undefined) {
+    const config = {
+      getOrThrow: vi.fn((k: string) => (k === 'SUPABASE_URL' ? 'https://test.supabase.co' : 'test_service_key')),
+      get: vi.fn(() => undefined),
+    } as unknown as ConfigService;
+    const servicio = new DiditLicenciaService({} as DiditApiClient, config, undefined, fotoConductor as never);
+    const actualizar = vi.fn().mockReturnValue({ eq: vi.fn().mockResolvedValue({ error: null }) });
+    vi.spyOn((servicio as any).admin, 'from').mockImplementation(((tabla: string) => {
+      if (tabla === 'conductores') {
+        return {
+          select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: { id: 'cond-1', user_id: 'user-uuid-1', estado_verificacion: 'verificado', estado_disponibilidad: 'inactivo' }, error: null }) }) }),
+          update: actualizar,
+        };
+      }
+      if (tabla === 'datos_bancarios') {
+        return { select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: { id: 'b1', estado_verificacion: 'aprobado', certificacion_bancaria_path: 'x.pdf' } }) }) }) };
+      }
+      return { select: () => ({ eq: () => ({ in: () => ({ limit: async () => ({ data: [], error: null }) }) }) }) };
+    }) as any);
+    return { servicio, actualizar };
+  }
+
+  it('sin la regla (dependencia ausente o apagada): se pone en línea como siempre', async () => {
+    const { servicio, actualizar } = armar(undefined);
+    await expect(servicio.actualizarDisponibilidad(conductor, true)).resolves.toEqual({ success: true, estado_disponibilidad: 'disponible' });
+    expect(actualizar).toHaveBeenCalledWith({ estado_disponibilidad: 'disponible' });
+  });
+
+  it('con la regla y foto: se pone en línea, y la consulta usa el id del TOKEN', async () => {
+    const exigir = vi.fn().mockResolvedValue(undefined);
+    const { servicio } = armar({ exigirParaPonerseEnLinea: exigir });
+    await expect(servicio.actualizarDisponibilidad(conductor, true)).resolves.toMatchObject({ estado_disponibilidad: 'disponible' });
+    expect(exigir).toHaveBeenCalledWith('user-uuid-1');
+  });
+
+  it('con la regla y sin foto: no se pone en línea y no se escribe nada', async () => {
+    const { servicio, actualizar } = armar({
+      exigirParaPonerseEnLinea: vi.fn().mockRejectedValue(new ForbiddenException('No puedes ponerte en línea: debes subir tu foto de perfil.')),
+    });
+    await expect(servicio.actualizarDisponibilidad(conductor, true)).rejects.toThrow(/foto de perfil/);
+    expect(actualizar).not.toHaveBeenCalled();
+  });
+
+  it('pausar (fuera de línea) nunca exige la foto', async () => {
+    const exigir = vi.fn().mockRejectedValue(new ForbiddenException('sin foto'));
+    const { servicio, actualizar } = armar({ exigirParaPonerseEnLinea: exigir });
+    await expect(servicio.actualizarDisponibilidad(conductor, false)).resolves.toEqual({ success: true, estado_disponibilidad: 'inactivo' });
+    expect(exigir).not.toHaveBeenCalled();
+    expect(actualizar).toHaveBeenCalled();
+  });
+});

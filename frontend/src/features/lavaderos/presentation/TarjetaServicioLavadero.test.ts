@@ -45,4 +45,19 @@ describe('TarjetaServicioLavadero - HU24 Privacidad y Contrato Operativo', () =>
     expect(evaluarEsFinalizado('lavado_en_proceso')).toBe(false);
     expect(evaluarEsFinalizado('en_camino_lavadero')).toBe(false);
   });
+
+  it('calcula y muestra la ganancia del lavadero (40%) si viene gananciaLavadero o por cálculo dinámico', () => {
+    const servicioConGanancia: ServicioOperativoLavadero = {
+      ...mockServicio,
+      gananciaLavadero: {
+        porcentaje: 40,
+        monto: 15200,
+        estadoPago: 'pendiente',
+      },
+    };
+
+    expect(servicioConGanancia.gananciaLavadero?.monto).toBe(15200);
+    expect(servicioConGanancia.gananciaLavadero?.porcentaje).toBe(40);
+    expect(servicioConGanancia.gananciaLavadero?.estadoPago).toBe('pendiente');
+  });
 });

@@ -18,6 +18,7 @@ describe('TransicionServicioController', () => {
   let finalizarLavado: { execute: ReturnType<typeof vi.fn> };
   let evidenciasRepo: { verificarConductorAsignado: ReturnType<typeof vi.fn>; listarPorServicio: ReturnType<typeof vi.fn> };
   let listarEvidenciasCliente: { execute: ReturnType<typeof vi.fn> };
+  let finalizarServicioConforme: { execute: ReturnType<typeof vi.fn> };
 
   const SERVICIO_ID = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
   const CONDUCTOR_USER: AuthUser = {
@@ -47,6 +48,7 @@ describe('TransicionServicioController', () => {
       listarPorServicio: vi.fn(),
     };
     listarEvidenciasCliente = { execute: vi.fn() };
+    finalizarServicioConforme = { execute: vi.fn() };
 
     controller = new TransicionServicioController(
       cambiarEstado as unknown as CambiarEstadoServicioUseCase,
@@ -56,6 +58,7 @@ describe('TransicionServicioController', () => {
       finalizarLavado as unknown as FinalizarLavadoUseCase,
       evidenciasRepo as unknown as EvidenciasLavadoRepositorio,
       listarEvidenciasCliente as unknown as any,
+      finalizarServicioConforme as unknown as any,
     );
   });
 
@@ -208,5 +211,55 @@ describe('TransicionServicioController', () => {
 
     expect(res).toEqual(mockClienteEvidencias);
     expect(listarEvidenciasCliente.execute).toHaveBeenCalledWith(CLIENTE_USER.id, SERVICIO_ID);
+  });
+
+  it('delega en finalizarServicioConforme al invocar confirmarEntrega (HU22)', async () => {
+    const mockResultado = {
+      finalizado: true,
+      servicioId: SERVICIO_ID,
+      estado: 'servicio_finalizado',
+      liquidacion: {
+        montoTotal: 32000,
+        comisionAdmin: 11200,
+        montoLavadero: 12800,
+        montoConductor: 8000,
+        porcentajeAdmin: 35,
+        porcentajeLavadero: 40,
+        porcentajeConductor: 25,
+      },
+      finalizadoAt: '2026-11-04T14:00:00Z',
+    };
+    finalizarServicioConforme.execute.mockResolvedValue(mockResultado);
+
+    const dto = { latitud: 5.068, longitud: -75.517 };
+    const res = await controller.confirmarEntrega(CONDUCTOR_USER, SERVICIO_ID, dto);
+
+    expect(res).toEqual(mockResultado);
+    expect(finalizarServicioConforme.execute).toHaveBeenCalledWith({
+      servicioId: SERVICIO_ID,
+      conductorUserId: CONDUCTOR_USER.id,
+      coordenadas: dto,
+    });
+  });
+
+  it('lanza HttpException(TOO_MANY_REQUESTS) tras 10 intentos en menos de un minuto (limitador anti-spam)', async () => {
+    finalizarServicioConforme.execute.mockResolvedValue({ finalizado: true });
+    const dto = { latitud: 5.068, longitud: -75.517 };
+
+    // Consumir los 10 intentos permitidos
+    for (let i = 0; i < 10; i++) {
+      await controller.confirmarEntrega(CONDUCTOR_USER, SERVICIO_ID, dto);
+    }
+
+    // El intento 11 debe ser bloqueado con 429
+    let errorLanzado: any;
+    try {
+      await controller.confirmarEntrega(CONDUCTOR_USER, SERVICIO_ID, dto);
+    } catch (err) {
+      errorLanzado = err;
+    }
+
+    expect(errorLanzado).toBeDefined();
+    expect(errorLanzado.getStatus?.()).toBe(429);
   });
 });

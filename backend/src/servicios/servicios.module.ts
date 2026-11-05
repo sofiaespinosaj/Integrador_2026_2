@@ -28,6 +28,7 @@ import { SupabaseCancelacionRepositorio } from './infrastructure/supabase-cancel
 import { CancelacionServicioController } from './presentation/cancelacion-servicio.controller.js';
 import { ServiciosController } from './presentation/servicios.controller.js';
 import { CambiarEstadoServicioUseCase } from './application/cambiar-estado-servicio.use-case.js';
+import { FinalizarServicioConformeUseCase } from './application/finalizar-servicio-conforme.use-case.js';
 import { MotorEstadosGateway } from './application/motor-estados.gateway.js';
 import { PRECONDICIONES_TRANSICION } from './application/precondiciones-transicion.js';
 import { SupabaseMotorEstadosGateway } from './infrastructure/supabase-motor-estados.gateway.js';
@@ -65,9 +66,11 @@ import { ReportesComparativoModule } from '../reportes-comparativo/reportes-comp
 import { AdminDashboardModule } from '../admin-dashboard/admin-dashboard.module.js';
 import { PagosModule } from '../pagos/pagos.module.js';
 import { CrearServicioConPagoUseCase } from './application/crear-servicio-con-pago.use-case.js';
+// HU44 (RF-15): el cron de asignación pregunta qué conductores tienen foto cuando la regla está activa.
+import { PerfilFotoModule } from '../perfil-foto/perfil-foto.module.js';
 
 @Module({
-  imports: [ConfigModule, VerificacionesModule, ReportesInicialModule, InspeccionesModule, ReportesComparativoModule, AdminDashboardModule, PagosModule],
+  imports: [ConfigModule, VerificacionesModule, ReportesInicialModule, InspeccionesModule, ReportesComparativoModule, AdminDashboardModule, PagosModule, PerfilFotoModule],
   controllers: [ServiciosController, CancelacionServicioController, TransicionServicioController, AdminTrazabilidadController, AsignacionController],
   providers: [
     {
@@ -91,6 +94,8 @@ import { CrearServicioConPagoUseCase } from './application/crear-servicio-con-pa
     // (pago y entrega → servicio_finalizado) llegará aquí.
     CambiarEstadoServicioUseCase,
     { provide: MotorEstadosGateway, useClass: SupabaseMotorEstadosGateway },
+    // HU22: finalización conforme, acreditación de saldo y cierre
+    FinalizarServicioConformeUseCase,
     // HU16: llegada al lavadero, inicio de lavado, evidencias continuas y finalización
     RegistrarLlegadaLavaderoUseCase,
     IniciarLavadoUseCase,
@@ -128,6 +133,6 @@ import { CrearServicioConPagoUseCase } from './application/crear-servicio-con-pa
     { provide: AsignacionBroadcastGateway, useClass: SupabaseAsignacionBroadcastGateway },
     AsignacionCron,
   ],
-  exports: [CrearServicioUseCase, CrearServicioConPagoUseCase],
+  exports: [CrearServicioUseCase, CrearServicioConPagoUseCase, FinalizarServicioConformeUseCase],
 })
 export class ServiciosModule {}
