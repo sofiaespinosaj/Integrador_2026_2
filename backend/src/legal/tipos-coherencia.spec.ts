@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { TIPO_POR_ARCHIVO } from '../../scripts/legal-sync.js';
 import { CODIGO_AVISO_CHAT_PENDIENTE } from './domain/codigos.js';
@@ -46,6 +46,15 @@ describe('coherencia de tipos de documento legal (HU45, RF-12)', () => {
     expect(aceptaciones).toBeDefined();
     expect(tiposDeDefinicion(documentos as string)).toEqual(ordenados(TIPOS_DOCUMENTO));
     expect(tiposDeDefinicion(aceptaciones as string)).toEqual(ordenados(TIPOS_ACEPTABLES));
+  });
+});
+
+describe('sitio estático de los documentos legales (Vercel)', () => {
+  it('NUM_DOCUMENTOS de legal/site/build.mjs es el número de documentos de legal/ (si no, el despliegue de Vercel falla)', () => {
+    const numero = /const NUM_DOCUMENTOS = (\d+)/.exec(leer('legal/site/build.mjs'))?.[1];
+    expect(numero, 'no encontré NUM_DOCUMENTOS en legal/site/build.mjs').toBeDefined();
+    const documentos = readdirSync(resolve(RAIZ, 'legal')).filter((f) => f.endsWith('.md') && f !== 'README.md');
+    expect(Number(numero)).toBe(documentos.length);
   });
 });
 

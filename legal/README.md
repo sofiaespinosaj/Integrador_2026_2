@@ -64,13 +64,14 @@ Los documentos describen el producto completo. Estas frases solo son ciertas cua
 
 ## Cómo agregar un tipo de documento aceptable (HU45, RF-12)
 
-Es el mismo camino para `chat` (HU45) y para el futuro `resumen_verificacion` (HU44). **Una prueba falla, con el nombre del tipo, si se olvida alguno de estos pasos** (`backend/src/legal/tipos-coherencia.spec.ts`).
+Es el mismo camino para `chat` (HU45) y para el futuro `resumen_verificacion` (HU44). **Una prueba falla, con el nombre del tipo, si se olvida alguno de los pasos 1 a 6** (`backend/src/legal/tipos-coherencia.spec.ts`).
 
 1. **Migración** que reescribe los dos `CHECK` (`documentos_legales_tipo_check` y `aceptaciones_politica_tipo_check`). Parte de la lista **vigente en la base** (consúltala con `pg_get_constraintdef`), no de la de otra spec, y compara el conjunto exacto antes de cambiar nada (modelo: `supabase/migrations/20261105000000_hu45_a_tipo_chat.sql`).
 2. **`TIPOS_DOCUMENTO`** en `backend/src/legal/domain/documento.ts` (y `MSG_FALTA` en `aceptaciones.service.ts`, que el compilador exige).
 3. **`ACEPTABLES_POR_ROL`**: quién puede aceptarlo con `POST /aceptaciones`. **No** lo agregues a `DOCUMENTOS_REGISTRO` si debe pedirse en su momento (como `biometria`, `servicio` y `chat`): ahí se vuelve una política pendiente para todos al iniciar sesión.
 4. **`TIPO_POR_ARCHIVO`** en `backend/scripts/legal-sync.ts` (nombre del archivo → tipo).
 5. **`TipoDocumento`** en `frontend/src/core/legal/documentos.ts`.
-6. Si una ruta lo exige: el código estable del 403 en `backend/src/legal/domain/codigos.ts` y su mensaje (`@RequiereAceptacion`, o el control en el caso de uso como en el chat).
+6. **Si el tipo trae un archivo nuevo en `legal/`:** sube `NUM_DOCUMENTOS` en `legal/site/build.mjs`; el sitio público (Vercel) cuenta los documentos y **el despliegue falla** si el número no coincide (HU45 lo descubrió al fusionar). Una prueba lo comprueba.
+7. Si una ruta lo exige: el código estable del 403 en `backend/src/legal/domain/codigos.ts` y su mensaje (`@RequiereAceptacion`, o el control en el caso de uso como en el chat).
 
 Orden de salida: **migración → `legal:sync` → build y reinicio del backend → app.** Si el backend con el control arranca antes de que exista la versión vigente, nadie puede aceptar ni usar la función. `legal:sync` publica **todos** los `.md` de `legal/`: usa `--simular` primero y `--excluir tipo1,tipo2` para dejar fuera los textos que aún no deben salir.
