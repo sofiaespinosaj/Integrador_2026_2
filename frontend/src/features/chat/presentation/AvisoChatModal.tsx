@@ -1,4 +1,5 @@
-import { ActivityIndicator, Modal, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { MaterialCommunityIcons } from '@expo/vector-icons';
+import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { fechaLegible } from '@/core/legal/fecha';
 import { MarkdownLegal } from '@/core/legal/MarkdownLegal';
@@ -31,9 +32,20 @@ export function AvisoChatModal({ onAceptado, onSalir }: Props) {
   return (
     <Modal visible animationType="fade" presentationStyle="fullScreen" statusBarTranslucent onRequestClose={onSalir}>
       <View style={[styles.raiz, { paddingTop: insets.top + 12, paddingBottom: Math.max(insets.bottom, 12) }]}>
-        <Text style={styles.titulo} accessibilityRole="header">
-          {TITULO_AVISO_CHAT}
-        </Text>
+        <View style={styles.cabecera}>
+          <Pressable
+            onPress={onSalir}
+            hitSlop={8}
+            accessibilityRole="button"
+            accessibilityLabel="Salir del chat"
+            style={styles.flecha}
+          >
+            <MaterialCommunityIcons name="arrow-left" size={24} color={colores.azulProfundo} />
+          </Pressable>
+          <Text style={styles.titulo} accessibilityRole="header">
+            {TITULO_AVISO_CHAT}
+          </Text>
+        </View>
 
         <ScrollView style={styles.cuerpo} contentContainerStyle={styles.contenido}>
           {fase === 'error' ? (
@@ -69,7 +81,9 @@ export function AvisoChatModal({ onAceptado, onSalir }: Props) {
 
 const styles = StyleSheet.create({
   raiz: { flex: 1, backgroundColor: colores.fondo, paddingHorizontal: 20 },
-  titulo: { fontSize: 20, fontWeight: '700', color: colores.azulProfundo, marginBottom: 8 },
+  cabecera: { flexDirection: 'row', alignItems: 'center', gap: 4, marginBottom: 8 },
+  flecha: { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center', marginLeft: -10 },
+  titulo: { flex: 1, fontSize: 20, fontWeight: '700', color: colores.azulProfundo },
   cuerpo: { flex: 1 },
   contenido: { paddingBottom: 16 },
   cargando: { marginTop: 40 },

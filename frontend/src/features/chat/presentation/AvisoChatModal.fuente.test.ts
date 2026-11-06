@@ -17,6 +17,13 @@ describe('AvisoChatModal (código del componente)', () => {
     expect(codigo).not.toMatch(/onRequestClose=\{[^}]*onAceptado/);
   });
 
+  it('tiene una flecha atrás arriba que SALE del chat (área táctil de 44) y no lo habilita', () => {
+    expect(codigo).toContain('name="arrow-left"');
+    expect(codigo).toContain('accessibilityLabel="Salir del chat"');
+    expect(codigo).toMatch(/<Pressable\s+onPress=\{onSalir\}/);
+    expect(codigo).toContain('minHeight: 44');
+  });
+
   it('no hay capa tocable fuera del contenido que lo cierre', () => {
     expect(codigo).not.toMatch(/TouchableWithoutFeedback|TouchableOpacity|Backdrop|onDismiss/);
   });
