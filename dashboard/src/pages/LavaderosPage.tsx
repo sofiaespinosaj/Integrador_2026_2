@@ -1,5 +1,5 @@
 import { useState, useEffect, type FC, type FormEvent } from 'react';
-import { adminApi } from '../api/admin.api';
+import { adminApi, obtenerTodosLosRegistros } from '../api/admin.api';
 import type {
   LavaderoListado,
   TipoLavadoAdmin,
@@ -8,6 +8,8 @@ import type {
   DatosBancariosLavaderoAdmin,
   GuardarDatosBancariosLavaderoInput,
 } from '../api/tipos';
+import { exportarTablaAPdf, type ColumnaPdf } from '../utils/exportarPdf';
+import { ExportPdfButton } from '../components/ui/ExportPdfButton';
 import { MapboxDireccionInput } from '../components/MapboxDireccionInput';
 import {
   AlertTriangle,
@@ -64,11 +66,23 @@ const BANCOS_COLOMBIA = [
   'Bancoomeva',
 ];
 
+const COLUMNAS_PDF_LAVADEROS: ColumnaPdf<LavaderoListado>[] = [
+  { header: 'Establecimiento', accessor: (l) => l.nombre },
+  { header: 'NIT', accessor: (l) => l.nit || 'N/A' },
+  { header: 'Dirección', accessor: (l) => l.direccion || 'N/A' },
+  { header: 'Teléfono', accessor: (l) => l.telefono || 'Sin registrar' },
+  { header: 'Horarios', accessor: (l) => l.horarios || 'No definidos' },
+  { header: 'Estado', accessor: (l) => l.estado || 'activo' },
+  { header: 'Catálogo', accessor: (l) => (l.visibleEnCatalogo ? 'Visible' : 'Oculto') },
+  { header: 'Tipo', accessor: (l) => (l.usuarioId == null ? 'Institucional' : 'Aliado') },
+];
+
 export const LavaderosPage: FC = () => {
   const [lavaderos, setLavaderos] = useState<LavaderoListado[]>([]);
   const [total, setTotal] = useState<number>(0);
   const [page, setPage] = useState<number>(1);
   const [loading, setLoading] = useState<boolean>(true);
+  const [exportando, setExportando] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
   const [mensajeExito, setMensajeExito] = useState<string | null>(null);
 
@@ -612,6 +626,29 @@ export const LavaderosPage: FC = () => {
     }
   };
 
+  const handleExportarPdf = async () => {
+    setExportando(true);
+    try {
+      const todosLosLavaderos = await obtenerTodosLosRegistros((p, l) =>
+        adminApi.getLavaderos(p, l),
+      );
+
+      exportarTablaAPdf({
+        titulo: 'Reporte de Lavaderos Aliados e Institucionales',
+        subtituloFiltros: 'Inventario completo',
+        nombreArchivo: 'reporte-lavaderos',
+        columnas: COLUMNAS_PDF_LAVADEROS,
+        datos: todosLosLavaderos,
+        orientacion: 'landscape',
+        formato: 'letter',
+      });
+    } catch (err: any) {
+      setError(err.message || 'Error al exportar lavaderos a PDF.');
+    } finally {
+      setExportando(false);
+    }
+  };
+
   return (
     <div>
       {/* Header con título y botón de acción */}
@@ -634,14 +671,22 @@ export const LavaderosPage: FC = () => {
           </p>
         </div>
 
-        <button
-          onClick={abrirCrearLavadero}
-          className="btn btn-primary"
-          style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}
-        >
-          <Plus size={16} />
-          <span>Nuevo Lavadero</span>
-        </button>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+          <ExportPdfButton
+            onClick={handleExportarPdf}
+            disabled={loading || total === 0}
+            cargando={exportando}
+            totalRegistros={total}
+          />
+          <button
+            onClick={abrirCrearLavadero}
+            className="btn btn-primary"
+            style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}
+          >
+            <Plus size={16} />
+            <span>Nuevo Lavadero</span>
+          </button>
+        </div>
       </div>
 
       {error && (

@@ -13,6 +13,7 @@ vi.mock('../api/admin.api', () => ({
     actualizarTipoLavado: vi.fn(),
     eliminarTipoLavado: vi.fn(),
   },
+  obtenerTodosLosRegistros: vi.fn(async () => []),
 }));
 
 describe('LavaderosPage - HU24 Control Administrativo', () => {
@@ -122,6 +123,21 @@ describe('LavaderosPage - HU24 Control Administrativo', () => {
       ).toBeInTheDocument();
       expect(screen.getByText('Lavado Completo Institucional')).toBeInTheDocument();
       expect(screen.getByText('$38.000')).toBeInTheDocument();
+    });
+  });
+
+  it('renderiza el botón para Exportar a PDF en la cabecera de la tabla', async () => {
+    vi.mocked(adminApi.getLavaderos).mockResolvedValueOnce({
+      items: mockLavaderos,
+      total: mockLavaderos.length,
+      page: 1,
+      limit: 15,
+    });
+
+    render(<LavaderosPage />);
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /exportar a pdf/i })).toBeInTheDocument();
     });
   });
 });

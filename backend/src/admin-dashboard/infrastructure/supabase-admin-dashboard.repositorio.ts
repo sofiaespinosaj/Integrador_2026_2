@@ -515,9 +515,16 @@ export class SupabaseAdminDashboardRepositorio extends AdminDashboardRepositorio
   private static readonly COLUMNAS_CONDUCTOR =
     'id, nombre, apellido, cedula, telefono, estado_verificacion, estado_disponibilidad, rostro_verificado, vencimiento_licencia';
 
-  async listarConductores(estado: string | undefined, pag: Paginacion): Promise<PaginaDto<ConductorListado>> {
+  async listarConductores(estado: string | undefined, pag: Paginacion, buscar?: string, disponibilidad?: string): Promise<PaginaDto<ConductorListado>> {
     let consulta = this.db.from('conductores').select(SupabaseAdminDashboardRepositorio.COLUMNAS_CONDUCTOR, { count: 'exact' });
     if (estado) consulta = consulta.eq('estado_verificacion', estado);
+    if (disponibilidad) consulta = consulta.eq('estado_disponibilidad', disponibilidad);
+    if (buscar && buscar.trim()) {
+      const term = buscar.replace(/[,()%"']/g, '').trim();
+      if (term) {
+        consulta = consulta.or(`nombre.ilike.%${term}%,apellido.ilike.%${term}%,cedula.ilike.%${term}%,telefono.ilike.%${term}%`);
+      }
+    }
     const desde = (pag.page - 1) * pag.limit;
     const { data, error, count } = await consulta.order('id').range(desde, desde + pag.limit - 1);
     if (error) this.fallo('conductores', error);
@@ -619,11 +626,26 @@ export class SupabaseAdminDashboardRepositorio extends AdminDashboardRepositorio
     return data ? this.aConductor(data as unknown as Fila) : null;
   }
 
-  async listarClientes(pag: Paginacion): Promise<PaginaDto<ClienteListado>> {
-    const desde = (pag.page - 1) * pag.limit;
-    const { data, error, count } = await this.db
+  async listarClientes(pag: Paginacion, buscar?: string, estado?: string): Promise<PaginaDto<ClienteListado>> {
+    let consulta = this.db
       .from('clientes')
-      .select('id, nombre, apellido, correo, cedula, telefono, rostro_verificado', { count: 'exact' })
+      .select('id, nombre, apellido, correo, cedula, telefono, rostro_verificado', { count: 'exact' });
+
+    if (estado === 'verificado') {
+      consulta = consulta.eq('rostro_verificado', true);
+    } else if (estado === 'sin_verificar') {
+      consulta = consulta.or('rostro_verificado.is.null,rostro_verificado.eq.false');
+    }
+
+    if (buscar && buscar.trim()) {
+      const term = buscar.replace(/[,()%"']/g, '').trim();
+      if (term) {
+        consulta = consulta.or(`nombre.ilike.%${term}%,apellido.ilike.%${term}%,correo.ilike.%${term}%,cedula.ilike.%${term}%,telefono.ilike.%${term}%`);
+      }
+    }
+
+    const desde = (pag.page - 1) * pag.limit;
+    const { data, error, count } = await consulta
       .order('id')
       .range(desde, desde + pag.limit - 1);
     if (error) this.fallo('clientes', error);
@@ -663,11 +685,20 @@ export class SupabaseAdminDashboardRepositorio extends AdminDashboardRepositorio
     };
   }
 
-  async listarVehiculos(pag: Paginacion): Promise<PaginaDto<VehiculoListado>> {
-    const desde = (pag.page - 1) * pag.limit;
-    const { data, error, count } = await this.db
+  async listarVehiculos(pag: Paginacion, buscar?: string): Promise<PaginaDto<VehiculoListado>> {
+    let consulta = this.db
       .from('vehiculos')
-      .select('id, placa, marca, linea, modelo, color', { count: 'exact' })
+      .select('id, placa, marca, linea, modelo, color', { count: 'exact' });
+
+    if (buscar && buscar.trim()) {
+      const term = buscar.replace(/[,()%"']/g, '').trim();
+      if (term) {
+        consulta = consulta.or(`placa.ilike.%${term}%,marca.ilike.%${term}%,linea.ilike.%${term}%,color.ilike.%${term}%`);
+      }
+    }
+
+    const desde = (pag.page - 1) * pag.limit;
+    const { data, error, count } = await consulta
       .order('id')
       .range(desde, desde + pag.limit - 1);
     if (error) this.fallo('vehículos', error);

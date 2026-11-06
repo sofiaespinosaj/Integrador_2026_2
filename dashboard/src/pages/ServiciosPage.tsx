@@ -1,9 +1,38 @@
 import { useState, useEffect, type FC } from 'react';
 import { Link } from 'react-router-dom';
-import { adminApi } from '../api/admin.api';
+import { adminApi, obtenerTodosLosRegistros } from '../api/admin.api';
 import type { ServicioListado } from '../api/tipos';
 import { EstadoBadge } from '../components/ui/Badge';
+import { exportarTablaAPdf, type ColumnaPdf } from '../utils/exportarPdf';
+import { ExportPdfButton } from '../components/ui/ExportPdfButton';
 import { AlertTriangle, ChevronLeft, ChevronRight, Eye, Filter, RotateCcw, Search } from 'lucide-react';
+
+const formatCOP = (val: number) =>
+  new Intl.NumberFormat('es-CO', {
+    style: 'currency',
+    currency: 'COP',
+    maximumFractionDigits: 0,
+  }).format(val);
+
+const COLUMNAS_PDF_SERVICIOS: ColumnaPdf<ServicioListado>[] = [
+  { header: 'Servicio ID', accessor: (s) => `...${s.id.slice(-8)}` },
+  { header: 'Estado Actual', accessor: (s) => s.estado },
+  {
+    header: 'Vehículo',
+    accessor: (s) =>
+      s.vehiculo ? `${s.vehiculo.placa} (${s.vehiculo.marca} ${s.vehiculo.linea})` : 'Sin vehículo',
+  },
+  { header: 'Cliente', accessor: (s) => s.cliente?.nombre || 'N/A' },
+  { header: 'Conductor', accessor: (s) => s.conductor?.nombre || 'Sin asignar' },
+  { header: 'Tarifa Cobrada', accessor: (s) => formatCOP(s.precio), align: 'right' },
+  {
+    header: 'Fecha de Creación',
+    accessor: (s) =>
+      s.creadoAt
+        ? new Date(s.creadoAt).toLocaleString('es-CO', { dateStyle: 'short', timeStyle: 'short' })
+        : 'N/A',
+  },
+];
 
 export const ServiciosPage: FC = () => {
   const [servicios, setServicios] = useState<ServicioListado[]>([]);
@@ -15,6 +44,7 @@ export const ServiciosPage: FC = () => {
   const [placa, setPlaca] = useState<string>('');
   const [fecha, setFecha] = useState<string>('');
   const [loading, setLoading] = useState<boolean>(true);
+  const [exportando, setExportando] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -59,8 +89,44 @@ export const ServiciosPage: FC = () => {
 
   const hayFiltrosActivos = Boolean(estado || cliente || conductor || placa || fecha);
 
-  const formatCOP = (val: number) =>
-    new Intl.NumberFormat('es-CO', { style: 'currency', currency: 'COP', maximumFractionDigits: 0 }).format(val);
+  const handleExportarPdf = async () => {
+    setExportando(true);
+    setError(null);
+    try {
+      const todosLosServicios = await obtenerTodosLosRegistros((p, l) =>
+        adminApi.getServicios({
+          estado: estado || undefined,
+          cliente: cliente.trim() || undefined,
+          conductor: conductor.trim() || undefined,
+          placa: placa.trim() || undefined,
+          fecha: fecha || undefined,
+          page: p,
+          limit: l,
+        }),
+      );
+
+      const filtrosActivos: string[] = [];
+      if (cliente.trim()) filtrosActivos.push(`Cliente: "${cliente.trim()}"`);
+      if (conductor.trim()) filtrosActivos.push(`Conductor: "${conductor.trim()}"`);
+      if (placa.trim()) filtrosActivos.push(`Placa: ${placa.trim()}`);
+      if (fecha) filtrosActivos.push(`Fecha: ${fecha}`);
+      if (estado) filtrosActivos.push(`Estado: ${estado}`);
+
+      exportarTablaAPdf({
+        titulo: 'Reporte de Historial y Supervisión de Servicios',
+        subtituloFiltros: filtrosActivos.join(' | ') || 'Todos los servicios',
+        nombreArchivo: 'reporte-historial-servicios',
+        columnas: COLUMNAS_PDF_SERVICIOS,
+        datos: todosLosServicios,
+        orientacion: 'landscape',
+        formato: 'letter',
+      });
+    } catch (err: any) {
+      setError(err.message || 'Error al exportar los servicios a PDF.');
+    } finally {
+      setExportando(false);
+    }
+  };
 
   return (
     <div>
@@ -73,10 +139,17 @@ export const ServiciosPage: FC = () => {
             Consulta de operaciones, estados y trazabilidad de extremo a extremo
           </p>
         </div>
+
+        <ExportPdfButton
+          onClick={handleExportarPdf}
+          disabled={loading || total === 0}
+          cargando={exportando}
+          totalRegistros={total}
+        />
       </div>
 
       {/* Barra de Filtros */}
-      <div className="card" style={{ padding: '16px 20px', marginBottom: '20px', background: 'var(--card-bg, #1a202c)' }}>
+      <div className="card" style={{ padding: '16px 20px', marginBottom: '20px', background: 'var(--bg-card)' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '14px', fontSize: '13px', fontWeight: 600, color: 'var(--text-sub)' }}>
           <Filter size={15} />
           <span>Filtros de Búsqueda Avanzada</span>
@@ -240,7 +313,7 @@ export const ServiciosPage: FC = () => {
                 servicios.map((s) => (
                   <tr key={s.id}>
                     <td>
-                      <code style={{ fontSize: '12px', color: '#4FC3F7' }}>...{s.id.slice(-8)}</code>
+                      <code style={{ fontSize: '12px', color: 'var(--primary)' }}>...{s.id.slice(-8)}</code>
                     </td>
                     <td>
                       <EstadoBadge estado={s.estado} />
