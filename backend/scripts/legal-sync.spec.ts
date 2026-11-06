@@ -33,7 +33,7 @@ describe('parsearDocumento', () => {
     expect(porTipo).toEqual({
       terminos: '2.0',
       privacidad: '2.1',
-      terminos_conductor: '1.0',
+      terminos_conductor: '1.1',
       aviso: '1.3',
       biometria: '1.0',
       antecedentes: '1.0',
