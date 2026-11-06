@@ -25,7 +25,7 @@ El cliente debe aceptar un aviso específico antes de su primer mensaje con un c
 - Manual en Android (Sofía): modal, tocar fuera, Atrás y flecha, aceptar, otro servicio sin modal, conductor sin modal, solo lectura y sin conductor sin modal. iOS y lector de pantalla: cuando haya dispositivo.
 
 **Fuera de este PR / pendiente**
-- **T-28:** cláusula del conductor en `terminos-conductores` — **antes de que conductores reales usen el chat**.
+- ~~T-28~~ **Publicada el 2026-11-06:** cláusula del conductor en `terminos-conductores` **1.1** (sección 6). Todos los conductores la aceptan al iniciar sesión.
 - Revisión legal del texto (`[VERIFICAR]`/`[REVISIÓN LEGAL]`) por Santiago.
 - No correr `legal:sync` sin `--excluir privacidad,aviso` mientras la política 2.1 y el aviso 1.3 (HU44) sigan sin corregir.
 - R-12 (de HU23): las políticas de UPDATE de `mensajes` no limitan columnas.

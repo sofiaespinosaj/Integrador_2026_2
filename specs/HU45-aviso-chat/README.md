@@ -48,8 +48,8 @@ Rama: `feature/HU45-aviso-chat` · Specs: [requirements](requirements.md) · [de
 
 | Qué | Por qué importa |
 |---|---|
-| **T-28 — cláusula del conductor** (`legal-borrador.md` §3, `terminos-conductores.md`) | **Debe publicarse antes de que conductores reales usen el chat**: hoy el conductor se monitorea sin haber sido informado. Subir `terminos_conductor` obliga a todos a re-aceptar; conviene publicarla junto con los textos corregidos de HU44 |
-| **Revisión legal del texto** | Los 4 `[VERIFICAR]` y 3 `[REVISIÓN LEGAL]` de `legal/aviso-chat.md` (base legal del monitoreo, personas autorizadas y registro de accesos —hoy no existe—, plazo de conservación y borrado —hoy no existe el proceso—) siguen abiertos para Santiago |
+| ~~T-28 — cláusula del conductor~~ **Publicada el 2026-11-06** | `terminos_conductor` **1.1** (sección 6 «Chat con el cliente»). Los conductores la aceptan al iniciar sesión (re-aceptación de HU32). Cuando HU44 corrija sus textos de los términos de conductores subirá a 1.2 |
+| **Revisión legal del texto** (aviso del chat 1.0 **y** cláusula del conductor en `terminos-conductores` 1.1) | Los 4 `[VERIFICAR]` y 3 `[REVISIÓN LEGAL]` de `legal/aviso-chat.md` (base legal del monitoreo, personas autorizadas y registro de accesos —hoy no existe—, plazo de conservación y borrado —hoy no existe el proceso—) siguen abiertos para Santiago |
 | **No publicar la política 2.1 ni el aviso de privacidad 1.3 tal cual** | Dicen «opcional … quitarla» para todos y no es exacto para el conductor (HU44). `legal:sync` publica todo `legal/`: usar siempre `--simular` y `--excluir privacidad,aviso` mientras tanto |
 | **R-12 (de HU23, no de HU45)** | Las políticas de UPDATE de `mensajes` limitan filas, no columnas: un receptor podría editar el contenido del mensaje ajeno con su token. Propuesta: dejar el UPDATE solo sobre `leido_at` |
 | **R-11** | La base tiene políticas y la función `servicio_activo()` que no están en ninguna migración del repositorio |
