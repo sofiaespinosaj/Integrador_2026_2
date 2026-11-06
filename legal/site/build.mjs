@@ -9,7 +9,7 @@ import { marked } from 'marked';
 const AQUI = dirname(fileURLToPath(import.meta.url));
 const ORIGEN = join(AQUI, '..');
 const DESTINO = join(AQUI, 'dist');
-const NUM_DOCUMENTOS = 7;
+const NUM_DOCUMENTOS = 8; // HU45 sumó aviso-chat.md; si agregas otro documento a legal/, sube este número
 
 const escapar = (texto) =>
   texto.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');

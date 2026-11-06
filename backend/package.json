@@ -33,6 +33,8 @@
     "test:hu19": "node scripts/probar-flujo-hu19.mjs",
     "test:hu44": "node scripts/probar-flujo-hu44.mjs",
     "test:rls:hu44": "node scripts/probar-rls-hu44.mjs",
+    "test:hu45": "node scripts/probar-flujo-hu45.mjs",
+    "test:rls:hu45": "node scripts/probar-rls-hu45.mjs",
     "soporte:foto-hu44": "node scripts/soporte-retirar-foto-hu44.mjs"
   },
   "dependencies": {

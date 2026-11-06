@@ -5,15 +5,20 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { ChatRepositorio } from '../domain/chat.repositorio.js';
+import { ConsultaAvisoChat } from '../domain/consulta-aviso-chat.js';
 import type { Mensaje } from '../domain/mensaje.js';
 import {
   determinarModoChat,
   sanitizarPrivacidadContenido,
 } from '../domain/reglas-chat.js';
+import { avisoChatPendiente } from './aviso-chat.js';
 
 @Injectable()
 export class EnviarMensajeUseCase {
-  constructor(private readonly repositorio: ChatRepositorio) {}
+  constructor(
+    private readonly repositorio: ChatRepositorio,
+    private readonly aviso: ConsultaAvisoChat,
+  ) {}
 
   async execute(
     servicioId: string,
@@ -48,6 +53,12 @@ export class EnviarMensajeUseCase {
     }
     if (modo === 'solo_lectura') {
       throw new ForbiddenException('El servicio ha finalizado. El chat se encuentra en modo solo lectura');
+    }
+
+    // HU45: el cliente debe haber aceptado la versión vigente del aviso del chat (el conductor no). Aquí el modo es
+    // `activo`; se evalúa después de existencia, participación y modo para conservar esos errores.
+    if (esCliente && !(await this.aviso.clienteAceptoVigente(remitenteId))) {
+      throw avisoChatPendiente('enviar mensajes');
     }
 
     // Criterio de Aceptación: números de teléfono personales no se exponen

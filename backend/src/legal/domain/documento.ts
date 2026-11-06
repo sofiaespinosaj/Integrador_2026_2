@@ -9,6 +9,7 @@ export const TIPOS_DOCUMENTO = [
   'biometria',
   'antecedentes',
   'servicio',
+  'chat',
 ] as const;
 export type TipoDocumento = (typeof TIPOS_DOCUMENTO)[number];
 
@@ -17,7 +18,7 @@ export const TIPOS_ACEPTABLES = TIPOS_DOCUMENTO.filter((t) => t !== 'aviso') as 
 export type TipoAceptable = Exclude<TipoDocumento, 'aviso'>;
 
 // Documentos que se aceptan al registrarse y que se exigen de nuevo si cambian (re-aceptación, RF-12).
-// `biometria` y `servicio` no están aquí: se piden en su momento (verificación y primera solicitud).
+// `biometria`, `servicio` y `chat` no están aquí: se piden en su momento (verificación, primera solicitud y apertura del chat).
 export const DOCUMENTOS_REGISTRO: Record<Rol, readonly TipoAceptable[]> = {
   cliente: ['terminos', 'privacidad'],
   conductor: ['terminos_conductor', 'privacidad', 'antecedentes'],
@@ -27,7 +28,7 @@ export const DOCUMENTOS_REGISTRO: Record<Rol, readonly TipoAceptable[]> = {
 
 // Qué puede aceptar cada rol con POST /aceptaciones (RF-32).
 export const ACEPTABLES_POR_ROL: Record<Rol, readonly TipoAceptable[]> = {
-  cliente: [...DOCUMENTOS_REGISTRO.cliente, 'biometria', 'servicio'],
+  cliente: [...DOCUMENTOS_REGISTRO.cliente, 'biometria', 'servicio', 'chat'],
   conductor: [...DOCUMENTOS_REGISTRO.conductor, 'biometria'],
   lavadero: [...DOCUMENTOS_REGISTRO.lavadero],
   admin: ['privacidad'],
