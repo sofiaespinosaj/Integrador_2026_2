@@ -331,7 +331,8 @@ Avisos concretos en `tasks.md` (A-1 a A-6). Los envía Sofía.
 | **R-08** | Baja | Realtime: un cliente podría suscribirse directo al canal y ver mensajes sin aceptar. Hay RLS de lectura por participante. | El aviso protege el **consentimiento al monitoreo**, no la confidencialidad frente al propio participante; se acepta. La app no abre el canal sin aceptar. |
 | **R-09** | Baja | El modal usa el texto en Markdown del servidor: un documento largo se lee mal en pantallas pequeñas. | Texto corto (≈ 1 página) en el borrador; el modal desplaza. |
 $1
-| **R-11** | Baja | **Deriva entre la base y el repositorio:** `participantes_escriben_si_servicio_activo`, `servicio_activo()` y políticas duplicadas de lectura y `leido_at` existen en la base compartida sin migración en el repositorio. HU45 solo toca las de inserción. | `B-reversa.sql` las recrea con la expresión real; queda anotado para quien ordene las políticas de `mensajes` (fuera de HU45). |
+$1
+| **R-12** | Media | **Las políticas de UPDATE de `mensajes` (`receptor_marca_leido*`) limitan filas, no columnas**, y `authenticated` tiene el privilegio UPDATE: con su token, un receptor podría reescribir el `contenido` del mensaje del otro participante. Afecta la integridad de lo que el aviso llama «auditar». Es de HU23, **no de HU45**; `test:rls:hu45` lo informa como hallazgo sin contarlo como fallo. | Fuera de alcance de HU45. Propuesta para otra HU: reemplazar el UPDATE por privilegio solo sobre `leido_at` (`revoke update` + `grant update (leido_at)`) o un trigger que impida cambiar el resto. |
 
 ---
 
