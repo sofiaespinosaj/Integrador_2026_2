@@ -58,7 +58,7 @@ describe('useAvisoChat (código del hook)', () => {
 
   it('el doble toque no registra dos veces (cerrojo) y el 409 recarga el texto sin registrar', () => {
     expect(codigo).toContain('useRef');
-    expect(codigo).toContain('esVersionNoVigenteChat(');
+    expect(codigo).toContain('esVersionNoVigente(');
     expect(codigo).toContain('MSG_VERSION_NUEVA');
   });
 
@@ -93,6 +93,15 @@ describe('integración en el chat (código de useChatServicio y de la pantalla)'
     expect(catchEnvio).toContain('esAvisoChatPendiente(err)');
     expect(catchEnvio).toMatch(/filter\(\(m\) => m\.id !== tempId\)/);
     expect(catchEnvio).toContain('throw err');
+  });
+
+  it('el botón de enviar queda deshabilitado mientras el aviso esté pendiente', () => {
+    expect(pantalla).toContain('deshabilitado={avisoPendiente}');
+  });
+
+  it('la recarga posterior a abrir el canal es silenciosa y el botón «Reintentar» no la activa', () => {
+    expect(hook).toContain('void cargar({ silencioso: true })');
+    expect(hook).toContain('opciones?.silencioso !== true');
   });
 
   it('la pantalla muestra el modal solo con aviso pendiente y «salir» es volver al servicio', () => {

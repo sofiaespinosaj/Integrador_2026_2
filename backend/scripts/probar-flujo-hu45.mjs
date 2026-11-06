@@ -28,12 +28,13 @@ const prueba = (nombre, ok, detalle = '') => {
 const titulo = (t) => console.log(`\n── ${t}`);
 
 async function pedir(metodo, ruta, { token, cuerpo } = {}) {
-  const res = await fetch(API + ruta, {
+  const opciones = {
     method: metodo,
     headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}), ...(cuerpo !== undefined ? { 'Content-Type': 'application/json' } : {}) },
-    body: cuerpo !== undefined ? JSON.stringify(cuerpo) : undefined,
     signal: AbortSignal.timeout(30_000),
-  });
+  };
+  if (cuerpo !== undefined) opciones.body = JSON.stringify(cuerpo);
+  const res = await fetch(API + ruta, opciones);
   let body = null;
   try {
     body = await res.json();

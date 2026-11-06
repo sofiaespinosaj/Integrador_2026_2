@@ -2,8 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { mensajeDeError } from '@/core/api/client';
 import { aceptar } from '@/core/legal/aceptaciones';
 import { obtenerDocumento, type DocumentoConContenido } from '@/core/legal/documentos';
+import { esVersionNoVigente } from '@/features/servicios/domain/politica-servicio';
 import {
-  esVersionNoVigenteChat,
   MSG_ERROR_ACEPTAR,
   MSG_VERSION_NUEVA,
   SLUG_AVISO_CHAT,
@@ -48,7 +48,7 @@ export function useAvisoChat(alAceptar: () => void) {
       await aceptar(TIPO_AVISO_CHAT, documento.version);
       alAceptar();
     } catch (e) {
-      if (esVersionNoVigenteChat(e)) {
+      if (esVersionNoVigente(e)) {
         // Cambió la versión: se muestra la nueva y no se registra nada.
         await cargar();
         setAviso(MSG_VERSION_NUEVA);

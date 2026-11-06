@@ -265,6 +265,7 @@ export default function PantallaChatServicio() {
                 <BarraEntradaMensaje
                   onEnviar={manejarEnviar}
                   enviando={enviando}
+                  deshabilitado={avisoPendiente}
                   onFocus={() => {
                     setTimeout(() => irAlFinal(true), 120);
                   }}

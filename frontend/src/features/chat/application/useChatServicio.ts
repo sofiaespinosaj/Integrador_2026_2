@@ -53,8 +53,9 @@ export function useChatServicio(servicioId: string, estaEnFoco: boolean = true) 
     }
   }, [servicioId]);
 
-  // Devuelve verdadero si cargó el historial; falso si falló o si falta aceptar el aviso del chat.
-  const cargar = useCallback(async (): Promise<boolean> => {
+  // Devuelve verdadero si cargó el historial; falso si falló o si falta aceptar el aviso del chat. Con `silencioso` un
+  // fallo no muestra la pantalla de error (se usa en la recarga que sigue a abrir el canal).
+  const cargar = useCallback(async (opciones?: { silencioso?: boolean }): Promise<boolean> => {
     try {
       const data = await chatApi.obtenerHistorialYEstado(servicioId);
       setError(null);
@@ -104,7 +105,7 @@ export function useChatServicio(servicioId: string, estaEnFoco: boolean = true) 
       if (esAvisoChatPendiente(e)) {
         setError(null);
         setAvisoPendiente(true);
-      } else {
+      } else if (opciones?.silencioso !== true) {
         setError(mensajeDeError(e));
       }
       setCargando(false);
@@ -210,7 +211,7 @@ export function useChatServicio(servicioId: string, estaEnFoco: boolean = true) 
       void (async () => {
         if (!(await cargar()) || cancelado) return;
         await iniciarCanal();
-        if (!cancelado) void cargar();
+        if (!cancelado) void cargar({ silencioso: true });
       })();
     }, 0);
     const desuscribirRenovacion = alRenovarSesion((nuevoToken) => {
@@ -282,6 +283,11 @@ export function useChatServicio(servicioId: string, estaEnFoco: boolean = true) 
     [servicioId, user, enviando],
   );
 
+  // «Reintentar» de la pantalla de error: sin parámetros, para poder pasarse tal cual como `onPress`.
+  const recargar = useCallback(() => {
+    void cargar();
+  }, [cargar]);
+
   // El servidor confirmó la aceptación: el efecto de carga se ejecuta de nuevo y el chat se habilita.
   const alAceptarAviso = useCallback(() => {
     setCargando(true);
@@ -295,7 +301,7 @@ export function useChatServicio(servicioId: string, estaEnFoco: boolean = true) 
     mensajes,
     enviando,
     enviarMensaje,
-    recargar: cargar,
+    recargar,
     avisoPendiente,
     alAceptarAviso,
   };

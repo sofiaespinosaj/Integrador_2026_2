@@ -7,7 +7,8 @@ import { randomUUID } from 'node:crypto';
 import { DOCUMENTOS_DE_REGISTRO, ErrorSeguridad, correoDe, esRestoPropio, evaluarCuentaDePrueba } from './hu45-pruebas.mjs';
 
 const SIN = { persistSession: false, autoRefreshToken: false };
-const PASSWORD = 'Lavado2026';
+// Distinta en cada corrida: las cuentas son temporales (hu45-…@example.com) y se borran al terminar.
+const PASSWORD = `Hu45-${randomUUID()}`;
 const NINGUNO = ['00000000-0000-0000-0000-000000000000'];
 
 export async function crearEntorno() {
@@ -201,7 +202,7 @@ export async function crearEntorno() {
     };
   }
 
-  return { admin, publico, CORRIDA, rastro, crearCuenta, sembrarServicio, limpiar, restos, ins };
+  return { admin, publico, CORRIDA, rastro, crearCuenta, sembrarServicio, limpiar, restos };
 }
 
 // Argumentos: solo --confirmo. Estos scripts ESCRIBEN en la base compartida (cuentas, servicios y mensajes de prueba que luego borran).

@@ -5,9 +5,9 @@
 export const SLUG_AVISO_CHAT = 'aviso-chat';
 export const TIPO_AVISO_CHAT = 'chat' as const;
 
-// Códigos del backend: el 403 del chat sin aviso aceptado y el 409 de POST /aceptaciones con una versión vieja.
+// Código del backend: el 403 del chat sin aviso aceptado. El 409 de POST /aceptaciones con una versión vieja se reconoce
+// con `esVersionNoVigente` de la política de servicio (HU28), que es la misma regla.
 export const CODIGO_AVISO_CHAT_PENDIENTE = 'AVISO_CHAT_PENDIENTE';
-const CODIGO_VERSION_NO_VIGENTE = 'VERSION_NO_VIGENTE';
 
 export const TITULO_AVISO_CHAT = 'Aviso de Privacidad y Términos de Uso del Chat';
 export const BOTON_ACEPTAR = 'Aceptar y continuar';
@@ -28,12 +28,6 @@ function respuestaDe(error: unknown): { status?: unknown; code?: unknown } {
 export function esAvisoChatPendiente(error: unknown): boolean {
   const { status, code } = respuestaDe(error);
   return status === 403 && code === CODIGO_AVISO_CHAT_PENDIENTE;
-}
-
-// 409 de POST /aceptaciones: la versión que se mostró ya no es la vigente.
-export function esVersionNoVigenteChat(error: unknown): boolean {
-  const { status, code } = respuestaDe(error);
-  return status === 409 && code === CODIGO_VERSION_NO_VIGENTE;
 }
 
 // «Aceptar y continuar» solo se puede con el texto cargado y sin otra aceptación en curso.

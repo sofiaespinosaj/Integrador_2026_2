@@ -5,7 +5,6 @@ import {
   BOTON_SALIR,
   CODIGO_AVISO_CHAT_PENDIENTE,
   esAvisoChatPendiente,
-  esVersionNoVigenteChat,
   puedeAceptarAviso,
   SLUG_AVISO_CHAT,
   TIPO_AVISO_CHAT,
@@ -36,15 +35,6 @@ describe('esAvisoChatPendiente (HU45)', () => {
     expect(esAvisoChatPendiente(null)).toBe(false);
     expect(esAvisoChatPendiente(undefined)).toBe(false);
     expect(esAvisoChatPendiente('403')).toBe(false);
-  });
-});
-
-describe('esVersionNoVigenteChat (409 de POST /aceptaciones)', () => {
-  it('409 con VERSION_NO_VIGENTE → verdadero; cualquier otro caso → falso', () => {
-    expect(esVersionNoVigenteChat(errorHttp(409, { code: 'VERSION_NO_VIGENTE' }))).toBe(true);
-    expect(esVersionNoVigenteChat(errorHttp(409, { code: 'OTRO' }))).toBe(false);
-    expect(esVersionNoVigenteChat(errorHttp(403, { code: 'VERSION_NO_VIGENTE' }))).toBe(false);
-    expect(esVersionNoVigenteChat(new Error('x'))).toBe(false);
   });
 });
 
