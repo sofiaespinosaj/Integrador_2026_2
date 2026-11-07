@@ -19,6 +19,16 @@ export interface DatosNotificacionDevolucion {
   motivoCancelacion?: string | null;
 }
 
+function escaparHtml(str: string | null | undefined): string {
+  if (!str) return '';
+  return str
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#039;');
+}
+
 @Injectable()
 export class NotificadorDevolucionAdminService {
   private readonly logger = new Logger(NotificadorDevolucionAdminService.name);
@@ -33,6 +43,15 @@ export class NotificadorDevolucionAdminService {
       this.config.get<string>('ADMIN_NOTIFICATION_EMAIL') ||
       this.config.get<string>('SMTP_USER') ||
       'admin@lavacarti.com';
+
+    const motivoEscapado = escaparHtml(datos.motivoCancelacion) || 'No especificado';
+    const radicadoEscapado = escaparHtml(datos.radicado);
+    const clienteNombreEscapado = escaparHtml(datos.clienteNombre);
+    const clienteCedulaEscapado = escaparHtml(datos.clienteCedula);
+    const clienteEmailEscapado = escaparHtml(datos.clienteEmail);
+    const bancoEscapado = escaparHtml(datos.banco);
+    const tipoCuentaEscapado = escaparHtml(datos.tipoCuenta);
+    const mascaraEscapada = escaparHtml(datos.numeroCuentaMascara);
 
     const subject = `[HU42 Reembolso] Solicitud de Devolución Radicada - ${datos.radicado}`;
     const texto = `Se ha radicado una nueva solicitud de reembolso:
@@ -53,16 +72,16 @@ Motivo: ${datos.motivoCancelacion || 'No especificado'}
         <h2 style="color: #0d1b2a; border-bottom: 2px solid #2563eb; padding-bottom: 8px;">Nueva Solicitud de Devolución</h2>
         <p>Se ha radicado una solicitud de devolución de dinero por cancelación de servicio pagado:</p>
         <table style="width: 100%; border-collapse: collapse; margin-top: 12px;">
-          <tr><td style="padding: 6px; font-weight: bold; width: 40%;">Número de Radicado:</td><td style="padding: 6px; color: #2563eb; font-weight: bold;">${datos.radicado}</td></tr>
-          <tr><td style="padding: 6px; font-weight: bold;">Servicio ID:</td><td style="padding: 6px;">${datos.servicioId}</td></tr>
-          <tr><td style="padding: 6px; font-weight: bold;">Cliente:</td><td style="padding: 6px;">${datos.clienteNombre} (Doc: ${datos.clienteCedula})</td></tr>
-          <tr><td style="padding: 6px; font-weight: bold;">Correo Cliente:</td><td style="padding: 6px;">${datos.clienteEmail}</td></tr>
+          <tr><td style="padding: 6px; font-weight: bold; width: 40%;">Número de Radicado:</td><td style="padding: 6px; color: #2563eb; font-weight: bold;">${radicadoEscapado}</td></tr>
+          <tr><td style="padding: 6px; font-weight: bold;">Servicio ID:</td><td style="padding: 6px;">${escaparHtml(datos.servicioId)}</td></tr>
+          <tr><td style="padding: 6px; font-weight: bold;">Cliente:</td><td style="padding: 6px;">${clienteNombreEscapado} (Doc: ${clienteCedulaEscapado})</td></tr>
+          <tr><td style="padding: 6px; font-weight: bold;">Correo Cliente:</td><td style="padding: 6px;">${clienteEmailEscapado}</td></tr>
           <tr><td style="padding: 6px; font-weight: bold;">Valor Abonado:</td><td style="padding: 6px;">$${datos.montoPagado.toLocaleString('es-CO')}</td></tr>
           <tr><td style="padding: 6px; font-weight: bold;">Tipo Cancelación:</td><td style="padding: 6px;">${datos.esCancelacionTardia ? `<span style="color: #b91c1c;">Tardía (${datos.porcentajePenalizacion}%)</span>` : '<span style="color: #15803d;">Anticipada (100%)</span>'}</td></tr>
           <tr><td style="padding: 6px; font-weight: bold;">Penalización:</td><td style="padding: 6px;">$${datos.montoPenalizacion.toLocaleString('es-CO')}</td></tr>
           <tr style="background-color: #f1f5f9;"><td style="padding: 8px; font-weight: bold; font-size: 16px;">Monto a Devolver:</td><td style="padding: 8px; font-weight: bold; font-size: 16px; color: #16a34a;">$${datos.montoADevolver.toLocaleString('es-CO')}</td></tr>
-          <tr><td style="padding: 6px; font-weight: bold;">Entidad Bancaria:</td><td style="padding: 6px;">${datos.banco} - ${datos.tipoCuenta} (${datos.numeroCuentaMascara})</td></tr>
-          <tr><td style="padding: 6px; font-weight: bold;">Motivo Cliente:</td><td style="padding: 6px;">${datos.motivoCancelacion || 'No especificado'}</td></tr>
+          <tr><td style="padding: 6px; font-weight: bold;">Entidad Bancaria:</td><td style="padding: 6px;">${bancoEscapado} - ${tipoCuentaEscapado} (${mascaraEscapada})</td></tr>
+          <tr><td style="padding: 6px; font-weight: bold;">Motivo Cliente:</td><td style="padding: 6px;">${motivoEscapado}</td></tr>
         </table>
         <p style="margin-top: 20px; font-size: 13px; color: #64748b;">
           Gestiona esta devolución desde el panel web de administración (HU41) dentro del plazo estimado de 3 días hábiles.

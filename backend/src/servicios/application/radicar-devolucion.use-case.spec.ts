@@ -420,5 +420,91 @@ describe('RadicarDevolucionUseCase (HU42)', () => {
       }),
     );
   });
+
+  it('H-01 (Seguridad): si la cancelación previa del servicio falla, aborta la radicación y propaga el error', async () => {
+    vi.mocked(mockServiciosRepo.buscarClientePorUsuario).mockResolvedValue({
+      id: 'cliente-1',
+      usuarioId: 'user-1',
+    } as any);
+
+    mockAdminClient.from.mockImplementation((tabla: string) => {
+      if (tabla === 'servicios') {
+        return {
+          select: vi.fn().mockReturnValue({
+            eq: vi.fn().mockReturnValue({
+              maybeSingle: vi.fn().mockResolvedValue({
+                data: {
+                  id: 'svc-1',
+                  cliente_id: 'cliente-1',
+                  estado: 'en_camino_recogida', // No cancelado
+                  estado_pago: 'pagado',
+                  precio: 50000,
+                },
+                error: null,
+              }),
+            }),
+          }),
+        };
+      }
+      if (tabla === 'solicitudes_devolucion') {
+        return {
+          select: vi.fn().mockReturnValue({
+            eq: vi.fn().mockReturnValue({
+              maybeSingle: vi.fn().mockResolvedValue({ data: null, error: null }),
+            }),
+          }),
+        };
+      }
+      if (tabla === 'clientes') {
+        return {
+          select: vi.fn().mockReturnValue({
+            eq: vi.fn().mockReturnValue({
+              maybeSingle: vi.fn().mockResolvedValue({
+                data: { nombre: 'Maria', apellido: 'Rodriguez', cedula: '55667788' },
+                error: null,
+              }),
+            }),
+          }),
+        };
+      }
+      return {};
+    });
+
+    vi.mocked(mockCotizarUseCase.execute).mockResolvedValue({
+      servicioId: 'svc-1',
+      montoPagado: 50000,
+      esCancelacionTardia: false,
+      porcentajePenalizacion: 0,
+      montoPenalizacion: 0,
+      montoADevolver: 50000,
+      minutosRestantes: 180,
+      umbralMinutos: 120,
+      politicaTexto: '100%',
+      datosPrecargados: {
+        titularNombre: 'Maria Rodriguez',
+        tipoDocumento: 'CC',
+        numeroDocumento: '55667788',
+        correoNotificacion: 'maria@ejemplo.com',
+        tieneCuentaPrevia: false,
+      },
+    });
+
+    // Simular que el repositorio de cancelación rechaza la operación porque el servicio ya avanzó
+    vi.mocked(mockCancelacionRepo.cancelar).mockRejectedValueOnce(
+      new ConflictException('El servicio no se encuentra en un estado cancelable.'),
+    );
+
+    await expect(
+      useCase.execute('user-1', 'svc-1', {
+        banco: 'Bancolombia',
+        tipo_cuenta: 'Ahorros',
+        numero_cuenta: '1234567890',
+        confirmacion_cuenta: '1234567890',
+      }),
+    ).rejects.toThrow(ConflictException);
+
+    // Asegurarse de que no se notificó al admin de ninguna devolución
+    expect(mockNotificadorAdmin.notificarDevolucionRadicada).not.toHaveBeenCalled();
+  });
 });
 

@@ -126,13 +126,10 @@ export class RadicarDevolucionUseCase {
     const numeroCuentaEnc = this.crypto.encriptar(numCuenta);
     const numeroCuentaMascara = this.crypto.enmascarar(numCuenta);
 
-    // 7. Si el servicio aún no estaba cancelado, cancelarlo atómicamente
+    // 7. Si el servicio aún no estaba cancelado, cancelarlo obligatoriamente
+    // Si la cancelación falla (ej. estado no apto o ya avanzó), aborta la radicación (fail-closed)
     if (servicio.estado !== 'cancelado') {
-      try {
-        await this.cancelacion.cancelar(userId, servicioId, null);
-      } catch (errCancel) {
-        this.logger.warn(`Aviso al cancelar servicio ${servicioId}: ${(errCancel as Error).message}`);
-      }
+      await this.cancelacion.cancelar(userId, servicioId, null);
     }
 
     // 8. Persistir en public.solicitudes_devolucion
