@@ -6,11 +6,18 @@ import {
   Matches,
   MaxLength,
 } from 'class-validator';
+import {
+  BANCOS_COLOMBIA,
+  type BancoColombia,
+} from '../../../datos-bancarios/domain/entidades-bancarias.js';
 
 export class RadicarDevolucionDto {
   @IsString({ message: 'El banco debe ser una cadena de texto' })
   @IsNotEmpty({ message: 'La entidad bancaria es obligatoria' })
-  banco!: string;
+  @IsIn(BANCOS_COLOMBIA, {
+    message: 'La entidad bancaria seleccionada no es válida',
+  })
+  banco!: BancoColombia;
 
   @IsIn(['Ahorros', 'Corriente', 'Deposito_Bajo_Monto'], {
     message: 'El tipo de cuenta debe ser Ahorros, Corriente o Deposito_Bajo_Monto',

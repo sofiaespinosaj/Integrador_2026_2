@@ -55,6 +55,8 @@ import { validateEnv } from './config/env.validation.js';
         // HU21: crear transacciones en Megapagos y consultar su estado.
         { name: 'pagos_iniciar', ttl: 15 * 60_000, limit: 10 },
         { name: 'pagos_consulta', ttl: 60_000, limit: 30 },
+        // HU42: cotización y radicación de devolución bancaria.
+        { name: 'devoluciones_radicar', ttl: 60_000, limit: 10 },
       ],
       errorMessage: 'Demasiados intentos. Intenta de nuevo en unos minutos',
     }),

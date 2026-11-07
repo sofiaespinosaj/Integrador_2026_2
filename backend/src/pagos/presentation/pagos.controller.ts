@@ -49,6 +49,7 @@ const SIN_OTROS_LIMITES = {
   chat_envio: true,
   tracking_servicio: true,
   pqrs_radicar: true,
+  devoluciones_radicar: true,
 } as const;
 
 @Controller('pagos')

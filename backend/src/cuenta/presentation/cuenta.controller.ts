@@ -41,7 +41,7 @@ export class CuentaController {
   @PermitePoliticasPendientes()
   @PermiteCuenta('desactivada', 'eliminando')
   @UseGuards(ThrottlerGuard)
-  @SkipThrottle({ registro: true, didit_session: true, simit_consultar: true, runt_consultar: true, chat_envio: true, tracking_servicio: true, pqrs_radicar: true, pagos_iniciar: true, pagos_consulta: true })
+  @SkipThrottle({ registro: true, didit_session: true, simit_consultar: true, runt_consultar: true, chat_envio: true, tracking_servicio: true, pqrs_radicar: true, pagos_iniciar: true, pagos_consulta: true, devoluciones_radicar: true })
   @Throttle({ login: { limit: () => limiteEliminar() } })
   eliminar(@CurrentUser() user: AuthUser): Promise<ResultadoEliminacion> {
     return this.eliminarCuenta.ejecutar(user, 'app');
