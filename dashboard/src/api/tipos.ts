@@ -16,7 +16,8 @@ export type TipoAlerta =
   | 'reporte_escalado'
   | 'ia_baja_confianza'
   | 'rostro_fallido'
-  | 'conductor_pendiente';
+  | 'conductor_pendiente'
+  | 'solicitud_devolucion';
 
 export type SeveridadAlerta = 'alta' | 'media';
 

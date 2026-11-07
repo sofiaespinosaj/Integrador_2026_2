@@ -15,6 +15,7 @@ const mockRepo = (parcial: Partial<AdminDashboardRepositorio> = {}): AdminDashbo
     alertasBajaConfianza: vi.fn(async () => []),
     alertasRostroFallido: vi.fn(async () => []),
     alertasConductoresPendientes: vi.fn(async () => []),
+    alertasDevolucionesPendientes: vi.fn(async () => []),
     listarServicios: vi.fn(async () => ({ items: [], page: 1, limit: 20, total: 0 })),
     obtenerServicio: vi.fn(async (id: string) => (id === 's1' ? ({ id: 's1', estado: 'servicio_finalizado' } as any) : null)),
     reportesDeServicio: vi.fn(async () => []),

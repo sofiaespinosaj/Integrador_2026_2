@@ -8,7 +8,7 @@ export const PAGINA_LIMITE_MAXIMO = 100;
 export const PAGINA_LIMITE_POR_DEFECTO = 20;
 export const RANGO_DIAS_POR_DEFECTO = 30;
 
-export type TipoAlerta = 'reporte_escalado' | 'ia_baja_confianza' | 'rostro_fallido' | 'conductor_pendiente';
+export type TipoAlerta = 'reporte_escalado' | 'ia_baja_confianza' | 'rostro_fallido' | 'conductor_pendiente' | 'solicitud_devolucion';
 export type SeveridadAlerta = 'alta' | 'media';
 
 // Destinos de las HU futuras. El panel solo enlaza; la web decide si ya están disponibles.
@@ -158,6 +158,7 @@ export function contarAlertas(alertas: readonly AlertaDto[]): { total: number; p
     ia_baja_confianza: 0,
     rostro_fallido: 0,
     conductor_pendiente: 0,
+    solicitud_devolucion: 0,
   };
   for (const a of alertas) porTipo[a.tipo]++;
   return { total: alertas.length, porTipo };

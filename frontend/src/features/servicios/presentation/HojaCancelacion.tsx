@@ -13,7 +13,9 @@ import {
   textoSinCostoHasta,
   textoTiempoRestante,
 } from '../domain/cancelacion';
-import { cancelarServicio, type ServicioCancelado } from '../infrastructure/servicios.api';
+import type { CotizacionDevolucion } from '../domain/devolucion';
+import { cancelarServicio, cotizarDevolucion, type ServicioCancelado } from '../infrastructure/servicios.api';
+import { ModalSolicitudDevolucion } from './ModalSolicitudDevolucion';
 
 interface Props {
   visible: boolean;
@@ -50,6 +52,11 @@ function ContenidoHoja({ servicioId, onCerrar, onCancelado, onNoEncontrado }: Om
   // Un doble toque no debe enviar dos cancelaciones (el estado tarda un ciclo en reflejarse).
   const enviando = useRef(false);
 
+  // HU42: si el servicio tenía pago, tras cancelar se abre el modal de devolución.
+  const [cotizacionDevolucion, setCotizacionDevolucion] = useState<CotizacionDevolucion | null>(null);
+  const [modalDevolucionVisible, setModalDevolucionVisible] = useState(false);
+  const [servicioCancelado, setServicioCancelado] = useState<ServicioCancelado | null>(null);
+
   const confirmar = async () => {
     if (enviando.current) return;
     if (estado.fase !== 'listo') return;
@@ -59,13 +66,34 @@ function ContenidoHoja({ servicioId, onCerrar, onCancelado, onNoEncontrado }: Om
     try {
       // 200 también si ya estaba cancelado (reintento seguro): se trata como éxito.
       const servicio = await cancelarServicio(servicioId, estado.cotizacion);
-      onCancelado(servicio);
+      setServicioCancelado(servicio);
+
+      // HU42: si el servicio tenía pago confirmado, ofrecer solicitud de devolución.
+      if (servicio.estadoPago === 'pagado') {
+        try {
+          const cotizacion = await cotizarDevolucion(servicioId);
+          setCotizacionDevolucion(cotizacion);
+          setModalDevolucionVisible(true);
+          // No llamamos onCancelado todavía; el modal de devolución lo hará al cerrarse.
+        } catch {
+          // Si falla la cotización de devolución, igual notificamos la cancelación exitosa.
+          onCancelado(servicio);
+        }
+      } else {
+        onCancelado(servicio);
+      }
     } catch (error) {
       if (manejarErrorCancelar(error) === 'otro') setErrorEnvio(mensajeDeError(error));
     } finally {
       enviando.current = false;
       setCancelando(false);
     }
+  };
+
+  // El modal de devolución se cerró (ya sea con radicado o sin él).
+  const cerrarModalDevolucion = () => {
+    setModalDevolucionVisible(false);
+    if (servicioCancelado) onCancelado(servicioCancelado);
   };
 
   if (estado.fase === 'cargando') {
@@ -106,33 +134,45 @@ function ContenidoHoja({ servicioId, onCerrar, onCancelado, onNoEncontrado }: Om
   const sinCostoHasta = textoSinCostoHasta(cotizacion);
 
   return (
-    <View>
-      <Text style={styles.titulo} accessibilityRole="header">
-        ¿Cancelar el servicio?
-      </Text>
-      {avisoCambio ? <Aviso tipo="info" texto={MSG_COSTO_CAMBIO} /> : null}
-      {errorEnvio ? <Aviso texto={errorEnvio} /> : null}
-      <Text style={styles.cuerpo}>{textoTiempoRestante(cotizacion)}</Text>
-      <Text style={[styles.costo, cotizacion.aplicaCobro && styles.costoConCobro]}>{textoCosto(cotizacion)}</Text>
-      {sinCostoHasta ? <Text style={styles.ayuda}>{sinCostoHasta}</Text> : null}
+    <>
+      <View>
+        <Text style={styles.titulo} accessibilityRole="header">
+          ¿Cancelar el servicio?
+        </Text>
+        {avisoCambio ? <Aviso tipo="info" texto={MSG_COSTO_CAMBIO} /> : null}
+        {errorEnvio ? <Aviso texto={errorEnvio} /> : null}
+        <Text style={styles.cuerpo}>{textoTiempoRestante(cotizacion)}</Text>
+        <Text style={[styles.costo, cotizacion.aplicaCobro && styles.costoConCobro]}>{textoCosto(cotizacion)}</Text>
+        {sinCostoHasta ? <Text style={styles.ayuda}>{sinCostoHasta}</Text> : null}
 
-      <View style={styles.botones}>
-        <Boton texto="Volver" onPress={onCerrar} deshabilitado={cancelando} />
-        <Pressable
-          onPress={() => void confirmar()}
-          disabled={cancelando}
-          accessibilityRole="button"
-          accessibilityState={{ disabled: cancelando, busy: cancelando }}
-          style={({ pressed }) => [styles.destructivo, cancelando && styles.inactivo, pressed && styles.presionado]}
-        >
-          {cancelando ? (
-            <ActivityIndicator color={colores.error} />
-          ) : (
-            <Text style={styles.textoDestructivo}>{errorEnvio ? 'Reintentar cancelación' : 'Sí, cancelar'}</Text>
-          )}
-        </Pressable>
+        <View style={styles.botones}>
+          <Boton texto="Volver" onPress={onCerrar} deshabilitado={cancelando} />
+          <Pressable
+            onPress={() => void confirmar()}
+            disabled={cancelando}
+            accessibilityRole="button"
+            accessibilityState={{ disabled: cancelando, busy: cancelando }}
+            style={({ pressed }) => [styles.destructivo, cancelando && styles.inactivo, pressed && styles.presionado]}
+          >
+            {cancelando ? (
+              <ActivityIndicator color={colores.error} />
+            ) : (
+              <Text style={styles.textoDestructivo}>{errorEnvio ? 'Reintentar cancelación' : 'Sí, cancelar'}</Text>
+            )}
+          </Pressable>
+        </View>
       </View>
-    </View>
+
+      {/* HU42: Modal de solicitud de devolución (se abre tras cancelación de servicio pagado) */}
+      {cotizacionDevolucion ? (
+        <ModalSolicitudDevolucion
+          visible={modalDevolucionVisible}
+          servicioId={servicioId}
+          cotizacion={cotizacionDevolucion}
+          onCerrar={cerrarModalDevolucion}
+        />
+      ) : null}
+    </>
   );
 }
 

@@ -23,7 +23,7 @@ export class DatosBancariosController {
   constructor(private readonly datosBancariosService: DatosBancariosService) {}
 
   /**
-   * Obtiene la información bancaria del usuario autenticado (conductor o lavadero).
+   * Obtiene la información bancaria del usuario autenticado (conductor, lavadero o cliente).
    * Si no está registrada, devuelve registrado=false con datos de perfil precargados.
    */
   @Get('mi-cuenta')
@@ -49,6 +49,7 @@ export class DatosBancariosController {
    * Sube el archivo de certificación bancaria al bucket privado de storage.
    */
   @Post('certificacion')
+  @Roles('conductor', 'lavadero')
   @HttpCode(HttpStatus.OK)
   @UseInterceptors(
     FileInterceptor('file', {

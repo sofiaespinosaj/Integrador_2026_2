@@ -266,6 +266,29 @@ export class SupabaseAdminDashboardRepositorio extends AdminDashboardRepositorio
     }));
   }
 
+  async alertasDevolucionesPendientes(): Promise<AlertaDto[]> {
+    try {
+      const { data, error } = await this.db
+        .from('solicitudes_devolucion')
+        .select('id, radicado, servicio_id, monto_a_devolver, created_at')
+        .eq('estado', 'pendiente')
+        .order('created_at', { ascending: false })
+        .limit(TOPE_ALERTAS);
+      if (error || !data) return [];
+      return (data as Fila[]).map((d) => ({
+        tipo: 'solicitud_devolucion',
+        severidad: 'alta',
+        motivo: `Solicitud de devolución ${String(d.radicado)} pendiente por $${Number(d.monto_a_devolver).toLocaleString('es-CO')}`,
+        detectadaAt: texto(d.created_at),
+        servicioId: String(d.servicio_id),
+        conductorId: null,
+        destino: 'detalle_servicio',
+      }));
+    } catch {
+      return [];
+    }
+  }
+
   async totalPqrsAbiertas(): Promise<number> {
     try {
       const { count, error } = await this.db

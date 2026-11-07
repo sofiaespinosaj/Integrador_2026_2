@@ -26,13 +26,14 @@ export class AdminDashboardService {
   }
 
   async alertas(tipo?: TipoAlerta): Promise<AlertaDto[]> {
-    const [escalados, baja, rostro, pendientes] = await Promise.all([
+    const [escalados, baja, rostro, pendientes, devoluciones] = await Promise.all([
       this.repo.alertasReportesEscalados(),
       this.repo.alertasBajaConfianza(),
       this.repo.alertasRostroFallido(),
       this.repo.alertasConductoresPendientes(),
+      this.repo.alertasDevolucionesPendientes(),
     ]);
-    const todas = ordenarAlertas([...escalados, ...baja, ...rostro, ...pendientes]);
+    const todas = ordenarAlertas([...escalados, ...baja, ...rostro, ...pendientes, ...devoluciones]);
     return tipo ? todas.filter((a) => a.tipo === tipo) : todas;
   }
 

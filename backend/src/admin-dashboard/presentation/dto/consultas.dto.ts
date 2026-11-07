@@ -97,7 +97,7 @@ export class VehiculosQueryDto extends PaginaQueryDto {
   buscar?: string;
 }
 
-const TIPOS: TipoAlerta[] = ['reporte_escalado', 'ia_baja_confianza', 'rostro_fallido', 'conductor_pendiente'];
+const TIPOS: TipoAlerta[] = ['reporte_escalado', 'ia_baja_confianza', 'rostro_fallido', 'conductor_pendiente', 'solicitud_devolucion'];
 
 export class AlertasQueryDto {
   @IsOptional()

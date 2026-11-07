@@ -68,10 +68,15 @@ import { PagosModule } from '../pagos/pagos.module.js';
 import { CrearServicioConPagoUseCase } from './application/crear-servicio-con-pago.use-case.js';
 // HU44 (RF-15): el cron de asignación pregunta qué conductores tienen foto cuando la regla está activa.
 import { PerfilFotoModule } from '../perfil-foto/perfil-foto.module.js';
+import { CryptoBancarioService } from '../datos-bancarios/application/crypto-bancario.service.js';
+import { DevolucionesController } from './presentation/devoluciones.controller.js';
+import { CotizarDevolucionUseCase } from './application/cotizar-devolucion.use-case.js';
+import { RadicarDevolucionUseCase } from './application/radicar-devolucion.use-case.js';
+import { NotificadorDevolucionAdminService } from './application/notificador-devolucion-admin.service.js';
 
 @Module({
   imports: [ConfigModule, VerificacionesModule, ReportesInicialModule, InspeccionesModule, ReportesComparativoModule, AdminDashboardModule, PagosModule, PerfilFotoModule],
-  controllers: [ServiciosController, CancelacionServicioController, TransicionServicioController, AdminTrazabilidadController, AsignacionController],
+  controllers: [ServiciosController, CancelacionServicioController, TransicionServicioController, AdminTrazabilidadController, AsignacionController, DevolucionesController],
   providers: [
     {
       provide: ServiciosGateway,
@@ -86,6 +91,11 @@ import { PerfilFotoModule } from '../perfil-foto/perfil-foto.module.js';
     ObtenerServicioUseCase,
     ActualizarServicioUseCase,
     CancelarServicioUseCase,
+    // HU42: Solicitudes de devolución por cancelación anticipada o tardía
+    CryptoBancarioService,
+    CotizarDevolucionUseCase,
+    RadicarDevolucionUseCase,
+    NotificadorDevolucionAdminService,
     // HU29: cotizar y cancelar sobre las funciones de la base; el notificador solo registra el evento (HU23 pondrá el push).
     CotizarCancelacionUseCase,
     { provide: CancelacionRepositorio, useClass: SupabaseCancelacionRepositorio },
