@@ -11,7 +11,7 @@ import { EstadoBadge } from '../components/ui/Badge';
 import { LineaTiempo } from '../components/servicio/LineaTiempo';
 import { ChatDisputa } from '../components/servicio/ChatDisputa';
 import { TelemetriaIA } from '../components/servicio/TelemetriaIA';
-import { descargarHistorialChatTxt } from '../utils/exportarChat';
+import { descargarHistorialChatPdf } from '../utils/exportarChat';
 import { Clock, Activity, MessageSquare, ChevronLeft, AlertTriangle, FileText, Download } from 'lucide-react';
 
 export const ServicioDetallePage: FC = () => {
@@ -81,7 +81,7 @@ export const ServicioDetallePage: FC = () => {
 
   const handleDescargarChat = () => {
     if (!chat || !tieneMensajes) return;
-    descargarHistorialChatTxt(chat, servicio);
+    descargarHistorialChatPdf(chat, servicio);
   };
 
   if (loading) {
@@ -290,7 +290,7 @@ export const ServicioDetallePage: FC = () => {
                 title={
                   !tieneMensajes
                     ? 'No hay mensajes en este servicio para exportar'
-                    : 'Descargar historial de conversación'
+                    : 'Descargar historial de conversación en formato PDF'
                 }
                 style={{
                   display: 'inline-flex',

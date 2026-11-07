@@ -144,7 +144,7 @@ describe('ServicioDetallePage - HUM4 Notas especiales del cliente', () => {
     });
 
     it('habilita el botón "Descargar Chat" e invoca la descarga cuando existen mensajes asociados', async () => {
-      const spyDescarga = vi.spyOn(exportarChatModulo, 'descargarHistorialChatTxt').mockImplementation(() => {});
+      const spyDescarga = vi.spyOn(exportarChatModulo, 'descargarHistorialChatPdf').mockImplementation(() => new Uint8Array());
 
       vi.mocked(adminApi.getServicioDetalle).mockResolvedValue(mockServicioBase);
       vi.mocked(adminApi.getServicioChat).mockResolvedValue({

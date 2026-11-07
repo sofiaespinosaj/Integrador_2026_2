@@ -26,8 +26,8 @@ export interface OpcionesExportacionPdf<T> {
   formato?: 'letter' | 'legal';
 }
 
-type FontKey = 'F1' | 'F2' | 'F3'; // F1: Helvetica, F2: Helvetica-Bold, F3: Helvetica-Oblique
-type RGB = [number, number, number]; // Valores 0..255
+export type FontKey = 'F1' | 'F2' | 'F3'; // F1: Helvetica, F2: Helvetica-Bold, F3: Helvetica-Oblique
+export type RGB = [number, number, number]; // Valores 0..255
 
 /**
  * Mapa de caracteres Unicode frecuentes fuera de ISO-8859-1 hacia su byte en WinAnsiEncoding (CP1252).
@@ -66,7 +66,7 @@ const WIN_ANSI_MAP: Record<number, number> = {
  * Convierte cualquier cadena UTF-16 a una cadena literal segura de PDF (WinAnsi / Latin-1 de 1 byte por carácter)
  * escapando paréntesis y barras invertidas.
  */
-function escapePdfText(input: string): string {
+export function escapePdfText(input: string): string {
   let out = '';
   for (let i = 0; i < input.length; i++) {
     const code = input.charCodeAt(i);
@@ -104,7 +104,7 @@ function measureTextWidth(text: string, fontSize: number, bold = false): number 
 /**
  * Divide un texto largo en múltiples líneas para que nunca se corte ni desborde el ancho de su celda.
  */
-function wrapText(text: string, maxWidthPt: number, fontSize: number, bold = false): string[] {
+export function wrapText(text: string, maxWidthPt: number, fontSize: number, bold = false): string[] {
   const clean = text.replace(/\r?\n/g, ' ').trim();
   if (!clean) return [''];
   if (measureTextWidth(clean, fontSize, bold) <= maxWidthPt) {
@@ -148,14 +148,14 @@ function wrapText(text: string, maxWidthPt: number, fontSize: number, bold = fal
   return lines.length > 0 ? lines : [''];
 }
 
-function rgbStr([r, g, b]: RGB): string {
+export function rgbStr([r, g, b]: RGB): string {
   return `${(r / 255).toFixed(3)} ${(g / 255).toFixed(3)} ${(b / 255).toFixed(3)}`;
 }
 
 /**
  * Construye el archivo binario PDF 1.4 nativo (sin librerías externas) a partir de una lista de streams de página.
  */
-function construirDocumentoPdfNativo(
+export function construirDocumentoPdfNativo(
   pageStreams: string[],
   pageWidth: number,
   pageHeight: number,
