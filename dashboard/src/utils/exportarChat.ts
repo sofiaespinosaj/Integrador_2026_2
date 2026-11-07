@@ -196,15 +196,15 @@ export function descargarHistorialChatPdf(
     // ================= 1. CABECERA FORMAL OBLIGATORIA =================
     if (pageNum === 1) {
       // Membrete institucional
-      drawText('Tu Conductor y Lavadero', marginX, 42, 'F2', 13, [11, 61, 145], 'left');
-      drawText('Plataforma de Gestión Integral — Reporte Oficial de Auditoría', marginX, 54, 'F1', 8, [91, 107, 127], 'left');
+      drawText('LavaCarTI', marginX, 42, 'F2', 13, [11, 61, 145], 'left');
+      drawText('Plataforma de Gestión — Auditoría de Chat Cliente - Conductor', marginX, 54, 'F1', 8, [91, 107, 127], 'left');
       drawText(`Fecha emisión: ${fechaDescarga}`, pageWidth - marginX, 42, 'F2', 8, [21, 101, 192], 'right');
       drawText(`Total mensajes: ${mensajesOrdenados.length}`, pageWidth - marginX, 54, 'F1', 8, [91, 107, 127], 'right');
 
       drawLine(marginX, 62, pageWidth - marginX, 62, [214, 228, 245], 0.8);
 
       // Título principal del documento
-      drawText('REPORTE DE AUDITORÍA DE CONVERSACIÓN (CHAT)', marginX, 80, 'F2', 12, [11, 61, 145], 'left');
+      drawText('REPORTE DE AUDITORÍA DE CONVERSACIÓN CLIENTE - CONDUCTOR', marginX, 80, 'F2', 11.5, [11, 61, 145], 'left');
 
       // Cuadro de metadatos formal
       const metaBoxY = 92;
@@ -223,7 +223,7 @@ export function descargarHistorialChatPdf(
       drawText('HISTORIAL DE MENSAJES (ORDEN CRONOLÓGICO)', marginX, 175, 'F2', 9.5, [11, 61, 145], 'left');
     } else {
       // Cabecera compacta para páginas subsecuentes
-      drawText('Tu Conductor y Lavadero — Auditoría de Chat (Continuación)', marginX, 34, 'F2', 9, [11, 61, 145], 'left');
+      drawText('LavaCarTI — Auditoría de Chat Cliente - Conductor (Continuación)', marginX, 34, 'F2', 9, [11, 61, 145], 'left');
       drawText(`Servicio: ${chat.servicioId.slice(0, 8)}...`, pageWidth - marginX, 34, 'F1', 8, [91, 107, 127], 'right');
       drawLine(marginX, 42, pageWidth - marginX, 42, [214, 228, 245], 0.6);
     }
@@ -262,7 +262,7 @@ export function descargarHistorialChatPdf(
     // ================= 3. PIE DE PÁGINA ("Página X de Y") =================
     const footerLineY = pageHeight - 30;
     drawLine(marginX, footerLineY, pageWidth - marginX, footerLineY, [226, 232, 240], 0.6);
-    drawText('Tu Conductor y Lavadero — Documento generado automáticamente desde el Panel de Administración', marginX, pageHeight - 17, 'F1', 8, [138, 153, 173], 'left');
+    drawText('LavaCarTI — Documento generado automáticamente desde el Panel de Administración', marginX, pageHeight - 17, 'F1', 8, [138, 153, 173], 'left');
     drawText(`Página ${pageNum} de ${totalPages}`, pageWidth - marginX, pageHeight - 17, 'F2', 8.5, [91, 107, 127], 'right');
 
     return cmds.join('\n');
