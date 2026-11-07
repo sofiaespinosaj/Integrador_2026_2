@@ -8,7 +8,8 @@ export type TipoDocumento =
   | 'aviso'
   | 'biometria'
   | 'antecedentes'
-  | 'servicio';
+  | 'servicio'
+  | 'chat';
 
 export interface Documento {
   tipo: TipoDocumento;

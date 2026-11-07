@@ -1,6 +1,6 @@
 # Términos y condiciones para conductores
 
-- **Versión:** 1.0
+- **Versión:** 1.1
 - **Vigente desde:** [FECHA DE ENTRADA EN VIGENCIA]
 
 > **Borrador para revisión legal. No publicar sin revisión de la empresa aliada o de un abogado.**
@@ -51,19 +51,30 @@ Desde que recoges el vehículo hasta que lo devuelves, tienes su **custodia**. D
 
 El detalle de cómo tratamos estos datos está en la **Política de tratamiento de datos personales**.
 
-## 6. Datos de los clientes
+## 6. Chat con el cliente
+
+Durante el servicio puedes comunicarte con el cliente por el chat de la app. Úsalo **solo para coordinar el servicio** (recogida, llaves, entrega, detalles del lavado).
+
+- **Tus conversaciones se guardan, se monitorean y se auditan.** Todos los mensajes que envías y recibes quedan almacenados con su fecha y hora, y la administración de [NOMBRE COMERCIAL] puede leerlos en cualquier momento, durante el servicio o después, para fines de **seguridad, soporte y cumplimiento**. No tienes expectativa de privacidad frente a la administración en este chat. **[REVISIÓN LEGAL]** Esta cláusula y el monitoreo de comunicaciones dependen de la naturaleza de la relación con los conductores (sección 2): si hubiera relación laboral, el monitoreo de las comunicaciones del trabajador tiene reglas propias.
+- **No compartas teléfonos.** No des tu número personal ni pidas el del cliente. La Plataforma oculta automáticamente los números que detecte. Si necesitas contactar al cliente, hazlo por el chat.
+- **Respeto.** No uses el chat para insultar, acosar, amenazar ni para fines ilegales. Puede ser causal de suspensión (sección 10).
+- Los mensajes no se pueden editar ni borrar. Los conservamos por **[PLAZO]** después del servicio.
+
+Tus derechos como titular de tus datos están en la **Política de tratamiento de datos personales**.
+
+## 7. Datos de los clientes
 
 Durante el servicio conoces datos de los clientes (nombre, dirección, vehículo, chat). Solo puedes usarlos para prestar el servicio: **no los copies, no los compartas y no los uses después**. Esta es una obligación de confidencialidad (Ley 1581 de 2012, art. 4, lit. h).
 
-## 7. Daños y accidentes
+## 8. Daños y accidentes
 
 **[REVISIÓN LEGAL]** Responsabilidad del conductor frente a daños al vehículo durante la custodia, seguros aplicables y procedimiento en caso de accidente.
 
-## 8. Calificaciones
+## 9. Calificaciones
 
 Los clientes pueden calificar tu servicio. Tu calificación promedio puede tenerse en cuenta para asignarte servicios.
 
-## 9. Causales de suspensión
+## 10. Causales de suspensión
 
 Podemos **suspender** tu cuenta de conductor, de forma temporal o definitiva, si:
 
@@ -73,14 +84,15 @@ Podemos **suspender** tu cuenta de conductor, de forma temporal o definitiva, si
 - Hay quejas comprobadas por daños, pérdida de objetos, maltrato o conductas inapropiadas.
 - Das información falsa o suplantas a otra persona.
 - Revelas o usas indebidamente datos de los clientes.
+- Usas el chat para insultar, acosar, amenazar, compartir teléfonos o con fines ilegales.
 - Registras reportes de estado que no corresponden a la realidad.
 
 Salvo en casos urgentes de seguridad, te avisaremos el motivo y podrás dar tu versión antes de una decisión definitiva **[REVISIÓN LEGAL]** procedimiento.
 
-## 10. Tus datos personales
+## 11. Tus datos personales
 
 Tratamos tus datos según la **Política de tratamiento de datos personales**, la **Autorización de datos biométricos** y la **Autorización de consulta de antecedentes**.
 
-## 11. Cambios y ley aplicable
+## 12. Cambios y ley aplicable
 
 Si cambiamos estos términos publicaremos una nueva versión, que deberás aceptar para seguir usando la Plataforma. Estos términos se rigen por las leyes de Colombia.

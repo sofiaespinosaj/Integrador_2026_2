@@ -1,6 +1,7 @@
 import { BadRequestException, ForbiddenException, NotFoundException } from '@nestjs/common';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { ChatRepositorio } from '../domain/chat.repositorio.js';
+import { ConsultaAvisoChat } from '../domain/consulta-aviso-chat.js';
 import type {
   HistorialChatAdmin,
   Mensaje,
@@ -19,6 +20,7 @@ class MockChatRepositorio extends ChatRepositorio {
   mensajes: Mensaje[] = [];
   mensajesGuardados: NuevoMensajeDatos[] = [];
   leidosContador = 0;
+  listadosContador = 0;
 
   async obtenerServicioParaChat(servicioId: string): Promise<ServicioChatInfo | null> {
     if (this.servicio && this.servicio.id === servicioId) {
@@ -28,6 +30,7 @@ class MockChatRepositorio extends ChatRepositorio {
   }
 
   async listarMensajes(_servicioId: string): Promise<Mensaje[]> {
+    this.listadosContador += 1;
     return this.mensajes;
   }
 
@@ -80,8 +83,20 @@ class MockChatRepositorio extends ChatRepositorio {
   }
 }
 
+// HU45: doble del puerto que dice si el cliente aceptó la versión vigente del aviso del chat.
+class AvisoFalso extends ConsultaAvisoChat {
+  acepto = true;
+  consultas = 0;
+
+  async clienteAceptoVigente(_userId: string): Promise<boolean> {
+    this.consultas += 1;
+    return this.acepto;
+  }
+}
+
 describe('Casos de Uso de Chat (HU23)', () => {
   let repo: MockChatRepositorio;
+  let aviso: AvisoFalso;
   let obtenerEstadoUseCase: ObtenerEstadoChatUseCase;
   let listarUseCase: ListarMensajesUseCase;
   let enviarUseCase: EnviarMensajeUseCase;
@@ -102,10 +117,11 @@ describe('Casos de Uso de Chat (HU23)', () => {
   beforeEach(() => {
     repo = new MockChatRepositorio();
     repo.servicio = { ...servicioMock };
+    aviso = new AvisoFalso();
     obtenerEstadoUseCase = new ObtenerEstadoChatUseCase(repo);
-    listarUseCase = new ListarMensajesUseCase(repo, obtenerEstadoUseCase);
-    enviarUseCase = new EnviarMensajeUseCase(repo);
-    marcarLeidoUseCase = new MarcarLeidoUseCase(repo);
+    listarUseCase = new ListarMensajesUseCase(repo, obtenerEstadoUseCase, aviso);
+    enviarUseCase = new EnviarMensajeUseCase(repo, aviso);
+    marcarLeidoUseCase = new MarcarLeidoUseCase(repo, aviso);
     adminUseCase = new ObtenerHistorialAdminUseCase(repo);
   });
 
@@ -248,6 +264,154 @@ describe('Casos de Uso de Chat (HU23)', () => {
       expect(res).toHaveLength(1);
       expect(res[0].remitenteNombre).toBe('Carlos Conductor');
       expect(res[0].contenido).toBe('Ya voy en camino');
+    });
+  });
+
+  // ---------------------------------------------------------------- HU45
+  describe('Aviso del chat (HU45)', () => {
+    const CLIENTE = 'user-cliente-1';
+    const CONDUCTOR = 'user-conductor-1';
+    const cuerpoAviso = (verbo: 'enviar mensajes' | 'ver el chat') => ({
+      message: `Debes aceptar el aviso de privacidad y términos de uso del chat para ${verbo}`,
+      code: 'AVISO_CHAT_PENDIENTE',
+    });
+    const msgDelConductor: Mensaje = {
+      id: 'm1',
+      servicioId: 'serv-1',
+      remitenteId: CONDUCTOR,
+      remitenteNombre: 'Carlos',
+      remitenteRol: 'conductor',
+      contenido: 'Voy saliendo',
+      leidoAt: null,
+      createdAt: new Date().toISOString(),
+    };
+
+    describe('enviar', () => {
+      it('cliente sin aceptación en chat activo: 403 con code AVISO_CHAT_PENDIENTE y NO se guarda nada', async () => {
+        aviso.acepto = false;
+        const intento = enviarUseCase.execute('serv-1', CLIENTE, 'cliente', 'Hola');
+        await expect(intento).rejects.toBeInstanceOf(ForbiddenException);
+        await expect(intento).rejects.toMatchObject({ response: cuerpoAviso('enviar mensajes') });
+        expect(repo.mensajesGuardados).toHaveLength(0);
+      });
+
+      it('cliente con la versión vigente aceptada: guarda como siempre', async () => {
+        await enviarUseCase.execute('serv-1', CLIENTE, 'cliente', 'Hola');
+        expect(repo.mensajesGuardados).toHaveLength(1);
+        expect(aviso.consultas).toBe(1);
+      });
+
+      it('conductor: nunca se le exige el aviso (ni siquiera se consulta)', async () => {
+        aviso.acepto = false;
+        await enviarUseCase.execute('serv-1', CONDUCTOR, 'conductor', 'Ya voy');
+        expect(repo.mensajesGuardados).toHaveLength(1);
+        expect(aviso.consultas).toBe(0);
+      });
+
+      it('no participante: conserva su 403 de participante (no el del aviso)', async () => {
+        aviso.acepto = false;
+        const intento = enviarUseCase.execute('serv-1', 'user-intruso', 'cliente', 'Hola');
+        await expect(intento).rejects.toThrow('Solo los participantes del servicio pueden enviar mensajes');
+        await expect(intento).rejects.not.toMatchObject({ response: { code: 'AVISO_CHAT_PENDIENTE' } });
+        expect(aviso.consultas).toBe(0);
+      });
+
+      it.each([
+        ['solicitado', 'El chat se habilitará cuando se asigne un conductor al servicio'],
+        ['servicio_finalizado', 'El servicio ha finalizado. El chat se encuentra en modo solo lectura'],
+        ['cancelado', 'El servicio ha finalizado. El chat se encuentra en modo solo lectura'],
+      ])('estado %s: conserva su 403 de modo, sin code y sin consultar el aviso', async (estado, mensaje) => {
+        aviso.acepto = false;
+        repo.servicio = { ...servicioMock, estado };
+        const intento = enviarUseCase.execute('serv-1', CLIENTE, 'cliente', 'Hola');
+        await expect(intento).rejects.toThrow(mensaje);
+        await expect(intento).rejects.not.toMatchObject({ response: { code: 'AVISO_CHAT_PENDIENTE' } });
+        expect(aviso.consultas).toBe(0);
+      });
+
+      it('un mensaje vacío sigue dando 400 antes de consultar el aviso', async () => {
+        aviso.acepto = false;
+        await expect(enviarUseCase.execute('serv-1', CLIENTE, 'cliente', '   ')).rejects.toBeInstanceOf(BadRequestException);
+        expect(aviso.consultas).toBe(0);
+      });
+    });
+
+    describe('leer el historial (Q-02)', () => {
+      it('cliente sin aceptación en chat activo: 403 con code, SIN marcar leídos y SIN listar mensajes', async () => {
+        aviso.acepto = false;
+        repo.mensajes = [msgDelConductor];
+        const intento = listarUseCase.execute('serv-1', CLIENTE, 'cliente');
+        await expect(intento).rejects.toBeInstanceOf(ForbiddenException);
+        await expect(intento).rejects.toMatchObject({ response: cuerpoAviso('ver el chat') });
+        expect(repo.leidosContador).toBe(0);
+        expect(repo.listadosContador).toBe(0);
+      });
+
+      it('cliente con aceptación: lista y marca leídos como hoy', async () => {
+        repo.mensajes = [msgDelConductor];
+        const res = await listarUseCase.execute('serv-1', CLIENTE, 'cliente');
+        expect(res.mensajes).toHaveLength(1);
+        expect(repo.leidosContador).toBe(1);
+      });
+
+      it('conductor y administrador no cambian', async () => {
+        aviso.acepto = false;
+        repo.mensajes = [msgDelConductor];
+        await expect(listarUseCase.execute('serv-1', CONDUCTOR, 'conductor')).resolves.toMatchObject({ mensajes: [msgDelConductor] });
+        expect(repo.leidosContador).toBe(1);
+        await expect(listarUseCase.execute('serv-1', 'admin-1', 'admin')).resolves.toMatchObject({ mensajes: [msgDelConductor] });
+        expect(repo.leidosContador).toBe(1);
+        expect(aviso.consultas).toBe(0);
+      });
+
+      it.each(['servicio_finalizado', 'cancelado', 'solicitado'])(
+        'estado %s: no se exige el aviso para leer (Q-05) y todo sigue como hoy',
+        async (estado) => {
+          aviso.acepto = false;
+          repo.servicio = { ...servicioMock, estado };
+          await expect(listarUseCase.execute('serv-1', CLIENTE, 'cliente')).resolves.toBeDefined();
+          expect(aviso.consultas).toBe(0);
+        },
+      );
+
+      it('el estado del chat sigue respondiendo sin aceptación (la app necesita el modo)', async () => {
+        aviso.acepto = false;
+        await expect(obtenerEstadoUseCase.execute('serv-1', CLIENTE, 'cliente')).resolves.toMatchObject({ modo: 'activo' });
+        expect(aviso.consultas).toBe(0);
+      });
+    });
+
+    describe('marcar leído (Q-02)', () => {
+      it('cliente sin aceptación en chat activo: 403 con code y NO se marca nada', async () => {
+        aviso.acepto = false;
+        const intento = marcarLeidoUseCase.execute('serv-1', CLIENTE);
+        await expect(intento).rejects.toBeInstanceOf(ForbiddenException);
+        await expect(intento).rejects.toMatchObject({ response: cuerpoAviso('ver el chat') });
+        expect(repo.leidosContador).toBe(0);
+      });
+
+      it('cliente con aceptación: marca como hoy', async () => {
+        await expect(marcarLeidoUseCase.execute('serv-1', CLIENTE)).resolves.toMatchObject({ actualizados: 1 });
+      });
+
+      it('conductor: marca sin consultar el aviso', async () => {
+        aviso.acepto = false;
+        await expect(marcarLeidoUseCase.execute('serv-1', CONDUCTOR)).resolves.toMatchObject({ actualizados: 1 });
+        expect(aviso.consultas).toBe(0);
+      });
+
+      it('cliente en solo lectura sin aceptación: marca como hoy (Q-05)', async () => {
+        aviso.acepto = false;
+        repo.servicio = { ...servicioMock, estado: 'servicio_finalizado' };
+        await expect(marcarLeidoUseCase.execute('serv-1', CLIENTE)).resolves.toMatchObject({ actualizados: 1 });
+        expect(aviso.consultas).toBe(0);
+      });
+
+      it('no participante: conserva su 403 de participante', async () => {
+        aviso.acepto = false;
+        await expect(marcarLeidoUseCase.execute('serv-1', 'user-intruso')).rejects.toThrow('No autorizado para actualizar lectura');
+        expect(aviso.consultas).toBe(0);
+      });
     });
   });
 });
