@@ -52,7 +52,25 @@ export const DevolucionesPage: FC = () => {
   };
 
   useEffect(() => {
-    void cargarDevoluciones();
+    let ignore = false;
+    adminApi
+      .getDevoluciones()
+      .then((data) => {
+        if (!ignore) {
+          setDevoluciones(data ?? []);
+          setLoading(false);
+        }
+      })
+      .catch((err: any) => {
+        if (!ignore) {
+          setError(err?.message || 'Error al cargar las solicitudes de devolución.');
+          setLoading(false);
+        }
+      });
+
+    return () => {
+      ignore = true;
+    };
   }, []);
 
   const copiarTexto = async (clave: string, texto: string) => {
