@@ -61,81 +61,6 @@ export function formatearLineaMensaje(
 }
 
 /**
- * Construye el contenido textual del historial de chat ordenado cronológicamente
- * con cabecera de auditoría completa.
- */
-export function construirHistorialChatTxt(
-  chat: HistorialChatAdminRespuesta,
-  servicio?: ServicioDetalleAdmin | null,
-  fechaGeneracion = new Date(),
-): string {
-  const fechaServicio = servicio?.creadoAt
-    ? formatearFechaHora(servicio.creadoAt)
-    : 'No registrada';
-
-  const fechaGen = formatearFechaHora(fechaGeneracion);
-  const nombreCliente = chat.cliente?.nombre || servicio?.cliente?.nombre || 'Cliente';
-  const nombreConductor =
-    chat.conductor?.nombre || servicio?.conductor?.nombre || 'Pendiente de asignación';
-
-  // Ordenar cronológicamente (del más antiguo al más reciente)
-  const mensajesOrdenados = [...(chat.mensajes || [])].sort(
-    (a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime(),
-  );
-
-  const separador = '='.repeat(70);
-
-  const lineas: string[] = [
-    separador,
-    'AUDITORÍA DE CONVERSACIÓN - HISTORIAL DE CHAT',
-    separador,
-    `ID del Servicio / Viaje     : ${chat.servicioId}`,
-    `Fecha y hora del servicio   : ${fechaServicio}`,
-    `Cliente                     : ${nombreCliente}`,
-    `Conductor                   : ${nombreConductor}`,
-    `Fecha y hora de generación  : ${fechaGen}`,
-    separador,
-    'HISTORIAL DE MENSAJES (ORDEN CRONOLÓGICO)',
-    separador,
-    '',
-  ];
-
-  if (mensajesOrdenados.length === 0) {
-    lineas.push('No se intercambiaron mensajes de chat en este servicio.');
-  } else {
-    for (const mensaje of mensajesOrdenados) {
-      lineas.push(formatearLineaMensaje(mensaje, chat));
-    }
-  }
-
-  lineas.push('');
-  lineas.push(separador);
-  lineas.push(`FIN DEL HISTORIAL (${mensajesOrdenados.length} mensaje(s) exportado(s))`);
-  lineas.push(separador);
-
-  return lineas.join('\r\n');
-}
-
-/**
- * Descarga en el cliente un archivo .txt con el historial del chat formateado.
- */
-export function descargarHistorialChatTxt(
-  chat: HistorialChatAdminRespuesta,
-  servicio?: ServicioDetalleAdmin | null,
-): void {
-  const contenido = construirHistorialChatTxt(chat, servicio);
-  const blob = new Blob([contenido], { type: 'text/plain;charset=utf-8' });
-  const url = URL.createObjectURL(blob);
-  const enlace = document.createElement('a');
-  enlace.href = url;
-  enlace.download = `chat-servicio-${chat.servicioId.slice(0, 8)}.txt`;
-  document.body.appendChild(enlace);
-  enlace.click();
-  document.body.removeChild(enlace);
-  URL.revokeObjectURL(url);
-}
-
-/**
  * Exporta el historial de chat a formato PDF utilizando el motor nativo del proyecto (0 dependencias externas).
  * Cumple con los requerimientos de HU-M6:
  * - Cabecera formal con ID del servicio, fecha del servicio, participantes y fecha/hora de generación.
@@ -337,7 +262,7 @@ export function descargarHistorialChatPdf(
     // ================= 3. PIE DE PÁGINA ("Página X de Y") =================
     const footerLineY = pageHeight - 30;
     drawLine(marginX, footerLineY, pageWidth - marginX, footerLineY, [226, 232, 240], 0.6);
-    drawText('LavaCarTI — Documento generado automáticamente desde el Panel de Administración', marginX, pageHeight - 17, 'F1', 8, [138, 153, 173], 'left');
+    drawText('Tu Conductor y Lavadero — Documento generado automáticamente desde el Panel de Administración', marginX, pageHeight - 17, 'F1', 8, [138, 153, 173], 'left');
     drawText(`Página ${pageNum} de ${totalPages}`, pageWidth - marginX, pageHeight - 17, 'F2', 8.5, [91, 107, 127], 'right');
 
     return cmds.join('\n');
