@@ -30,6 +30,12 @@ export const AlertaCard: FC<{ alerta: AlertaDto }> = ({ alerta }) => {
           url: '#',
           disponible: false,
         };
+      case 'HU42_devoluciones':
+        return {
+          texto: 'Gestionar Devolución',
+          url: '/devoluciones',
+          disponible: true,
+        };
     }
   };
 

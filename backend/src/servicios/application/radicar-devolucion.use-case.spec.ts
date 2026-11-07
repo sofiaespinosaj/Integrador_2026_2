@@ -506,5 +506,54 @@ describe('RadicarDevolucionUseCase (HU42)', () => {
     // Asegurarse de que no se notificó al admin de ninguna devolución
     expect(mockNotificadorAdmin.notificarDevolucionRadicada).not.toHaveBeenCalled();
   });
+
+  it('listarPorUsuario retorna lista de solicitudes de devolución del cliente', async () => {
+    vi.mocked(mockServiciosRepo.buscarClientePorUsuario).mockResolvedValue({
+      id: 'cliente-1',
+      usuarioId: 'user-1',
+    } as any);
+
+    mockAdminClient.from.mockImplementation((tabla: string) => {
+      if (tabla === 'solicitudes_devolucion') {
+        return {
+          select: vi.fn().mockReturnValue({
+            eq: vi.fn().mockReturnValue({
+              order: vi.fn().mockResolvedValue({
+                data: [
+                  {
+                    id: 'dev-1',
+                    radicado: 'DEV-20261106-00001',
+                    servicio_id: 'svc-1',
+                    cliente_id: 'cliente-1',
+                    monto_pagado: 50000,
+                    es_cancelacion_tardia: false,
+                    porcentaje_penalizacion: 0,
+                    monto_penalizacion: 0,
+                    monto_a_devolver: 50000,
+                    titular_nombre: 'Maria',
+                    tipo_documento: 'CC',
+                    numero_documento: '123',
+                    banco: 'Bancolombia',
+                    tipo_cuenta: 'Ahorros',
+                    numero_cuenta_mascara: '****1234',
+                    correo_notificacion: 'maria@test.com',
+                    estado: 'pendiente',
+                    created_at: '2026-11-06T10:00:00.000Z',
+                  },
+                ],
+                error: null,
+              }),
+            }),
+          }),
+        };
+      }
+      return {};
+    });
+
+    const lista = await useCase.listarPorUsuario('user-1');
+    expect(lista).toHaveLength(1);
+    expect(lista[0].radicado).toBe('DEV-20261106-00001');
+    expect(lista[0].montoADevolver).toBe(50000);
+  });
 });
 

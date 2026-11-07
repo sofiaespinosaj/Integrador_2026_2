@@ -106,7 +106,7 @@ describe('AdminDashboardController rutas y protección', () => {
 
   it('las rutas de mutación son solo PATCH controlados y el resto son GET', () => {
     expect(metodos.length).toBeGreaterThan(0);
-    const metodosPatch = ['actualizarEstadoConductor', 'actualizarEstadoCliente'];
+    const metodosPatch = ['actualizarEstadoConductor', 'actualizarEstadoCliente', 'gestionarDevolucion'];
     for (const nombre of metodos) {
       const metodoHttp = Reflect.getMetadata(METHOD_METADATA, proto[nombre]!);
       if (metodosPatch.includes(nombre)) {

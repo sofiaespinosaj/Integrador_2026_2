@@ -54,8 +54,8 @@ export class CotizarDevolucionUseCase {
       throw new NotFoundException(MSG_NO_ENCONTRADO);
     }
 
-    // 1. Validación Fail-Closed estricta del pago previo (HU21)
-    if (servicio.estado_pago !== 'pagado') {
+    // 1. Validación Fail-Closed estricta del pago previo (HU21 / HU42)
+    if (servicio.estado_pago !== 'pagado' && servicio.estado_pago !== 'reembolsado') {
       throw new ConflictException(MSG_SERVICIO_NO_PAGADO);
     }
 
@@ -92,15 +92,30 @@ export class CotizarDevolucionUseCase {
     // 3. Precarga de identidad oficial del cliente y cuenta previa (HU40)
     const { data: clientePerfil } = await this.admin
       .from('clientes')
-      .select('nombre, apellido, cedula, tipo_documento, correo')
+      .select('nombre, apellido, cedula')
       .eq('id', cliente.id)
       .maybeSingle();
 
     const { data: authUser } = await this.admin.auth.admin.getUserById(userId);
-    const emailOficial = authUser?.user?.email || clientePerfil?.correo || '';
-    const titularNombre = [clientePerfil?.nombre, clientePerfil?.apellido].filter(Boolean).join(' ').trim();
-    const tipoDocumento = clientePerfil?.tipo_documento || 'CC';
-    const numeroDocumento = clientePerfil?.cedula?.trim() || '';
+    const meta = (authUser?.user?.user_metadata ?? {}) as Record<string, any>;
+
+    const titularNombre = (
+      [clientePerfil?.nombre, clientePerfil?.apellido].filter(Boolean).join(' ').trim() ||
+      [meta.names, meta.lastNames].filter(Boolean).join(' ').trim() ||
+      meta.full_name ||
+      meta.name ||
+      ''
+    ).trim();
+
+    const numeroDocumento = (
+      clientePerfil?.cedula?.trim() ||
+      meta.documentNumber?.trim() ||
+      meta.cedula?.trim() ||
+      ''
+    ).trim();
+
+    const tipoDocumento = String(meta.tipo_documento || meta.documentType || 'CC').toUpperCase();
+    const emailOficial = authUser?.user?.email || meta.email || '';
 
     const { data: cuentaPrevia } = await this.admin
       .from('datos_bancarios')
@@ -122,6 +137,7 @@ export class CotizarDevolucionUseCase {
     return {
       servicioId,
       montoPagado,
+      montoAbonado: montoPagado,
       esCancelacionTardia,
       porcentajePenalizacion,
       montoPenalizacion,

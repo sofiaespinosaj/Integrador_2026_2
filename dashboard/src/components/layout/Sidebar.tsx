@@ -11,6 +11,7 @@ import {
   ShieldCheck,
   Sliders,
   MessageSquareWarning,
+  RotateCcw,
 } from 'lucide-react';
 
 export const Sidebar: FC = () => {
@@ -49,6 +50,11 @@ export const Sidebar: FC = () => {
         <NavLink to="/servicios" className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}>
           <Car size={18} />
           <span>Supervisión Servicios</span>
+        </NavLink>
+
+        <NavLink to="/devoluciones" className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}>
+          <RotateCcw size={18} />
+          <span>Devoluciones</span>
         </NavLink>
 
         <div style={{ height: '1px', background: 'var(--border-color)', margin: '8px 0' }} />

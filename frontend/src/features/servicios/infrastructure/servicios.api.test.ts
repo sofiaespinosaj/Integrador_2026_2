@@ -185,6 +185,18 @@ describe('servicios.api', () => {
       const res = await serviciosApi.consultarDevolucion('srv-1');
       expect(res).toBeNull();
     });
+
+    it('getMisDevoluciones consulta GET /servicios/mis-devoluciones y retorna lista vacía si falla', async () => {
+      const mockList = [{ id: 'dev-1', radicado: 'DEV-20261106-00001' }];
+      (api.get as ReturnType<typeof vi.fn>).mockResolvedValueOnce({ data: mockList });
+      const res = await serviciosApi.getMisDevoluciones();
+      expect(api.get).toHaveBeenCalledWith('/servicios/mis-devoluciones');
+      expect(res).toEqual(mockList);
+
+      (api.get as ReturnType<typeof vi.fn>).mockRejectedValueOnce(new Error('500'));
+      const vacio = await serviciosApi.getMisDevoluciones();
+      expect(vacio).toEqual([]);
+    });
   });
 
   it('la API del módulo solo expone las funciones esperadas', () => {
@@ -196,6 +208,7 @@ describe('servicios.api', () => {
       'cotizarDevolucion',
       'crearServicio',
       'getCatalogo',
+      'getMisDevoluciones',
       'getReglas',
       'getServicio',
       'getTrackingServicio',

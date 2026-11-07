@@ -123,7 +123,7 @@ export default function DetalleServicioScreen() {
 
       const svc = await getServicio(String(id));
       setServicio(svc);
-      if (!esConductor && svc.estado === 'cancelado' && svc.estadoPago === 'pagado') {
+      if (!esConductor && svc.estado === 'cancelado') {
         void consultarDevolucion(svc.id).then((rad) => setRadicadoExistente(rad));
       }
       hayDatos.current = true;
@@ -175,7 +175,22 @@ export default function DetalleServicioScreen() {
 
   const alCancelar = (cancelado: ServicioCancelado) => {
     setHojaAbierta(false);
-    Alert.alert('Servicio cancelado', textoResultado(cancelado.cancelacion), [{ text: 'Aceptar', onPress: volverALista }], { cancelable: false });
+    setTimeout(() => {
+      Alert.alert(
+        'Servicio cancelado',
+        textoResultado(cancelado.cancelacion),
+        [{ text: 'Aceptar', onPress: volverALista }],
+        { cancelable: true, onDismiss: volverALista },
+      );
+    }, 350);
+  };
+
+  const iniciarDevolucionDesdeHoja = (cot: CotizacionDevolucion) => {
+    setHojaAbierta(false);
+    setCotizacionDevolucion(cot);
+    setTimeout(() => {
+      setModalDevolucionVisible(true);
+    }, 250);
   };
 
   const alNoEncontrado = () => {
@@ -227,9 +242,38 @@ export default function DetalleServicioScreen() {
 
   const abrirSolicitudDevolucion = async () => {
     if (!servicio) return;
+    if (radicadoExistente) {
+      const cotSintetica: CotizacionDevolucion = {
+        servicioId: radicadoExistente.servicioId ?? servicio.id,
+        montoPagado: radicadoExistente.montoPagado ?? radicadoExistente.montoAbonado ?? (servicio.precio ?? 0),
+        montoAbonado: radicadoExistente.montoAbonado ?? radicadoExistente.montoPagado ?? (servicio.precio ?? 0),
+        esCancelacionTardia: Boolean(radicadoExistente.esCancelacionTardia),
+        porcentajePenalizacion: radicadoExistente.porcentajePenalizacion ?? 0,
+        montoPenalizacion: radicadoExistente.montoPenalizacion ?? 0,
+        montoADevolver: radicadoExistente.montoADevolver ?? 0,
+        datosPrecargados: {
+          titularNombre: radicadoExistente.titularNombre ?? '',
+          tipoDocumento: radicadoExistente.tipoDocumento ?? '',
+          numeroDocumento: radicadoExistente.numeroDocumento ?? '',
+          correoNotificacion: radicadoExistente.correoNotificacion ?? '',
+          tieneCuentaPrevia: true,
+          banco: radicadoExistente.banco,
+          tipoCuenta: radicadoExistente.tipoCuenta,
+          numeroCuentaMascara: radicadoExistente.numeroCuentaMascara,
+        },
+      };
+      setCotizacionDevolucion(cotSintetica);
+      setModalDevolucionVisible(true);
+      return;
+    }
+
     setCargandoCotizacionDevolucion(true);
     try {
-      const cot = await cotizarDevolucion(servicio.id);
+      const [cot, rad] = await Promise.all([
+        cotizarDevolucion(servicio.id),
+        consultarDevolucion(servicio.id),
+      ]);
+      if (rad) setRadicadoExistente(rad);
       setCotizacionDevolucion(cot);
       setModalDevolucionVisible(true);
     } catch (e) {
@@ -283,12 +327,20 @@ export default function DetalleServicioScreen() {
               verificando={verificandoPago}
             />
           ) : null}
-          {!esConductor && servicio.estado === 'cancelado' && servicio.estadoPago === 'pagado' ? (
+          {!esConductor && servicio.estado === 'cancelado' && (servicio.estadoPago === 'pagado' || servicio.estadoPago === 'reembolsado' || !!radicadoExistente) ? (
             radicadoExistente ? (
               <View style={styles.cardDevolucion}>
                 <Aviso
-                  tipo="info"
-                  texto={`Solicitud de reembolso radicada: ${radicadoExistente.radicado}. El dinero será devuelto a tu cuenta en aproximadamente 3 días hábiles.`}
+                  tipo={radicadoExistente.estado === 'rechazado' ? 'error' : 'info'}
+                  texto={
+                    radicadoExistente.estado === 'reembolsado'
+                      ? `Reembolso completado (Radicado: ${radicadoExistente.radicado}). El dinero fue transferido a tu cuenta bancaria${radicadoExistente.referenciaTransferencia ? ` (Ref: ${radicadoExistente.referenciaTransferencia})` : ''}.`
+                      : radicadoExistente.estado === 'en_proceso'
+                        ? `Solicitud de reembolso en proceso (Radicado: ${radicadoExistente.radicado}). La transferencia bancaria se encuentra en trámite.`
+                        : radicadoExistente.estado === 'rechazado'
+                          ? `Solicitud de reembolso rechazada (Radicado: ${radicadoExistente.radicado}). Motivo: ${radicadoExistente.motivoRechazo || 'Rechazado por administración'}.`
+                          : `Solicitud de reembolso radicada: ${radicadoExistente.radicado}. El dinero será devuelto a tu cuenta en aproximadamente 15 días hábiles.`
+                  }
                 />
                 <View style={{ marginTop: 8 }}>
                   <Boton
@@ -374,9 +426,11 @@ export default function DetalleServicioScreen() {
       <HojaCancelacion
         visible={hojaAbierta}
         servicioId={String(id)}
+        estadoPago={servicio?.estadoPago}
         onCerrar={cerrarHoja}
         onCancelado={alCancelar}
         onNoEncontrado={alNoEncontrado}
+        onIniciarDevolucion={iniciarDevolucionDesdeHoja}
       />
       {servicio ? (
         <ModalReintentarPago
@@ -396,6 +450,11 @@ export default function DetalleServicioScreen() {
           cotizacion={cotizacionDevolucion}
           radicadoPrevio={radicadoExistente}
           onCerrar={() => {
+            setModalDevolucionVisible(false);
+            void recargarTodo();
+          }}
+          onExito={(rad) => {
+            setRadicadoExistente(rad);
             setModalDevolucionVisible(false);
             void recargarTodo();
           }}

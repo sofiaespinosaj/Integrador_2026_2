@@ -12,7 +12,7 @@ export type TipoAlerta = 'reporte_escalado' | 'ia_baja_confianza' | 'rostro_fall
 export type SeveridadAlerta = 'alta' | 'media';
 
 // Destinos de las HU futuras. El panel solo enlaza; la web decide si ya están disponibles.
-export type DestinoAlerta = 'detalle_servicio' | 'HU27_verificacion_conductor' | 'HU31_fallo_rostro' | 'HU30_pqrs';
+export type DestinoAlerta = 'detalle_servicio' | 'HU27_verificacion_conductor' | 'HU31_fallo_rostro' | 'HU30_pqrs' | 'HU42_devoluciones';
 
 export interface AlertaDto {
   tipo: TipoAlerta;

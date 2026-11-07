@@ -67,8 +67,8 @@ export class RadicarDevolucionUseCase {
       throw new NotFoundException(MSG_NO_ENCONTRADO);
     }
 
-    // 1. Validación Fail-Closed: Solo servicios pagados previamente pueden solicitar reembolso
-    if (servicio.estado_pago !== 'pagado') {
+    // 1. Validación Fail-Closed: Solo servicios pagados previamente pueden solicitar reembolso (HU21 / HU42)
+    if (servicio.estado_pago !== 'pagado' && servicio.estado_pago !== 'reembolsado') {
       throw new ConflictException(MSG_SERVICIO_NO_PAGADO);
     }
 
@@ -88,43 +88,48 @@ export class RadicarDevolucionUseCase {
     }
 
     // 3. Validaciones bancarias defensivas
-    const numCuenta = dto.numero_cuenta.trim();
-    const confCuenta = dto.confirmacion_cuenta.trim();
+    const numCuenta = dto.numero_cuenta?.trim() || '';
+    const confCuenta = dto.confirmacion_cuenta?.trim() || '';
 
-    if (numCuenta !== confCuenta) {
-      throw new BadRequestException('El número de cuenta y la confirmación no coinciden.');
-    }
+    let numeroCuentaEnc: string;
+    let numeroCuentaMascara: string;
 
-    if ((dto.banco === 'Nequi' || dto.banco === 'Daviplata') && !/^3\d{9}$/.test(numCuenta)) {
-      throw new BadRequestException(
-        `Para cuentas ${dto.banco}, el número de cuenta debe ser tu celular de 10 dígitos iniciando en 3.`,
-      );
+    if (!numCuenta) {
+      // Reutilizar cuenta previamente registrada si existe
+      const { data: cuentaPrevia } = await this.admin
+        .from('datos_bancarios')
+        .select('numero_cuenta_enc, numero_cuenta_mascara')
+        .eq('usuario_id', userId)
+        .maybeSingle();
+
+      if (!cuentaPrevia?.numero_cuenta_enc || !cuentaPrevia?.numero_cuenta_mascara) {
+        throw new BadRequestException('El número de cuenta es obligatorio.');
+      }
+      numeroCuentaEnc = cuentaPrevia.numero_cuenta_enc;
+      numeroCuentaMascara = cuentaPrevia.numero_cuenta_mascara;
+    } else {
+      if (numCuenta !== confCuenta) {
+        throw new BadRequestException('El número de cuenta y la confirmación no coinciden.');
+      }
+
+      if ((dto.banco === 'Nequi' || dto.banco === 'Daviplata') && !/^3\d{9}$/.test(numCuenta)) {
+        throw new BadRequestException(
+          `Para cuentas ${dto.banco}, el número de cuenta debe ser tu celular de 10 dígitos iniciando en 3.`,
+        );
+      }
+
+      numeroCuentaEnc = this.crypto.encriptar(numCuenta);
+      numeroCuentaMascara = this.crypto.enmascarar(numCuenta);
     }
 
     // 4. Cotización dinámica de devolución (% penalización y montos de BD)
     const cotizacion = await this.cotizarDevolucion.execute(userId, servicioId);
 
-    // 5. Inmutabilidad de identidad antifraude: precargar datos directamente del perfil del cliente
-    const { data: clientePerfil, error: errPerfil } = await this.admin
-      .from('clientes')
-      .select('nombre, apellido, cedula, tipo_documento, correo')
-      .eq('id', cliente.id)
-      .maybeSingle();
-
-    if (errPerfil || !clientePerfil) {
-      throw new InternalServerErrorException('Error al consultar el perfil de cliente para la devolución');
-    }
-
-    const { data: authUser } = await this.admin.auth.admin.getUserById(userId);
-    const emailOficial = authUser?.user?.email || clientePerfil.correo || '';
-
-    const titularNombre = [clientePerfil.nombre, clientePerfil.apellido].filter(Boolean).join(' ').trim();
-    const tipoDocumento = clientePerfil.tipo_documento || 'CC';
-    const numeroDocumento = clientePerfil.cedula?.trim() || '';
-
-    // 6. Cifrado simétrico AES-256-GCM y enmascaramiento seguro
-    const numeroCuentaEnc = this.crypto.encriptar(numCuenta);
-    const numeroCuentaMascara = this.crypto.enmascarar(numCuenta);
+    // 5. Inmutabilidad de identidad antifraude: precargar datos directamente del perfil verificado del cliente
+    const titularNombre = cotizacion.datosPrecargados.titularNombre;
+    const tipoDocumento = cotizacion.datosPrecargados.tipoDocumento;
+    const numeroDocumento = cotizacion.datosPrecargados.numeroDocumento;
+    const emailOficial = cotizacion.datosPrecargados.correoNotificacion;
 
     // 7. Si el servicio aún no estaba cancelado, cancelarlo obligatoriamente
     // Si la cancelación falla (ej. estado no apto o ya avanzó), aborta la radicación (fail-closed)
@@ -221,6 +226,20 @@ export class RadicarDevolucionUseCase {
     return this.mapearRespuesta(dev);
   }
 
+  async listarPorUsuario(userId: string): Promise<SolicitudDevolucionRespuesta[]> {
+    const cliente = await this.servicios.buscarClientePorUsuario(userId);
+    if (!cliente) throw new ForbiddenException(MSG_SIN_PERFIL);
+
+    const { data: devoluciones, error } = await this.admin
+      .from('solicitudes_devolucion')
+      .select('*')
+      .eq('cliente_id', cliente.id)
+      .order('created_at', { ascending: false });
+
+    if (error || !devoluciones) return [];
+    return devoluciones.map((d) => this.mapearRespuesta(d));
+  }
+
   private mapearRespuesta(raw: any): SolicitudDevolucionRespuesta {
     return {
       id: raw.id,
@@ -228,6 +247,7 @@ export class RadicarDevolucionUseCase {
       servicioId: raw.servicio_id,
       clienteId: raw.cliente_id,
       montoPagado: Number(raw.monto_pagado),
+      montoAbonado: Number(raw.monto_pagado),
       esCancelacionTardia: Boolean(raw.es_cancelacion_tardia),
       porcentajePenalizacion: Number(raw.porcentaje_penalizacion),
       montoPenalizacion: Number(raw.monto_penalizacion),
@@ -241,6 +261,10 @@ export class RadicarDevolucionUseCase {
       numeroCuentaMascara: raw.numero_cuenta_mascara,
       correoNotificacion: raw.correo_notificacion,
       estado: raw.estado,
+      referenciaTransferencia: raw.referencia_transferencia ?? null,
+      motivoRechazo: raw.motivo_rechazo ?? null,
+      comprobanteUrl: raw.comprobante_url ?? null,
+      gestionadoAt: raw.gestionado_at ?? null,
       aviso: MSG_DEVOLUCION_RADICADA,
       createdAt: raw.created_at,
     };

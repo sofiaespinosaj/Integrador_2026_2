@@ -8,7 +8,7 @@ const leer = (rel: string) => readFileSync(resolve(__dirname, '..', rel), 'utf8'
 describe('HU42 · Solicitud de Devolución por Cancelación (Frontend)', () => {
   it('el mensaje de confirmación coincide exactamente con el criterio de aceptación de HU42', () => {
     expect(MSG_DEVOLUCION_RADICADA).toBe(
-      'Su solicitud de reembolso ha sido enviada. El dinero será devuelto a su cuenta en aproximadamente 3 días hábiles.',
+      'Su solicitud de reembolso ha sido enviada. El dinero será devuelto a su cuenta en aproximadamente 15 días hábiles.',
     );
   });
 
@@ -35,24 +35,41 @@ describe('HU42 · Solicitud de Devolución por Cancelación (Frontend)', () => {
     expect(modalSrc).toContain('TIPOS_CUENTA');
   });
 
-  it('ModalSolicitudDevolucion despliega el radicado y el aviso oficial al completar', () => {
+  it('ModalSolicitudDevolucion despliega el radicado, el aviso oficial y botón "Volver al servicio"', () => {
     const modalSrc = leer('presentation/ModalSolicitudDevolucion.tsx');
     expect(modalSrc).toContain('MSG_DEVOLUCION_RADICADA');
     expect(modalSrc).toContain('Copiar radicado');
+    expect(modalSrc).toContain('Volver al servicio');
+    // Campo titular multilínea para nombres largos sin truncar
+    expect(modalSrc).toContain('lineas={2}');
   });
 
-  it('HojaCancelacion ofrece el modal de devolución si el servicio pagado se cancela', () => {
+  it('HojaCancelacion ofrece el modal de devolución si el servicio está pagado y advierte penalización', () => {
     const hojaSrc = leer('presentation/HojaCancelacion.tsx');
     expect(hojaSrc).toContain('ModalSolicitudDevolucion');
-    expect(hojaSrc).toContain("servicio.estadoPago === 'pagado'");
+    expect(hojaSrc).toContain("estadoPago === 'pagado'");
     expect(hojaSrc).toContain('cotizarDevolucion');
+    // Advertencias anticipadas según tiempo
+    expect(hojaSrc).toContain('Cancelación tardía (≤ 2 horas antes): Se aplicará una penalización del 15%');
+    expect(hojaSrc).toContain('Cancelación a tiempo (> 2 horas antes): Tienes derecho a la devolución del 100%');
   });
 
-  it('servicios.api expone cotizarDevolucion, radicarDevolucion y consultarDevolucion', () => {
+  it('servicios.api expone cotizarDevolucion, radicarDevolucion, consultarDevolucion y getMisDevoluciones', () => {
     const apiSrc = leer('infrastructure/servicios.api.ts');
     expect(apiSrc).toContain('export const cotizarDevolucion');
     expect(apiSrc).toContain('export const radicarDevolucion');
     expect(apiSrc).toContain('export const consultarDevolucion');
+    expect(apiSrc).toContain('export const getMisDevoluciones');
+  });
+
+  it('TarjetaMisDevoluciones lista devoluciones del cliente y perfil.tsx la incluye', () => {
+    const tarjetaSrc = leer('presentation/TarjetaMisDevoluciones.tsx');
+    expect(tarjetaSrc).toContain('getMisDevoluciones');
+    expect(tarjetaSrc).toContain('Mis Solicitudes de Reembolso');
+    expect(tarjetaSrc).toContain('Copiar radicado');
+
+    const perfilSrc = readFileSync(resolve(__dirname, '../../../app/(app)/perfil.tsx'), 'utf8');
+    expect(perfilSrc).toContain('<TarjetaMisDevoluciones />');
   });
 });
 

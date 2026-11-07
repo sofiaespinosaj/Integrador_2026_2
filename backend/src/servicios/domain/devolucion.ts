@@ -1,7 +1,7 @@
 // HU42 — Solicitud de devolución de dinero por cancelación (anticipada o tardía)
 
 export const MSG_DEVOLUCION_RADICADA =
-  'Su solicitud de reembolso ha sido enviada. El dinero será devuelto a su cuenta en aproximadamente 3 días hábiles.';
+  'Su solicitud de reembolso ha sido enviada. El dinero será devuelto a su cuenta en aproximadamente 15 días hábiles.';
 
 export const MSG_SERVICIO_NO_PAGADO =
   'No se puede radicar una devolución para un servicio sin pago confirmado';
@@ -26,6 +26,8 @@ export interface DatosPrecargadosCliente {
 export interface CotizacionDevolucion {
   servicioId: string;
   montoPagado: number;
+  /** Alias por compatibilidad con clientes frontend. */
+  montoAbonado?: number;
   esCancelacionTardia: boolean;
   porcentajePenalizacion: number;
   montoPenalizacion: number;
@@ -42,6 +44,8 @@ export interface SolicitudDevolucionRespuesta {
   servicioId: string;
   clienteId: string;
   montoPagado: number;
+  /** Alias por compatibilidad con clientes frontend. */
+  montoAbonado?: number;
   esCancelacionTardia: boolean;
   porcentajePenalizacion: number;
   montoPenalizacion: number;
@@ -55,6 +59,10 @@ export interface SolicitudDevolucionRespuesta {
   numeroCuentaMascara: string;
   correoNotificacion: string;
   estado: 'pendiente' | 'en_proceso' | 'reembolsado' | 'rechazado';
+  referenciaTransferencia?: string | null;
+  motivoRechazo?: string | null;
+  comprobanteUrl?: string | null;
+  gestionadoAt?: string | null;
   aviso: string;
   createdAt: string;
 }

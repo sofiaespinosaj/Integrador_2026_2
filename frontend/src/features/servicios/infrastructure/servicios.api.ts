@@ -153,3 +153,13 @@ export const consultarDevolucion = async (id: string): Promise<SolicitudDevoluci
   }
 };
 
+/** Lista todas las solicitudes de devolución del cliente autenticado. */
+export const getMisDevoluciones = async (): Promise<SolicitudDevolucionRespuesta[]> => {
+  try {
+    const response = await api.get<SolicitudDevolucionRespuesta[]>('/servicios/mis-devoluciones');
+    return response.data ?? [];
+  } catch {
+    return [];
+  }
+};
+

@@ -101,5 +101,13 @@ describe('DevolucionesController (HU42)', () => {
     expect(res).toBeNull();
     expect(mockRadicarUseCase.consultar).toHaveBeenCalledWith('user-cli-1', 'svc-1');
   });
+
+  it('GET mis-devoluciones delega a listarPorUsuario', async () => {
+    mockRadicarUseCase.listarPorUsuario = vi.fn().mockResolvedValue([]);
+
+    const res = await controller.listarMisDevoluciones(mockUser);
+    expect(res).toEqual([]);
+    expect(mockRadicarUseCase.listarPorUsuario).toHaveBeenCalledWith('user-cli-1');
+  });
 });
 

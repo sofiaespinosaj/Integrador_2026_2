@@ -36,13 +36,15 @@ export class NotificadorDevolucionAdminService {
   constructor(
     private readonly config: ConfigService,
     private readonly notificador: TwilioNotificationService,
-  ) {}
+  ) { }
 
   async notificarDevolucionRadicada(datos: DatosNotificacionDevolucion): Promise<void> {
     const adminEmail =
+      this.config.get<string>('ADMIN_ALERT_EMAIL') ||
       this.config.get<string>('ADMIN_NOTIFICATION_EMAIL') ||
+      this.config.get<string>('ADMIN_EMAIL') ||
       this.config.get<string>('SMTP_USER') ||
-      'admin@lavacarti.com';
+      'flashwashlavaautos@gmail.com';
 
     const motivoEscapado = escaparHtml(datos.motivoCancelacion) || 'No especificado';
     const radicadoEscapado = escaparHtml(datos.radicado);
@@ -53,7 +55,7 @@ export class NotificadorDevolucionAdminService {
     const tipoCuentaEscapado = escaparHtml(datos.tipoCuenta);
     const mascaraEscapada = escaparHtml(datos.numeroCuentaMascara);
 
-    const subject = `[HU42 Reembolso] Solicitud de Devolución Radicada - ${datos.radicado}`;
+    const subject = `Solicitud de Devolución Radicada - ${datos.radicado}`;
     const texto = `Se ha radicado una nueva solicitud de reembolso:
 Radicado: ${datos.radicado}
 Servicio ID: ${datos.servicioId}
@@ -84,13 +86,15 @@ Motivo: ${datos.motivoCancelacion || 'No especificado'}
           <tr><td style="padding: 6px; font-weight: bold;">Motivo Cliente:</td><td style="padding: 6px;">${motivoEscapado}</td></tr>
         </table>
         <p style="margin-top: 20px; font-size: 13px; color: #64748b;">
-          Gestiona esta devolución desde el panel web de administración (HU41) dentro del plazo estimado de 3 días hábiles.
+          Gestiona esta devolución desde el panel web de administración (HU41) dentro del plazo estimado de 15 días hábiles.
         </p>
       </div>
     `;
 
     const fromEmail =
-      this.config.get<string>('SMTP_USER') || 'noreply@lavacarti.com';
+      this.config.get<string>('TWILIO_FROM_EMAIL') ||
+      this.config.get<string>('SMTP_USER') ||
+      'flashwashlavaautos@gmail.com';
 
     try {
       await this.notificador.enviarEmail({

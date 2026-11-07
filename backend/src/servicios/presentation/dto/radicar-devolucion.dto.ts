@@ -5,6 +5,7 @@ import {
   IsString,
   Matches,
   MaxLength,
+  ValidateIf,
 } from 'class-validator';
 import {
   BANCOS_COLOMBIA,
@@ -24,17 +25,21 @@ export class RadicarDevolucionDto {
   })
   tipo_cuenta!: 'Ahorros' | 'Corriente' | 'Deposito_Bajo_Monto';
 
+  @IsOptional()
   @IsString({ message: 'El número de cuenta debe ser una cadena' })
+  @ValidateIf((o) => Boolean(o.numero_cuenta && o.numero_cuenta.trim().length > 0))
   @Matches(/^\d{5,20}$/, {
     message: 'El número de cuenta debe tener entre 5 y 20 dígitos numéricos',
   })
-  numero_cuenta!: string;
+  numero_cuenta?: string;
 
+  @IsOptional()
   @IsString({ message: 'La confirmación del número de cuenta debe ser una cadena' })
+  @ValidateIf((o) => Boolean(o.confirmacion_cuenta && o.confirmacion_cuenta.trim().length > 0))
   @Matches(/^\d{5,20}$/, {
     message: 'La confirmación del número de cuenta debe tener entre 5 y 20 dígitos numéricos',
   })
-  confirmacion_cuenta!: string;
+  confirmacion_cuenta?: string;
 
   @IsOptional()
   @IsString({ message: 'El motivo de cancelación debe ser texto' })

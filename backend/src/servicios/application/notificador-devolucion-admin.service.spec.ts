@@ -11,8 +11,8 @@ describe('NotificadorDevolucionAdminService (HU42)', () => {
   beforeEach(() => {
     mockConfig = {
       get: vi.fn((key: string) => {
-        if (key === 'ADMIN_NOTIFICATION_EMAIL') return 'admin@lavacarti.com';
-        if (key === 'SMTP_USER') return 'sistema@lavacarti.com';
+        if (key === 'ADMIN_ALERT_EMAIL') return 'admin@lavacarti.com';
+        if (key === 'TWILIO_FROM_EMAIL') return 'sistema@lavacarti.com';
         return null;
       }),
     } as any;

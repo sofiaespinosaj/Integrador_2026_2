@@ -33,6 +33,7 @@ interface Props {
   /** Si ya existe un radicado previo (idempotencia), se muestra directamente. */
   radicadoPrevio?: SolicitudDevolucionRespuesta | null;
   onCerrar: () => void;
+  onExito?: (radicado: SolicitudDevolucionRespuesta) => void;
 }
 
 /**
@@ -41,7 +42,7 @@ interface Props {
  * Los campos de identidad son siempre readonly (vienen del perfil del cliente, servidor).
  * No requiere certificación bancaria (cliente solo aporta número de cuenta).
  */
-export function ModalSolicitudDevolucion({ visible, servicioId, cotizacion, radicadoPrevio, onCerrar }: Props) {
+export function ModalSolicitudDevolucion({ visible, servicioId, cotizacion, radicadoPrevio, onCerrar, onExito }: Props) {
   return (
     <Modal visible={visible} transparent statusBarTranslucent animationType="slide" onRequestClose={onCerrar}>
       <View style={styles.fondo}>
@@ -55,6 +56,7 @@ export function ModalSolicitudDevolucion({ visible, servicioId, cotizacion, radi
               cotizacion={cotizacion}
               radicadoPrevio={radicadoPrevio}
               onCerrar={onCerrar}
+              onExito={onExito}
             />
           </View>
         </KeyboardAvoidingView>
@@ -70,6 +72,7 @@ function ContenidoModal({
   cotizacion,
   radicadoPrevio,
   onCerrar,
+  onExito,
 }: Omit<Props, 'visible'>) {
   const { datosPrecargados } = cotizacion;
 
@@ -149,15 +152,116 @@ function ContenidoModal({
 
   // ── Pantalla de éxito ──────────────────────────────────────────────────────
   if (fase === 'exito' && radicado) {
+    const estado = radicado.estado ?? 'pendiente';
+    const esReembolsado = estado === 'reembolsado';
+    const esEnProceso = estado === 'en_proceso';
+    const esRechazado = estado === 'rechazado';
+
+    const estadoConfig = esReembolsado
+      ? {
+          titulo: 'Reembolso completado',
+          aviso: 'El dinero fue transferido exitosamente a tu cuenta bancaria.',
+          bg: '#E8F5E9',
+          color: '#2E7D32',
+          icono: 'check-circle-outline' as const,
+          etiqueta: 'Reembolsado',
+        }
+      : esEnProceso
+        ? {
+            titulo: 'En proceso de transferencia',
+            aviso: 'Tu solicitud de reembolso fue aprobada y se encuentra en trámite de transferencia bancaria.',
+            bg: '#E3F2FD',
+            color: '#1565C0',
+            icono: 'progress-clock' as const,
+            etiqueta: 'En Proceso',
+          }
+        : esRechazado
+          ? {
+              titulo: 'Solicitud rechazada',
+              aviso: 'Esta solicitud de reembolso fue rechazada por administración.',
+              bg: '#FFEBEE',
+              color: '#C62828',
+              icono: 'alert-circle-outline' as const,
+              etiqueta: 'Rechazada',
+            }
+          : {
+              titulo: 'Solicitud enviada',
+              aviso: MSG_DEVOLUCION_RADICADA,
+              bg: '#FFF8E1',
+              color: '#B78103',
+              icono: 'clock-outline' as const,
+              etiqueta: 'Pendiente',
+            };
+
     return (
       <ScrollView contentContainerStyle={styles.scroll}>
         <View style={styles.exitoIcono}>
-          <MaterialCommunityIcons name="check-circle-outline" size={56} color={colores.azul} />
+          <MaterialCommunityIcons name={estadoConfig.icono} size={56} color={estadoConfig.color} />
         </View>
         <Text style={styles.exitoTitulo} accessibilityRole="header">
-          Solicitud enviada
+          {estadoConfig.titulo}
         </Text>
-        <Text style={styles.exitoAviso}>{MSG_DEVOLUCION_RADICADA}</Text>
+
+        <View
+          style={{
+            alignSelf: 'center',
+            flexDirection: 'row',
+            alignItems: 'center',
+            gap: 6,
+            backgroundColor: estadoConfig.bg,
+            paddingHorizontal: 12,
+            paddingVertical: 5,
+            borderRadius: 12,
+            marginBottom: 10,
+          }}
+        >
+          <MaterialCommunityIcons name={estadoConfig.icono} size={15} color={estadoConfig.color} />
+          <Text style={{ ...tipografia.etiqueta, color: estadoConfig.color, fontWeight: '700' }}>
+            Estado: {estadoConfig.etiqueta}
+          </Text>
+        </View>
+
+        <Text style={styles.exitoAviso}>{estadoConfig.aviso}</Text>
+
+        {esReembolsado && radicado.referenciaTransferencia ? (
+          <View
+            style={{
+              backgroundColor: '#E8F5E9',
+              borderColor: '#A5D6A7',
+              borderWidth: 1,
+              borderRadius: radio.tarjeta,
+              padding: 12,
+              marginBottom: 16,
+            }}
+          >
+            <Text style={{ ...tipografia.detalle, color: '#2E7D32', fontWeight: '700' }}>
+              Comprobante / Referencia de transferencia:
+            </Text>
+            <Text style={{ ...tipografia.cuerpoFuerte, color: '#1B5E20', marginTop: 2 }}>
+              {radicado.referenciaTransferencia}
+            </Text>
+          </View>
+        ) : null}
+
+        {esRechazado && radicado.motivoRechazo ? (
+          <View
+            style={{
+              backgroundColor: '#FFEBEE',
+              borderColor: '#EF9A9A',
+              borderWidth: 1,
+              borderRadius: radio.tarjeta,
+              padding: 12,
+              marginBottom: 16,
+            }}
+          >
+            <Text style={{ ...tipografia.detalle, color: '#C62828', fontWeight: '700' }}>
+              Motivo de rechazo:
+            </Text>
+            <Text style={{ ...tipografia.cuerpo, color: '#B71C1C', marginTop: 2 }}>
+              {radicado.motivoRechazo}
+            </Text>
+          </View>
+        ) : null}
 
         {/* Radicado prominente */}
         <View style={styles.radicadoCard}>
@@ -177,7 +281,7 @@ function ContenidoModal({
 
         {/* Desglose del reembolso */}
         <View style={styles.desglose}>
-          <FilaDesglose etiqueta="Monto abonado" valor={formatearPesos(radicado.montoAbonado)} />
+          <FilaDesglose etiqueta="Monto abonado" valor={formatearPesos(radicado.montoPagado ?? radicado.montoAbonado)} />
           {radicado.esCancelacionTardia ? (
             <FilaDesglose
               etiqueta={`Penalización (${radicado.porcentajePenalizacion}%)`}
@@ -194,7 +298,16 @@ function ContenidoModal({
         </View>
 
         <View style={styles.botonCerrar}>
-          <Boton texto="Cerrar" onPress={onCerrar} />
+          <Boton
+            texto="Cerrar"
+            onPress={() => {
+              if (onExito && radicado) {
+                onExito(radicado);
+              } else {
+                onCerrar();
+              }
+            }}
+          />
         </View>
       </ScrollView>
     );
@@ -209,7 +322,7 @@ function ContenidoModal({
 
       {/* Desglose */}
       <View style={styles.desglose}>
-        <FilaDesglose etiqueta="Monto abonado" valor={formatearPesos(cotizacion.montoAbonado)} />
+        <FilaDesglose etiqueta="Monto abonado" valor={formatearPesos(cotizacion.montoPagado ?? cotizacion.montoAbonado)} />
         {cotizacion.esCancelacionTardia ? (
           <>
             <FilaDesglose
@@ -241,6 +354,9 @@ function ContenidoModal({
           icono="account"
           value={datosPrecargados.titularNombre}
           editable={false}
+          lineas={2}
+          multiline={true}
+          textAlignVertical="top"
           ayuda="Datos precargados de tu perfil oficial verificado"
         />
         <View style={styles.filaDos}>
@@ -370,7 +486,7 @@ function ContenidoModal({
             (numeroCuenta.length > 0 && !cuentasCoinciden)
           }
         />
-        <Boton texto="Cancelar" variante="secundario" onPress={onCerrar} deshabilitado={fase === 'enviando'} />
+        <Boton texto="Volver al servicio" variante="secundario" onPress={onCerrar} deshabilitado={fase === 'enviando'} />
       </View>
 
       {/* ── MODAL SELECTOR DE BANCOS ────────────────────────────────────── */}

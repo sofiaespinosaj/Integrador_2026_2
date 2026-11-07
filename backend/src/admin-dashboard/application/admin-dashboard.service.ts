@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import {
   contarAlertas,
   estadosVacios,
@@ -296,5 +296,45 @@ export class AdminDashboardService {
     },
   ) {
     return this.repo.guardarDatosBancariosLavadero(lavaderoId, datos);
+  }
+
+  listarDevoluciones(filtro?: { estado?: string; busqueda?: string }) {
+    return this.repo.listarDevoluciones(filtro);
+  }
+
+  async detalleDevolucion(id: string) {
+    const devolucion = await this.repo.obtenerDevolucionPorId(id);
+    if (!devolucion) throw new NotFoundException('Solicitud de devolución no encontrada');
+    return devolucion;
+  }
+
+  async gestionarDevolucion(
+    id: string,
+    adminUserId: string,
+    dto: {
+      estado: 'en_proceso' | 'reembolsado' | 'rechazado';
+      referenciaTransferencia?: string;
+      comprobanteUrl?: string;
+      motivoRechazo?: string;
+    },
+  ) {
+    const existente = await this.repo.obtenerDevolucionPorId(id);
+    if (!existente) throw new NotFoundException('Solicitud de devolución no encontrada');
+
+    if (dto.estado === 'reembolsado' && !dto.referenciaTransferencia?.trim()) {
+      throw new BadRequestException('Debes ingresar la referencia o comprobante de la transferencia bancaria.');
+    }
+
+    if (dto.estado === 'rechazado' && !dto.motivoRechazo?.trim()) {
+      throw new BadRequestException('Debes ingresar el motivo de rechazo de la devolución.');
+    }
+
+    return this.repo.gestionarDevolucion(id, {
+      estado: dto.estado,
+      referenciaTransferencia: dto.referenciaTransferencia?.trim() || null,
+      comprobanteUrl: dto.comprobanteUrl?.trim() || null,
+      motivoRechazo: dto.motivoRechazo?.trim() || null,
+      gestionadoPor: adminUserId,
+    });
   }
 }

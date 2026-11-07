@@ -43,6 +43,16 @@ export class DevolucionesController {
   ) {}
 
   /**
+   * Lista todas las solicitudes de devolución radicadas por el cliente autenticado.
+   */
+  @Get('mis-devoluciones')
+  async listarMisDevoluciones(
+    @CurrentUser() user: AuthUser,
+  ): Promise<SolicitudDevolucionRespuesta[]> {
+    return this.radicarUseCase.listarPorUsuario(user.id);
+  }
+
+  /**
    * Cotiza los valores de devolución por cancelación anticipada o tardía.
    */
   @Get(':id/cotizar-devolucion')
