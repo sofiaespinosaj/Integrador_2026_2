@@ -67,8 +67,8 @@ export class RadicarDevolucionUseCase {
       throw new NotFoundException(MSG_NO_ENCONTRADO);
     }
 
-    // 1. Validación Fail-Closed: Solo servicios pagados previamente pueden solicitar reembolso (HU21 / HU42)
-    if (servicio.estado_pago !== 'pagado' && servicio.estado_pago !== 'reembolsado') {
+    // 1. Validación Fail-Closed: Solo servicios con pago confirmado previamente pueden solicitar reembolso (HU21 / HU42)
+    if (servicio.estado_pago !== 'pagado') {
       throw new ConflictException(MSG_SERVICIO_NO_PAGADO);
     }
 
@@ -163,7 +163,22 @@ export class RadicarDevolucionUseCase {
       .select('*')
       .single();
 
-    if (errInsert || !nuevaDev) {
+    let registroFinal = nuevaDev;
+
+    if (errInsert || !registroFinal) {
+      // Manejo de condición de carrera concurrente (Postgres 23505: unique_violation por servicio_id)
+      if (errInsert?.code === '23505') {
+        const { data: devCarrera } = await this.admin
+          .from('solicitudes_devolucion')
+          .select('*')
+          .eq('servicio_id', servicioId)
+          .maybeSingle();
+
+        if (devCarrera) {
+          return this.mapearRespuesta(devCarrera);
+        }
+      }
+
       this.logger.error(`Error persistiendo solicitud de devolución para servicio ${servicioId}: ${errInsert?.message}`);
       throw new InternalServerErrorException('Error al registrar la solicitud de devolución.');
     }
@@ -192,7 +207,7 @@ export class RadicarDevolucionUseCase {
 
     // 10. Notificación inmediata al Administrador (Correo + Log/Alerta HU41)
     void this.notificadorAdmin.notificarDevolucionRadicada({
-      radicado: nuevaDev.radicado,
+      radicado: registroFinal.radicado,
       servicioId,
       clienteNombre: titularNombre,
       clienteCedula: numeroDocumento,
@@ -208,7 +223,7 @@ export class RadicarDevolucionUseCase {
       motivoCancelacion: dto.motivo_cancelacion,
     });
 
-    return this.mapearRespuesta(nuevaDev);
+    return this.mapearRespuesta(registroFinal);
   }
 
   async consultar(userId: string, servicioId: string): Promise<SolicitudDevolucionRespuesta | null> {

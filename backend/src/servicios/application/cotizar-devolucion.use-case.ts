@@ -55,7 +55,7 @@ export class CotizarDevolucionUseCase {
     }
 
     // 1. Validación Fail-Closed estricta del pago previo (HU21 / HU42)
-    if (servicio.estado_pago !== 'pagado' && servicio.estado_pago !== 'reembolsado') {
+    if (servicio.estado_pago !== 'pagado') {
       throw new ConflictException(MSG_SERVICIO_NO_PAGADO);
     }
 

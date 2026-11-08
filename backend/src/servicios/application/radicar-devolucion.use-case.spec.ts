@@ -555,5 +555,123 @@ describe('RadicarDevolucionUseCase (HU42)', () => {
     expect(lista[0].radicado).toBe('DEV-20261106-00001');
     expect(lista[0].montoADevolver).toBe(50000);
   });
+
+  it('maneja condición de carrera (23505) en la inserción retornando el radicado ganador de la carrera', async () => {
+    vi.mocked(mockServiciosRepo.buscarClientePorUsuario).mockResolvedValue({
+      id: 'cliente-1',
+      usuarioId: 'user-1',
+    } as any);
+
+    vi.mocked(mockCotizarUseCase.execute).mockResolvedValue({
+      servicioId: 'svc-1',
+      montoPagado: 50000,
+      esCancelacionTardia: false,
+      porcentajePenalizacion: 0,
+      montoPenalizacion: 0,
+      montoADevolver: 50000,
+      minutosRestantes: 180,
+      umbralMinutos: 120,
+      datosBancariosPreexistentes: null,
+      datosPrecargados: {
+        titularNombre: 'DANIEL CEBALLOS',
+        tipoDocumento: 'CC',
+        numeroDocumento: '1053860037',
+        correo: 'cliente@test.com',
+      },
+    } as any);
+
+    const devGanadora = {
+      id: 'dev-carrera',
+      radicado: 'DEV-20261106-00099',
+      servicio_id: 'svc-1',
+      cliente_id: 'cliente-1',
+      monto_pagado: 50000,
+      es_cancelacion_tardia: false,
+      porcentaje_penalizacion: 0,
+      monto_penalizacion: 0,
+      monto_a_devolver: 50000,
+      titular_nombre: 'DANIEL CEBALLOS',
+      tipo_documento: 'CC',
+      numero_documento: '1053860037',
+      banco: 'Bancolombia',
+      tipo_cuenta: 'Ahorros',
+      numero_cuenta_mascara: '****4384',
+      correo_notificacion: 'cliente@test.com',
+      estado: 'pendiente',
+      created_at: '2026-11-06T10:00:00.000Z',
+    };
+
+    let llamadaNum = 0;
+    mockAdminClient.from.mockImplementation((tabla: string) => {
+      if (tabla === 'servicios') {
+        return {
+          select: vi.fn().mockReturnValue({
+            eq: vi.fn().mockReturnValue({
+              maybeSingle: vi.fn().mockResolvedValue({
+                data: {
+                  id: 'svc-1',
+                  cliente_id: 'cliente-1',
+                  estado: 'solicitado',
+                  estado_pago: 'pagado',
+                },
+                error: null,
+              }),
+            }),
+          }),
+        };
+      }
+      if (tabla === 'solicitudes_devolucion') {
+        llamadaNum++;
+        return {
+          select: vi.fn().mockReturnValue({
+            eq: vi.fn().mockReturnValue({
+              // Primera consulta: no existe aún
+              // Segunda consulta (tras fallo 23505): retorna devGanadora
+              maybeSingle: vi.fn().mockResolvedValue({
+                data: llamadaNum === 1 ? null : devGanadora,
+                error: null,
+              }),
+            }),
+          }),
+          insert: vi.fn().mockReturnValue({
+            select: vi.fn().mockReturnValue({
+              single: vi.fn().mockResolvedValue({
+                data: null,
+                error: { code: '23505', message: 'duplicate key value violates unique constraint' },
+              }),
+            }),
+          }),
+        };
+      }
+      if (tabla === 'clientes') {
+        return {
+          select: vi.fn().mockReturnValue({
+            eq: vi.fn().mockReturnValue({
+              maybeSingle: vi.fn().mockResolvedValue({
+                data: {
+                  nombre: 'DANIEL',
+                  apellido: 'CEBALLOS',
+                  tipo_documento: 'CC',
+                  numero_documento: '1053860037',
+                },
+                error: null,
+              }),
+            }),
+          }),
+        };
+      }
+      return {};
+    });
+
+    const res = await useCase.execute('user-1', 'svc-1', {
+      banco: 'Bancolombia',
+      tipo_cuenta: 'Ahorros',
+      numero_cuenta: '07000034384',
+      confirmacion_cuenta: '07000034384',
+    } as any);
+
+    expect(res.radicado).toBe('DEV-20261106-00099');
+    expect(res.aviso).toBe(MSG_DEVOLUCION_RADICADA);
+  });
 });
 

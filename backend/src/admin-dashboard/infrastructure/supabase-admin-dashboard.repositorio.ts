@@ -1096,7 +1096,10 @@ export class SupabaseAdminDashboardRepositorio extends AdminDashboardRepositorio
 
       if (filtro?.busqueda && filtro.busqueda.trim()) {
         const term = filtro.busqueda.trim();
-        query = query.or(`radicado.ilike.%${term}%,titular_nombre.ilike.%${term}%,numero_documento.ilike.%${term}%`);
+        const termLimpio = term.replace(/[,()]/g, '');
+        if (termLimpio) {
+          query = query.or(`radicado.ilike.%${termLimpio}%,titular_nombre.ilike.%${termLimpio}%,numero_documento.ilike.%${termLimpio}%`);
+        }
       }
 
       const { data, error } = await query;

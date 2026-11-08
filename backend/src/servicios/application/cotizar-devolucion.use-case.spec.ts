@@ -269,7 +269,7 @@ describe('CotizarDevolucionUseCase (HU42)', () => {
     expect(cotizacion.minutosRestantes).toBe(90);
   });
 
-  it('permite cotizar si el servicio ya fue marcado como reembolsado', async () => {
+  it('lanza ConflictException si el servicio ya fue marcado como reembolsado o no está en pagado', async () => {
     vi.mocked(mockServiciosRepo.buscarClientePorUsuario).mockResolvedValue({
       id: 'cliente-1',
       usuarioId: 'user-1',
@@ -294,38 +294,9 @@ describe('CotizarDevolucionUseCase (HU42)', () => {
           }),
         };
       }
-      if (tabla === 'parametros_cancelacion') {
-        return {
-          select: vi.fn().mockReturnValue({
-            maybeSingle: vi.fn().mockResolvedValue({
-              data: { umbral_minutos: 120, porcentaje_penalizacion_tardia: 15 },
-              error: null,
-            }),
-          }),
-        };
-      }
-      if (tabla === 'clientes') {
-        return {
-          select: vi.fn().mockReturnValue({
-            eq: vi.fn().mockReturnValue({
-              maybeSingle: vi.fn().mockResolvedValue({ data: null, error: null }),
-            }),
-          }),
-        };
-      }
-      if (tabla === 'datos_bancarios') {
-        return {
-          select: vi.fn().mockReturnValue({
-            eq: vi.fn().mockReturnValue({
-              maybeSingle: vi.fn().mockResolvedValue({ data: null, error: null }),
-            }),
-          }),
-        };
-      }
       return {};
     });
 
-    const cotizacion = await useCase.execute('user-1', 'svc-1');
-    expect(cotizacion.montoPagado).toBe(50000);
+    await expect(useCase.execute('user-1', 'svc-1')).rejects.toThrow(ConflictException);
   });
 });
