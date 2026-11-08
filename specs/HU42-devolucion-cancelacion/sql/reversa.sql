@@ -27,6 +27,9 @@ end $$;
 do $$
 begin
   if to_regclass('public.datos_bancarios') is not null then
+    -- Limpieza preventiva de filas con rol 'cliente' creadas por HU42 para permitir restaurar el check original
+    delete from public.datos_bancarios where rol = 'cliente';
+
     alter table public.datos_bancarios
       drop constraint if exists datos_bancarios_rol_check;
 
