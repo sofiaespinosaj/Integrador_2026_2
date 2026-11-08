@@ -55,6 +55,7 @@ export const AlertasPage: FC = () => {
             }}
           >
             <option value="">Todas las alertas</option>
+            <option value="solicitud_devolucion">Solicitudes de Devolución (HU42/HU41)</option>
             <option value="reporte_escalado">Reportes Escalados (Discrepancia)</option>
             <option value="ia_baja_confianza">Baja Confianza IA (Daños)</option>
             <option value="rostro_fallido">Fallos de Reconocimiento Facial</option>

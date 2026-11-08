@@ -10,7 +10,7 @@ import { botonesDetalle, clasificarErrorAccion, motivoSiNoPuedeCancelar } from '
 import type { ServicioDetalle } from '@/features/servicios/domain/detalle';
 import { filasDetalle } from '@/features/servicios/domain/tarjeta';
 import { estadoHttp } from '@/features/servicios/infrastructure/errores-http';
-import { getServicio, type ServicioCancelado } from '@/features/servicios/infrastructure/servicios.api';
+import { consultarDevolucion, getServicio, type ServicioCancelado } from '@/features/servicios/infrastructure/servicios.api';
 import { textoResultado } from '@/features/servicios/domain/cancelacion';
 import { HojaCancelacion } from '@/features/servicios/presentation/HojaCancelacion';
 import { ResumenSolicitud } from '@/features/servicios/presentation/ResumenSolicitud';
@@ -42,6 +42,9 @@ import {
 import { BannerEstadoPago } from '@/features/servicios/presentation/BannerEstadoPago';
 import { ModalReintentarPago } from '@/features/servicios/presentation/ModalReintentarPago';
 import { consultarEstadoPago } from '@/features/servicios/infrastructure/pagos.api';
+import type { CotizacionDevolucion, SolicitudDevolucionRespuesta } from '@/features/servicios/domain/devolucion';
+import { cotizarDevolucion } from '@/features/servicios/infrastructure/servicios.api';
+import { ModalSolicitudDevolucion } from '@/features/servicios/presentation/ModalSolicitudDevolucion';
 
 type Fase = 'cargando' | 'error' | 'noEncontrado' | 'listo';
 
@@ -66,6 +69,11 @@ export default function DetalleServicioScreen() {
   const [hojaAbierta, setHojaAbierta] = useState(false);
   const [verificandoPago, setVerificandoPago] = useState(false);
   const [modalReintentarPagoVisible, setModalReintentarPagoVisible] = useState(false);
+  // HU42: Solicitud de devolución por cancelación de servicio pagado (CA-09)
+  const [cotizacionDevolucion, setCotizacionDevolucion] = useState<CotizacionDevolucion | null>(null);
+  const [radicadoExistente, setRadicadoExistente] = useState<SolicitudDevolucionRespuesta | null>(null);
+  const [modalDevolucionVisible, setModalDevolucionVisible] = useState(false);
+  const [cargandoCotizacionDevolucion, setCargandoCotizacionDevolucion] = useState(false);
   const trazabilidad = useTrazabilidad(String(id));
   const hayDatos = useRef(false);
   // HU15: el reporte del estado del vehículo que espera la respuesta del cliente en ESTE servicio (banner).
@@ -113,7 +121,11 @@ export default function DetalleServicioScreen() {
 
       }
 
-      setServicio(await getServicio(String(id)));
+      const svc = await getServicio(String(id));
+      setServicio(svc);
+      if (!esConductor && svc.estado === 'cancelado') {
+        void consultarDevolucion(svc.id).then((rad) => setRadicadoExistente(rad));
+      }
       hayDatos.current = true;
       setRecargaFallida(false);
       setFase('listo');
@@ -163,7 +175,22 @@ export default function DetalleServicioScreen() {
 
   const alCancelar = (cancelado: ServicioCancelado) => {
     setHojaAbierta(false);
-    Alert.alert('Servicio cancelado', textoResultado(cancelado.cancelacion), [{ text: 'Aceptar', onPress: volverALista }], { cancelable: false });
+    setTimeout(() => {
+      Alert.alert(
+        'Servicio cancelado',
+        textoResultado(cancelado.cancelacion),
+        [{ text: 'Aceptar', onPress: volverALista }],
+        { cancelable: true, onDismiss: volverALista },
+      );
+    }, 350);
+  };
+
+  const iniciarDevolucionDesdeHoja = (cot: CotizacionDevolucion) => {
+    setHojaAbierta(false);
+    setCotizacionDevolucion(cot);
+    setTimeout(() => {
+      setModalDevolucionVisible(true);
+    }, 250);
   };
 
   const alNoEncontrado = () => {
@@ -213,6 +240,49 @@ export default function DetalleServicioScreen() {
     }
   };
 
+  const abrirSolicitudDevolucion = async () => {
+    if (!servicio) return;
+    if (radicadoExistente) {
+      const cotSintetica: CotizacionDevolucion = {
+        servicioId: radicadoExistente.servicioId ?? servicio.id,
+        montoPagado: radicadoExistente.montoPagado ?? radicadoExistente.montoAbonado ?? (servicio.precio ?? 0),
+        montoAbonado: radicadoExistente.montoAbonado ?? radicadoExistente.montoPagado ?? (servicio.precio ?? 0),
+        esCancelacionTardia: Boolean(radicadoExistente.esCancelacionTardia),
+        porcentajePenalizacion: radicadoExistente.porcentajePenalizacion ?? 0,
+        montoPenalizacion: radicadoExistente.montoPenalizacion ?? 0,
+        montoADevolver: radicadoExistente.montoADevolver ?? 0,
+        datosPrecargados: {
+          titularNombre: radicadoExistente.titularNombre ?? '',
+          tipoDocumento: radicadoExistente.tipoDocumento ?? '',
+          numeroDocumento: radicadoExistente.numeroDocumento ?? '',
+          correoNotificacion: radicadoExistente.correoNotificacion ?? '',
+          tieneCuentaPrevia: true,
+          banco: radicadoExistente.banco,
+          tipoCuenta: radicadoExistente.tipoCuenta,
+          numeroCuentaMascara: radicadoExistente.numeroCuentaMascara,
+        },
+      };
+      setCotizacionDevolucion(cotSintetica);
+      setModalDevolucionVisible(true);
+      return;
+    }
+
+    setCargandoCotizacionDevolucion(true);
+    try {
+      const [cot, rad] = await Promise.all([
+        cotizarDevolucion(servicio.id),
+        consultarDevolucion(servicio.id),
+      ]);
+      if (rad) setRadicadoExistente(rad);
+      setCotizacionDevolucion(cot);
+      setModalDevolucionVisible(true);
+    } catch (e) {
+      Alert.alert('Error', mensajeDeError(e));
+    } finally {
+      setCargandoCotizacionDevolucion(false);
+    }
+  };
+
   const botones = servicio ? botonesDetalle(servicio) : null;
   // El mismo «Paso N de 10» que la tarjeta de Inicio (`progresoServicio`); la trazabilidad es más fresca que el detalle.
   const paso = progresoServicio(estadoActual)?.texto ?? null;
@@ -256,6 +326,45 @@ export default function DetalleServicioScreen() {
               onVerificar={() => void handleVerificarPago()}
               verificando={verificandoPago}
             />
+          ) : null}
+          {!esConductor && servicio.estado === 'cancelado' && (servicio.estadoPago === 'pagado' || servicio.estadoPago === 'reembolsado' || !!radicadoExistente) ? (
+            radicadoExistente ? (
+              <View style={styles.cardDevolucion}>
+                <Aviso
+                  tipo={radicadoExistente.estado === 'rechazado' ? 'error' : 'info'}
+                  texto={
+                    radicadoExistente.estado === 'reembolsado'
+                      ? `Reembolso completado (Radicado: ${radicadoExistente.radicado}). El dinero fue transferido a tu cuenta bancaria${radicadoExistente.referenciaTransferencia ? ` (Ref: ${radicadoExistente.referenciaTransferencia})` : ''}.`
+                      : radicadoExistente.estado === 'en_proceso'
+                        ? `Solicitud de reembolso en proceso (Radicado: ${radicadoExistente.radicado}). La transferencia bancaria se encuentra en trámite.`
+                        : radicadoExistente.estado === 'rechazado'
+                          ? `Solicitud de reembolso rechazada (Radicado: ${radicadoExistente.radicado}). Motivo: ${radicadoExistente.motivoRechazo || 'Rechazado por administración'}.`
+                          : `Solicitud de reembolso radicada: ${radicadoExistente.radicado}. El dinero será devuelto a tu cuenta en aproximadamente 15 días hábiles.`
+                  }
+                />
+                <View style={{ marginTop: 8 }}>
+                  <Boton
+                    texto="Ver detalle de reembolso"
+                    variante="secundario"
+                    onPress={() => void abrirSolicitudDevolucion()}
+                  />
+                </View>
+              </View>
+            ) : (
+              <View style={styles.cardDevolucion}>
+                <Aviso
+                  tipo="info"
+                  texto="Tu servicio fue cancelado pero ya tenía pago realizado. Radica tu solicitud de reembolso para transferir el dinero a tu cuenta bancaria."
+                />
+                <View style={{ marginTop: 8 }}>
+                  <Boton
+                    texto={cargandoCotizacionDevolucion ? 'Cargando cotización...' : 'Completar datos de reembolso'}
+                    onPress={() => void abrirSolicitudDevolucion()}
+                    deshabilitado={cargandoCotizacionDevolucion}
+                  />
+                </View>
+              </View>
+            )
           ) : null}
           <BannerReportePendiente pendiente={pendienteDeEste} onAbrir={() => router.push(`/servicios/${encodeURIComponent(String(id))}/reporte` as Href)} />
           <BannerReporteFinal estado={estadoComparativo} onAbrir={() => router.push(`/servicios/${encodeURIComponent(String(id))}/reporte-final` as Href)} />
@@ -317,9 +426,11 @@ export default function DetalleServicioScreen() {
       <HojaCancelacion
         visible={hojaAbierta}
         servicioId={String(id)}
+        estadoPago={servicio?.estadoPago}
         onCerrar={cerrarHoja}
         onCancelado={alCancelar}
         onNoEncontrado={alNoEncontrado}
+        onIniciarDevolucion={iniciarDevolucionDesdeHoja}
       />
       {servicio ? (
         <ModalReintentarPago
@@ -332,6 +443,23 @@ export default function DetalleServicioScreen() {
           onPagoCompletado={() => void recargarTodo()}
         />
       ) : null}
+      {servicio && cotizacionDevolucion ? (
+        <ModalSolicitudDevolucion
+          visible={modalDevolucionVisible}
+          servicioId={servicio.id}
+          cotizacion={cotizacionDevolucion}
+          radicadoPrevio={radicadoExistente}
+          onCerrar={() => {
+            setModalDevolucionVisible(false);
+            void recargarTodo();
+          }}
+          onExito={(rad) => {
+            setRadicadoExistente(rad);
+            setModalDevolucionVisible(false);
+            void recargarTodo();
+          }}
+        />
+      ) : null}
     </FondoLavado>
   );
 }
@@ -342,4 +470,5 @@ const styles = StyleSheet.create({
   seguimiento: { marginBottom: 16 },
   tituloSeguimiento: { ...tipografia.seccion, color: colores.texto },
   paso: { ...tipografia.etiqueta, color: colores.textoSuave, marginTop: 2, marginBottom: 8 },
+  cardDevolucion: { marginBottom: 16 },
 });

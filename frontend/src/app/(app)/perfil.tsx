@@ -38,6 +38,7 @@ import {
   actualizarPreferenciaRecordatorios,
 } from '@/features/recordatorios/infrastructure/recordatoriosApi';
 import { alternarPreferenciaRecordatorio } from '@/features/recordatorios/application/controladorPreferencia';
+import { TarjetaMisDevoluciones } from '@/features/servicios/presentation/TarjetaMisDevoluciones';
 
 
 type Icono = ComponentProps<typeof MaterialCommunityIcons>['name'];
@@ -1103,6 +1104,9 @@ export default function PerfilScreen() {
         )}
         {(esConductor || esLavadero) && (
           <TarjetaDatosBancarios datos={datosBancarios} cargando={cargandoBancarios} />
+        )}
+        {!esConductor && !esLavadero && (
+          <TarjetaMisDevoluciones />
         )}
 
         <View style={styles.botones}>

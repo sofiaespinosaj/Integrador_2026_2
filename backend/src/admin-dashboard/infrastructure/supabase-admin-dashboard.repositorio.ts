@@ -9,12 +9,14 @@ import {
   AdminDashboardRepositorio,
   type ClienteListado,
   type ConductorListado,
+  type FiltroDevolucionesAdmin,
   type FiltroServicios,
   type FilaServicioResumen,
   type LavaderoListado,
   type ReporteTelemetria,
   type ServicioDetalleAdmin,
   type ServicioListado,
+  type SolicitudDevolucionAdmin,
   type TipoLavadoAdminDto,
   type VehiculoListado,
   type VerificacionRostro,
@@ -264,6 +266,29 @@ export class SupabaseAdminDashboardRepositorio extends AdminDashboardRepositorio
       conductorId: String(c.id),
       destino: 'HU27_verificacion_conductor',
     }));
+  }
+
+  async alertasDevolucionesPendientes(): Promise<AlertaDto[]> {
+    try {
+      const { data, error } = await this.db
+        .from('solicitudes_devolucion')
+        .select('id, radicado, servicio_id, monto_a_devolver, created_at')
+        .eq('estado', 'pendiente')
+        .order('created_at', { ascending: false })
+        .limit(TOPE_ALERTAS);
+      if (error || !data) return [];
+      return (data as Fila[]).map((d) => ({
+        tipo: 'solicitud_devolucion',
+        severidad: 'alta',
+        motivo: `Solicitud de devolución ${String(d.radicado)} pendiente por $${Number(d.monto_a_devolver).toLocaleString('es-CO')}`,
+        detectadaAt: texto(d.created_at),
+        servicioId: String(d.servicio_id),
+        conductorId: null,
+        destino: 'HU42_devoluciones',
+      }));
+    } catch {
+      return [];
+    }
   }
 
   async totalPqrsAbiertas(): Promise<number> {
@@ -1056,5 +1081,139 @@ export class SupabaseAdminDashboardRepositorio extends AdminDashboardRepositorio
       }
       return op.data;
     }
+  }
+
+  async listarDevoluciones(filtro?: FiltroDevolucionesAdmin): Promise<SolicitudDevolucionAdmin[]> {
+    try {
+      let query = this.db
+        .from('solicitudes_devolucion')
+        .select('*')
+        .order('created_at', { ascending: false });
+
+      if (filtro?.estado && filtro.estado !== 'todos') {
+        query = query.eq('estado', filtro.estado);
+      }
+
+      if (filtro?.busqueda && filtro.busqueda.trim()) {
+        const term = filtro.busqueda.trim();
+        const termLimpio = term.replace(/[,()]/g, '');
+        if (termLimpio) {
+          query = query.or(`radicado.ilike.%${termLimpio}%,titular_nombre.ilike.%${termLimpio}%,numero_documento.ilike.%${termLimpio}%`);
+        }
+      }
+
+      const { data, error } = await query;
+      if (error || !data) return [];
+
+      return (data as Fila[]).map((row) => this.mapearSolicitudDevolucion(row));
+    } catch {
+      return [];
+    }
+  }
+
+  async obtenerDevolucionPorId(id: string): Promise<SolicitudDevolucionAdmin | null> {
+    try {
+      const { data, error } = await this.db
+        .from('solicitudes_devolucion')
+        .select('*')
+        .eq('id', id)
+        .maybeSingle();
+
+      if (error || !data) return null;
+      return this.mapearSolicitudDevolucion(data as Fila);
+    } catch {
+      return null;
+    }
+  }
+
+  async gestionarDevolucion(
+    id: string,
+    datos: {
+      estado: 'en_proceso' | 'reembolsado' | 'rechazado';
+      referenciaTransferencia?: string | null;
+      comprobanteUrl?: string | null;
+      motivoRechazo?: string | null;
+      gestionadoPor: string;
+    },
+  ): Promise<SolicitudDevolucionAdmin> {
+    const ahora = new Date().toISOString();
+    const updatePayload: Record<string, unknown> = {
+      estado: datos.estado,
+      gestionado_por: datos.gestionadoPor,
+      gestionado_at: ahora,
+      updated_at: ahora,
+    };
+
+    if (datos.estado === 'reembolsado') {
+      updatePayload.referencia_transferencia = datos.referenciaTransferencia ?? null;
+      if (datos.comprobanteUrl) {
+        updatePayload.comprobante_url = datos.comprobanteUrl;
+      }
+    } else if (datos.estado === 'rechazado') {
+      updatePayload.motivo_rechazo = datos.motivoRechazo ?? null;
+    }
+
+    const { data, error } = await this.db
+      .from('solicitudes_devolucion')
+      .update(updatePayload)
+      .eq('id', id)
+      .select('*')
+      .single();
+
+    if (error || !data) {
+      throw new Error(`Error actualizando devolución: ${error?.message}`);
+    }
+
+    // Si se marcó reembolsado, actualizar el servicio estado_pago = 'reembolsado'
+    if (datos.estado === 'reembolsado' && data.servicio_id) {
+      await this.db
+        .from('servicios')
+        .update({ estado_pago: 'reembolsado', updated_at: ahora })
+        .eq('id', data.servicio_id);
+    }
+
+    return this.mapearSolicitudDevolucion(data as Fila);
+  }
+
+  private mapearSolicitudDevolucion(row: Fila): SolicitudDevolucionAdmin {
+    let numeroCuenta = texto(row.numero_cuenta_mascara) || '****';
+    const enc = texto(row.numero_cuenta_enc);
+    if (enc) {
+      try {
+        numeroCuenta = this.crypto.descifrar(enc);
+      } catch {
+        numeroCuenta = texto(row.numero_cuenta_mascara) || '****';
+      }
+    }
+
+    return {
+      id: String(row.id),
+      radicado: String(row.radicado),
+      servicioId: String(row.servicio_id),
+      clienteId: String(row.cliente_id),
+      usuarioId: String(row.usuario_id),
+      montoPagado: Number(row.monto_pagado ?? 0),
+      esCancelacionTardia: Boolean(row.es_cancelacion_tardia),
+      porcentajePenalizacion: Number(row.porcentaje_penalizacion ?? 0),
+      montoPenalizacion: Number(row.monto_penalizacion ?? 0),
+      montoADevolver: Number(row.monto_a_devolver ?? 0),
+      motivoCancelacion: texto(row.motivo_cancelacion),
+      titularNombre: String(row.titular_nombre ?? ''),
+      tipoDocumento: String(row.tipo_documento ?? 'CC'),
+      numeroDocumento: String(row.numero_documento ?? ''),
+      banco: String(row.banco ?? ''),
+      tipoCuenta: String(row.tipo_cuenta ?? 'Ahorros'),
+      numeroCuenta,
+      numeroCuentaMascara: String(row.numero_cuenta_mascara ?? ''),
+      correoNotificacion: String(row.correo_notificacion ?? ''),
+      estado: String(row.estado ?? 'pendiente'),
+      motivoRechazo: texto(row.motivo_rechazo),
+      referenciaTransferencia: texto(row.referencia_transferencia),
+      comprobanteUrl: texto(row.comprobante_url),
+      gestionadoPor: texto(row.gestionado_por),
+      gestionadoAt: texto(row.gestionado_at),
+      createdAt: String(row.created_at ?? ''),
+      updatedAt: String(row.updated_at ?? ''),
+    };
   }
 }

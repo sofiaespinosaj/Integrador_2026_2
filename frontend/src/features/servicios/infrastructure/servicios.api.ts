@@ -1,6 +1,7 @@
 import { api } from '@/core/api/client';
 import { esCotizacion, loVisto, type CotizacionCancelacion, type ResultadoCancelacion } from '../domain/cancelacion';
 import type { CambiosServicioReq, FiltroServicios, ServicioDetalle } from '../domain/detalle';
+import type { CotizacionDevolucion, RadicarDevolucionDto, SolicitudDevolucionRespuesta } from '../domain/devolucion';
 import type { CrearServicioReq, ReglasSolicitud, ServicioCreado } from '../domain/solicitud';
 import type { TipoLavado, VehiculoSeleccionable } from '../domain/tipos';
 
@@ -126,5 +127,39 @@ export interface ServicioTrackingResponse {
 export const getTrackingServicio = async (id: string): Promise<ServicioTrackingResponse> => {
   const response = await api.get<ServicioTrackingResponse>(`/servicios/${encodeURIComponent(id)}/tracking`);
   return response.data;
+};
+
+// HU42: Devolución por cancelación de servicio pagado.
+
+/** Cotiza el desglose del reembolso y trae datos precargados del perfil del cliente. */
+export const cotizarDevolucion = async (id: string): Promise<CotizacionDevolucion> => {
+  const response = await api.get<CotizacionDevolucion>(`/servicios/${encodeURIComponent(id)}/cotizar-devolucion`);
+  return response.data;
+};
+
+/** Radica la solicitud de devolución (con datos bancarios del cliente). */
+export const radicarDevolucion = async (id: string, dto: RadicarDevolucionDto): Promise<SolicitudDevolucionRespuesta> => {
+  const response = await api.post<SolicitudDevolucionRespuesta>(`/servicios/${encodeURIComponent(id)}/radicar-devolucion`, dto);
+  return response.data;
+};
+
+/** Consulta la solicitud de devolución ya radicada para un servicio. null si no existe. */
+export const consultarDevolucion = async (id: string): Promise<SolicitudDevolucionRespuesta | null> => {
+  try {
+    const response = await api.get<SolicitudDevolucionRespuesta>(`/servicios/${encodeURIComponent(id)}/devolucion`);
+    return response.data;
+  } catch {
+    return null;
+  }
+};
+
+/** Lista todas las solicitudes de devolución del cliente autenticado. */
+export const getMisDevoluciones = async (): Promise<SolicitudDevolucionRespuesta[]> => {
+  try {
+    const response = await api.get<SolicitudDevolucionRespuesta[]>('/servicios/mis-devoluciones');
+    return response.data ?? [];
+  } catch {
+    return [];
+  }
 };
 

@@ -155,18 +155,66 @@ describe('servicios.api', () => {
     expect(res).toEqual(mockTracking);
   });
 
+  describe('HU42: Funciones de devolución por cancelación', () => {
+    it('cotizarDevolucion consulta GET /servicios/:id/cotizar-devolucion', async () => {
+      const mockCotizacion = { servicioId: 'srv-1', montoADevolver: 42500 };
+      (api.get as ReturnType<typeof vi.fn>).mockResolvedValueOnce({ data: mockCotizacion });
+
+      const res = await serviciosApi.cotizarDevolucion('srv-1');
+      expect(api.get).toHaveBeenCalledWith('/servicios/srv-1/cotizar-devolucion');
+      expect(res).toEqual(mockCotizacion);
+    });
+
+    it('radicarDevolucion envía POST /servicios/:id/radicar-devolucion con el payload', async () => {
+      const mockRespuesta = { id: 'dev-1', radicado: 'DEV-20261106-00001' };
+      const dto = {
+        banco: 'Bancolombia',
+        tipo_cuenta: 'Ahorros',
+        numero_cuenta: '1234567890',
+        confirmacion_cuenta: '1234567890',
+      };
+      (api.post as ReturnType<typeof vi.fn>).mockResolvedValueOnce({ data: mockRespuesta });
+
+      const res = await serviciosApi.radicarDevolucion('srv-1', dto);
+      expect(api.post).toHaveBeenCalledWith('/servicios/srv-1/radicar-devolucion', dto);
+      expect(res).toEqual(mockRespuesta);
+    });
+
+    it('consultarDevolucion consulta GET /servicios/:id/devolucion y retorna null si falla', async () => {
+      (api.get as ReturnType<typeof vi.fn>).mockRejectedValueOnce(new Error('404'));
+      const res = await serviciosApi.consultarDevolucion('srv-1');
+      expect(res).toBeNull();
+    });
+
+    it('getMisDevoluciones consulta GET /servicios/mis-devoluciones y retorna lista vacía si falla', async () => {
+      const mockList = [{ id: 'dev-1', radicado: 'DEV-20261106-00001' }];
+      (api.get as ReturnType<typeof vi.fn>).mockResolvedValueOnce({ data: mockList });
+      const res = await serviciosApi.getMisDevoluciones();
+      expect(api.get).toHaveBeenCalledWith('/servicios/mis-devoluciones');
+      expect(res).toEqual(mockList);
+
+      (api.get as ReturnType<typeof vi.fn>).mockRejectedValueOnce(new Error('500'));
+      const vacio = await serviciosApi.getMisDevoluciones();
+      expect(vacio).toEqual([]);
+    });
+  });
+
   it('la API del módulo solo expone las funciones esperadas', () => {
     expect(Object.keys(serviciosApi).sort()).toEqual([
       'actualizarServicio',
       'cancelarServicio',
+      'consultarDevolucion',
       'cotizarCancelacion',
+      'cotizarDevolucion',
       'crearServicio',
       'getCatalogo',
+      'getMisDevoluciones',
       'getReglas',
       'getServicio',
       'getTrackingServicio',
       'getVehiculosSeleccionables',
       'listarServicios',
+      'radicarDevolucion',
     ]);
   });
 });

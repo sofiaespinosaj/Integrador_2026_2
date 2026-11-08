@@ -97,7 +97,7 @@ export class VehiculosQueryDto extends PaginaQueryDto {
   buscar?: string;
 }
 
-const TIPOS: TipoAlerta[] = ['reporte_escalado', 'ia_baja_confianza', 'rostro_fallido', 'conductor_pendiente'];
+const TIPOS: TipoAlerta[] = ['reporte_escalado', 'ia_baja_confianza', 'rostro_fallido', 'conductor_pendiente', 'solicitud_devolucion'];
 
 export class AlertasQueryDto {
   @IsOptional()
@@ -118,4 +118,39 @@ export class ActualizarEstadoConductorDto {
 export class ActualizarEstadoClienteDto {
   @IsBoolean({ message: 'verificado debe ser un booleano' })
   verificado!: boolean;
+}
+
+export class DevolucionesQueryDto {
+  @IsOptional()
+  @IsIn(['pendiente', 'en_proceso', 'reembolsado', 'rechazado', 'todos'], {
+    message: 'estado debe ser pendiente, en_proceso, reembolsado, rechazado o todos',
+  })
+  estado?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  busqueda?: string;
+}
+
+export class GestionarDevolucionDto {
+  @IsIn(['en_proceso', 'reembolsado', 'rechazado'], {
+    message: 'estado debe ser en_proceso, reembolsado o rechazado',
+  })
+  estado!: 'en_proceso' | 'reembolsado' | 'rechazado';
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  referenciaTransferencia?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  comprobanteUrl?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  motivoRechazo?: string;
 }

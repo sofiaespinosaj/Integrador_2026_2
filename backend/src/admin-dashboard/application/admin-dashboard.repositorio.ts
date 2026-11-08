@@ -130,6 +130,41 @@ export interface TipoLavadoAdminDto {
   activo: boolean;
 }
 
+export interface SolicitudDevolucionAdmin {
+  id: string;
+  radicado: string;
+  servicioId: string;
+  clienteId: string;
+  usuarioId: string;
+  montoPagado: number;
+  esCancelacionTardia: boolean;
+  porcentajePenalizacion: number;
+  montoPenalizacion: number;
+  montoADevolver: number;
+  motivoCancelacion: string | null;
+  titularNombre: string;
+  tipoDocumento: string;
+  numeroDocumento: string;
+  banco: string;
+  tipoCuenta: string;
+  numeroCuenta: string;
+  numeroCuentaMascara: string;
+  correoNotificacion: string;
+  estado: string;
+  motivoRechazo: string | null;
+  referenciaTransferencia: string | null;
+  comprobanteUrl: string | null;
+  gestionadoPor: string | null;
+  gestionadoAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface FiltroDevolucionesAdmin {
+  estado?: string;
+  busqueda?: string;
+}
+
 export abstract class AdminDashboardRepositorio {
   abstract esAdministrador(userId: string): Promise<boolean>;
 
@@ -142,6 +177,7 @@ export abstract class AdminDashboardRepositorio {
   abstract alertasBajaConfianza(): Promise<AlertaDto[]>;
   abstract alertasRostroFallido(): Promise<AlertaDto[]>;
   abstract alertasConductoresPendientes(): Promise<AlertaDto[]>;
+  abstract alertasDevolucionesPendientes(): Promise<AlertaDto[]>;
   abstract totalPqrsAbiertas(): Promise<number>;
 
   abstract listarServicios(filtro: FiltroServicios, pag: Paginacion): Promise<PaginaDto<ServicioListado>>;
@@ -222,5 +258,18 @@ export abstract class AdminDashboardRepositorio {
       correoNotificacion?: string;
     },
   ): Promise<any>;
+
+  abstract listarDevoluciones(filtro?: FiltroDevolucionesAdmin): Promise<SolicitudDevolucionAdmin[]>;
+  abstract obtenerDevolucionPorId(id: string): Promise<SolicitudDevolucionAdmin | null>;
+  abstract gestionarDevolucion(
+    id: string,
+    datos: {
+      estado: 'en_proceso' | 'reembolsado' | 'rechazado';
+      referenciaTransferencia?: string | null;
+      comprobanteUrl?: string | null;
+      motivoRechazo?: string | null;
+      gestionadoPor: string;
+    },
+  ): Promise<SolicitudDevolucionAdmin>;
 }
 

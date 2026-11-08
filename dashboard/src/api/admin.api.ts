@@ -24,6 +24,8 @@ import type {
   EstadoPqrs,
   FiltroPqrs,
   PqrsDetalleAdmin,
+  DevolucionAdminDto,
+  GestionarDevolucionDto,
 } from './tipos';
 
 
@@ -235,6 +237,24 @@ export const adminApi = {
     apiFetch<DatosBancariosLavaderoAdmin>(`/admin/lavaderos/${lavaderoId}/datos-bancarios`, {
       method: 'POST',
       body: JSON.stringify(datos),
+    }),
+
+  // HU42 / HU41: Gestión de solicitudes de devolución de dinero
+  getDevoluciones: (filtro?: { estado?: string; busqueda?: string }) => {
+    const params = new URLSearchParams();
+    if (filtro?.estado) params.append('estado', filtro.estado);
+    if (filtro?.busqueda) params.append('busqueda', filtro.busqueda);
+    const qs = params.toString();
+    return apiFetch<DevolucionAdminDto[]>(`/admin/devoluciones${qs ? `?${qs}` : ''}`);
+  },
+
+  getDevolucionDetalle: (id: string) =>
+    apiFetch<DevolucionAdminDto>(`/admin/devoluciones/${encodeURIComponent(id)}`),
+
+  gestionarDevolucion: (id: string, dto: GestionarDevolucionDto) =>
+    apiFetch<DevolucionAdminDto>(`/admin/devoluciones/${encodeURIComponent(id)}/gestionar`, {
+      method: 'PATCH',
+      body: JSON.stringify(dto),
     }),
 };
 

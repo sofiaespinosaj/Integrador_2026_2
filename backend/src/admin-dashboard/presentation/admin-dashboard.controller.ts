@@ -10,6 +10,8 @@ import {
   AlertasQueryDto,
   ClientesQueryDto,
   ConductoresQueryDto,
+  DevolucionesQueryDto,
+  GestionarDevolucionDto,
   PaginaQueryDto,
   RangoQueryDto,
   ServiciosQueryDto,
@@ -104,6 +106,26 @@ export class AdminDashboardController {
   @Get('lavaderos')
   lavaderos(@Query() q: PaginaQueryDto) {
     return this.servicio.listarLavaderos(q);
+  }
+
+  // HU42 / HU41: Gestión y consulta de solicitudes de devolución de dinero para el administrador
+  @Get('devoluciones')
+  devoluciones(@Query() q: DevolucionesQueryDto) {
+    return this.servicio.listarDevoluciones(q);
+  }
+
+  @Get('devoluciones/:id')
+  devolucionDetalle(@Param('id', idValido) id: string) {
+    return this.servicio.detalleDevolucion(id);
+  }
+
+  @Patch('devoluciones/:id/gestionar')
+  gestionarDevolucion(
+    @Param('id', idValido) id: string,
+    @CurrentUser() user: AuthUser,
+    @Body() body: GestionarDevolucionDto,
+  ) {
+    return this.servicio.gestionarDevolucion(id, user.id, body);
   }
 }
 

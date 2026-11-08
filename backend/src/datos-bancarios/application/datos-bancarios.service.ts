@@ -114,9 +114,9 @@ export class DatosBancariosService {
     user: AuthUser,
     dto: RegistrarDatosBancariosDto,
   ): Promise<DatosBancariosRespuesta> {
-    if (user.role !== 'conductor' && user.role !== 'lavadero') {
+    if (user.role !== 'conductor' && user.role !== 'lavadero' && user.role !== 'cliente') {
       throw new ForbiddenException(
-        'Solo los conductores y encargados de lavadero pueden registrar datos bancarios.',
+        'Solo los conductores, encargados de lavadero y clientes pueden registrar datos bancarios.',
       );
     }
 
@@ -418,6 +418,18 @@ export class DatosBancariosService {
         tipoDoc = 'NIT';
         doc = lavadero.nit ?? '';
       }
+    } else if (user.role === 'cliente') {
+      const { data: cliente } = await this.admin
+        .from('clientes')
+        .select('nombre, apellido, cedula, tipo_documento')
+        .eq('user_id', user.id)
+        .maybeSingle();
+
+      if (cliente) {
+        titular = [cliente.nombre, cliente.apellido].filter(Boolean).join(' ').trim();
+        tipoDoc = cliente.tipo_documento ?? 'CC';
+        doc = cliente.cedula ?? '';
+      }
     }
 
     return {
@@ -501,6 +513,38 @@ export class DatosBancariosService {
       if (nitOficial !== docIngresado) {
         throw new UnprocessableEntityException(
           'El número de documento ingresado no coincide con el NIT registrado del lavadero.',
+        );
+      }
+    } else if (user.role === 'cliente') {
+      const { data: cliente, error } = await this.admin
+        .from('clientes')
+        .select('id, nombre, apellido, cedula')
+        .eq('user_id', user.id)
+        .maybeSingle();
+
+      if (error) {
+        this.logger.error(`Error consultando perfil de cliente para validación bancaria: ${error.message}`);
+        throw new InternalServerErrorException('Error al consultar el perfil oficial para validación de identidad.');
+      }
+
+      if (!cliente) {
+        throw new ForbiddenException('Perfil de cliente no encontrado.');
+      }
+
+      const nombreOficial = normalizarTexto([cliente.nombre, cliente.apellido].filter(Boolean).join(' '));
+      const titularIngresado = normalizarTexto(dto.titular_nombre);
+      const docOficial = normalizarTexto(cliente.cedula);
+      const docIngresado = normalizarTexto(dto.numero_documento);
+
+      if (nombreOficial && !titularIngresado.includes(nombreOficial) && !nombreOficial.includes(titularIngresado)) {
+        throw new UnprocessableEntityException(
+          'El nombre del titular ingresado debe coincidir con el cliente registrado en la plataforma.',
+        );
+      }
+
+      if (docOficial && docOficial !== docIngresado) {
+        throw new UnprocessableEntityException(
+          'El número de documento ingresado no coincide con la cédula del cliente registrado.',
         );
       }
     }

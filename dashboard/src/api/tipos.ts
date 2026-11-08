@@ -16,7 +16,8 @@ export type TipoAlerta =
   | 'reporte_escalado'
   | 'ia_baja_confianza'
   | 'rostro_fallido'
-  | 'conductor_pendiente';
+  | 'conductor_pendiente'
+  | 'solicitud_devolucion';
 
 export type SeveridadAlerta = 'alta' | 'media';
 
@@ -24,7 +25,8 @@ export type DestinoAlerta =
   | 'detalle_servicio'
   | 'HU27_verificacion_conductor'
   | 'HU31_fallo_rostro'
-  | 'HU30_pqrs';
+  | 'HU30_pqrs'
+  | 'HU42_devoluciones';
 
 export interface AlertaDto {
   tipo: TipoAlerta;
@@ -351,5 +353,44 @@ export interface GuardarDatosBancariosLavaderoInput {
   tipoCuenta: string;
   numeroCuenta: string;
   correoNotificacion?: string;
+}
+
+export type EstadoDevolucion = 'pendiente' | 'en_proceso' | 'reembolsado' | 'rechazado';
+
+export interface DevolucionAdminDto {
+  id: string;
+  radicado: string;
+  servicioId: string;
+  clienteId: string;
+  usuarioId: string;
+  montoPagado: number;
+  esCancelacionTardia: boolean;
+  porcentajePenalizacion: number;
+  montoPenalizacion: number;
+  montoADevolver: number;
+  motivoCancelacion: string | null;
+  titularNombre: string;
+  tipoDocumento: string;
+  numeroDocumento: string;
+  banco: string;
+  tipoCuenta: string;
+  numeroCuenta: string;
+  numeroCuentaMascara: string;
+  correoNotificacion: string;
+  estado: EstadoDevolucion;
+  motivoRechazo: string | null;
+  referenciaTransferencia: string | null;
+  comprobanteUrl: string | null;
+  gestionadoPor: string | null;
+  gestionadoAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface GestionarDevolucionDto {
+  estado: 'en_proceso' | 'reembolsado' | 'rechazado';
+  referenciaTransferencia?: string;
+  comprobanteUrl?: string;
+  motivoRechazo?: string;
 }
 

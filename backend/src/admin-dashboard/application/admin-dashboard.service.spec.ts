@@ -15,6 +15,7 @@ const mockRepo = (parcial: Partial<AdminDashboardRepositorio> = {}): AdminDashbo
     alertasBajaConfianza: vi.fn(async () => []),
     alertasRostroFallido: vi.fn(async () => []),
     alertasConductoresPendientes: vi.fn(async () => []),
+    alertasDevolucionesPendientes: vi.fn(async () => []),
     listarServicios: vi.fn(async () => ({ items: [], page: 1, limit: 20, total: 0 })),
     obtenerServicio: vi.fn(async (id: string) => (id === 's1' ? ({ id: 's1', estado: 'servicio_finalizado' } as any) : null)),
     reportesDeServicio: vi.fn(async () => []),
@@ -32,6 +33,18 @@ const mockRepo = (parcial: Partial<AdminDashboardRepositorio> = {}): AdminDashbo
     listarVehiculos: vi.fn(async () => ({ items: [], page: 1, limit: 20, total: 0 })),
     listarLavaderos: vi.fn(async () => ({ items: [], page: 1, limit: 20, total: 0 })),
     totalPqrsAbiertas: vi.fn(async () => 0),
+    listarDevoluciones: vi.fn(async () => [
+      { id: 'dev-1', radicado: 'DEV-20261106-00001', estado: 'pendiente', montoADevolver: 50000 },
+    ]),
+    obtenerDevolucionPorId: vi.fn(async (id: string) =>
+      id === 'dev-1'
+        ? ({ id: 'dev-1', radicado: 'DEV-20261106-00001', estado: 'pendiente', montoADevolver: 50000 } as any)
+        : null,
+    ),
+    gestionarDevolucion: vi.fn(async (id: string, datos: any) => ({
+      id,
+      ...datos,
+    })),
     ...parcial,
   }) as unknown as AdminDashboardRepositorio;
 
@@ -252,6 +265,49 @@ describe('AdminDashboardService', () => {
         { page: 1, limit: 15 },
         'ABC123',
       );
+    });
+
+    it('listarDevoluciones y gestionarDevolucion funcionan correctamente con validaciones fail-closed', async () => {
+      const repo = mockRepo();
+      const service = new AdminDashboardService(repo);
+
+      const lista = await service.listarDevoluciones({ estado: 'pendiente' });
+      expect(lista).toHaveLength(1);
+      expect(repo.listarDevoluciones).toHaveBeenCalledWith({ estado: 'pendiente' });
+
+      await expect(service.detalleDevolucion('inexistente')).rejects.toThrow(NotFoundException);
+      const det = await service.detalleDevolucion('dev-1');
+      expect(det.id).toBe('dev-1');
+
+      // Falla si es reembolsado y no envía referencia
+      await expect(
+        service.gestionarDevolucion('dev-1', 'admin-1', {
+          estado: 'reembolsado',
+          referenciaTransferencia: '   ',
+        }),
+      ).rejects.toThrow('Debes ingresar la referencia');
+
+      // Falla si es rechazado y no envía motivo
+      await expect(
+        service.gestionarDevolucion('dev-1', 'admin-1', {
+          estado: 'rechazado',
+          motivoRechazo: '',
+        }),
+      ).rejects.toThrow('Debes ingresar el motivo de rechazo');
+
+      // Éxito al reembolsar con comprobante
+      const res = await service.gestionarDevolucion('dev-1', 'admin-1', {
+        estado: 'reembolsado',
+        referenciaTransferencia: 'TRANSF-987654',
+      });
+      expect(res.estado).toBe('reembolsado');
+      expect(repo.gestionarDevolucion).toHaveBeenCalledWith('dev-1', {
+        estado: 'reembolsado',
+        referenciaTransferencia: 'TRANSF-987654',
+        comprobanteUrl: null,
+        motivoRechazo: null,
+        gestionadoPor: 'admin-1',
+      });
     });
   });
 });
