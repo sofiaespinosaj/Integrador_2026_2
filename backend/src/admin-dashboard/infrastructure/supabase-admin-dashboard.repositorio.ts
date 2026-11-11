@@ -1257,6 +1257,15 @@ export class SupabaseAdminDashboardRepositorio extends AdminDashboardRepositorio
     if (error || !data) return [];
 
     return (data as any[]).map((row) => {
+      let numeroCuenta = row.numero_cuenta_mascara || '****';
+      if (row.numero_cuenta_enc) {
+        try {
+          numeroCuenta = this.crypto.descifrar(row.numero_cuenta_enc);
+        } catch {
+          numeroCuenta = row.numero_cuenta_mascara || '****';
+        }
+      }
+
       return {
         id: row.id,
         usuarioId: row.usuario_id,
@@ -1267,7 +1276,7 @@ export class SupabaseAdminDashboardRepositorio extends AdminDashboardRepositorio
         numeroDocumento: row.numero_documento,
         banco: row.banco,
         tipoCuenta: row.tipo_cuenta,
-        numeroCuenta: row.numero_cuenta_mascara || '****',
+        numeroCuenta,
         numeroCuentaMascara: row.numero_cuenta_mascara || '****',
         correoNotificacion: row.correo_notificacion,
         tieneCertificacion: Boolean(row.certificacion_bancaria_path),
@@ -1315,6 +1324,30 @@ export class SupabaseAdminDashboardRepositorio extends AdminDashboardRepositorio
       .single();
 
     if (error) this.fallo('aprobar cuenta bancaria', error);
+
+    // Reactivar disponibilidad operativa para lavadero tras aprobación de datos bancarios (HU41)
+    if (data.rol === 'lavadero') {
+      let queryLav = this.db.from('lavaderos').update({ estado: 'activo', visible_en_catalogo: true });
+      if (data.lavadero_id) {
+        queryLav = queryLav.eq('id', data.lavadero_id);
+      } else if (data.usuario_id) {
+        queryLav = queryLav.eq('usuario_id', data.usuario_id);
+      }
+      const { error: errLav } = await queryLav;
+      if (errLav) {
+        this.logger.warn(`No se pudo reactivar lavadero tras aprobación bancaria: ${errLav.message}`);
+      }
+    }
+
+    let numeroCuenta = data.numero_cuenta_mascara || '****';
+    if (data.numero_cuenta_enc) {
+      try {
+        numeroCuenta = this.crypto.descifrar(data.numero_cuenta_enc);
+      } catch {
+        numeroCuenta = data.numero_cuenta_mascara || '****';
+      }
+    }
+
     return {
       id: data.id,
       usuarioId: data.usuario_id,
@@ -1325,7 +1358,7 @@ export class SupabaseAdminDashboardRepositorio extends AdminDashboardRepositorio
       numeroDocumento: data.numero_documento,
       banco: data.banco,
       tipoCuenta: data.tipo_cuenta,
-      numeroCuenta: data.numero_cuenta_mascara || '****',
+      numeroCuenta,
       numeroCuentaMascara: data.numero_cuenta_mascara || '****',
       correoNotificacion: data.correo_notificacion,
       tieneCertificacion: Boolean(data.certificacion_bancaria_path),
@@ -1378,6 +1411,15 @@ export class SupabaseAdminDashboardRepositorio extends AdminDashboardRepositorio
       }
     }
 
+    let numeroCuenta = data.numero_cuenta_mascara || '****';
+    if (data.numero_cuenta_enc) {
+      try {
+        numeroCuenta = this.crypto.descifrar(data.numero_cuenta_enc);
+      } catch {
+        numeroCuenta = data.numero_cuenta_mascara || '****';
+      }
+    }
+
     return {
       id: data.id,
       usuarioId: data.usuario_id,
@@ -1388,7 +1430,7 @@ export class SupabaseAdminDashboardRepositorio extends AdminDashboardRepositorio
       numeroDocumento: data.numero_documento,
       banco: data.banco,
       tipoCuenta: data.tipo_cuenta,
-      numeroCuenta: data.numero_cuenta_mascara || '****',
+      numeroCuenta,
       numeroCuentaMascara: data.numero_cuenta_mascara || '****',
       correoNotificacion: data.correo_notificacion,
       tieneCertificacion: Boolean(data.certificacion_bancaria_path),
@@ -1439,6 +1481,14 @@ export class SupabaseAdminDashboardRepositorio extends AdminDashboardRepositorio
       const totalNeto = Number(nominaPeriodo?.total_neto ?? salarioBase + bonificaciones - deducciones);
 
       const numeroCuentaMascara = cuenta?.numero_cuenta_mascara || (cuenta?.numero_cuenta_enc ? '****' : 'Sin registrar');
+      let numeroCuenta = numeroCuentaMascara;
+      if (cuenta?.numero_cuenta_enc) {
+        try {
+          numeroCuenta = this.crypto.descifrar(cuenta.numero_cuenta_enc);
+        } catch {
+          numeroCuenta = numeroCuentaMascara;
+        }
+      }
 
       return {
         conductorId: cond.id,
@@ -1455,7 +1505,7 @@ export class SupabaseAdminDashboardRepositorio extends AdminDashboardRepositorio
         comprobanteReferencia: nominaPeriodo?.comprobante_referencia ?? null,
         banco: cuenta?.banco ?? 'Sin banco',
         tipoCuenta: cuenta?.tipo_cuenta ?? 'N/A',
-        numeroCuenta: numeroCuentaMascara,
+        numeroCuenta,
         numeroCuentaMascara,
         cuentaAprobada: cuenta?.estado_verificacion === 'aprobado',
       };
@@ -1564,6 +1614,14 @@ export class SupabaseAdminDashboardRepositorio extends AdminDashboardRepositorio
       const stats = lavaderosStats.get(lav.id)!;
 
       const numeroCuentaMascara = cuenta?.numero_cuenta_mascara || (cuenta?.numero_cuenta_enc ? '****' : 'Sin registrar');
+      let numeroCuenta = numeroCuentaMascara;
+      if (cuenta?.numero_cuenta_enc) {
+        try {
+          numeroCuenta = this.crypto.descifrar(cuenta.numero_cuenta_enc);
+        } catch {
+          numeroCuenta = numeroCuentaMascara;
+        }
+      }
 
       return {
         lavaderoId: lav.id,
@@ -1578,7 +1636,7 @@ export class SupabaseAdminDashboardRepositorio extends AdminDashboardRepositorio
         pendientesLiquidacionIds: stats.pendientesIds,
         banco: cuenta?.banco ?? 'Sin banco',
         tipoCuenta: cuenta?.tipo_cuenta ?? 'N/A',
-        numeroCuenta: numeroCuentaMascara,
+        numeroCuenta,
         numeroCuentaMascara,
         cuentaAprobada: cuenta?.estado_verificacion === 'aprobado',
       };
