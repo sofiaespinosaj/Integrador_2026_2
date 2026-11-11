@@ -102,3 +102,20 @@ create policy "nominas_select_conductor"
 
 commit;
 
+-- ============================================================
+-- REVERSIÓN (DOWN):
+-- En caso de requerir revertir esta migración, ejecutar:
+--
+-- begin;
+-- drop table if exists public.nominas_conductores cascade;
+-- alter table public.datos_bancarios 
+--   drop column if exists verificado_por,
+--   drop column if exists verificado_at;
+-- alter table public.conductores 
+--   drop column if exists salario_base_mensual;
+-- -- Nota: En PostgreSQL, los valores añadidos a enums no pueden eliminarse
+-- -- individualmente con drop value.
+-- commit;
+-- ============================================================
+
+

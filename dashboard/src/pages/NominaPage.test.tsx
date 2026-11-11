@@ -1,4 +1,5 @@
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { NominaPage } from './NominaPage';
 import { adminApi } from '../api/admin.api';
@@ -148,10 +149,15 @@ describe('NominaPage Component (HU41)', () => {
   });
 
   it('renderiza encabezado principal y carga cuentas bancarias en la pestaña por defecto', async () => {
-    render(<NominaPage />);
+    render(
+      <MemoryRouter>
+        <NominaPage />
+      </MemoryRouter>,
+    );
 
     expect(screen.getByText('Nómina, Cuentas y Dispersiones')).toBeInTheDocument();
     expect(screen.getByText('Auditoría de Cuentas Bancarias')).toBeInTheDocument();
+    expect(screen.getByText('Devoluciones por Cancelación (HU42)')).toBeInTheDocument();
 
     await waitFor(() => {
       expect(screen.getByText('CARLOS ALBERTO PEREZ')).toBeInTheDocument();
@@ -163,7 +169,11 @@ describe('NominaPage Component (HU41)', () => {
   it('permite aprobar una cuenta bancaria pendiente', async () => {
     vi.mocked(adminApi.aprobarCuentaBancaria).mockResolvedValueOnce({ ...mockCuentas[0]!, estadoVerificacion: 'aprobado' });
 
-    render(<NominaPage />);
+    render(
+      <MemoryRouter>
+        <NominaPage />
+      </MemoryRouter>,
+    );
 
     await waitFor(() => {
       expect(screen.getByText('CARLOS ALBERTO PEREZ')).toBeInTheDocument();
@@ -180,7 +190,11 @@ describe('NominaPage Component (HU41)', () => {
   it('permite abrir el modal de rechazo e ingresar un motivo para rechazar la cuenta', async () => {
     vi.mocked(adminApi.rechazarCuentaBancaria).mockResolvedValueOnce({ ...mockCuentas[0]!, estadoVerificacion: 'rechazado' });
 
-    render(<NominaPage />);
+    render(
+      <MemoryRouter>
+        <NominaPage />
+      </MemoryRouter>,
+    );
 
     await waitFor(() => {
       expect(screen.getByText('CARLOS ALBERTO PEREZ')).toBeInTheDocument();
@@ -203,7 +217,11 @@ describe('NominaPage Component (HU41)', () => {
   });
 
   it('cambia a la pestaña de Nómina Mensual Conductores y muestra totales y desprendibles', async () => {
-    render(<NominaPage />);
+    render(
+      <MemoryRouter>
+        <NominaPage />
+      </MemoryRouter>,
+    );
 
     const tabNomina = screen.getByRole('button', { name: /Nómina Mensual Conductores/i });
     fireEvent.click(tabNomina);
@@ -216,7 +234,11 @@ describe('NominaPage Component (HU41)', () => {
   });
 
   it('cambia a la pestaña de Liquidación Lavaderos y muestra acumulados por lavada', async () => {
-    render(<NominaPage />);
+    render(
+      <MemoryRouter>
+        <NominaPage />
+      </MemoryRouter>,
+    );
 
     const tabLavaderos = screen.getByRole('button', { name: /Liquidación Lavaderos/i });
     fireEvent.click(tabLavaderos);

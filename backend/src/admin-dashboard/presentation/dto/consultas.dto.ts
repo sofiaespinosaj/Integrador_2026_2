@@ -1,5 +1,5 @@
 import { Type } from 'class-transformer';
-import { IsBoolean, IsIn, IsInt, IsISO8601, IsOptional, IsString, Max, MaxLength, Min } from 'class-validator';
+import { IsBoolean, IsIn, IsInt, IsISO8601, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min } from 'class-validator';
 import { ESTADOS_SERVICIO } from '../../../servicios/domain/matriz-transiciones.js';
 import { PAGINA_LIMITE_MAXIMO, type TipoAlerta } from '../../domain/admin-dashboard.js';
 
@@ -183,13 +183,13 @@ export class RechazarCuentaBancariaDto {
 export class NominaConductoresQueryDto {
   @IsOptional()
   @IsString()
-  @MaxLength(7)
+  @Matches(/^\d{4}-(0[1-9]|1[0-2])$/, { message: 'periodo debe tener formato YYYY-MM' })
   periodo?: string; // YYYY-MM
 }
 
 export class DispersarNominaConductorDto {
   @IsString({ message: 'El periodo es obligatorio (formato YYYY-MM)' })
-  @MaxLength(7)
+  @Matches(/^\d{4}-(0[1-9]|1[0-2])$/, { message: 'El periodo debe tener el formato YYYY-MM' })
   periodo!: string;
 
   @IsString({ message: 'La referencia o comprobante de dispersión es obligatoria' })
@@ -208,11 +208,12 @@ export class LiquidacionLavaderosQueryDto {
 }
 
 export class DispersarLiquidacionLavaderosDto {
-  @IsString({ message: 'El lavaderoId es obligatorio' })
+  @IsUUID('all', { message: 'El lavaderoId debe ser un UUID válido' })
   lavaderoId!: string;
 
   @IsOptional()
   @IsString()
+  @MaxLength(100)
   periodoNomina?: string;
 
   @IsString({ message: 'La referencia o comprobante de dispersión es obligatoria' })

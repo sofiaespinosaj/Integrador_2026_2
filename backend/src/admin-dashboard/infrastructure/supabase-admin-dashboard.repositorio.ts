@@ -1329,10 +1329,12 @@ export class SupabaseAdminDashboardRepositorio extends AdminDashboardRepositorio
   async listarNominaConductores(periodo?: string): Promise<any> {
     const periodoActual = periodo || new Date().toISOString().slice(0, 7); // 'YYYY-MM'
 
-    // 1. Obtener conductores activos o aprobados
+    // 1. Obtener conductores activos de planta (excluyendo cuentas eliminadas o rechazadas)
     const { data: conductores, error: errCond } = await this.db
       .from('conductores')
-      .select('id, user_id, nombre, apellido, cedula, salario_base_mensual, estado_verificacion, estado_disponibilidad');
+      .select('id, user_id, nombre, apellido, cedula, salario_base_mensual, estado_verificacion, estado_disponibilidad')
+      .neq('nombre', 'Cuenta')
+      .neq('estado_verificacion', 'rechazado');
 
     if (errCond) this.fallo('listar conductores nómina', errCond);
 

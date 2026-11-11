@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, type FC } from 'react';
+import { Link } from 'react-router-dom';
 import {
   Landmark,
   FileText,
@@ -13,6 +14,7 @@ import {
   ShieldCheck,
   AlertCircle,
   FileSpreadsheet,
+  RotateCcw,
 } from 'lucide-react';
 import { adminApi } from '../api/admin.api';
 import type {
@@ -293,14 +295,16 @@ export const NominaPage: FC = () => {
       `"${i.comprobanteReferencia || ''}"`,
     ]);
 
-    const csvContent = 'data:text/csv;charset=utf-8,' + [encabezados.join(','), ...filas.map((e) => e.join(','))].join('\n');
-    const encodedUri = encodeURI(csvContent);
+    const csvContent = '\uFEFF' + [encabezados.join(','), ...filas.map((e) => e.join(','))].join('\n');
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
-    link.setAttribute('href', encodedUri);
+    link.href = url;
     link.setAttribute('download', `Nomina_Conductores_${periodoNomina}.csv`);
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
+    URL.revokeObjectURL(url);
   };
 
   // Exportar Archivo Plano / CSV de Lavaderos
@@ -318,14 +322,16 @@ export const NominaPage: FC = () => {
       i.montoLiquidado,
     ]);
 
-    const csvContent = 'data:text/csv;charset=utf-8,' + [encabezados.join(','), ...filas.map((e) => e.join(','))].join('\n');
-    const encodedUri = encodeURI(csvContent);
+    const csvContent = '\uFEFF' + [encabezados.join(','), ...filas.map((e) => e.join(','))].join('\n');
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
-    link.setAttribute('href', encodedUri);
+    link.href = url;
     link.setAttribute('download', `Liquidacion_Lavaderos_${new Date().toISOString().slice(0, 10)}.csv`);
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
+    URL.revokeObjectURL(url);
   };
 
   return (
@@ -347,6 +353,26 @@ export const NominaPage: FC = () => {
             </div>
           </div>
         </div>
+
+        <Link
+          to="/devoluciones"
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: '8px',
+            padding: '8px 14px',
+            borderRadius: '8px',
+            background: 'var(--card-bg, #fff)',
+            border: '1px solid var(--border-color)',
+            color: 'var(--text-main, #0f172a)',
+            fontSize: '13px',
+            fontWeight: 600,
+            textDecoration: 'none',
+          }}
+        >
+          <RotateCcw size={15} color="var(--primary)" />
+          <span>Devoluciones por Cancelación (HU42)</span>
+        </Link>
       </div>
 
       {/* Alertas y Mensajes */}
