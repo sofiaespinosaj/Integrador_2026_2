@@ -1325,8 +1325,16 @@ export class SupabaseAdminDashboardRepositorio extends AdminDashboardRepositorio
 
     if (error) this.fallo('aprobar cuenta bancaria', error);
 
-    // Reactivar disponibilidad operativa para lavadero tras aprobación de datos bancarios (HU41)
-    if (data.rol === 'lavadero') {
+    // Reactivar disponibilidad operativa tras aprobación de datos bancarios (HU41)
+    if (data.rol === 'conductor' && data.usuario_id) {
+      const { error: errCond } = await this.db
+        .from('conductores')
+        .update({ estado_disponibilidad: 'disponible' })
+        .eq('user_id', data.usuario_id);
+      if (errCond) {
+        this.logger.warn(`No se pudo reactivar disponibilidad de conductor ${data.usuario_id}: ${errCond.message}`);
+      }
+    } else if (data.rol === 'lavadero') {
       let queryLav = this.db.from('lavaderos').update({ estado: 'activo', visible_en_catalogo: true });
       if (data.lavadero_id) {
         queryLav = queryLav.eq('id', data.lavadero_id);
@@ -1511,7 +1519,7 @@ export class SupabaseAdminDashboardRepositorio extends AdminDashboardRepositorio
       };
     });
 
-    const totalDispersar = items.reduce((acc, curr) => acc + (curr.estadoNomina === 'pendiente' ? curr.totalNeto : 0), 0);
+    const totalDispersar = items.reduce((acc, curr) => acc + (curr.estadoNomina === 'pendiente' && curr.cuentaAprobada ? curr.totalNeto : 0), 0);
     const totalDispersado = items.reduce((acc, curr) => acc + (curr.estadoNomina === 'pagado' ? curr.totalNeto : 0), 0);
 
     return {

@@ -558,6 +558,66 @@ describe('HU-M5 · Búsqueda sanitizada y filtros en repositorios (Conductores, 
       expect(resultado.numeroCuenta).toBe('descifrado:enc:987654321');
       expect(lavaderoActualizado).toEqual({ estado: 'activo', visible_en_catalogo: true });
     });
+
+    it('aprobarCuentaBancaria reactiva disponibilidad operativa del conductor', async () => {
+      let conductorActualizado: Record<string, unknown> | null = null;
+      const mockDb = {
+        from: (tabla: string) => {
+          if (tabla === 'datos_bancarios') {
+            return {
+              update: () => ({
+                eq: () => ({
+                  select: () => ({
+                    single: () =>
+                      Promise.resolve({
+                        data: {
+                          id: 'cta-cond-1',
+                          usuario_id: 'usr-cond-1',
+                          lavadero_id: null,
+                          rol: 'conductor',
+                          titular_nombre: 'Conductor Test',
+                          tipo_documento: 'CC',
+                          numero_documento: '10203040',
+                          banco: 'Nequi',
+                          tipo_cuenta: 'Ahorros',
+                          numero_cuenta_enc: 'enc:3001234567',
+                          numero_cuenta_mascara: '••••4567',
+                          estado_verificacion: 'aprobado',
+                          correo_notificacion: 'cond@ejemplo.com',
+                        },
+                        error: null,
+                      }),
+                  }),
+                }),
+              }),
+            };
+          }
+          if (tabla === 'conductores') {
+            return {
+              update: (fields: Record<string, unknown>) => {
+                conductorActualizado = fields;
+                return {
+                  eq: () => Promise.resolve({ data: null, error: null }),
+                };
+              },
+            };
+          }
+          return {};
+        },
+      };
+
+      const repo = new SupabaseAdminDashboardRepositorio(config, {
+        ...mockCrypto,
+        descifrar: (v: string) => `descifrado:${v}`,
+      } as any);
+      (repo as unknown as { db: unknown }).db = mockDb;
+
+      const resultado = await repo.aprobarCuentaBancaria('cta-cond-1', 'admin-id-456');
+
+      expect(resultado.estadoVerificacion).toBe('aprobado');
+      expect(resultado.numeroCuenta).toBe('descifrado:enc:3001234567');
+      expect(conductorActualizado).toEqual({ estado_disponibilidad: 'disponible' });
+    });
   });
 });
 
