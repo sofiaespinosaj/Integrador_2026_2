@@ -295,7 +295,7 @@ export const NominaPage: FC = () => {
       `"${i.comprobanteReferencia || ''}"`,
     ]);
 
-    const csvContent = '\uFEFF' + [encabezados.join(','), ...filas.map((e) => e.join(','))].join('\n');
+    const csvContent = '\uFEFFsep=,\r\n' + [encabezados.join(','), ...filas.map((e) => e.join(','))].join('\r\n');
     const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
@@ -322,7 +322,7 @@ export const NominaPage: FC = () => {
       i.montoLiquidado,
     ]);
 
-    const csvContent = '\uFEFF' + [encabezados.join(','), ...filas.map((e) => e.join(','))].join('\n');
+    const csvContent = '\uFEFFsep=,\r\n' + [encabezados.join(','), ...filas.map((e) => e.join(','))].join('\r\n');
     const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');

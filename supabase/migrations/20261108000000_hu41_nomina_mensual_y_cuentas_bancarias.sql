@@ -113,8 +113,14 @@ commit;
 --   drop column if exists verificado_at;
 -- alter table public.conductores 
 --   drop column if exists salario_base_mensual;
--- -- Nota: En PostgreSQL, los valores añadidos a enums no pueden eliminarse
--- -- individualmente con drop value.
+-- 
+-- -- Reversión limpia del valor 'rechazado' en public.estado_verificacion_bancaria:
+-- create type public.estado_verificacion_bancaria_antiguo as enum ('sin_registrar', 'pendiente', 'aprobado');
+-- update public.datos_bancarios set estado_verificacion = 'pendiente' where estado_verificacion::text = 'rechazado';
+-- alter table public.datos_bancarios alter column estado_verificacion type public.estado_verificacion_bancaria_antiguo 
+--   using estado_verificacion::text::public.estado_verificacion_bancaria_antiguo;
+-- drop type public.estado_verificacion_bancaria;
+-- alter type public.estado_verificacion_bancaria_antiguo rename to estado_verificacion_bancaria;
 -- commit;
 -- ============================================================
 
