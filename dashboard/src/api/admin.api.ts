@@ -26,6 +26,9 @@ import type {
   PqrsDetalleAdmin,
   DevolucionAdminDto,
   GestionarDevolucionDto,
+  CuentaBancariaAdminDto,
+  ResumenNominaConductoresDto,
+  ResumenLiquidacionLavaderosDto,
 } from './tipos';
 
 
@@ -256,6 +259,61 @@ export const adminApi = {
       method: 'PATCH',
       body: JSON.stringify(dto),
     }),
+
+  // --- HU41: Cuentas Bancarias, Nómina Conductores y Liquidación Lavaderos ---
+  getCuentasBancarias: (filtro?: { estado?: string; rol?: string; busqueda?: string }) => {
+    const params = new URLSearchParams();
+    if (filtro?.estado) params.append('estado', filtro.estado);
+    if (filtro?.rol) params.append('rol', filtro.rol);
+    if (filtro?.busqueda) params.append('busqueda', filtro.busqueda);
+    const qs = params.toString();
+    return apiFetch<CuentaBancariaAdminDto[]>(`/admin/cuentas-bancarias${qs ? `?${qs}` : ''}`);
+  },
+
+  getCertificadoBancarioUrl: (id: string) =>
+    apiFetch<{ url: string }>(`/admin/cuentas-bancarias/${encodeURIComponent(id)}/certificado-url`),
+
+  aprobarCuentaBancaria: (id: string) =>
+    apiFetch<CuentaBancariaAdminDto>(`/admin/cuentas-bancarias/${encodeURIComponent(id)}/aprobar`, {
+      method: 'PATCH',
+    }),
+
+  rechazarCuentaBancaria: (id: string, motivo: string) =>
+    apiFetch<CuentaBancariaAdminDto>(`/admin/cuentas-bancarias/${encodeURIComponent(id)}/rechazar`, {
+      method: 'PATCH',
+      body: JSON.stringify({ motivo }),
+    }),
+
+  getNominaConductores: (periodo?: string) => {
+    const qs = periodo ? `?periodo=${encodeURIComponent(periodo)}` : '';
+    return apiFetch<ResumenNominaConductoresDto>(`/admin/nomina/conductores${qs}`);
+  },
+
+  dispersarNominaConductor: (dto: { periodo: string; referencia: string }) =>
+    apiFetch<{ procesados: number; periodo: string; referencia: string; fechaPago: string }>(
+      '/admin/nomina/conductores/dispersar',
+      {
+        method: 'POST',
+        body: JSON.stringify(dto),
+      },
+    ),
+
+  getLiquidacionLavaderos: (filtro?: { desde?: string; hasta?: string }) => {
+    const params = new URLSearchParams();
+    if (filtro?.desde) params.append('desde', filtro.desde);
+    if (filtro?.hasta) params.append('hasta', filtro.hasta);
+    const qs = params.toString();
+    return apiFetch<ResumenLiquidacionLavaderosDto>(`/admin/nomina/lavaderos${qs ? `?${qs}` : ''}`);
+  },
+
+  dispersarLiquidacionLavadero: (dto: { lavaderoId: string; referencia: string; periodoNomina?: string }) =>
+    apiFetch<{ lavaderoId: string; serviciosLiquidados: number; referencia: string; fechaPago: string }>(
+      '/admin/nomina/lavaderos/dispersar',
+      {
+        method: 'POST',
+        body: JSON.stringify(dto),
+      },
+    ),
 };
 
 export const MAX_PAGINAS_EXPORTACION = 50;

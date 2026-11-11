@@ -337,4 +337,49 @@ export class AdminDashboardService {
       gestionadoPor: adminUserId,
     });
   }
+
+  // --- HU41: Gestión de Cuentas Bancarias, Nómina Conductores y Liquidación Lavaderos ---
+
+  listarCuentasBancarias(filtro?: { estado?: string; rol?: string; busqueda?: string }) {
+    return this.repo.listarCuentasBancarias(filtro);
+  }
+
+  async obtenerUrlCertificadoBancario(cuentaId: string) {
+    const url = await this.repo.obtenerUrlCertificadoBancario(cuentaId);
+    if (!url) throw new NotFoundException('Certificado bancario no encontrado o no disponible');
+    return { url };
+  }
+
+  async aprobarCuentaBancaria(cuentaId: string, adminId: string) {
+    return this.repo.aprobarCuentaBancaria(cuentaId, adminId);
+  }
+
+  async rechazarCuentaBancaria(cuentaId: string, motivo: string, adminId: string) {
+    if (!motivo?.trim()) {
+      throw new BadRequestException('Debes especificar un motivo para rechazar la cuenta bancaria.');
+    }
+    return this.repo.rechazarCuentaBancaria(cuentaId, motivo.trim(), adminId);
+  }
+
+  listarNominaConductores(periodo?: string) {
+    return this.repo.listarNominaConductores(periodo);
+  }
+
+  async dispersarNominaConductor(periodo: string, referencia: string, adminId: string) {
+    if (!referencia?.trim()) {
+      throw new BadRequestException('La referencia de pago o dispersión es obligatoria.');
+    }
+    return this.repo.dispersarNominaConductor(periodo, referencia.trim(), adminId);
+  }
+
+  listarLiquidacionLavaderos(desde?: string, hasta?: string) {
+    return this.repo.listarLiquidacionLavaderos(desde, hasta);
+  }
+
+  async dispersarLiquidacionLavadero(lavaderoId: string, referencia: string, periodoNomina?: string) {
+    if (!referencia?.trim()) {
+      throw new BadRequestException('La referencia de pago o dispersión es obligatoria.');
+    }
+    return this.repo.dispersarLiquidacionLavadero(lavaderoId, referencia.trim(), periodoNomina);
+  }
 }

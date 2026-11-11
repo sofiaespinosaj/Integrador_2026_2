@@ -271,5 +271,15 @@ export abstract class AdminDashboardRepositorio {
       gestionadoPor: string;
     },
   ): Promise<SolicitudDevolucionAdmin>;
+
+  // HU41: Auditoría de Cuentas Bancarias, Nómina Mensual de Conductores y Liquidación Lavaderos
+  abstract listarCuentasBancarias(filtro?: { estado?: string; rol?: string; busqueda?: string }): Promise<any[]>;
+  abstract obtenerUrlCertificadoBancario(cuentaId: string): Promise<string | null>;
+  abstract aprobarCuentaBancaria(cuentaId: string, adminId: string): Promise<any>;
+  abstract rechazarCuentaBancaria(cuentaId: string, motivo: string, adminId: string): Promise<any>;
+  abstract listarNominaConductores(periodo?: string): Promise<any>;
+  abstract dispersarNominaConductor(periodo: string, referencia: string, adminId: string): Promise<any>;
+  abstract listarLiquidacionLavaderos(desde?: string, hasta?: string): Promise<any>;
+  abstract dispersarLiquidacionLavadero(lavaderoId: string, referencia: string, periodoNomina?: string): Promise<any>;
 }
 

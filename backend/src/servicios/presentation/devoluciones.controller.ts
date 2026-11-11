@@ -32,6 +32,7 @@ const SIN_OTROS_LIMITES = {
   pqrs_radicar: true,
   pagos_iniciar: true,
   pagos_consulta: true,
+  admin_mutaciones: true,
 } as const;
 
 @Controller('servicios')

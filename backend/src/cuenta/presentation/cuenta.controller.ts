@@ -29,7 +29,7 @@ export class CuentaController {
     private readonly revocarBiometria: RevocarBiometriaUseCase,
     private readonly reaceptarBiometria: ReaceptarBiometriaUseCase,
     private readonly reactivarCuenta: ReactivarCuentaUseCase,
-  ) {}
+  ) { }
 
   // Elimina la cuenta de quien llama. SIN parámetros ni cuerpo: el id sale solo del token (RF-51), así que no hay forma
   // de apuntar a otra cuenta. Sirve también para reintentar una eliminación que quedó a medias (RF-33).
@@ -41,7 +41,7 @@ export class CuentaController {
   @PermitePoliticasPendientes()
   @PermiteCuenta('desactivada', 'eliminando')
   @UseGuards(ThrottlerGuard)
-  @SkipThrottle({ registro: true, didit_session: true, simit_consultar: true, runt_consultar: true, chat_envio: true, tracking_servicio: true, pqrs_radicar: true, pagos_iniciar: true, pagos_consulta: true, devoluciones_radicar: true })
+  @SkipThrottle({ registro: true, didit_session: true, simit_consultar: true, runt_consultar: true, chat_envio: true, tracking_servicio: true, pqrs_radicar: true, pagos_iniciar: true, pagos_consulta: true, devoluciones_radicar: true, admin_mutaciones: true })
   @Throttle({ login: { limit: () => limiteEliminar() } })
   eliminar(@CurrentUser() user: AuthUser): Promise<ResultadoEliminacion> {
     return this.eliminarCuenta.ejecutar(user, 'app');

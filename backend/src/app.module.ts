@@ -57,6 +57,8 @@ import { validateEnv } from './config/env.validation.js';
         { name: 'pagos_consulta', ttl: 60_000, limit: 30 },
         // HU42: cotización y radicación de devolución bancaria.
         { name: 'devoluciones_radicar', ttl: 60_000, limit: 10 },
+        // HU41: mutaciones administrativas de dispersión y auditoría bancaria.
+        { name: 'admin_mutaciones', ttl: 60_000, limit: 30 },
       ],
       errorMessage: 'Demasiados intentos. Intenta de nuevo en unos minutos',
     }),
