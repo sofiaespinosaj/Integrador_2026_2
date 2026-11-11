@@ -334,6 +334,14 @@ describe('AdminDashboardService', () => {
       expect(repo.rechazarCuentaBancaria).toHaveBeenCalledWith('cta-2', 'Certificado borroso', 'admin-super-id');
     });
 
+    it('rechazarCuentaBancaria lanza BadRequestException si el motivo está vacío o en blanco', async () => {
+      const repo = mockRepo();
+      const service = new AdminDashboardService(repo);
+
+      await expect(service.rechazarCuentaBancaria('cta-1', '', 'admin-1')).rejects.toThrow('motivo');
+      await expect(service.rechazarCuentaBancaria('cta-1', '   ', 'admin-1')).rejects.toThrow('motivo');
+    });
+
     it('dispersarNominaConductor y dispersarLiquidacionLavadero delegan al repositorio', async () => {
       const repo = mockRepo();
       const service = new AdminDashboardService(repo);
@@ -343,6 +351,16 @@ describe('AdminDashboardService', () => {
 
       await service.dispersarLiquidacionLavadero('lav-1', 'REF-LAV-001', '2026-11');
       expect(repo.dispersarLiquidacionLavadero).toHaveBeenCalledWith('lav-1', 'REF-LAV-001', '2026-11');
+    });
+
+    it('dispersarNominaConductor y dispersarLiquidacionLavadero lanzan BadRequestException si la referencia está vacía', async () => {
+      const repo = mockRepo();
+      const service = new AdminDashboardService(repo);
+
+      await expect(service.dispersarNominaConductor('2026-11', '', 'admin-1')).rejects.toThrow('referencia');
+      await expect(service.dispersarNominaConductor('2026-11', '   ', 'admin-1')).rejects.toThrow('referencia');
+      await expect(service.dispersarLiquidacionLavadero('lav-1', '', '2026-11')).rejects.toThrow('referencia');
+      await expect(service.dispersarLiquidacionLavadero('lav-1', '   ', '2026-11')).rejects.toThrow('referencia');
     });
   });
 });

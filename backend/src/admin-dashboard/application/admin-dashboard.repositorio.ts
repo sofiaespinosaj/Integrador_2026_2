@@ -1,4 +1,14 @@
-import type { AlertaDto, FilaEvento, PaginaDto, Paginacion } from '../domain/admin-dashboard.js';
+import type {
+  AlertaDto,
+  CuentaBancariaAdmin,
+  DispersarLiquidacionLavaderoResultado,
+  DispersarNominaResultado,
+  FilaEvento,
+  PaginaDto,
+  Paginacion,
+  ResumenLiquidacionLavaderos,
+  ResumenNominaConductores,
+} from '../domain/admin-dashboard.js';
 import type { ConductorEnVivoDto } from '../presentation/dto/conductor-en-vivo.dto.js';
 
 // HU26 — Puerto del panel. Supervisión integral y verificación manual (PATCH de estados de verificación).
@@ -273,13 +283,13 @@ export abstract class AdminDashboardRepositorio {
   ): Promise<SolicitudDevolucionAdmin>;
 
   // HU41: Auditoría de Cuentas Bancarias, Nómina Mensual de Conductores y Liquidación Lavaderos
-  abstract listarCuentasBancarias(filtro?: { estado?: string; rol?: string; busqueda?: string }): Promise<any[]>;
+  abstract listarCuentasBancarias(filtro?: { estado?: string; rol?: string; busqueda?: string }): Promise<CuentaBancariaAdmin[]>;
   abstract obtenerUrlCertificadoBancario(cuentaId: string): Promise<string | null>;
-  abstract aprobarCuentaBancaria(cuentaId: string, adminId: string): Promise<any>;
-  abstract rechazarCuentaBancaria(cuentaId: string, motivo: string, adminId: string): Promise<any>;
-  abstract listarNominaConductores(periodo?: string): Promise<any>;
-  abstract dispersarNominaConductor(periodo: string, referencia: string, adminId: string): Promise<any>;
-  abstract listarLiquidacionLavaderos(desde?: string, hasta?: string): Promise<any>;
-  abstract dispersarLiquidacionLavadero(lavaderoId: string, referencia: string, periodoNomina?: string): Promise<any>;
+  abstract aprobarCuentaBancaria(cuentaId: string, adminId: string): Promise<CuentaBancariaAdmin>;
+  abstract rechazarCuentaBancaria(cuentaId: string, motivo: string, adminId: string): Promise<CuentaBancariaAdmin>;
+  abstract listarNominaConductores(periodo?: string): Promise<ResumenNominaConductores>;
+  abstract dispersarNominaConductor(periodo: string, referencia: string, adminId: string): Promise<DispersarNominaResultado>;
+  abstract listarLiquidacionLavaderos(desde?: string, hasta?: string): Promise<ResumenLiquidacionLavaderos>;
+  abstract dispersarLiquidacionLavadero(lavaderoId: string, referencia: string, periodoNomina?: string): Promise<DispersarLiquidacionLavaderoResultado>;
 }
 

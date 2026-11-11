@@ -21,7 +21,18 @@ import {
   type VehiculoListado,
   type VerificacionRostro,
 } from '../application/admin-dashboard.repositorio.js';
-import { enmascarar, type AlertaDto, type FilaEvento, type PaginaDto, type Paginacion } from '../domain/admin-dashboard.js';
+import {
+  enmascarar,
+  type AlertaDto,
+  type CuentaBancariaAdmin,
+  type DispersarLiquidacionLavaderoResultado,
+  type DispersarNominaResultado,
+  type FilaEvento,
+  type PaginaDto,
+  type Paginacion,
+  type ResumenLiquidacionLavaderos,
+  type ResumenNominaConductores,
+} from '../domain/admin-dashboard.js';
 
 const TAMANO_LOTE = 1000;
 const TOPE_FILAS = 20_000; // Defensa: un agregado nunca lee más que esto.
@@ -1221,7 +1232,7 @@ export class SupabaseAdminDashboardRepositorio extends AdminDashboardRepositorio
   // HU41: Auditoría de Cuentas Bancarias, Nómina Conductores y Lavaderos
   // =========================================================================
 
-  async listarCuentasBancarias(filtro?: { estado?: string; rol?: string; busqueda?: string }): Promise<any[]> {
+  async listarCuentasBancarias(filtro?: { estado?: string; rol?: string; busqueda?: string }): Promise<CuentaBancariaAdmin[]> {
     let query = this.db
       .from('datos_bancarios')
       .select('*')
@@ -1288,7 +1299,7 @@ export class SupabaseAdminDashboardRepositorio extends AdminDashboardRepositorio
     return urlData.signedUrl;
   }
 
-  async aprobarCuentaBancaria(cuentaId: string, adminId: string): Promise<any> {
+  async aprobarCuentaBancaria(cuentaId: string, adminId: string): Promise<CuentaBancariaAdmin> {
     const ahora = new Date().toISOString();
     const { data, error } = await this.db
       .from('datos_bancarios')
@@ -1304,10 +1315,31 @@ export class SupabaseAdminDashboardRepositorio extends AdminDashboardRepositorio
       .single();
 
     if (error) this.fallo('aprobar cuenta bancaria', error);
-    return data;
+    return {
+      id: data.id,
+      usuarioId: data.usuario_id,
+      lavaderoId: data.lavadero_id,
+      rol: data.rol,
+      titularNombre: data.titular_nombre,
+      tipoDocumento: data.tipo_documento,
+      numeroDocumento: data.numero_documento,
+      banco: data.banco,
+      tipoCuenta: data.tipo_cuenta,
+      numeroCuenta: data.numero_cuenta_mascara || '****',
+      numeroCuentaMascara: data.numero_cuenta_mascara || '****',
+      correoNotificacion: data.correo_notificacion,
+      tieneCertificacion: Boolean(data.certificacion_bancaria_path),
+      certificacionPath: data.certificacion_bancaria_path,
+      estadoVerificacion: data.estado_verificacion,
+      motivoRechazo: data.motivo_rechazo,
+      verificadoPor: data.verificado_por ?? null,
+      verificadoAt: data.verificado_at ?? null,
+      createdAt: data.created_at,
+      updatedAt: data.updated_at,
+    };
   }
 
-  async rechazarCuentaBancaria(cuentaId: string, motivo: string, adminId: string): Promise<any> {
+  async rechazarCuentaBancaria(cuentaId: string, motivo: string, adminId: string): Promise<CuentaBancariaAdmin> {
     const ahora = new Date().toISOString();
     const { data, error } = await this.db
       .from('datos_bancarios')
@@ -1323,10 +1355,54 @@ export class SupabaseAdminDashboardRepositorio extends AdminDashboardRepositorio
       .single();
 
     if (error) this.fallo('rechazar cuenta bancaria', error);
-    return data;
+
+    // Desactivar proactivamente la disponibilidad operativa al rechazar la cuenta bancaria
+    if (data.rol === 'conductor' && data.usuario_id) {
+      const { error: errCond } = await this.db
+        .from('conductores')
+        .update({ estado_disponibilidad: 'inactivo' })
+        .eq('user_id', data.usuario_id);
+      if (errCond) {
+        this.logger.warn(`No se pudo desactivar disponibilidad de conductor ${data.usuario_id}: ${errCond.message}`);
+      }
+    } else if (data.rol === 'lavadero') {
+      let queryLav = this.db.from('lavaderos').update({ estado: 'inactivo', visible_en_catalogo: false });
+      if (data.lavadero_id) {
+        queryLav = queryLav.eq('id', data.lavadero_id);
+      } else if (data.usuario_id) {
+        queryLav = queryLav.eq('usuario_id', data.usuario_id);
+      }
+      const { error: errLav } = await queryLav;
+      if (errLav) {
+        this.logger.warn(`No se pudo desactivar lavadero tras rechazo bancario: ${errLav.message}`);
+      }
+    }
+
+    return {
+      id: data.id,
+      usuarioId: data.usuario_id,
+      lavaderoId: data.lavadero_id,
+      rol: data.rol,
+      titularNombre: data.titular_nombre,
+      tipoDocumento: data.tipo_documento,
+      numeroDocumento: data.numero_documento,
+      banco: data.banco,
+      tipoCuenta: data.tipo_cuenta,
+      numeroCuenta: data.numero_cuenta_mascara || '****',
+      numeroCuentaMascara: data.numero_cuenta_mascara || '****',
+      correoNotificacion: data.correo_notificacion,
+      tieneCertificacion: Boolean(data.certificacion_bancaria_path),
+      certificacionPath: data.certificacion_bancaria_path,
+      estadoVerificacion: data.estado_verificacion,
+      motivoRechazo: data.motivo_rechazo,
+      verificadoPor: data.verificado_por ?? null,
+      verificadoAt: data.verificado_at ?? null,
+      createdAt: data.created_at,
+      updatedAt: data.updated_at,
+    };
   }
 
-  async listarNominaConductores(periodo?: string): Promise<any> {
+  async listarNominaConductores(periodo?: string): Promise<ResumenNominaConductores> {
     const periodoActual = periodo || new Date().toISOString().slice(0, 7); // 'YYYY-MM'
 
     // 1. Obtener conductores activos de planta (excluyendo cuentas eliminadas o rechazadas)
@@ -1398,7 +1474,7 @@ export class SupabaseAdminDashboardRepositorio extends AdminDashboardRepositorio
     };
   }
 
-  async dispersarNominaConductor(periodo: string, referencia: string, adminId: string): Promise<any> {
+  async dispersarNominaConductor(periodo: string, referencia: string, adminId: string): Promise<DispersarNominaResultado> {
     const ahora = new Date().toISOString();
     const resumen = await this.listarNominaConductores(periodo);
 
@@ -1432,7 +1508,7 @@ export class SupabaseAdminDashboardRepositorio extends AdminDashboardRepositorio
     return { procesados: data?.length ?? 0, periodo, referencia, fechaPago: ahora };
   }
 
-  async listarLiquidacionLavaderos(desde?: string, hasta?: string): Promise<any> {
+  async listarLiquidacionLavaderos(desde?: string, hasta?: string): Promise<ResumenLiquidacionLavaderos> {
     // 1. Obtener lavaderos
     const { data: lavaderos, error: errLav } = await this.db
       .from('lavaderos')
@@ -1521,7 +1597,7 @@ export class SupabaseAdminDashboardRepositorio extends AdminDashboardRepositorio
     };
   }
 
-  async dispersarLiquidacionLavadero(lavaderoId: string, referencia: string, periodoNomina?: string): Promise<any> {
+  async dispersarLiquidacionLavadero(lavaderoId: string, referencia: string, periodoNomina?: string): Promise<DispersarLiquidacionLavaderoResultado> {
     const ahora = new Date().toISOString();
     const { data: pendientes, error: errFind } = await this.db
       .from('liquidaciones_servicio')

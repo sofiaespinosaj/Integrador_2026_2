@@ -235,7 +235,7 @@ export const NominaPage: FC = () => {
       const { url } = await adminApi.getCertificadoBancarioUrl(cuentaId);
       window.open(url, '_blank', 'noopener,noreferrer');
     } catch (err: any) {
-      alert(err?.message || 'No se pudo abrir la certificación bancaria.');
+      setErrorGlobal(err?.message || 'No se pudo abrir la certificación bancaria.');
     }
   };
 

@@ -175,3 +175,98 @@ export function ordenarAlertas(alertas: readonly AlertaDto[]): AlertaDto[] {
 }
 
 export const MSG_NO_DISPONIBLE = 'No disponible en esta versión';
+
+// HU41: Tipos de dominio para Auditoría Bancaria, Nómina y Liquidación a Lavaderos
+export interface CuentaBancariaAdmin {
+  id: string;
+  usuarioId: string | null;
+  lavaderoId: string | null;
+  rol: string;
+  titularNombre: string;
+  tipoDocumento: string;
+  numeroDocumento: string;
+  banco: string;
+  tipoCuenta: string;
+  numeroCuenta: string;
+  numeroCuentaMascara: string;
+  correoNotificacion: string;
+  tieneCertificacion: boolean;
+  certificacionPath?: string | null;
+  estadoVerificacion: string;
+  motivoRechazo?: string | null;
+  verificadoPor?: string | null;
+  verificadoAt?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ItemNominaConductor {
+  conductorId: string;
+  userId: string;
+  nombreCompleto: string;
+  cedula: string;
+  salarioBase: number;
+  bonificaciones: number;
+  deducciones: number;
+  totalNeto: number;
+  periodo: string;
+  estadoNomina: string;
+  fechaPago: string | null;
+  comprobanteReferencia: string | null;
+  banco: string;
+  tipoCuenta: string;
+  numeroCuenta: string;
+  numeroCuentaMascara: string;
+  cuentaAprobada: boolean;
+}
+
+export interface ResumenNominaConductores {
+  periodo: string;
+  totalConductores: number;
+  conductoresConCuentaAprobada: number;
+  totalDispersar: number;
+  totalDispersado: number;
+  items: ItemNominaConductor[];
+}
+
+export interface DispersarNominaResultado {
+  procesados: number;
+  periodo: string;
+  referencia: string;
+  fechaPago: string;
+}
+
+export interface ItemLiquidacionLavadero {
+  lavaderoId: string;
+  nombre: string;
+  direccion: string | null;
+  nit: string | null;
+  telefono: string | null;
+  estado: string;
+  totalServiciosAtendidos: number;
+  montoPendiente: number;
+  montoLiquidado: number;
+  pendientesLiquidacionIds: string[];
+  banco: string;
+  tipoCuenta: string;
+  numeroCuenta: string;
+  numeroCuentaMascara: string;
+  cuentaAprobada: boolean;
+}
+
+export interface ResumenLiquidacionLavaderos {
+  desde: string | null;
+  hasta: string | null;
+  totalLavaderos: number;
+  granTotalPendiente: number;
+  granTotalLiquidado: number;
+  items: ItemLiquidacionLavadero[];
+}
+
+export interface DispersarLiquidacionLavaderoResultado {
+  lavaderoId: string;
+  serviciosLiquidados: number;
+  referencia: string;
+  fechaPago: string;
+}
+
