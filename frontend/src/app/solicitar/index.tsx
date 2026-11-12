@@ -14,7 +14,7 @@ export default function ModalidadServicioScreen() {
   };
 
   const irAExpress = () => {
-    router.push('/reservar-lavado?modo=express' as Href);
+    router.push('/solicitar/reservar-lavado?modo=express' as Href);
   };
 
   return (

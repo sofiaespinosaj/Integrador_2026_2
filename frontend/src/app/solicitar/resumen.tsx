@@ -362,7 +362,7 @@ export default function ResumenScreen() {
                   if (lavadero?.id) {
                     router.replace(`/solicitar/detalle-lavadero?lavaderoId=${lavadero.id}` as Href);
                   } else {
-                    router.replace('/reservar-lavado' as Href);
+                    router.replace('/solicitar/reservar-lavado' as Href);
                   }
                 }}
               />

@@ -13,7 +13,7 @@ export function useExigirSeleccion(): SeleccionLavado | null {
 
   useFocusEffect(
     useCallback(() => {
-      if (!seleccion) router.replace('/reservar-lavado' as Href);
+      if (!seleccion) router.replace('/solicitar/reservar-lavado' as Href);
     }, [seleccion, router]),
   );
 

@@ -107,7 +107,7 @@ export default function DireccionScreen() {
 
   if (!seleccion) return null;
 
-  const volver = () => (router.canGoBack() ? router.back() : router.replace('/reservar-lavado' as Href));
+  const volver = () => (router.canGoBack() ? router.back() : router.replace('/solicitar/reservar-lavado' as Href));
 
   const direccionLarga = datos.direccion.trim().length > LIMITES_PROVISIONALES.direccion.max;
   const errorDireccion = direccionTocada || direccionLarga ? validarDireccion(datos.direccion) : null;
