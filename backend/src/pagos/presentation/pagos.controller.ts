@@ -50,6 +50,7 @@ const SIN_OTROS_LIMITES = {
   tracking_servicio: true,
   pqrs_radicar: true,
   devoluciones_radicar: true,
+  admin_mutaciones: true,
 } as const;
 
 @Controller('pagos')

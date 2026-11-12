@@ -1,4 +1,5 @@
-import { BadRequestException, Body, Controller, Get, Param, ParseUUIDPipe, Patch, Query, UseGuards } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, HttpCode, HttpStatus, Param, ParseUUIDPipe, Patch, Post, Query, UseGuards } from '@nestjs/common';
+import { SkipThrottle, Throttle, ThrottlerGuard } from '@nestjs/throttler';
 import { AdminDashboardService } from '../application/admin-dashboard.service.js';
 import { AllowWithoutRole } from '../../auth/presentation/decorators/allow-without-role.decorator.js';
 import { CurrentUser } from '../../auth/presentation/decorators/current-user.decorator.js';
@@ -10,15 +11,35 @@ import {
   AlertasQueryDto,
   ClientesQueryDto,
   ConductoresQueryDto,
+  CuentasBancariasQueryDto,
   DevolucionesQueryDto,
+  DispersarLiquidacionLavaderosDto,
+  DispersarNominaConductorDto,
   GestionarDevolucionDto,
+  LiquidacionLavaderosQueryDto,
+  NominaConductoresQueryDto,
   PaginaQueryDto,
   RangoQueryDto,
+  RechazarCuentaBancariaDto,
   ServiciosQueryDto,
   VehiculosQueryDto,
 } from './dto/consultas.dto.js';
 
 const idValido = new ParseUUIDPipe({ exceptionFactory: () => new BadRequestException('Identificador no válido') });
+
+const SIN_OTROS_LIMITES = {
+  login: true,
+  registro: true,
+  didit_session: true,
+  simit_consultar: true,
+  runt_consultar: true,
+  chat_envio: true,
+  tracking_servicio: true,
+  pqrs_radicar: true,
+  pagos_iniciar: true,
+  pagos_consulta: true,
+  devoluciones_radicar: true,
+} as const;
 
 // HU26 — Panel de administración.
 // Supervisión y verificación manual: permite lectura integral y actualización manual de estados de conductores y clientes.
@@ -120,12 +141,85 @@ export class AdminDashboardController {
   }
 
   @Patch('devoluciones/:id/gestionar')
+  @UseGuards(ThrottlerGuard)
+  @SkipThrottle(SIN_OTROS_LIMITES)
+  @Throttle({ admin_mutaciones: { ttl: 60_000, limit: 30 } })
   gestionarDevolucion(
     @Param('id', idValido) id: string,
     @CurrentUser() user: AuthUser,
     @Body() body: GestionarDevolucionDto,
   ) {
     return this.servicio.gestionarDevolucion(id, user.id, body);
+  }
+
+  // --- HU41: Auditoría de Cuentas Bancarias ---
+
+  @Get('cuentas-bancarias')
+  cuentasBancarias(@Query() q: CuentasBancariasQueryDto) {
+    return this.servicio.listarCuentasBancarias(q);
+  }
+
+  @Get('cuentas-bancarias/:id/certificado-url')
+  certificadoBancarioUrl(@Param('id', idValido) id: string) {
+    return this.servicio.obtenerUrlCertificadoBancario(id);
+  }
+
+  @Patch('cuentas-bancarias/:id/aprobar')
+  @UseGuards(ThrottlerGuard)
+  @SkipThrottle(SIN_OTROS_LIMITES)
+  @Throttle({ admin_mutaciones: { ttl: 60_000, limit: 30 } })
+  aprobarCuentaBancaria(
+    @Param('id', idValido) id: string,
+    @CurrentUser() user: AuthUser,
+  ) {
+    return this.servicio.aprobarCuentaBancaria(id, user.id);
+  }
+
+  @Patch('cuentas-bancarias/:id/rechazar')
+  @UseGuards(ThrottlerGuard)
+  @SkipThrottle(SIN_OTROS_LIMITES)
+  @Throttle({ admin_mutaciones: { ttl: 60_000, limit: 30 } })
+  rechazarCuentaBancaria(
+    @Param('id', idValido) id: string,
+    @CurrentUser() user: AuthUser,
+    @Body() body: RechazarCuentaBancariaDto,
+  ) {
+    return this.servicio.rechazarCuentaBancaria(id, body.motivo, user.id);
+  }
+
+  // --- HU41: Nómina Mensual de Conductores ---
+
+  @Get('nomina/conductores')
+  nominaConductores(@Query() q: NominaConductoresQueryDto) {
+    return this.servicio.listarNominaConductores(q.periodo);
+  }
+
+  @Post('nomina/conductores/dispersar')
+  @HttpCode(HttpStatus.OK)
+  @UseGuards(ThrottlerGuard)
+  @SkipThrottle(SIN_OTROS_LIMITES)
+  @Throttle({ admin_mutaciones: { ttl: 60_000, limit: 10 } })
+  dispersarNominaConductor(
+    @CurrentUser() user: AuthUser,
+    @Body() body: DispersarNominaConductorDto,
+  ) {
+    return this.servicio.dispersarNominaConductor(body.periodo, body.referencia, user.id);
+  }
+
+  // --- HU41: Liquidación por Servicios a Lavaderos ---
+
+  @Get('nomina/lavaderos')
+  liquidacionLavaderos(@Query() q: LiquidacionLavaderosQueryDto) {
+    return this.servicio.listarLiquidacionLavaderos(q.desde, q.hasta);
+  }
+
+  @Post('nomina/lavaderos/dispersar')
+  @HttpCode(HttpStatus.OK)
+  @UseGuards(ThrottlerGuard)
+  @SkipThrottle(SIN_OTROS_LIMITES)
+  @Throttle({ admin_mutaciones: { ttl: 60_000, limit: 10 } })
+  dispersarLiquidacionLavaderos(@Body() body: DispersarLiquidacionLavaderosDto) {
+    return this.servicio.dispersarLiquidacionLavadero(body.lavaderoId, body.referencia, body.periodoNomina);
   }
 }
 

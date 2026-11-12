@@ -16,6 +16,7 @@ import {
 } from './admin-dashboard.js';
 import { AdminDashboardController } from '../presentation/admin-dashboard.controller.js';
 import { AdministradorGuard } from '../presentation/administrador.guard.js';
+import { ThrottlerGuard } from '@nestjs/throttler';
 
 const ev = (servicioId: string, estado: FilaEvento['estado'], iso: string, id = `${servicioId}-${estado}`): FilaEvento => ({
   id,
@@ -104,13 +105,16 @@ describe('AdminDashboardController rutas y protección', () => {
   const proto = AdminDashboardController.prototype as unknown as Record<string, () => unknown>;
   const metodos = Object.getOwnPropertyNames(proto).filter((n) => n !== 'constructor');
 
-  it('las rutas de mutación son solo PATCH controlados y el resto son GET', () => {
+  it('las rutas de mutación son solo PATCH/POST controlados y el resto son GET', () => {
     expect(metodos.length).toBeGreaterThan(0);
-    const metodosPatch = ['actualizarEstadoConductor', 'actualizarEstadoCliente', 'gestionarDevolucion'];
+    const metodosPatch = ['actualizarEstadoConductor', 'actualizarEstadoCliente', 'gestionarDevolucion', 'aprobarCuentaBancaria', 'rechazarCuentaBancaria'];
+    const metodosPost = ['dispersarNominaConductor', 'dispersarLiquidacionLavaderos'];
     for (const nombre of metodos) {
       const metodoHttp = Reflect.getMetadata(METHOD_METADATA, proto[nombre]!);
       if (metodosPatch.includes(nombre)) {
         expect(metodoHttp, nombre).toBe(RequestMethod.PATCH);
+      } else if (metodosPost.includes(nombre)) {
+        expect(metodoHttp, nombre).toBe(RequestMethod.POST);
       } else {
         expect(metodoHttp, nombre).toBe(RequestMethod.GET);
       }
@@ -119,6 +123,20 @@ describe('AdminDashboardController rutas y protección', () => {
 
   it('el controlador usa AdministradorGuard', () => {
     expect(Reflect.getMetadata(GUARDS_METADATA, AdminDashboardController)).toContain(AdministradorGuard);
+  });
+
+  it('las rutas de mutación financiera y operativa aplican ThrottlerGuard', () => {
+    const metodosConThrottle = [
+      'aprobarCuentaBancaria',
+      'rechazarCuentaBancaria',
+      'dispersarNominaConductor',
+      'dispersarLiquidacionLavaderos',
+      'gestionarDevolucion',
+    ];
+    for (const nombre of metodosConThrottle) {
+      const guards = Reflect.getMetadata(GUARDS_METADATA, proto[nombre]!) || [];
+      expect(guards, nombre).toContain(ThrottlerGuard);
+    }
   });
 });
 

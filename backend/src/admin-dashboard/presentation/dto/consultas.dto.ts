@@ -1,5 +1,5 @@
 import { Type } from 'class-transformer';
-import { IsBoolean, IsIn, IsInt, IsISO8601, IsOptional, IsString, Max, MaxLength, Min } from 'class-validator';
+import { IsBoolean, IsIn, IsInt, IsISO8601, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min } from 'class-validator';
 import { ESTADOS_SERVICIO } from '../../../servicios/domain/matriz-transiciones.js';
 import { PAGINA_LIMITE_MAXIMO, type TipoAlerta } from '../../domain/admin-dashboard.js';
 
@@ -153,4 +153,70 @@ export class GestionarDevolucionDto {
   @IsString()
   @MaxLength(500)
   motivoRechazo?: string;
+}
+
+export class CuentasBancariasQueryDto {
+  @IsOptional()
+  @IsIn(['todos', 'sin_registrar', 'pendiente', 'aprobado', 'rechazado'], {
+    message: 'estado debe ser todos, sin_registrar, pendiente, aprobado o rechazado',
+  })
+  estado?: string;
+
+  @IsOptional()
+  @IsIn(['todos', 'conductor', 'lavadero'], {
+    message: 'rol debe ser todos, conductor o lavadero',
+  })
+  rol?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  busqueda?: string;
+}
+
+export class RechazarCuentaBancariaDto {
+  @IsString({ message: 'El motivo de rechazo es obligatorio' })
+  @MaxLength(500, { message: 'El motivo no puede superar 500 caracteres' })
+  motivo!: string;
+}
+
+export class NominaConductoresQueryDto {
+  @IsOptional()
+  @IsString()
+  @Matches(/^\d{4}-(0[1-9]|1[0-2])$/, { message: 'periodo debe tener formato YYYY-MM' })
+  periodo?: string; // YYYY-MM
+}
+
+export class DispersarNominaConductorDto {
+  @IsString({ message: 'El periodo es obligatorio (formato YYYY-MM)' })
+  @Matches(/^\d{4}-(0[1-9]|1[0-2])$/, { message: 'El periodo debe tener el formato YYYY-MM' })
+  periodo!: string;
+
+  @IsString({ message: 'La referencia o comprobante de dispersión es obligatoria' })
+  @MaxLength(150)
+  referencia!: string;
+}
+
+export class LiquidacionLavaderosQueryDto {
+  @IsOptional()
+  @IsISO8601({}, { message: 'desde debe ser una fecha ISO (YYYY-MM-DD)' })
+  desde?: string;
+
+  @IsOptional()
+  @IsISO8601({}, { message: 'hasta debe ser una fecha ISO (YYYY-MM-DD)' })
+  hasta?: string;
+}
+
+export class DispersarLiquidacionLavaderosDto {
+  @IsUUID('all', { message: 'El lavaderoId debe ser un UUID válido' })
+  lavaderoId!: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  periodoNomina?: string;
+
+  @IsString({ message: 'La referencia o comprobante de dispersión es obligatoria' })
+  @MaxLength(150)
+  referencia!: string;
 }

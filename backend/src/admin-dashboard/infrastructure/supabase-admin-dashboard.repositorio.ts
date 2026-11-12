@@ -1,4 +1,4 @@
-import { Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { UMBRAL_BAJA } from '../../reportes-inicial/domain/bandas-confianza.js';
@@ -21,7 +21,18 @@ import {
   type VehiculoListado,
   type VerificacionRostro,
 } from '../application/admin-dashboard.repositorio.js';
-import { enmascarar, type AlertaDto, type FilaEvento, type PaginaDto, type Paginacion } from '../domain/admin-dashboard.js';
+import {
+  enmascarar,
+  type AlertaDto,
+  type CuentaBancariaAdmin,
+  type DispersarLiquidacionLavaderoResultado,
+  type DispersarNominaResultado,
+  type FilaEvento,
+  type PaginaDto,
+  type Paginacion,
+  type ResumenLiquidacionLavaderos,
+  type ResumenNominaConductores,
+} from '../domain/admin-dashboard.js';
 
 const TAMANO_LOTE = 1000;
 const TOPE_FILAS = 20_000; // Defensa: un agregado nunca lee más que esto.
@@ -1215,5 +1226,465 @@ export class SupabaseAdminDashboardRepositorio extends AdminDashboardRepositorio
       createdAt: String(row.created_at ?? ''),
       updatedAt: String(row.updated_at ?? ''),
     };
+  }
+
+  // =========================================================================
+  // HU41: Auditoría de Cuentas Bancarias, Nómina Conductores y Lavaderos
+  // =========================================================================
+
+  async listarCuentasBancarias(filtro?: { estado?: string; rol?: string; busqueda?: string }): Promise<CuentaBancariaAdmin[]> {
+    let query = this.db
+      .from('datos_bancarios')
+      .select('*')
+      .order('created_at', { ascending: false });
+
+    if (filtro?.estado && filtro.estado !== 'todos') {
+      query = query.eq('estado_verificacion', filtro.estado);
+    }
+
+    if (filtro?.rol && filtro.rol !== 'todos') {
+      query = query.eq('rol', filtro.rol);
+    }
+
+    if (filtro?.busqueda && filtro.busqueda.trim()) {
+      const term = filtro.busqueda.replace(/[,()%"']/g, '').trim();
+      if (term) {
+        query = query.or(`titular_nombre.ilike.%${term}%,numero_documento.ilike.%${term}%,banco.ilike.%${term}%`);
+      }
+    }
+
+    const { data, error } = await query;
+    if (error || !data) return [];
+
+    return (data as any[]).map((row) => {
+      let numeroCuenta = row.numero_cuenta_mascara || '****';
+      if (row.numero_cuenta_enc) {
+        try {
+          numeroCuenta = this.crypto.descifrar(row.numero_cuenta_enc);
+        } catch {
+          numeroCuenta = row.numero_cuenta_mascara || '****';
+        }
+      }
+
+      return {
+        id: row.id,
+        usuarioId: row.usuario_id,
+        lavaderoId: row.lavadero_id,
+        rol: row.rol,
+        titularNombre: row.titular_nombre,
+        tipoDocumento: row.tipo_documento,
+        numeroDocumento: row.numero_documento,
+        banco: row.banco,
+        tipoCuenta: row.tipo_cuenta,
+        numeroCuenta,
+        numeroCuentaMascara: row.numero_cuenta_mascara || '****',
+        correoNotificacion: row.correo_notificacion,
+        tieneCertificacion: Boolean(row.certificacion_bancaria_path),
+        certificacionPath: row.certificacion_bancaria_path,
+        estadoVerificacion: row.estado_verificacion,
+        motivoRechazo: row.motivo_rechazo,
+        verificadoPor: row.verificado_por ?? null,
+        verificadoAt: row.verificado_at ?? null,
+        createdAt: row.created_at,
+        updatedAt: row.updated_at,
+      };
+    });
+  }
+
+  async obtenerUrlCertificadoBancario(cuentaId: string): Promise<string | null> {
+    const { data: cuenta } = await this.db
+      .from('datos_bancarios')
+      .select('certificacion_bancaria_path')
+      .eq('id', cuentaId)
+      .maybeSingle();
+
+    if (!cuenta?.certificacion_bancaria_path) return null;
+
+    const { data: urlData, error } = await this.db.storage
+      .from('certificaciones-bancarias')
+      .createSignedUrl(cuenta.certificacion_bancaria_path, 600); // 10 minutos
+
+    if (error || !urlData?.signedUrl) return null;
+    return urlData.signedUrl;
+  }
+
+  async aprobarCuentaBancaria(cuentaId: string, adminId: string): Promise<CuentaBancariaAdmin> {
+    const ahora = new Date().toISOString();
+    const { data, error } = await this.db
+      .from('datos_bancarios')
+      .update({
+        estado_verificacion: 'aprobado',
+        motivo_rechazo: null,
+        verificado_por: adminId,
+        verificado_at: ahora,
+        updated_at: ahora,
+      })
+      .eq('id', cuentaId)
+      .select('*')
+      .single();
+
+    if (error) this.fallo('aprobar cuenta bancaria', error);
+
+    // Reactivar disponibilidad operativa tras aprobación de datos bancarios (HU41)
+    if (data.rol === 'conductor' && data.usuario_id) {
+      const { error: errCond } = await this.db
+        .from('conductores')
+        .update({ estado_disponibilidad: 'disponible' })
+        .eq('user_id', data.usuario_id);
+      if (errCond) {
+        this.logger.warn(`No se pudo reactivar disponibilidad de conductor ${data.usuario_id}: ${errCond.message}`);
+      }
+    } else if (data.rol === 'lavadero') {
+      let queryLav = this.db.from('lavaderos').update({ estado: 'activo', visible_en_catalogo: true });
+      if (data.lavadero_id) {
+        queryLav = queryLav.eq('id', data.lavadero_id);
+      } else if (data.usuario_id) {
+        queryLav = queryLav.eq('usuario_id', data.usuario_id);
+      }
+      const { error: errLav } = await queryLav;
+      if (errLav) {
+        this.logger.warn(`No se pudo reactivar lavadero tras aprobación bancaria: ${errLav.message}`);
+      }
+    }
+
+    let numeroCuenta = data.numero_cuenta_mascara || '****';
+    if (data.numero_cuenta_enc) {
+      try {
+        numeroCuenta = this.crypto.descifrar(data.numero_cuenta_enc);
+      } catch {
+        numeroCuenta = data.numero_cuenta_mascara || '****';
+      }
+    }
+
+    return {
+      id: data.id,
+      usuarioId: data.usuario_id,
+      lavaderoId: data.lavadero_id,
+      rol: data.rol,
+      titularNombre: data.titular_nombre,
+      tipoDocumento: data.tipo_documento,
+      numeroDocumento: data.numero_documento,
+      banco: data.banco,
+      tipoCuenta: data.tipo_cuenta,
+      numeroCuenta,
+      numeroCuentaMascara: data.numero_cuenta_mascara || '****',
+      correoNotificacion: data.correo_notificacion,
+      tieneCertificacion: Boolean(data.certificacion_bancaria_path),
+      certificacionPath: data.certificacion_bancaria_path,
+      estadoVerificacion: data.estado_verificacion,
+      motivoRechazo: data.motivo_rechazo,
+      verificadoPor: data.verificado_por ?? null,
+      verificadoAt: data.verificado_at ?? null,
+      createdAt: data.created_at,
+      updatedAt: data.updated_at,
+    };
+  }
+
+  async rechazarCuentaBancaria(cuentaId: string, motivo: string, adminId: string): Promise<CuentaBancariaAdmin> {
+    const ahora = new Date().toISOString();
+    const { data, error } = await this.db
+      .from('datos_bancarios')
+      .update({
+        estado_verificacion: 'rechazado',
+        motivo_rechazo: motivo,
+        verificado_por: adminId,
+        verificado_at: ahora,
+        updated_at: ahora,
+      })
+      .eq('id', cuentaId)
+      .select('*')
+      .single();
+
+    if (error) this.fallo('rechazar cuenta bancaria', error);
+
+    // Desactivar proactivamente la disponibilidad operativa al rechazar la cuenta bancaria
+    if (data.rol === 'conductor' && data.usuario_id) {
+      const { error: errCond } = await this.db
+        .from('conductores')
+        .update({ estado_disponibilidad: 'inactivo' })
+        .eq('user_id', data.usuario_id);
+      if (errCond) {
+        this.logger.warn(`No se pudo desactivar disponibilidad de conductor ${data.usuario_id}: ${errCond.message}`);
+      }
+    } else if (data.rol === 'lavadero') {
+      let queryLav = this.db.from('lavaderos').update({ estado: 'inactivo', visible_en_catalogo: false });
+      if (data.lavadero_id) {
+        queryLav = queryLav.eq('id', data.lavadero_id);
+      } else if (data.usuario_id) {
+        queryLav = queryLav.eq('usuario_id', data.usuario_id);
+      }
+      const { error: errLav } = await queryLav;
+      if (errLav) {
+        this.logger.warn(`No se pudo desactivar lavadero tras rechazo bancario: ${errLav.message}`);
+      }
+    }
+
+    let numeroCuenta = data.numero_cuenta_mascara || '****';
+    if (data.numero_cuenta_enc) {
+      try {
+        numeroCuenta = this.crypto.descifrar(data.numero_cuenta_enc);
+      } catch {
+        numeroCuenta = data.numero_cuenta_mascara || '****';
+      }
+    }
+
+    return {
+      id: data.id,
+      usuarioId: data.usuario_id,
+      lavaderoId: data.lavadero_id,
+      rol: data.rol,
+      titularNombre: data.titular_nombre,
+      tipoDocumento: data.tipo_documento,
+      numeroDocumento: data.numero_documento,
+      banco: data.banco,
+      tipoCuenta: data.tipo_cuenta,
+      numeroCuenta,
+      numeroCuentaMascara: data.numero_cuenta_mascara || '****',
+      correoNotificacion: data.correo_notificacion,
+      tieneCertificacion: Boolean(data.certificacion_bancaria_path),
+      certificacionPath: data.certificacion_bancaria_path,
+      estadoVerificacion: data.estado_verificacion,
+      motivoRechazo: data.motivo_rechazo,
+      verificadoPor: data.verificado_por ?? null,
+      verificadoAt: data.verificado_at ?? null,
+      createdAt: data.created_at,
+      updatedAt: data.updated_at,
+    };
+  }
+
+  async listarNominaConductores(periodo?: string): Promise<ResumenNominaConductores> {
+    const periodoActual = periodo || new Date().toISOString().slice(0, 7); // 'YYYY-MM'
+
+    // 1. Obtener conductores activos de planta (excluyendo cuentas eliminadas o rechazadas)
+    const { data: conductores, error: errCond } = await this.db
+      .from('conductores')
+      .select('id, user_id, nombre, apellido, cedula, salario_base_mensual, estado_verificacion, estado_disponibilidad')
+      .neq('nombre', 'Cuenta')
+      .neq('estado_verificacion', 'rechazado');
+
+    if (errCond) this.fallo('listar conductores nómina', errCond);
+
+    // 2. Obtener cuentas bancarias de conductores
+    const { data: cuentas } = await this.db
+      .from('datos_bancarios')
+      .select('*')
+      .eq('rol', 'conductor');
+
+    const cuentasMap = new Map((cuentas || []).map((c: any) => [c.usuario_id, c]));
+
+    // 3. Obtener registro de nómina si ya fue liquidado para este periodo
+    const { data: nominasExistentes } = await this.db
+      .from('nominas_conductores')
+      .select('*')
+      .eq('periodo', periodoActual);
+
+    const nominasMap = new Map((nominasExistentes || []).map((n: any) => [n.conductor_id, n]));
+
+    const items = (conductores || []).map((cond: any) => {
+      const cuenta = cuentasMap.get(cond.user_id);
+      const nominaPeriodo = nominasMap.get(cond.id);
+      const salarioBase = Number(cond.salario_base_mensual ?? 1300000.0);
+      const bonificaciones = Number(nominaPeriodo?.bonificaciones ?? 0);
+      const deducciones = Number(nominaPeriodo?.deducciones ?? 0);
+      const totalNeto = Number(nominaPeriodo?.total_neto ?? salarioBase + bonificaciones - deducciones);
+
+      const numeroCuentaMascara = cuenta?.numero_cuenta_mascara || (cuenta?.numero_cuenta_enc ? '****' : 'Sin registrar');
+      let numeroCuenta = numeroCuentaMascara;
+      if (cuenta?.numero_cuenta_enc) {
+        try {
+          numeroCuenta = this.crypto.descifrar(cuenta.numero_cuenta_enc);
+        } catch {
+          numeroCuenta = numeroCuentaMascara;
+        }
+      }
+
+      return {
+        conductorId: cond.id,
+        userId: cond.user_id,
+        nombreCompleto: `${cond.nombre ?? ''} ${cond.apellido ?? ''}`.trim() || 'Conductor',
+        cedula: cond.cedula,
+        salarioBase,
+        bonificaciones,
+        deducciones,
+        totalNeto,
+        periodo: periodoActual,
+        estadoNomina: nominaPeriodo ? nominaPeriodo.estado : 'pendiente',
+        fechaPago: nominaPeriodo?.fecha_pago ?? null,
+        comprobanteReferencia: nominaPeriodo?.comprobante_referencia ?? null,
+        banco: cuenta?.banco ?? 'Sin banco',
+        tipoCuenta: cuenta?.tipo_cuenta ?? 'N/A',
+        numeroCuenta,
+        numeroCuentaMascara,
+        cuentaAprobada: cuenta?.estado_verificacion === 'aprobado',
+      };
+    });
+
+    const totalDispersar = items.reduce((acc, curr) => acc + (curr.estadoNomina === 'pendiente' && curr.cuentaAprobada ? curr.totalNeto : 0), 0);
+    const totalDispersado = items.reduce((acc, curr) => acc + (curr.estadoNomina === 'pagado' ? curr.totalNeto : 0), 0);
+
+    return {
+      periodo: periodoActual,
+      totalConductores: items.length,
+      conductoresConCuentaAprobada: items.filter((i) => i.cuentaAprobada).length,
+      totalDispersar,
+      totalDispersado,
+      items,
+    };
+  }
+
+  async dispersarNominaConductor(periodo: string, referencia: string, adminId: string): Promise<DispersarNominaResultado> {
+    const ahora = new Date().toISOString();
+    const resumen = await this.listarNominaConductores(periodo);
+
+    const pendientes = resumen.items.filter((i: any) => i.estadoNomina === 'pendiente' && i.cuentaAprobada);
+    if (!pendientes.length) {
+      throw new BadRequestException('No hay conductores con cuenta aprobada pendientes de dispersión para este periodo.');
+    }
+
+    const inserts = pendientes.map((item: any) => ({
+      conductor_id: item.conductorId,
+      periodo,
+      salario_base: item.salarioBase,
+      bonificaciones: item.bonificaciones,
+      deducciones: item.deducciones,
+      total_neto: item.totalNeto,
+      banco: item.banco,
+      tipo_cuenta: item.tipoCuenta,
+      numero_cuenta_mascara: item.numeroCuentaMascara,
+      estado: 'pagado',
+      comprobante_referencia: referencia,
+      fecha_pago: ahora,
+      admin_id: adminId,
+    }));
+
+    const { data, error } = await this.db
+      .from('nominas_conductores')
+      .upsert(inserts, { onConflict: 'conductor_id,periodo' })
+      .select('*');
+
+    if (error) this.fallo('dispersar nómina de conductores', error);
+    return { procesados: data?.length ?? 0, periodo, referencia, fechaPago: ahora };
+  }
+
+  async listarLiquidacionLavaderos(desde?: string, hasta?: string): Promise<ResumenLiquidacionLavaderos> {
+    // 1. Obtener lavaderos
+    const { data: lavaderos, error: errLav } = await this.db
+      .from('lavaderos')
+      .select('id, nombre, direccion, nit, telefono, usuario_id, estado');
+
+    if (errLav) this.fallo('listar lavaderos liquidación', errLav);
+
+    // 2. Cuentas bancarias de lavaderos
+    const { data: cuentas } = await this.db
+      .from('datos_bancarios')
+      .select('*')
+      .eq('rol', 'lavadero');
+
+    const cuentasMap = new Map();
+    for (const c of cuentas || []) {
+      if (c.usuario_id) cuentasMap.set(c.usuario_id, c);
+      if (c.lavadero_id) cuentasMap.set(c.lavadero_id, c);
+    }
+
+    // 3. Liquidaciones de servicios de lavadero (paginación defensiva por lotes)
+    const liquidaciones = await this.leerTodo('liquidaciones lavaderos', (a, b) => {
+      let q = this.db
+        .from('liquidaciones_servicio')
+        .select('id, servicio_id, monto_neto_lavadero, estado_pago_lavadero, lavadero_id, created_at')
+        .order('created_at', { ascending: true })
+        .range(a, b);
+
+      if (desde) q = q.gte('created_at', desde);
+      if (hasta) q = q.lte('created_at', `${hasta}T23:59:59.999Z`);
+      return q;
+    });
+
+    // Agrupar liquidaciones por lavadero_id
+    const lavaderosStats = new Map<string, { totalServicios: number; pendientesMonto: number; liquidadosMonto: number; pendientesIds: string[] }>();
+    for (const l of lavaderos || []) {
+      lavaderosStats.set(l.id, { totalServicios: 0, pendientesMonto: 0, liquidadosMonto: 0, pendientesIds: [] });
+    }
+
+    for (const liq of liquidaciones || []) {
+      const lavId = String(liq.lavadero_id ?? '');
+      const stat = lavaderosStats.get(lavId);
+      if (stat) {
+        stat.totalServicios += 1;
+        const monto = Number(liq.monto_neto_lavadero ?? 0);
+        if (liq.estado_pago_lavadero === 'liquidado') {
+          stat.liquidadosMonto += monto;
+        } else {
+          stat.pendientesMonto += monto;
+          stat.pendientesIds.push(String(liq.id));
+        }
+      }
+    }
+
+    const items = (lavaderos || []).map((lav: any) => {
+      const cuenta = cuentasMap.get(lav.id) || (lav.usuario_id ? cuentasMap.get(lav.usuario_id) : null);
+      const stats = lavaderosStats.get(lav.id)!;
+
+      const numeroCuentaMascara = cuenta?.numero_cuenta_mascara || (cuenta?.numero_cuenta_enc ? '****' : 'Sin registrar');
+      let numeroCuenta = numeroCuentaMascara;
+      if (cuenta?.numero_cuenta_enc) {
+        try {
+          numeroCuenta = this.crypto.descifrar(cuenta.numero_cuenta_enc);
+        } catch {
+          numeroCuenta = numeroCuentaMascara;
+        }
+      }
+
+      return {
+        lavaderoId: lav.id,
+        nombre: lav.nombre,
+        direccion: lav.direccion,
+        nit: lav.nit,
+        telefono: lav.telefono,
+        estado: lav.estado,
+        totalServiciosAtendidos: stats.totalServicios,
+        montoPendiente: stats.pendientesMonto,
+        montoLiquidado: stats.liquidadosMonto,
+        pendientesLiquidacionIds: stats.pendientesIds,
+        banco: cuenta?.banco ?? 'Sin banco',
+        tipoCuenta: cuenta?.tipo_cuenta ?? 'N/A',
+        numeroCuenta,
+        numeroCuentaMascara,
+        cuentaAprobada: cuenta?.estado_verificacion === 'aprobado',
+      };
+    });
+
+    const granTotalPendiente = items.reduce((acc, curr) => acc + curr.montoPendiente, 0);
+    const granTotalLiquidado = items.reduce((acc, curr) => acc + curr.montoLiquidado, 0);
+
+    return {
+      desde: desde || null,
+      hasta: hasta || null,
+      totalLavaderos: items.length,
+      granTotalPendiente,
+      granTotalLiquidado,
+      items,
+    };
+  }
+
+  async dispersarLiquidacionLavadero(lavaderoId: string, referencia: string, periodoNomina?: string): Promise<DispersarLiquidacionLavaderoResultado> {
+    const ahora = new Date().toISOString();
+    const { data, error } = await this.db
+      .from('liquidaciones_servicio')
+      .update({
+        estado_pago_lavadero: 'liquidado',
+        liquidado_at: ahora,
+        periodo_nomina: periodoNomina || `LIQ-${ahora.slice(0, 10)}-${referencia.slice(0, 8)}`,
+        updated_at: ahora,
+      })
+      .eq('lavadero_id', lavaderoId)
+      .eq('estado_pago_lavadero', 'pendiente')
+      .select('id');
+
+    if (error) this.fallo('dispersar liquidación lavadero', error);
+    if (!data || data.length === 0) {
+      throw new BadRequestException('No hay liquidaciones pendientes para este lavadero.');
+    }
+
+    return { lavaderoId, serviciosLiquidados: data.length, referencia, fechaPago: ahora };
   }
 }

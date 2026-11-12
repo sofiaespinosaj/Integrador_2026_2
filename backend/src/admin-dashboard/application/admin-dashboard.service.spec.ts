@@ -45,6 +45,14 @@ const mockRepo = (parcial: Partial<AdminDashboardRepositorio> = {}): AdminDashbo
       id,
       ...datos,
     })),
+    aprobarCuentaBancaria: vi.fn(async (id: string, adminId: string) => ({ id, estadoVerificacion: 'aprobado', verificadoPor: adminId })),
+    rechazarCuentaBancaria: vi.fn(async (id: string, motivo: string, adminId: string) => ({ id, estadoVerificacion: 'rechazado', motivoRechazo: motivo, verificadoPor: adminId })),
+    listarCuentasBancarias: vi.fn(async () => []),
+    obtenerUrlCertificadoBancario: vi.fn(async () => ({ url: 'https://ejemplo.com/cert.pdf' })),
+    listarNominaConductores: vi.fn(async () => ({ periodo: '2026-11', items: [] })),
+    dispersarNominaConductor: vi.fn(async () => ({ procesados: 1 })),
+    listarLiquidacionLavaderos: vi.fn(async () => ({ items: [] })),
+    dispersarLiquidacionLavadero: vi.fn(async () => ({ liquidados: 1 })),
     ...parcial,
   }) as unknown as AdminDashboardRepositorio;
 
@@ -308,6 +316,51 @@ describe('AdminDashboardService', () => {
         motivoRechazo: null,
         gestionadoPor: 'admin-1',
       });
+    });
+  });
+
+  describe('HU41: Auditoría Bancaria y Dispersiones de Nómina', () => {
+    it('aprobarCuentaBancaria y rechazarCuentaBancaria registran el adminId verificador', async () => {
+      const repo = mockRepo();
+      const service = new AdminDashboardService(repo);
+
+      const resAprob = await service.aprobarCuentaBancaria('cta-1', 'admin-super-id');
+      expect(resAprob.verificadoPor).toBe('admin-super-id');
+      expect(repo.aprobarCuentaBancaria).toHaveBeenCalledWith('cta-1', 'admin-super-id');
+
+      const resRech = await service.rechazarCuentaBancaria('cta-2', 'Certificado borroso', 'admin-super-id');
+      expect(resRech.verificadoPor).toBe('admin-super-id');
+      expect(resRech.motivoRechazo).toBe('Certificado borroso');
+      expect(repo.rechazarCuentaBancaria).toHaveBeenCalledWith('cta-2', 'Certificado borroso', 'admin-super-id');
+    });
+
+    it('rechazarCuentaBancaria lanza BadRequestException si el motivo está vacío o en blanco', async () => {
+      const repo = mockRepo();
+      const service = new AdminDashboardService(repo);
+
+      await expect(service.rechazarCuentaBancaria('cta-1', '', 'admin-1')).rejects.toThrow('motivo');
+      await expect(service.rechazarCuentaBancaria('cta-1', '   ', 'admin-1')).rejects.toThrow('motivo');
+    });
+
+    it('dispersarNominaConductor y dispersarLiquidacionLavadero delegan al repositorio', async () => {
+      const repo = mockRepo();
+      const service = new AdminDashboardService(repo);
+
+      await service.dispersarNominaConductor('2026-11', 'REF-NOM-001', 'admin-1');
+      expect(repo.dispersarNominaConductor).toHaveBeenCalledWith('2026-11', 'REF-NOM-001', 'admin-1');
+
+      await service.dispersarLiquidacionLavadero('lav-1', 'REF-LAV-001', '2026-11');
+      expect(repo.dispersarLiquidacionLavadero).toHaveBeenCalledWith('lav-1', 'REF-LAV-001', '2026-11');
+    });
+
+    it('dispersarNominaConductor y dispersarLiquidacionLavadero lanzan BadRequestException si la referencia está vacía', async () => {
+      const repo = mockRepo();
+      const service = new AdminDashboardService(repo);
+
+      await expect(service.dispersarNominaConductor('2026-11', '', 'admin-1')).rejects.toThrow('referencia');
+      await expect(service.dispersarNominaConductor('2026-11', '   ', 'admin-1')).rejects.toThrow('referencia');
+      await expect(service.dispersarLiquidacionLavadero('lav-1', '', '2026-11')).rejects.toThrow('referencia');
+      await expect(service.dispersarLiquidacionLavadero('lav-1', '   ', '2026-11')).rejects.toThrow('referencia');
     });
   });
 });

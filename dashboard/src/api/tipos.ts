@@ -394,3 +394,84 @@ export interface GestionarDevolucionDto {
   motivoRechazo?: string;
 }
 
+// --- HU41: Tipos para Cuentas Bancarias, Nómina y Liquidaciones ---
+
+export interface CuentaBancariaAdminDto {
+  id: string;
+  usuarioId: string | null;
+  lavaderoId: string | null;
+  rol: 'conductor' | 'lavadero' | 'cliente';
+  titularNombre: string;
+  tipoDocumento: string;
+  numeroDocumento: string;
+  banco: string;
+  tipoCuenta: string;
+  numeroCuenta: string;
+  numeroCuentaMascara: string;
+  correoNotificacion: string;
+  tieneCertificacion: boolean;
+  certificacionPath?: string | null;
+  estadoVerificacion: 'sin_registrar' | 'pendiente' | 'aprobado' | 'rechazado';
+  motivoRechazo?: string | null;
+  verificadoPor?: string | null;
+  verificadoAt?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ItemNominaConductorDto {
+  conductorId: string;
+  userId: string;
+  nombreCompleto: string;
+  cedula: string;
+  salarioBase: number;
+  bonificaciones: number;
+  deducciones: number;
+  totalNeto: number;
+  periodo: string;
+  estadoNomina: 'pendiente' | 'pagado';
+  fechaPago: string | null;
+  comprobanteReferencia: string | null;
+  banco: string;
+  tipoCuenta: string;
+  numeroCuenta: string;
+  numeroCuentaMascara: string;
+  cuentaAprobada: boolean;
+}
+
+export interface ResumenNominaConductoresDto {
+  periodo: string;
+  totalConductores: number;
+  conductoresConCuentaAprobada: number;
+  totalDispersar: number;
+  totalDispersado: number;
+  items: ItemNominaConductorDto[];
+}
+
+export interface ItemLiquidacionLavaderoDto {
+  lavaderoId: string;
+  nombre: string;
+  direccion: string | null;
+  nit: string | null;
+  telefono: string | null;
+  estado: string;
+  totalServiciosAtendidos: number;
+  montoPendiente: number;
+  montoLiquidado: number;
+  pendientesLiquidacionIds: string[];
+  banco: string;
+  tipoCuenta: string;
+  numeroCuenta: string;
+  numeroCuentaMascara: string;
+  cuentaAprobada: boolean;
+}
+
+export interface ResumenLiquidacionLavaderosDto {
+  desde: string | null;
+  hasta: string | null;
+  totalLavaderos: number;
+  granTotalPendiente: number;
+  granTotalLiquidado: number;
+  items: ItemLiquidacionLavaderoDto[];
+}
+
