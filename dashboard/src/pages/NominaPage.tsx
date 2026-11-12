@@ -280,19 +280,26 @@ export const NominaPage: FC = () => {
   };
 
   // Exportar Archivo Plano / CSV de Nómina
+  const sanitizarCsv = (val: string | number | null | undefined): string => {
+    if (val === null || val === undefined) return '""';
+    let str = String(val).replace(/"/g, '""');
+    if (/^[=+\-@]/.test(str)) str = `'${str}`;
+    return `"${str}"`;
+  };
+
   const exportarCsvNomina = () => {
     if (!resumenNomina?.items.length) return;
     const encabezados = ['Conductor', 'Cédula', 'Banco', 'Tipo Cuenta', 'Número Cuenta', 'Salario Base', 'Total Neto', 'Estado', 'Referencia'];
     const filas = resumenNomina.items.map((i) => [
-      `"${i.nombreCompleto}"`,
-      `"${i.cedula}"`,
-      `"${i.banco}"`,
-      `"${i.tipoCuenta}"`,
-      `"${i.numeroCuenta}"`,
+      sanitizarCsv(i.nombreCompleto),
+      sanitizarCsv(i.cedula),
+      sanitizarCsv(i.banco),
+      sanitizarCsv(i.tipoCuenta),
+      sanitizarCsv(i.numeroCuenta),
       i.salarioBase,
       i.totalNeto,
-      `"${i.estadoNomina}"`,
-      `"${i.comprobanteReferencia || ''}"`,
+      sanitizarCsv(i.estadoNomina),
+      sanitizarCsv(i.comprobanteReferencia || ''),
     ]);
 
     const csvContent = '\uFEFFsep=,\r\n' + [encabezados.join(','), ...filas.map((e) => e.join(','))].join('\r\n');
@@ -312,11 +319,11 @@ export const NominaPage: FC = () => {
     if (!resumenLavaderos?.items.length) return;
     const encabezados = ['Lavadero', 'NIT', 'Banco', 'Tipo Cuenta', 'Número Cuenta', 'Servicios Atendidos', 'Monto Pendiente', 'Monto Liquidado'];
     const filas = resumenLavaderos.items.map((i) => [
-      `"${i.nombre}"`,
-      `"${i.nit || ''}"`,
-      `"${i.banco}"`,
-      `"${i.tipoCuenta}"`,
-      `"${i.numeroCuenta}"`,
+      sanitizarCsv(i.nombre),
+      sanitizarCsv(i.nit || ''),
+      sanitizarCsv(i.banco),
+      sanitizarCsv(i.tipoCuenta),
+      sanitizarCsv(i.numeroCuenta),
       i.totalServiciosAtendidos,
       i.montoPendiente,
       i.montoLiquidado,

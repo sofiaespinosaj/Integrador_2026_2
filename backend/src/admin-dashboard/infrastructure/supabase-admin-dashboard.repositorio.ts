@@ -1586,16 +1586,18 @@ export class SupabaseAdminDashboardRepositorio extends AdminDashboardRepositorio
       if (c.lavadero_id) cuentasMap.set(c.lavadero_id, c);
     }
 
-    // 3. Liquidaciones de servicios de lavadero
-    let queryLiq = this.db
-      .from('liquidaciones_servicio')
-      .select('id, servicio_id, monto_neto_lavadero, estado_pago_lavadero, lavadero_id, created_at');
+    // 3. Liquidaciones de servicios de lavadero (paginación defensiva por lotes)
+    const liquidaciones = await this.leerTodo('liquidaciones lavaderos', (a, b) => {
+      let q = this.db
+        .from('liquidaciones_servicio')
+        .select('id, servicio_id, monto_neto_lavadero, estado_pago_lavadero, lavadero_id, created_at')
+        .order('created_at', { ascending: true })
+        .range(a, b);
 
-    if (desde) queryLiq = queryLiq.gte('created_at', desde);
-    if (hasta) queryLiq = queryLiq.lte('created_at', `${hasta}T23:59:59.999Z`);
-
-    const { data: liquidaciones, error: errLiq } = await queryLiq;
-    if (errLiq) this.fallo('consultar liquidaciones lavaderos', errLiq);
+      if (desde) q = q.gte('created_at', desde);
+      if (hasta) q = q.lte('created_at', `${hasta}T23:59:59.999Z`);
+      return q;
+    });
 
     // Agrupar liquidaciones por lavadero_id
     const lavaderosStats = new Map<string, { totalServicios: number; pendientesMonto: number; liquidadosMonto: number; pendientesIds: string[] }>();
@@ -1604,7 +1606,8 @@ export class SupabaseAdminDashboardRepositorio extends AdminDashboardRepositorio
     }
 
     for (const liq of liquidaciones || []) {
-      const stat = lavaderosStats.get(liq.lavadero_id);
+      const lavId = String(liq.lavadero_id ?? '');
+      const stat = lavaderosStats.get(lavId);
       if (stat) {
         stat.totalServicios += 1;
         const monto = Number(liq.monto_neto_lavadero ?? 0);
@@ -1612,7 +1615,7 @@ export class SupabaseAdminDashboardRepositorio extends AdminDashboardRepositorio
           stat.liquidadosMonto += monto;
         } else {
           stat.pendientesMonto += monto;
-          stat.pendientesIds.push(liq.id);
+          stat.pendientesIds.push(String(liq.id));
         }
       }
     }
