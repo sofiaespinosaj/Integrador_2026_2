@@ -84,6 +84,8 @@ function Navegacion() {
       <Stack.Protected guard={estado === 'sinRol' || estado === 'conSesion'}>
         <Stack.Screen name="lavadero/registro" />
         <Stack.Screen name="lavadero/tipos-lavado" />
+        {/* Declarada para que se quite de la pila al cerrar sesión (si no, un conductor que entra después ve esta pantalla y recibe 403). */}
+        <Stack.Screen name="lavadero/editar" />
       </Stack.Protected>
       {/* «Eliminar mi cuenta» (HU33): solo con el perfil creado (conSesion, que es donde está el enlace en Mi perfil) y desde la pantalla de cuenta desactivada,
           que también ofrece eliminarla.
