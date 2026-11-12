@@ -143,6 +143,11 @@ describe('NominaPage Component (HU41)', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    Object.assign(navigator, {
+      clipboard: {
+        writeText: vi.fn().mockResolvedValue(undefined),
+      },
+    });
     vi.mocked(adminApi.getCuentasBancarias).mockResolvedValue(mockCuentas);
     vi.mocked(adminApi.getNominaConductores).mockResolvedValue(mockNomina);
     vi.mocked(adminApi.getLiquidacionLavaderos).mockResolvedValue(mockLavaderos);
@@ -247,6 +252,47 @@ describe('NominaPage Component (HU41)', () => {
       expect(screen.getByText('AutoSpa Chipre')).toBeInTheDocument();
       expect(screen.getAllByText('$160.000 COP').length).toBeGreaterThan(0);
       expect(screen.getByText(/Servicios atendidos:/i)).toBeInTheDocument();
+    });
+  });
+
+  it('permite copiar el número de cuenta al portapapeles con feedback visual', async () => {
+    render(
+      <MemoryRouter>
+        <NominaPage />
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('CARLOS ALBERTO PEREZ')).toBeInTheDocument();
+    });
+
+    const botonesCopiar = screen.getAllByTitle('Copiar número de cuenta');
+    expect(botonesCopiar.length).toBeGreaterThan(0);
+    fireEvent.click(botonesCopiar[0]!);
+
+    expect(navigator.clipboard.writeText).toHaveBeenCalledWith('0700112233');
+  });
+
+  it('muestra mensaje de error si el navegador bloquea el portapapeles', async () => {
+    vi.mocked(navigator.clipboard.writeText).mockRejectedValueOnce(new Error('Permission denied'));
+
+    render(
+      <MemoryRouter>
+        <NominaPage />
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('CARLOS ALBERTO PEREZ')).toBeInTheDocument();
+    });
+
+    const botonesCopiar = screen.getAllByTitle('Copiar número de cuenta');
+    fireEvent.click(botonesCopiar[0]!);
+
+    await waitFor(() => {
+      expect(
+        screen.getByText(/No se pudo copiar automáticamente al portapapeles/i),
+      ).toBeInTheDocument();
     });
   });
 });

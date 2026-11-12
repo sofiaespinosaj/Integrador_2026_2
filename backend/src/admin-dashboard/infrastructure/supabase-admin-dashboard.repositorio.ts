@@ -1668,18 +1668,7 @@ export class SupabaseAdminDashboardRepositorio extends AdminDashboardRepositorio
 
   async dispersarLiquidacionLavadero(lavaderoId: string, referencia: string, periodoNomina?: string): Promise<DispersarLiquidacionLavaderoResultado> {
     const ahora = new Date().toISOString();
-    const { data: pendientes, error: errFind } = await this.db
-      .from('liquidaciones_servicio')
-      .select('id')
-      .eq('lavadero_id', lavaderoId)
-      .eq('estado_pago_lavadero', 'pendiente');
-
-    if (errFind || !pendientes?.length) {
-      throw new BadRequestException('No hay liquidaciones pendientes para este lavadero.');
-    }
-
-    const ids = pendientes.map((p) => p.id);
-    const { error: errUpd } = await this.db
+    const { data, error } = await this.db
       .from('liquidaciones_servicio')
       .update({
         estado_pago_lavadero: 'liquidado',
@@ -1687,9 +1676,15 @@ export class SupabaseAdminDashboardRepositorio extends AdminDashboardRepositorio
         periodo_nomina: periodoNomina || `LIQ-${ahora.slice(0, 10)}-${referencia.slice(0, 8)}`,
         updated_at: ahora,
       })
-      .in('id', ids);
+      .eq('lavadero_id', lavaderoId)
+      .eq('estado_pago_lavadero', 'pendiente')
+      .select('id');
 
-    if (errUpd) this.fallo('dispersar liquidación lavadero', errUpd);
-    return { lavaderoId, serviciosLiquidados: ids.length, referencia, fechaPago: ahora };
+    if (error) this.fallo('dispersar liquidación lavadero', error);
+    if (!data || data.length === 0) {
+      throw new BadRequestException('No hay liquidaciones pendientes para este lavadero.');
+    }
+
+    return { lavaderoId, serviciosLiquidados: data.length, referencia, fechaPago: ahora };
   }
 }

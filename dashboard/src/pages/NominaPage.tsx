@@ -70,7 +70,8 @@ export const NominaPage: FC = () => {
       setCopiadoCampo(clave);
       setTimeout(() => setCopiadoCampo(null), 2000);
     } catch {
-      // Fallback si no tiene permisos
+      setErrorGlobal('No se pudo copiar automáticamente al portapapeles. Por favor copia manualmente.');
+      setTimeout(() => setErrorGlobal(null), 5000);
     }
   };
 
