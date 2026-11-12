@@ -58,4 +58,9 @@ describe('rutas', () => {
     expect(sinComentarios(leer('cuenta/eliminar.tsx'))).toContain("router.push('/servicios' as never)");
     expect(sinComentarios(leer('cuenta/revocar.tsx'))).toContain("router.push('/servicios' as never)");
   });
+
+  it('lavadero/editar está declarada dentro del Stack.Protected de conSesion', () => {
+    const bloqueConSesion = raiz.match(/<Stack\.Protected guard=\{estado === 'conSesion'\}>([\s\S]*?)<\/Stack\.Protected>/);
+    expect(bloqueConSesion?.[1]).toContain('<Stack.Screen name="lavadero/editar" />');
+  });
 });
