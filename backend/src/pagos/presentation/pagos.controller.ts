@@ -145,23 +145,26 @@ export class PagosController {
   <meta charset="utf-8">
   <title>${titulo} · LavaVirtual</title>
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="refresh" content="0;url=${deepLink}">
+  <meta http-equiv="refresh" content="2;url=${deepLink}">
   <style>
     body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background-color: #0f172a;
       color: #f8fafc; display: flex; align-items: center; justify-content: center; min-height: 100vh; margin: 0;
       padding: 20px; box-sizing: border-box; text-align: center; }
-    .card { background: #1e293b; padding: 32px 24px; border-radius: 16px; max-width: 400px; width: 100%; }
+    .card { background: #1e293b; padding: 32px 24px; border-radius: 16px; max-width: 400px; width: 100%; box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.3); }
     h1 { font-size: 22px; margin-bottom: 8px; color: #38bdf8; }
-    p { color: #94a3b8; font-size: 15px; margin-bottom: 24px; }
+    p { color: #94a3b8; font-size: 15px; margin-bottom: 24px; line-height: 1.5; }
     .btn { display: inline-block; background-color: #0284c7; color: #ffffff; padding: 14px 28px; border-radius: 10px;
       text-decoration: none; font-weight: 600; font-size: 16px; }
+    .hint { font-size: 13px; color: #64748b; margin-top: 20px; }
   </style>
 </head>
 <body>
   <div class="card">
+    <div style="font-size: 44px; margin-bottom: 12px;">${estado === 'pagado' ? '✅' : estado === 'fallido' ? '❌' : '⏳'}</div>
     <h1>${titulo}</h1>
     <p>${detalle}</p>
     <a href="${deepLink}" class="btn">Volver a la aplicación</a>
+    <p class="hint">Si la aplicación no se abre automáticamente, presiona el botón o cierra esta ventana para continuar.</p>
   </div>
 </body>
 </html>`;
