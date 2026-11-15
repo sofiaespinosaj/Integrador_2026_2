@@ -1,5 +1,5 @@
 # Informe de Gobernanza Ética y Responsable de Inteligencia Artificial
-## Proyecto Integrador II — Universidad de Caldas
+## Proyecto Integrador — Universidad de Caldas
 
 ---
 
