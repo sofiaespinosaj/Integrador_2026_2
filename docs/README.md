@@ -24,19 +24,21 @@ Punto de entrada: [README de la raíz](../README.md) (qué es, cómo levantarlo,
 | [backlog/product-backlog.md](backlog/product-backlog.md) | Product Backlog (épicas, HU, MoSCoW) |
 | [migraciones/HU16-preflight-y-reversa.md](migraciones/HU16-preflight-y-reversa.md) | Comprobación previa y reversa de la migración de HU16 |
 
-## 3. Entregables del curso (plantillas)
+## 3. Entregables del curso (Cierre de Proyecto)
 
-Carpetas numeradas según los Lineamientos Generales. Parecen **plantillas con encabezados y metadatos vacíos** (18 a 33 líneas cada una; solo se comprobó la bitácora, el resto **(por confirmar)**):
+Documentos oficiales completados y alineados con los Lineamientos Generales del Proyecto Integrador II:
 
-| Documento | Entregable |
-|---|---|
-| [01-project-charter/project-charter.md](01-project-charter/project-charter.md) | Project Charter |
-| [02-especificacion-ejecutable/especificacion-ejecutable-v1.md](02-especificacion-ejecutable/especificacion-ejecutable-v1.md) | Especificación ejecutable |
-| [04-playbook-ia/playbook-orquestacion-ia.md](04-playbook-ia/playbook-orquestacion-ia.md) | Playbook de orquestación de IA |
-| [05-bitacora-verificacion/bitacora-verificacion.md](05-bitacora-verificacion/bitacora-verificacion.md) | Bitácora de verificación |
-| [06-validacion-empresa/informe-validacion.md](06-validacion-empresa/informe-validacion.md) | Informe de validación con la empresa |
-| [07-gobernanza-etica/informe-gobernanza-etica.md](07-gobernanza-etica/informe-gobernanza-etica.md) | Informe de gobernanza y ética |
-| [08-business-case/business-case.md](08-business-case/business-case.md) | Business case |
+| Código | Documento | Entregable Oficial | Estado |
+|---|---|---|:---:|
+| **3.3** | [05-bitacora-verificacion/bitacora-verificacion.md](05-bitacora-verificacion/bitacora-verificacion.md) | Bitácora de verificación de artefactos generados por IA (Semanas 5–8) | **Completado** (5.664 tests auditados) |
+| **3.4** | [06-validacion-empresa/informe-validacion.md](06-validacion-empresa/informe-validacion.md) | Informe de validación con la empresa aliada Credilondon (Semanas 9–10) | **Completado** (Protocolo UAT y decisión trazable) |
+| **3.5** | [10-documentacion-tecnica-mvp/documentacion-tecnica-mvp.md](10-documentacion-tecnica-mvp/documentacion-tecnica-mvp.md) | Documentación técnica consolidada del MVP y Runbook de operación (Semanas 11–12) | **Completado** (Datos, API, despliegue y soporte) |
+| **3.6** | [07-gobernanza-etica/informe-gobernanza-etica.md](07-gobernanza-etica/informe-gobernanza-etica.md) | Informe de gobernanza ética y responsable de IA (Semana 13) | **Completado** (Ley 1581, sesgos y sostenibilidad) |
+| **3.7** | [08-business-case/business-case.md](08-business-case/business-case.md) | Business case y hoja de ruta de escalamiento (Semana 14) | **Completado** (Break-even, riesgos y roadmap 2027) |
+| **3.8** | [11-portafolio-demo/portafolio-demo-empresarial.md](11-portafolio-demo/portafolio-demo-empresarial.md) | Portafolio, guion de demo empresarial y coevaluación (Semanas 15–16) | **Completado** (Storyline, ADRs y evaluación) |
+| — | [01-project-charter/project-charter.md](01-project-charter/project-charter.md) | Project Charter inicial | Plantilla previa |
+| — | [02-especificacion-ejecutable/especificacion-ejecutable-v1.md](02-especificacion-ejecutable/especificacion-ejecutable-v1.md) | Especificación ejecutable | Plantilla previa |
+| — | [04-playbook-ia/playbook-orquestacion-ia.md](04-playbook-ia/playbook-orquestacion-ia.md) | Playbook de orquestación de IA | Plantilla previa |
 
 ## 4. Especificaciones por historia de usuario (`specs/`)
 

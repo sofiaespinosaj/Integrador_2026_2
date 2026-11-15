@@ -1,27 +1,109 @@
-# Informe de Gobernanza Ética
+# Informe de Gobernanza Ética y Responsable de Inteligencia Artificial
+## Proyecto Integrador II — Universidad de Caldas
 
-## Metadatos
+---
+
+### Metadatos del Documento
 
 | Campo | Valor |
 |---|---|
-| Versión | |
-| Fecha | |
-| Responsable(s) | |
+| **Proyecto** | LavaCarTi — Plataforma de lavado de vehículos a domicilio |
+| **Organización Aliada** | Credilondon |
+| **Equipo de Desarrollo** | Equipo 5: Natalia Ceballos, Sofía Espinosa, Melody Ceballos, Santiago García |
+| **Versión del Documento** | 1.0 (Entregable Semana 13) |
+| **Fecha de Publicación** | 13 de Noviembre de 2026 |
+| **Marco Jurídico de Referencia** | Ley Estatutaria 1581 de 2012, Decreto 1377 de 2013 (Habeas Data Colombia), Marco Ético de IA para Colombia (MinTIC / Conpes 3975) |
 
-## 1. Alcance del informe
+---
 
-## 2. Auditoría de sesgos en componentes de IA
+## 1. Alcance y Principios Rectores de Gobernanza
 
-## 3. Protección de datos personales
+El proyecto **LavaCarTi** incorpora tecnologías de Inteligencia Artificial (reconocimiento óptico de caracteres OCR, biometría facial con prueba de vida, scraping asistido para consultas de antecedentes y procesamiento de imágenes para inspección de daños). Con el fin de evitar vulneraciones a los derechos fundamentales de los usuarios, salvaguardar el buen nombre institucional de **Credilondon** y cumplir con la legislación colombiana, el sistema se rige bajo cuatro principios éticos irrenunciables:
 
-### 3.1 Datos sensibles tratados
+```mermaid
+flowchart TD
+    P1["1. Supervisión Humana Obligatoria<br/>(Human-in-the-Loop)"] --- P2["2. Transparencia y Explicabilidad<br/>(Cero decisiones de 'caja negra')"]
+    P3["3. Minimización y Privacidad<br/>(Solo datos estrictamente necesarios)"] --- P4["4. Equidad y No Discriminación<br/>(Auditoría continua de sesgos)"]
+```
 
-### 3.2 Cumplimiento normativo (Ley 1581 de 2012 y afines)
+---
 
-## 4. Propiedad intelectual
+## 2. Auditoría de Sesgos y Riesgos de Seguridad en Componentes de IA
 
-## 5. Transparencia y explicabilidad de la IA
+### 2.1 Auditoría por Componente de Inteligencia Artificial
 
-## 6. Riesgos éticos identificados y mitigaciones
+| Componente de IA | Tecnología Empleada | Riesgo Ético / Sesgo Potencial Identificado | Medida de Mitigación y Control Implementada |
+|---|---|---|---|
+| **OCR de Cédulas y Licencias** | PaddleOCR 2.9 / EasyOCR | **Sesgo por estado físico del documento:** Mayor tasa de fallo en cédulas antiguas, desgastadas o plastificadas frente a la cédula digital nueva.<br>**Falsos rechazos:** Exclusión de usuarios en zonas de baja iluminación. | - Pre-procesamiento de imagen con normalización de contraste y ecualización de histograma.<br>- **Regla de confirmación:** Los datos extraídos por OCR se presentan al usuario como sugerencia editable; el usuario siempre confirma o corrige manualmente sus datos antes del guardado. |
+| **Biometría Facial y Prueba de Vida** | Didit Identity Provider | **Sesgo demográfico:** Variabilidad en la tasa de coincidencia facial ante diferentes tonalidades de piel o condiciones lumínicas atípicas.<br>**Riesgo de suplantación:** Ataques de presentación mediante fotos estáticas o pantallas de celular. | - Protocolo de prueba de vida activa (*liveness detection*: parpadeo / movimiento angular guiado).<br>- Umbral de coincidencia balanceado: ante baja confianza, el sistema **no bloquea** la cuenta; envía el caso a la bandeja de revisión manual del administrador. |
+| **Scraper de Antecedentes (RUNT / Policía / SIMIT)** | Python Playwright + Reconocedor de Captchas | **Riesgo de falsos positivos:** Homónimos o inconsistencias de sincronización en bases de datos estatales que puedan derivar en un bloqueo injusto del conductor. | - La consulta automatizada es solo un filtro informativo preliminar.<br>- **Regla no delegable:** Ningún conductor es rechazado automáticamente. Todo hallazgo de infracción o medida correctiva debe ser evaluado por un evaluador humano de Credilondon. |
+| **Inspección de Daños Vehiculares** | Clasificador y Comparador de Imágenes JPEG | **Sesgo por suciedad vs daño estructural:** Confusión entre manchas superficiales de lodo y rayones profundos en la carrocería. | - El algoritmo no genera penalizaciones financieras automáticas.<br>- El cliente y el conductor firman un reporte fotográfico comparativo mutuo; la imagen visual es la prueba documental, no el veredicto del algoritmo. |
 
-## 7. Recomendaciones
+### 2.2 Principio de Human-in-the-Loop (Fronteras No Delegables)
+Se definieron formalmente las siguientes **barreras absolutas** donde la IA tiene prohibido tomar decisiones autónomas:
+1. **Denegación de acceso o expulsión de conductores:** Solo un administrador humano de Credilondon puede suspender definitivamente una cuenta.
+2. **Cobro de indemnizaciones por daños:** La IA no dictamina responsabilidades financieras; solo provee las fotografías emparejadas para el peritaje humano.
+3. **Aprobación de datos bancarios:** La vinculación de cuentas para nómina requiere cotejo de certificación bancaria por personal administrativo.
+
+---
+
+## 3. Protección de Datos Personales (Ley 1581 de 2012)
+
+El tratamiento de información personal en LavaCarTi se ajusta de manera estricta al Régimen General de Protección de Datos Personales de Colombia.
+
+### 3.1 Clasificación y Tratamiento de Datos
+
+| Naturaleza del Dato | Ejemplos en LavaCarTi | Nivel de Riesgo | Protocolo de Seguridad Técnico y Jurídico |
+|---|---|:---:|---|
+| **Datos Sensibles (Biometría)** | Fotografía del rostro, vector biométrico de prueba de vida. | **Crítico** | - Consentimiento previo, explícito e informado ([`legal/autorizacion-biometricos.md`](../../legal/autorizacion-biometricos.md)).<br>- Almacenamiento en bucket privado de Supabase Storage con URLs temporales firmadas (expiran en 15 minutos).<br>- Prohibición de uso para fines distintos a la verificación de identidad. |
+| **Datos Privados / Sensibles (Antecedentes)** | Consultas de antecedentes judiciales, medidas correctivas Ley 1801, multas SIMIT. | **Alto** | - Autorización firmada por el conductor previa al escaneo ([`legal/autorizacion-antecedentes-conductores.md`](../../legal/autorizacion-antecedentes-conductores.md)).<br>- Acceso restringido exclusivamente al rol `admin` de Credilondon mediante políticas RLS. |
+| **Datos Financieros** | Números de cuenta bancaria para liquidación a lavaderos y conductores. | **Alto** | - Cifrado bidireccional en reposo utilizando algoritmo estándar **AES-256** mediante llave secreta `BANCARIO_ENCRYPTION_KEY`.<br>- Ni administradores ni desarrolladores pueden visualizar la cuenta en texto plano en la base de datos sin clave de descifrado. |
+| **Datos Públicos / Semiprivados** | Placa del vehículo, marca, modelo, nombres, teléfono de contacto. | **Medio** | - Uso restringido al contexto operativo del servicio activo.<br>- Ocultamiento de teléfono y apellidos una vez finalizado el ciclo de lavado. |
+
+### 3.2 Trazabilidad del Consentimiento y Derecho al Olvido (Habeas Data)
+* **Aceptación Registrada:** Cada usuario registra en la base de datos la fecha, hora exacta (UTC), dirección IP y versión del documento legal aceptado (`version_politica` en tabla `usuarios`).
+* **Sitio Legal Público:** Toda la documentación legal se encuentra accesible en la web pública del proyecto: `https://lavado-legal.vercel.app`.
+* **Mecanismo de Revocatoria y Supresión (`HU33-eliminacion-cuenta`):** Cualquier usuario puede solicitar la baja de su cuenta. El sistema anonimiza sus datos de identificación personal, purga los vectores biométricos y conserva únicamente los registros contables mínimos exigidos por la DIAN y el Código de Comercio.
+
+---
+
+## 4. Consideraciones de Propiedad Intelectual
+
+### 4.1 Titularidad del Código Generado con Asistentes de IA
+De acuerdo con la doctrina jurídica internacional y la Dirección Nacional de Derecho de Autor (DNDA) de Colombia:
+- El código asistido por herramientas generativas (Claude Code, GitHub Copilot) no constituye una obra derivada de la IA, sino una obra creada por el equipo de desarrollo de la Universidad de Caldas, donde los miembros del equipo ejercieron el criterio directivo, la selección, la arquitectura, la depuración y la validación.
+- Los derechos morales corresponden a los autores humanos (Natalia Ceballos, Sofía Espinosa, Melody Ceballos, Santiago García).
+- Los derechos patrimoniales y de explotación comercial se enmarcan en el acuerdo marco de cooperación tecnológica suscrito con **Credilondon**.
+
+### 4.2 Licencias de Componentes y Modelos de Código Abierto
+
+| Software / Librería | Licencia de Origen | Compatibilidad Comercial | Observación de Uso en LavaCarTi |
+|---|:---:|:---:|---|
+| **PaddleOCR / PaddlePaddle** | Apache License 2.0 | Totalmente compatible | Permite uso comercial y modificación sin exigir apertura del código fuente propietario. |
+| **EasyOCR** | Apache License 2.0 | Totalmente compatible | Permite integración embebida en el microservicio Python. |
+| **NestJS / TypeScript** | MIT License | Totalmente compatible | Sin restricciones de uso en el backend. |
+| **Expo / React Native** | MIT License | Totalmente compatible | Libre distribución del cliente móvil compilado. |
+
+---
+
+## 5. Plan de Sostenibilidad Técnica del MVP
+
+Para evitar que el MVP se convierta en una carga económica insostenible o que colapse tras la entrega académica, se estableció un plan de optimización de costos y recursos:
+
+### 5.1 Eficiencia Energética y de Cómputo (Green AI)
+* **Inferencia en CPU ligera:** Los modelos de visión (PaddleOCR y EasyOCR) fueron optimizados para ejecutarse en entornos con CPU estándar sin requerir tarjetas gráficas dedicadas (GPUs Nvidia en la nube), lo que reduce el costo de alojamiento mensual de \$120 USD a solo \$20 USD en servidores VPS convencionales.
+* **Procesamiento Asíncrono:** La manipulación de imágenes y extracción de texto se ejecuta mediante trabajadores aislados en segundo plano, evitando picos de CPU que degraden la experiencia del usuario.
+
+### 5.2 Estrategia de Degradación Grácil (Graceful Degradation)
+El sistema está diseñado para que la caída de un servicio de IA **nunca detenga la operación comercial**:
+* Si el servicio OCR (`ocr_service`) no responde: la aplicación móvil activa inmediatamente un formulario manual de captura sin bloquear el registro.
+* Si el scraper de antecedentes (`runt_service`) experimenta lentitud por bloqueos en los portales gubernamentales: la solicitud del conductor queda en estado *"Pendiente de revisión manual"* y el administrador recibe una notificación para verificarlo directamente en el navegador.
+
+---
+
+## 6. Dictamen Final y Compromisos de Cumplimiento
+
+El Equipo 5 y la representación de Credilondon certifican que el MVP de LavaCarTi cumple con los estándares éticos, de privacidad y de gobernanza exigidos:
+
+1. **No Discriminación:** El sistema garantiza igualdad de trato en tarifas y asignación de servicios sin distinción de perfil socioeconómico.
+2. **Auditoría Periódica:** Se establece el compromiso de revisar trimestralmente las métricas de aprobación de identidad y el funcionamiento de los avisos legales.
