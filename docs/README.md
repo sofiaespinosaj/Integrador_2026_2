@@ -24,19 +24,21 @@ Punto de entrada: [README de la raíz](../README.md) (qué es, cómo levantarlo,
 | [backlog/product-backlog.md](backlog/product-backlog.md) | Product Backlog (épicas, HU, MoSCoW) |
 | [migraciones/HU16-preflight-y-reversa.md](migraciones/HU16-preflight-y-reversa.md) | Comprobación previa y reversa de la migración de HU16 |
 
-## 3. Entregables del curso (plantillas)
+## 3. Entregables del curso (Cierre de Proyecto)
 
-Carpetas numeradas según los Lineamientos Generales. Parecen **plantillas con encabezados y metadatos vacíos** (18 a 33 líneas cada una; solo se comprobó la bitácora, el resto **(por confirmar)**):
+Documentos del curso. Los datos técnicos se contrastaron con el código y con los documentos de la sección 1; lo que no se pudo comprobar en el repositorio está marcado **[PENDIENTE]** o **(por confirmar)**:
 
-| Documento | Entregable |
-|---|---|
-| [01-project-charter/project-charter.md](01-project-charter/project-charter.md) | Project Charter |
-| [02-especificacion-ejecutable/especificacion-ejecutable-v1.md](02-especificacion-ejecutable/especificacion-ejecutable-v1.md) | Especificación ejecutable |
-| [04-playbook-ia/playbook-orquestacion-ia.md](04-playbook-ia/playbook-orquestacion-ia.md) | Playbook de orquestación de IA |
-| [05-bitacora-verificacion/bitacora-verificacion.md](05-bitacora-verificacion/bitacora-verificacion.md) | Bitácora de verificación |
-| [06-validacion-empresa/informe-validacion.md](06-validacion-empresa/informe-validacion.md) | Informe de validación con la empresa |
-| [07-gobernanza-etica/informe-gobernanza-etica.md](07-gobernanza-etica/informe-gobernanza-etica.md) | Informe de gobernanza y ética |
-| [08-business-case/business-case.md](08-business-case/business-case.md) | Business case |
+| Código | Documento | Entregable Oficial | Estado |
+|---|---|---|:---:|
+| **3.3** | [05-bitacora-verificacion/bitacora-verificacion.md](05-bitacora-verificacion/bitacora-verificacion.md) | Bitácora de verificación de artefactos generados por IA (Semanas 5–8) | **Completado**, contrastado con el código el 2026-11-16 (5.664 pruebas unitarias en verde) |
+| **3.4** | [06-validacion-empresa/informe-validacion.md](06-validacion-empresa/informe-validacion.md) | Informe de validación con la empresa aliada Credilondon (Semanas 9–10) | **Borrador**: las métricas y la cita de Credilondon están **[PENDIENTE]** de confirmar con el acta de la sesión |
+| **3.5** | [10-documentacion-tecnica-mvp/documentacion-tecnica-mvp.md](10-documentacion-tecnica-mvp/documentacion-tecnica-mvp.md) | Documentación técnica consolidada del MVP y Runbook de operación (Semanas 11–12) | **Completado**, contrastado con el código el 2026-11-16 (resumen: la referencia es la sección 1) |
+| **3.6** | [07-gobernanza-etica/informe-gobernanza-etica.md](07-gobernanza-etica/informe-gobernanza-etica.md) | Informe de gobernanza ética y responsable de IA (Semana 13) | **Completado**, con la salvedad de que los documentos legales son borradores sin revisión legal |
+| **3.7** | [08-business-case/business-case.md](08-business-case/business-case.md) | Business case y hoja de ruta de escalamiento (Semana 14) | **Completado**; tarifas, costos y break-even son **estimaciones** sin datos reales |
+| **3.8** | [11-portafolio-demo/portafolio-demo-empresarial.md](11-portafolio-demo/portafolio-demo-empresarial.md) | Portafolio, guion de demo empresarial y coevaluación (Semanas 15–16) | **Casi completo**: la coevaluación es la valoración del propio equipo; las notas del jurado y de Credilondon siguen **[PENDIENTE]** |
+| — | [01-project-charter/project-charter.md](01-project-charter/project-charter.md) | Project Charter inicial | Plantilla previa |
+| — | [02-especificacion-ejecutable/especificacion-ejecutable-v1.md](02-especificacion-ejecutable/especificacion-ejecutable-v1.md) | Especificación ejecutable | Plantilla previa |
+| — | [04-playbook-ia/playbook-orquestacion-ia.md](04-playbook-ia/playbook-orquestacion-ia.md) | Playbook de orquestación de IA | Plantilla previa |
 
 ## 4. Especificaciones por historia de usuario (`specs/`)
 
@@ -102,5 +104,5 @@ Sitio público de estos documentos: `https://lavado-legal.vercel.app` (generado 
 |---|---|
 | Lista de documentos y carpetas | Leído en el repositorio: `docs/`, `specs/`, `legal/` y los README de cada componente |
 | Descripción de cada especificación | Leído en el código: primer encabezado de `README.md`/`requirements.md`/`design.md` de cada carpeta de `specs/` (HU21, HU22 y HU42 solo contienen `sql/`) |
-| Estado de los entregables del curso | Leído en el repositorio: se abrió la bitácora (encabezados y metadatos vacíos); las otras 6 se clasificaron solo por tener 18 a 33 líneas, así que que sean plantillas vacías es **(por confirmar)** |
+| Estado de los entregables del curso | Leído en el repositorio: la bitácora y los entregables 3.4 a 3.8 se revisaron y corrigieron el 2026-11-16 contra el código; el Charter, la Especificación ejecutable y el Playbook (28 a 33 líneas) se clasificaron solo por su tamaño, así que que sean plantillas vacías es **(por confirmar)** |
 | Vigencia de `09-onboarding-tecnico.md` y `03-arquitectura` | Leído en el repositorio: sus fechas y encabezados |
