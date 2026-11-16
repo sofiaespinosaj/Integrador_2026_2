@@ -28,11 +28,11 @@ A lo largo del proyecto, el equipo documentó las decisiones arquitectónicas me
 | **ADR-02** | **Supabase Gestionado (Postgres + Storage + Realtime)** | Servidor PostgreSQL propio en VPS | Reducción de costos de DevOps, RLS granular nativo y sincronización en tiempo real sin desplegar un servidor Socket.io dedicado. |
 | **ADR-03** | **Unificación en Megapagos para Pagos (v3.0)** | Múltiples pasarelas dispersas | Soporte nacional consolidado para PSE y el nuevo sistema Bre-B, reduciendo fricción y comisiones bancarias. |
 | **ADR-04** | **Microservicios Python Aislados (PaddleOCR y Playwright)** | Ejecutar OCR dentro del proceso Node.js | Evita el consumo excesivo de memoria del runtime de Node.js al aislar las librerías pesadas en contenedores Docker independientes. |
-| **ADR-05** | **Sitio Legal Estático en Vercel (`legal/site`)** | Documentos embebidos en PDF en la app | Cumplimiento estricto de la SIC (Superintendencia de Industria y Comercio) exigiendo que los términos sean accesibles públicamente desde cualquier navegador web. |
+| **ADR-05** | **Sitio Legal Estático en Vercel (`legal/site`)** | Documentos embebidos en PDF en la app | Los términos y políticas deben poder consultarse públicamente desde cualquier navegador (exigencia de transparencia de la Ley 1581 y la SIC; los textos siguen siendo borradores pendientes de revisión legal). |
 
 ### 1.2 Evidencias de Calidad y Pruebas
-* **Total de Pruebas Unitarias y de Integración:** **5.664 pruebas superadas** en el backend en 280 suites de prueba con 100% de éxito.
-* **Trazabilidad de Base de Datos:** 61 migraciones documentadas con scripts espejo de preflight y reversa (`verificar.sql` y `reversa.sql`).
+* **Total de Pruebas Unitarias y de Integración:** **5.664 pruebas unitarias en verde** en 280 archivos del backend (medido en `docs/pruebas-y-calidad.md`). La suite e2e (`backend/test/`) tiene fallos conocidos sin investigar a fondo.
+* **Trazabilidad de Base de Datos:** 61 migraciones en `supabase/migrations/`; varias historias traen scripts de comprobación y reversa en `specs/HU*/sql/`, pero **no todas las migraciones tienen reversa** (ver `docs/despliegue.md` §12).
 
 ---
 
@@ -52,7 +52,7 @@ El repositorio se encuentra optimizado siguiendo estándares de la industria par
 
 ## 3. Autoevaluación y Coevaluación del Trabajo en Equipo
 
-Conforme a los lineamientos académicos de la Universidad de Caldas, se presenta la rúbrica y los resultados consolidados de evaluación del desempeño individual y colaborativo:
+Conforme a los lineamientos académicos de la Universidad de Caldas, se presenta la rúbrica de evaluación del desempeño individual y colaborativo. Las notas de la matriz 3.2 son la valoración del propio equipo (autoevaluación y coevaluación); el promedio es el promedio simple de los cuatro criterios.
 
 ### 3.1 Criterios de Evaluación (Escala de 1.0 a 5.0)
 1. **Compromiso y Responsabilidad (CR):** Asistencia puntual, cumplimiento de asignaciones en el sprint y participación activa.
@@ -64,10 +64,10 @@ Conforme a los lineamientos académicos de la Universidad de Caldas, se presenta
 
 | Miembro del Equipo | Rol Principal en el Proyecto | CR | CT | CC | LI | Promedio Ponderado | Comentario Cualitativo Destacado |
 |---|---|:---:|:---:|:---:|:---:|:---:|---|
-| **Natalia Ceballos** | Arquitectura Frontend y Flujos de Servicio | 5.0 | 4.9 | 5.0 | 4.9 | **4.95** | Liderazgo excepcional en la experiencia móvil, navegación en Expo Router y resolución de flujos críticos de usuario. |
-| **Sofía Espinosa** | Backend, Base de Datos y Pagos | 5.0 | 5.0 | 4.9 | 5.0 | **4.98** | Rigor técnico sobresaliente en la máquina de estados, integración de Megapagos y control de migraciones SQL. |
-| **Melody Ceballos** | QA, Control de Calidad y Pruebas | 4.9 | 4.9 | 5.0 | 4.8 | **4.90** | Compromiso continuo en la validación de casos de borde, pruebas de regresión y verificación de contratos de API. |
-| **Santiago García** | Infraestructura, DevOps y Dashboard | 4.9 | 4.8 | 4.9 | 4.9 | **4.88** | Eficiencia en la orquestación de contenedores Docker, microservicios Python y panel administrativo con Mapbox. |
+| **Natalia Ceballos** | Desarrollador/a full stack (historias de usuario completas) | 5.0 | 4.9 | 5.0 | 4.9 | **4.95** | Desarrolló historias de usuario completas de punta a punta (app, backend y base de datos); gran compromiso y apoyo constante al equipo. |
+| **Sofía Espinosa** | Desarrollador/a full stack (historias de usuario completas) | 5.0 | 5.0 | 4.9 | 5.0 | **4.98** | Historias completas de punta a punta, con foco en rigor técnico, migraciones y pruebas; iniciativa para resolver bloqueos de integración. |
+| **Melody Ceballos** | Desarrollador/a full stack (historias de usuario completas) | 4.9 | 4.9 | 5.0 | 4.8 | **4.90** | Historias completas de punta a punta; excelente comunicación y cuidado de la calidad y las pruebas. |
+| **Santiago García** | Desarrollador/a full stack (historias de usuario completas) | 4.9 | 4.8 | 4.9 | 4.9 | **4.88** | Historias completas de punta a punta; apoyo en infraestructura y panel administrativo, siempre disponible para el equipo. |
 
 ---
 

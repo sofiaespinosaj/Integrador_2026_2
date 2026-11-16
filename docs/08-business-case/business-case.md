@@ -54,7 +54,7 @@ flowchart TD
 * **Respaldo tecnológico con IA:** LavaCarTi implementa una "regla de oro" basada en inspección fotográfica guiada de diversos ángulos con validación de calidad antes de encender el vehículo (`HU13`-`HU15`), verificación de antecedentes (Policía, RUNT, SIMIT) e identidad biométrica (Didit), garantizando trazabilidad absoluta de principio a fin y blindando la reputación institucional.
 
 #### Pilar 4: Impacto Comunitario y Responsabilidad Social Empresarial
-* **Formalización del trabajo:** Conecta a conductores independientes y lavaderos locales de barrio en Manizales con un canal digital de demanda constante, asegurando pagos electrónicos quincenales transparentes y bancarizados.
+* **Formalización del trabajo:** Conecta a conductores independientes y lavaderos locales de barrio en Manizales con un canal digital de demanda constante, asegurando pagos electrónicos transparentes y bancarizados (nómina mensual de conductores, HU41).
 * **Apoyo a la reactivación económica local:** Consolida a Credilondon como un motor de desarrollo regional en Caldas, vinculando a pequeños emprendimientos del sector automotriz dentro de una red tecnológica formal.
 
 ---
@@ -63,18 +63,22 @@ flowchart TD
 
 ### 3.1 Catálogo de Servicios al Consumidor (Estimación Mercado Manizales)
 
-| Tipo de Servicio | Descripción | Tarifa al Cliente (COP) | Margen Plataforma (20%) | Conductor (40%) | Lavadero Aliado (40%) |
+| Tipo de Servicio | Descripción | Tarifa al Cliente (COP, estimada) | Plataforma (35%) | Conductor (25%) | Lavadero Aliado (40%) |
 |---|---|:---:|:---:|:---:|:---:|
-| **Lavado Express / Básico** | Lavado exterior carrocería, llantas y aspirado superficial. | \$35.000 | \$7.000 | \$14.000 | \$14.000 |
-| **Lavado General** | Exterior detallado, interior profundo, silicona y brillo. | \$50.000 | \$10.000 | \$20.000 | \$20.000 |
-| **Lavado Especial "10/10"** | Desmanchado de cojinería, encerado, motor y desinfección ozono. | \$90.000 | \$18.000 | \$36.000 | \$36.000 |
-| **Tarifa de Cancelación Tardía** | Cancelación con $< 2$ horas de anticipación (HU29). | \$15.000 | \$3.000 | \$12.000 (desplazamiento) | \$0 |
+| **Lavado Express / Básico** | Lavado exterior carrocería, llantas y aspirado superficial. | \$35.000 | \$12.250 | \$8.750 | \$14.000 |
+| **Lavado General** | Exterior detallado, interior profundo, silicona y brillo. | \$50.000 | \$17.500 | \$12.500 | \$20.000 |
+| **Lavado Especial "10/10"** | Desmanchado de cojinería, encerado, motor y desinfección ozono. | \$90.000 | \$31.500 | \$22.500 | \$36.000 |
+| **Tarifa de Cancelación Tardía** | Cancelación con menos anticipación que el umbral configurado (120 min al crearse; HU29). | Valor de `parametros_cancelacion.tarifa_desplazamiento` (no fijado en el repo) | — | — | — |
+
+> **Origen de las cifras.** El reparto 35 % / 25 % / 40 % es el valor por defecto de `liquidaciones_servicio` (migración HU22). Las **tarifas al cliente son estimaciones** para Manizales: el repositorio no fija precios y deben validarse con Credilondon.
 
 ---
 
 ## 4. Factibilidad Económica y Análisis de Rentabilidad
 
 ### 4.1 Costos Fijos Mensuales de Infraestructura (Cloud / Operación MVP)
+
+> **Estimaciones.** Son supuestos del equipo con precios de lista aproximados; no hay facturación real. Revisar los precios vigentes de cada proveedor antes de decidir.
 
 | Rubro | Proveedor / Servicio | Costo Mensual (USD) | Costo Mensual (COP aprox.) |
 |---|---|:---:|:---:|
@@ -90,12 +94,12 @@ flowchart TD
 * **Mapbox GL:** Gratuito dentro del límite de 50.000 cargas mensuales de mapas.
 
 ### 4.3 Punto de Equilibrio (Break-Even Point)
-Considerando una comisión neta promedio para la plataforma de **\$9.000 COP** por servicio de lavado general (después de comisiones bancarias):
+Considerando una comisión neta promedio para la plataforma de **\$15.000 COP** por servicio de lavado general (\$17.500 de comisión de plataforma menos ~\$2.150 de costo de pasarela, redondeado):
 
-$$\text{Punto de Equilibrio} = \frac{\text{Costos Fijos Mensuales}}{\text{Margen de Contribución Unitario}} = \frac{\$210.000\text{ COP}}{\$9.000\text{ COP}} \approx \mathbf{24\text{ servicios mensuales}}$$
+$$\text{Punto de Equilibrio} = \frac{\text{Costos Fijos Mensuales}}{\text{Margen de Contribución Unitario}} = \frac{\$210.000\text{ COP}}{\$15.000\text{ COP}} \approx \mathbf{14\text{ servicios mensuales}}$$
 
 > [!NOTE]
-> Con tan solo **1 servicio diario (24 al mes)** en la ciudad de Manizales, la plataforma cubre la totalidad de sus costos tecnológicos de alojamiento y persistencia. Un volumen proyectado de 250 servicios mensuales en la red de clientes de Credilondon arrojaría una utilidad operativa neta superior a los **\$2.000.000 COP mensuales** en etapa inicial.
+> Con unos **14 servicios al mes** la plataforma cubriría sus costos de infraestructura estimados. A 250 servicios mensuales, el margen neto estimado sería de unos \$3.750.000 COP frente a \$210.000 de costos fijos. Son proyecciones con tarifas supuestas, sin datos de operación real, y no incluyen soporte, marketing, impuestos ni seguro.
 
 ---
 
@@ -103,8 +107,8 @@ $$\text{Punto de Equilibrio} = \frac{\text{Costos Fijos Mensuales}}{\text{Margen
 
 | Riesgo de Negocio | Probabilidad | Impacto | Estrategia de Mitigación Implementada |
 |---|:---:|:---:|---|
-| **Daño o colisión durante el traslado** | Baja | Alto | Póliza de responsabilidad civil vehicular requerida al conductor + registro fotográfico obligatorio de diferentes ángulos antes de encender el motor (`HU15`). |
-| **Desintermediación (cliente acuerda por fuera con conductor)** | Media | Medio | Bloqueo de números personales en el chat (`HU45`), beneficios de acumulación de puntos y garantías de seguro solo aplicables si el servicio se procesa por la app. |
+| **Daño o colisión durante el traslado** | Baja | Alto | Póliza de responsabilidad civil vehicular (**requisito propuesto, no implementado en la app**) + registro fotográfico obligatorio de diferentes ángulos antes de encender el motor (`HU15`). |
+| **Desintermediación (cliente acuerda por fuera con conductor)** | Media | Medio | Ocultamiento de números de teléfono en el chat (implementado) y aviso de uso del chat (`HU45`). La acumulación de puntos y las garantías de seguro son **ideas a futuro, no implementadas**. |
 | **Disponibilidad de conductores en horas pico** | Media | Alto | Modelo de incentivos y convenios con cooperativas de conductores; posibilidad de reserva programada con días de antelación. |
 | **Bloqueo de scrapers estatales (RUNT/Policía)** | Alta | Bajo | Los microservicios no son bloqueantes; ante fallo de red se cuenta con fallback de verificación humana manual por el equipo de Credilondon. |
 
@@ -144,4 +148,4 @@ timeline
 
 ## 7. Conclusiones y Recomendación de Inversión
 
-El análisis técnico y económico demuestra que **LavaCarTi** es un proyecto con alta viabilidad operativa, costos fijos mínimos y un retorno de inversión rápido. La sinergia con **Credilondon** provee la tracción inicial de usuarios y credibilidad comercial que típicamente le cuesta meses adquirir a una startup independiente. Se recomienda a la junta directiva de Credilondon dar el visto bueno para la fase piloto real en el primer trimestre de 2027.
+El análisis técnico y económico indica que **LavaCarTi** podría ser operativamente viable con costos fijos bajos, **si** se validan con datos reales las tarifas, el reparto y la demanda. El MVP cubre el flujo completo; antes de operar faltan, entre otros, la revisión legal de los documentos, la cuenta de producción de Megapagos, un proveedor de visión para la detección de daños y los cambios de `docs/despliegue.md` §3. La sinergia con **Credilondon** provee la tracción inicial de usuarios y credibilidad comercial que típicamente le cuesta meses adquirir a una startup independiente. Se recomienda a Credilondon evaluar un **piloto controlado** en el primer trimestre de 2027 y decidir la inversión con los datos de ese piloto, no con las proyecciones de este documento.

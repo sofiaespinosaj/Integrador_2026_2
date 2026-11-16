@@ -55,15 +55,15 @@ El tratamiento de información personal en LavaCarTi se ajusta de manera estrict
 
 | Naturaleza del Dato | Ejemplos en LavaCarTi | Nivel de Riesgo | Protocolo de Seguridad Técnico y Jurídico |
 |---|---|:---:|---|
-| **Datos Sensibles (Biometría)** | Fotografía del rostro, vector biométrico de prueba de vida. | **Crítico** | - Consentimiento previo, explícito e informado ([`legal/autorizacion-biometricos.md`](../../legal/autorizacion-biometricos.md)).<br>- Almacenamiento en bucket privado de Supabase Storage con URLs temporales firmadas (expiran en 15 minutos).<br>- Prohibición de uso para fines distintos a la verificación de identidad. |
+| **Datos Sensibles (Biometría)** | Fotografía del rostro, vector biométrico de prueba de vida. | **Crítico** | - Consentimiento previo, explícito e informado ([`legal/autorizacion-biometricos.md`](../../legal/autorizacion-biometricos.md)).<br>- Almacenamiento en bucket privado de Supabase Storage con URLs temporales firmadas (la duración depende de cada módulo; por ejemplo 5 y 10 minutos en las certificaciones bancarias). Las fotos biométricas se borran a los 30 días (tarea programada `retencion-biometricos`).<br>- Prohibición de uso para fines distintos a la verificación de identidad. |
 | **Datos Privados / Sensibles (Antecedentes)** | Consultas de antecedentes judiciales, medidas correctivas Ley 1801, multas SIMIT. | **Alto** | - Autorización firmada por el conductor previa al escaneo ([`legal/autorizacion-antecedentes-conductores.md`](../../legal/autorizacion-antecedentes-conductores.md)).<br>- Acceso restringido exclusivamente al rol `admin` de Credilondon mediante políticas RLS. |
-| **Datos Financieros** | Números de cuenta bancaria para liquidación a lavaderos y conductores. | **Alto** | - Cifrado bidireccional en reposo utilizando algoritmo estándar **AES-256** mediante llave secreta `BANCARIO_ENCRYPTION_KEY`.<br>- Ni administradores ni desarrolladores pueden visualizar la cuenta en texto plano en la base de datos sin clave de descifrado. |
-| **Datos Públicos / Semiprivados** | Placa del vehículo, marca, modelo, nombres, teléfono de contacto. | **Medio** | - Uso restringido al contexto operativo del servicio activo.<br>- Ocultamiento de teléfono y apellidos una vez finalizado el ciclo de lavado. |
+| **Datos Financieros** | Números de cuenta bancaria para liquidación a lavaderos y conductores. | **Alto** | - Cifrado bidireccional en reposo utilizando **AES-256-GCM** mediante llave secreta `BANCARIO_ENCRYPTION_KEY`.<br>- Las cuentas se guardan cifradas; sin la clave no se pueden leer desde la base de datos. |
+| **Datos Públicos / Semiprivados** | Placa del vehículo, marca, modelo, nombres, teléfono de contacto. | **Medio** | - Uso restringido al contexto operativo del servicio activo.<br>- El chat oculta los números de teléfono escritos en los mensajes (`reglas-chat.ts`). *(El ocultamiento de apellidos al terminar el ciclo no se verificó en el código: por confirmar.)* |
 
 ### 3.2 Trazabilidad del Consentimiento y Derecho al Olvido (Habeas Data)
-* **Aceptación Registrada:** Cada usuario registra en la base de datos la fecha, hora exacta (UTC), dirección IP y versión del documento legal aceptado (`version_politica` en tabla `usuarios`).
+* **Aceptación Registrada:** Cada usuario registra en la base de datos la fecha, hora exacta (UTC), dirección IP y versión del documento legal aceptado (tabla `aceptaciones_politica`: tipo y versión del documento, que referencia a `documentos_legales`; la IP y la hora exacta dependen del esquema base, que no está en el repositorio: por confirmar).
 * **Sitio Legal Público:** Toda la documentación legal se encuentra accesible en la web pública del proyecto: `https://lavado-legal.vercel.app`.
-* **Mecanismo de Revocatoria y Supresión (`HU33-eliminacion-cuenta`):** Cualquier usuario puede solicitar la baja de su cuenta. El sistema anonimiza sus datos de identificación personal, purga los vectores biométricos y conserva únicamente los registros contables mínimos exigidos por la DIAN y el Código de Comercio.
+* **Mecanismo de Revocatoria y Supresión (`HU33-eliminacion-cuenta`):** Cualquier usuario puede solicitar la baja de su cuenta. El flujo de eliminación y revocación está descrito en `specs/HU33-eliminacion-cuenta` (tablas `solicitudes_eliminacion` y `estado_cuenta`); qué datos se conservan y por cuánto tiempo debe confirmarse con asesoría legal.
 
 ---
 
@@ -91,7 +91,7 @@ De acuerdo con la doctrina jurídica internacional y la Dirección Nacional de D
 Para evitar que el MVP se convierta en una carga económica insostenible o que colapse tras la entrega académica, se estableció un plan de optimización de costos y recursos:
 
 ### 5.1 Eficiencia Energética y de Cómputo (Green AI)
-* **Inferencia en CPU ligera:** Los modelos de visión (PaddleOCR y EasyOCR) fueron optimizados para ejecutarse en entornos con CPU estándar sin requerir tarjetas gráficas dedicadas (GPUs Nvidia en la nube), lo que reduce el costo de alojamiento mensual de \$120 USD a solo \$20 USD en servidores VPS convencionales.
+* **Inferencia en CPU ligera:** Los modelos de visión (PaddleOCR y EasyOCR) fueron optimizados para ejecutarse en entornos con CPU estándar sin requerir tarjetas gráficas dedicadas (GPUs Nvidia en la nube), lo que evita depender de GPU. *(Las cifras de costo de hosting son estimaciones del equipo, no mediciones: ver `business-case.md` §4.)*
 * **Procesamiento Asíncrono:** La manipulación de imágenes y extracción de texto se ejecuta mediante trabajadores aislados en segundo plano, evitando picos de CPU que degraden la experiencia del usuario.
 
 ### 5.2 Estrategia de Degradación Grácil (Graceful Degradation)
@@ -103,7 +103,7 @@ El sistema está diseñado para que la caída de un servicio de IA **nunca deten
 
 ## 6. Dictamen Final y Compromisos de Cumplimiento
 
-El Equipo 5 y la representación de Credilondon certifican que el MVP de LavaCarTi cumple con los estándares éticos, de privacidad y de gobernanza exigidos:
+El Equipo 5 declara que el MVP de LavaCarTi se diseñó siguiendo los principios éticos, de privacidad y de gobernanza descritos. **Es una declaración del equipo: los documentos legales siguen siendo borradores pendientes de revisión legal (ver `legal/README.md`) y la conformidad con la Ley 1581 no ha sido certificada por Credilondon ni por un abogado.**
 
 1. **No Discriminación:** El sistema garantiza igualdad de trato en tarifas y asignación de servicios sin distinción de perfil socioeconómico.
 2. **Auditoría Periódica:** Se establece el compromiso de revisar trimestralmente las métricas de aprobación de identidad y el funcionamiento de los avisos legales.

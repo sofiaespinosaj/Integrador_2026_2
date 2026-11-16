@@ -13,39 +13,41 @@
 | **Versión del MVP** | 3.0 (Cierre de Semanas 11–12) |
 | **Fecha de Publicación** | 20 de Noviembre de 2026 |
 | **Repositorio Oficial** | `https://github.com/sofiaespinosaj/Integrador_2026_2` |
-| **Pila Tecnológica Principal** | NestJS 12 (Node 22), Expo SDK 58 / React Native 0.88, React 19 / Vite, Supabase PostgreSQL, Redis 7, FastAPI Python (PaddleOCR, Playwright) |
+| **Pila Tecnológica Principal** | NestJS 12, Expo SDK 58 / React Native 0.88, React 19 / Vite (panel), Supabase PostgreSQL, Redis 7, FastAPI Python (PaddleOCR 2.9.1, Playwright + EasyOCR) |
+
+> **Fuente de verdad.** Este documento es un resumen. Los datos detallados se generaron leyendo el código y viven en [`arquitectura.md`](../arquitectura.md), [`modelo-de-datos.md`](../modelo-de-datos.md), [`api.md`](../api.md), [`variables-entorno.md`](../variables-entorno.md), [`despliegue.md`](../despliegue.md) y [`pruebas-y-calidad.md`](../pruebas-y-calidad.md). Si algo difiere, mandan esos documentos. Lo que no se pudo confirmar en el repositorio está marcado **(por confirmar)**.
 
 ---
 
 ## 1. Arquitectura General y Componentes
 
-LavaCarTi opera bajo una arquitectura desacoplada y orientada a microservicios/módulos de dominio, diseñada para garantizar escalabilidad, seguridad e independencia operativa.
-
 ```mermaid
 flowchart TD
     subgraph Clientes ["Canales de Usuario"]
         APP["App Móvil (Expo / React Native)<br/>Clientes · Conductores · Lavaderos"]
-        DASH["Panel Administrativo (React + Vite)<br/>Supervisión en Tiempo Real"]
+        DASH["Panel Administrativo (React + Vite)"]
     end
 
-    subgraph BackendGateway ["Capa de Negocio"]
-        API["Backend NestJS (Node 22)<br/>Puerto 3000 · 189 Endpoints"]
-        REDIS[("Redis 7<br/>Caché · Ofertas efímeras")]
+    subgraph Negocio ["Capa de Negocio"]
+        API["Backend NestJS<br/>Puerto 3000 · 189 endpoints"]
+        REDIS[("Redis 7<br/>Ofertas efímeras · lock de asignación")]
     end
 
-    subgraph MicroserviciosIA ["Microservicios Especializados (Python)"]
-        OCR["ocr_service (FastAPI :8000)<br/>PaddleOCR 2.9 (Cédulas y Licencias)"]
-        RUNT["runt_service (FastAPI :8001)<br/>Playwright + EasyOCR (Consultas RUNT/SIMIT)"]
+    subgraph Python ["Microservicios Python"]
+        OCR["ocr-service (FastAPI :8000)<br/>PaddleOCR 2.9.1"]
+        RUNT["runt-service (FastAPI :8001)<br/>Playwright + EasyOCR (RUNT / SIMIT)"]
     end
 
-    subgraph PersistenciaExterna ["Persistencia y Servicios Externos"]
-        SB[("Supabase Gestionado<br/>PostgreSQL 15 · Auth · Storage · Realtime")]
-        MEGAPAGOS["Megapagos (Pasarela PSE / Bre-B)"]
-        DIDIT["Didit (Identidad Biometría Facial)"]
-        MAPBOX["Mapbox GL (Cartografía)"]
+    subgraph Externos ["Persistencia y Servicios Externos"]
+        SB[("Supabase<br/>PostgreSQL · Auth · Storage · Realtime")]
+        MEGAPAGOS["Megapagos (PSE / Bre-B)"]
+        DIDIT["Didit (verificación de identidad)"]
+        MAPBOX["Mapbox"]
+        N8N["n8n (chatbot)"]
     end
 
     APP -->|REST / HTTPS| API
+    APP -->|Realtime| SB
     DASH -->|REST / HTTPS| API
     API --> SB
     API --> REDIS
@@ -54,170 +56,168 @@ flowchart TD
     RUNT --> REDIS
     API --> MEGAPAGOS
     API --> DIDIT
-    DASH --> MAPBOX
+    APP --> N8N
 ```
 
-*Detalle arquitectónico completo en:* [`docs/arquitectura.md`](../arquitectura.md).
+Detalle completo (máquina de estados, secuencias, roles): [`arquitectura.md`](../arquitectura.md).
 
 ---
 
-## 2. Modelo de Datos y Diccionario de Datos
+## 2. Modelo de Datos
 
-La persistencia del MVP se encuentra implementada sobre **PostgreSQL en Supabase**, organizada a través de **61 migraciones estructuradas** con estricta separación de privilegios mediante **Row Level Security (RLS)**.
+La persistencia está en **PostgreSQL de Supabase**, con **61 migraciones** en `supabase/migrations/` y **Row Level Security (RLS)**. El esquema base previo a la primera migración (`hu32_politicas`) **no está en el repositorio**. Diccionario completo de columnas, restricciones y funciones: [`modelo-de-datos.md`](../modelo-de-datos.md).
 
-*Documentación exhaustiva con diccionario de columnas y tipos:* [`docs/modelo-de-datos.md`](../modelo-de-datos.md).
+### 2.1 Tablas principales (nombres reales)
 
-### 2.1 Entidades Nucleares del Negocio
+| Tabla | Propósito |
+|---|---|
+| `clientes` | Perfil del cliente (preferencias, recordatorios de lavado). |
+| `conductores` | Datos operativos y verificación del conductor (`estado_verificacion`, `estado_disponibilidad`, licencia). |
+| `vehiculos` | Vehículos del cliente (placa, marca, línea, modelo, datos de la tarjeta de propiedad). |
+| `lavaderos` | Lavaderos aliados (`visible_en_catalogo`, ubicación, `nit`). |
+| `servicios` | Núcleo del ciclo de vida del servicio (`estado`, `estado_pago`, `monto_cobro_desplazamiento`, notas). |
+| `historial_estados` y `transiciones_estado` | Registro de cambios de estado y matriz de transiciones permitidas. |
+| `tipos_lavado` | Catálogo de tipos de lavado. |
+| `inspecciones`, `inspeccion_fotos`, `inspeccion_excepciones` | Inspección fotográfica inicial y final. |
+| `reportes_estado_inicial`, `reportes_comparativos`, `comparativo_angulos`, `comparativo_diferencias`, `reporte_hallazgos` | Reportes con detección de daños y comparación inicial vs. final. |
+| `pagos`, `pagos_intentos`, `liquidaciones_servicio` | Cobros con Megapagos y liquidación. |
+| `parametros_cancelacion`, `solicitudes_devolucion` | Política de cancelación (umbral en minutos y tarifa de desplazamiento) y devoluciones. |
+| `datos_bancarios`, `nominas_conductores` | Cuentas (número cifrado con AES-256-GCM) y nómina mensual. |
+| `documentos_legales`, `aceptaciones_politica`, `solicitudes_eliminacion` | Documentos legales versionados, aceptaciones y eliminación de cuenta. |
+| `mensajes`, `notificaciones`, `ubicaciones_conductor`, `recordatorios_lavado` | Chat, notificaciones, ubicación en tiempo real y recordatorios. |
+
+La tabla de usuarios de autenticación es `auth.users` de Supabase; el rol no se guarda en una tabla `usuarios`. Cómo se resuelve el rol (administradores, `app_metadata`): [`arquitectura.md`](../arquitectura.md).
+
+### 2.2 Estados del servicio
+
+Enum `estado_servicio`, en este orden: `solicitado`, `conductor_asignado`, `en_camino_recogida`, `inspeccion_inicial`, `en_camino_lavadero`, `en_lavadero`, `lavado_en_proceso`, `lavado_terminado`, `en_camino_regreso`, `vehiculo_entregado` (los 10 hitos), más `servicio_finalizado` y `cancelado`.
+
+### 2.3 Relaciones principales
 
 ```mermaid
 erDiagram
-    USUARIOS ||--o| PERFILES_CONDUCTOR : tiene
-    USUARIOS ||--o| LAVADEROS : administra
-    USUARIOS ||--o{ VEHICULOS : registra
-    USUARIOS ||--o{ SERVICIOS : solicita
-    PERFILES_CONDUCTOR ||--o{ SERVICIOS : atiende
+    CLIENTES ||--o{ VEHICULOS : registra
+    CLIENTES ||--o{ SERVICIOS : solicita
+    CONDUCTORES ||--o{ SERVICIOS : atiende
     LAVADEROS ||--o{ SERVICIOS : lava
-    SERVICIOS ||--|| INSPECCIONES : registra_inicial
-    SERVICIOS ||--|| INSPECCIONES_FINALES : registra_entrega
-    SERVICIOS ||--o{ PAGOS : procesa
+    SERVICIOS ||--o{ HISTORIAL_ESTADOS : registra
+    SERVICIOS ||--o{ INSPECCIONES : tiene
+    SERVICIOS ||--o{ PAGOS : cobra
+    PAGOS ||--o{ PAGOS_INTENTOS : intenta
+    SERVICIOS ||--o{ REPORTES_COMPARATIVOS : genera
 ```
 
-### 2.2 Diccionario Resumido de Tablas Principales
-
-| Tabla | Propósito | Columnas Clave | Políticas RLS Clave |
-|---|---|---|---|
-| `usuarios` | Almacena el perfil maestro vinculado a Supabase Auth. | `id` (UUID, PK), `email`, `rol` (enum: cliente, conductor, lavadero, admin), `nombres`, `apellidos`, `telefono`, `estado`. | Lectura pública restringida al propio usuario; actualización solo de sus propios campos. |
-| `perfiles_conductor` | Datos operativos y verificación del conductor. | `id` (PK), `usuario_id` (FK), `licencia_conduccion`, `vigencia_licencia`, `estado_verificacion` (pendiente, aprobado, rechazado), `resumen_ia`. | Modificación exclusiva por administradores tras verificación de antecedentes. |
-| `vehiculos` | Automotores asociados a clientes. | `id` (PK), `usuario_id` (FK), `placa`, `marca`, `modelo`, `color`, `tarjeta_propiedad_url`. | Clientes solo gestionan sus vehículos propios. |
-| `lavaderos` | Centros de lavado aliados y su capacidad. | `id` (PK), `nombre`, `direccion`, `latitud`, `longitud`, `capacidad_simultanea`, `estado`. | Catálogo de lectura para clientes; edición para el aliado o administrador. |
-| `servicios` | Núcleo del ciclo de vida del servicio a domicilio. | `id` (PK), `cliente_id` (FK), `conductor_id` (FK), `lavadero_id` (FK), `estado` (enum 10 estados), `tipo_lavado`, `precio_total`, `fecha_programada`. | Clientes y conductores solo leen y operan sobre servicios donde son parte activa. |
-| `inspecciones` | Registro fotográfico y detección de daños de entrada. | `id` (PK), `servicio_id` (FK), `foto_frontal`, `foto_trasera`, `foto_lateral_izq`, `foto_lateral_der`, `daños_detectados` (JSON), `aprobado_cliente`. | No se permite la transición de recogida sin la aprobación explícita del cliente. |
-| `pagos` | Auditoría de cobros con Megapagos. | `id` (PK), `servicio_id` (FK), `monto`, `metodo` (PSE, Bre-B), `estado` (pendiente, aprobado, rechazado), `referencia_pasarela`, `payload_webhook`. | Solo lectura para el cliente; escritura restringida al rol `service_role` del backend. |
+Las cardinalidades exactas están en los diagramas por dominio de [`modelo-de-datos.md`](../modelo-de-datos.md).
 
 ---
 
-## 3. Guía de Instalación y Despliegue del MVP
+## 3. Guía de Instalación y Despliegue
 
-*Guía completa de producción y dimensionamiento:* [`docs/despliegue.md`](../despliegue.md) y [`docs/variables-entorno.md`](../variables-entorno.md).
+Guía completa, con riesgos y lista previa a producción: [`despliegue.md`](../despliegue.md). Variables: [`variables-entorno.md`](../variables-entorno.md).
 
-### 3.1 Prerrequisitos de Software en el Servidor
+### 3.1 Prerrequisitos
+* Docker y Docker Compose v2.
+* Node.js y npm (para compilar backend y panel; el backend usa NestJS 12).
+* Proyecto Supabase con las 61 migraciones aplicadas **en orden**, sobre el esquema base previo, y el bucket `identidad` creado a mano.
 
-* **Motor de Contenedores:** Docker 24+ y Docker Compose v2.
-* **Entorno de Ejecución:** Node.js 22.x LTS y npm 10+.
-* **Instancia Supabase:** Proyecto aprovisionado con las 61 migraciones aplicadas.
+### 3.2 Pasos
 
-### 3.2 Despliegue Paso a Paso
+1. **Clonar y preparar variables**
+   ```bash
+   git clone https://github.com/sofiaespinosaj/Integrador_2026_2.git
+   cd Integrador_2026_2/backend
+   cp .env.example .env
+   ```
+   Variables obligatorias para arrancar (si falta una, el backend falla indicando cuál):
+   * `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SERVICE_ROLE_KEY`.
+   * `BANCARIO_ENCRYPTION_KEY` (clave AES-256-GCM de 64 caracteres hex).
+   * `MEGAPAGOS_API_URL` (debe empezar por `https://`), `MEGAPAGOS_USER`, `MEGAPAGOS_PASS`, `MEGAPAGOS_RETURN_URL`.
+   * Para producción además: `NODE_ENV=production`, `DIDIT_WEBHOOK_SECRET`, `RUNT_SERVICE_API_KEY` propia, `DASHBOARD_ORIGIN`.
 
-#### Paso 1: Clonación y Preparación de Entornos
-```bash
-git clone https://github.com/sofiaespinosaj/Integrador_2026_2.git
-cd Integrador_2026_2
-```
+2. **Compilar el backend** (el Compose monta `backend/dist` del anfitrión):
+   ```bash
+   npm install
+   npm run build
+   ```
 
-#### Paso 2: Configuración de Variables de Entorno
-Copiar el archivo de plantilla en el backend y completar los valores secretos:
-```bash
-cd backend
-cp .env.example .env
-```
-*Variables críticas obligatorias para arrancar el backend:*
-* `SUPABASE_URL` y `SUPABASE_SERVICE_ROLE_KEY` (Conexión de backend a Supabase).
-* `SUPABASE_PUBLISHABLE_KEY` (Llave anónima para consultas con RLS).
-* `BANCARIO_ENCRYPTION_KEY` (Cadena criptográfica de 32 bytes para cifrado AES-256).
-* `MEGAPAGOS_API_KEY`, `MEGAPAGOS_SECRET` (Credenciales de la pasarela).
-* `REDIS_URL=redis://redis:6379` (Host del contenedor Redis).
+3. **Levantar servicios con Docker Compose** (desde la raíz):
+   ```bash
+   docker compose up -d --build
+   docker compose ps
+   ```
+   Levanta `redis`, `ocr-service` (arranque lento, hasta ~90 s), `runt-service` y `backend` (puerto 3000). Compose fija `OCR_SERVICE_URL` y `RUNT_SERVICE_URL`; **no** pasa `REDIS_URL` al backend: hay que añadirla (`redis://redis:6379`) o el backend usará el respaldo en memoria.
 
-#### Paso 3: Orquestación de Microservicios con Docker Compose
-Desde la raíz del repositorio, levantar Redis y los microservicios en segundo plano:
-```bash
-# Levantar Redis
-docker compose up -d redis
+4. **Panel administrativo**
+   ```bash
+   cd dashboard
+   npm ci
+   npm run build
+   ```
+   Los estáticos quedan en `dashboard/dist` para publicarlos con cualquier hosting estático.
 
-# Levantar Servicio OCR de Cédulas (descarga pesos de PaddleOCR la primera vez)
-docker compose up -d --build ocr-service
-
-# Levantar Servicio de Consulta RUNT / SIMIT
-docker compose up -d --build runt-service
-```
-
-#### Paso 4: Puesta en Marcha del Backend (NestJS)
-```bash
-cd backend
-npm install
-npm run build
-npm run start:prod
-# El API inicia en http://localhost:3000
-```
-
-#### Paso 5: Puesta en Marcha del Panel Administrativo (Dashboard)
-```bash
-cd dashboard
-npm install
-npm run build
-# Los archivos estáticos quedan en dashboard/dist para servir con NGINX o hosting estático
-```
+5. **Antes de producción** (ver `despliegue.md` §2–3): quitar los volúmenes de código del Compose, no publicar los puertos 8000/8001, poner un proxy con HTTPS y registrar la URL del webhook de Didit.
 
 ---
 
-## 4. Documentación de la API (OpenAPI / Swagger)
+## 4. Documentación de la API
 
-*Referencia de los 189 endpoints, códigos de error y DTOs:* [`docs/api.md`](../api.md).
+El backend expone **189 endpoints** REST. La referencia (rutas, roles, errores estables, límites de tasa, DTO, tareas programadas) está en [`api.md`](../api.md).
 
-### 4.1 Especificación Interactiva Swagger
-El backend expone la especificación interactiva Swagger/OpenAPI en:
-* **URL Local de Desarrollo:** `http://localhost:3000/api/docs`
-* **Especificación JSON:** `http://localhost:3000/api/docs-json`
+> **No hay Swagger / OpenAPI.** `@nestjs/swagger` no está instalado y `main.ts` no monta ninguna ruta de documentación. `api.md` §4 recomienda añadirlo (estimado 1 a 2 días) y dejarlo apagado o protegido en producción.
 
-### 4.2 Esquema de Seguridad de la API
-* **Autenticación:** Esquema `Bearer <JWT>` en la cabecera `Authorization`. El token es emitido por Supabase Auth y validado criptográficamente por el guardián de NestJS.
-* **Control de Acceso (RBAC):** Protegido mediante decoradores `@Roles('cliente')`, `@Roles('conductor')`, `@Roles('admin')`.
-* **Protección de Webhooks:** Firmas HMAC validadas para callbacks de Didit (`X-Didit-Signature`) y Megapagos.
+### 4.1 Seguridad
+* **Autenticación:** `Authorization: Bearer <JWT>` emitido por Supabase Auth y validado por el guard global del backend. Las rutas `@Public()` son pocas (registro, login, refresh, documentos legales, retorno de Megapagos, webhook de Didit).
+* **Roles:** decorador `@Roles(...)` por endpoint.
+* **Webhook de Didit:** `POST /didit/licencia/webhook` compara la cabecera `x-didit-signature` o `x-webhook-secret` con `DIDIT_WEBHOOK_SECRET`. Si la variable no está definida y `NODE_ENV` no es `production`, **acepta el webhook sin verificar**.
+* **Megapagos:** **no existe webhook hacia este backend**. El usuario vuelve por `GET /pagos/megapagos/retorno`; el backend consulta a Megapagos el estado real y una conciliación programada cubre los cierres perdidos.
+* **Límites de tasa:** por categoría (login, registro, pagos, chat, etc.) con `@nestjs/throttler`.
 
 ---
 
-## 5. Notas Técnicas de Mantenimiento Básico (Runbook para Operación por Terceros)
+## 5. Notas de Mantenimiento Básico (Runbook para terceros)
 
-Esta sección contiene los procedimientos esenciales para que un administrador de sistemas o ingeniero tercero pueda mantener en operación el MVP de LavaCarTi sin asistencia del equipo de desarrollo.
-
-### 5.1 Comandos de Control de Servicios
+### 5.1 Control de servicios
 
 ```bash
-# Verificar el estado de salud de los contenedores
-docker compose ps
-
-# Ver logs en vivo de un microservicio específico
+docker compose ps                       # estado de los contenedores
+docker compose logs -f backend          # logs del backend
 docker compose logs -f ocr-service
 docker compose logs -f runt-service
-docker compose logs -f redis
-
-# Reiniciar un servicio que no responda
-docker compose restart runt-service
-
-# Reiniciar el backend de NestJS (en modo PM2 o Systemd)
-pm2 restart lavacart-backend
+docker compose restart runt-service     # reiniciar un servicio
 ```
 
-### 5.2 Gestión y Rotación de Secretos
-1. **Rotación de `BANCARIO_ENCRYPTION_KEY`:**
-   > Nunca modifique esta variable directamente en `.env` sin antes ejecutar el script de re-encriptación de cuentas bancarias (`backend/scripts/reencrypt-banco.ts`), ya que los datos bancarios existentes se volverían ilegibles.
-2. **Rotación de Llaves de Supabase:** Actualice `SUPABASE_SERVICE_ROLE_KEY` en `backend/.env` y reinicie el servicio. El backend reconectará automáticamente sin perder estado de sesiones activas.
+Contenedores: `lavacarti-redis`, `lavacarti-ocr-service`, `lavacarti-runt-service`, `lavacarti-backend`. El backend **no usa PM2** ni tiene endpoint `/health`; `ocr_service` y `runt_service` sí exponen `GET /health`.
 
-### 5.3 Respaldo y Restauración de Base de Datos
-* **Respaldos Automatizados:** Supabase gestiona snapshots diarios automáticos.
-* **Extracción manual de respaldo vía CLI:**
-  ```bash
-  npx supabase db dump -f backup_lavacart_$(date +%Y%m%d).sql
-  ```
-* **Restauración en caso de contingencia:**
-  ```bash
-  npx supabase db push
-  ```
+Tras cambiar variables de entorno hay que **recrear** el contenedor (`docker compose up -d backend`); `restart` no relee el `.env`. Tras recompilar (`npm run build`) basta `docker restart lavacarti-backend`, porque `dist` está montado.
 
-### 5.4 Solución de Incidentes Frecuentes
+### 5.2 Secretos
+1. **`BANCARIO_ENCRYPTION_KEY`:** cifra los números de cuenta. **Respaldarla en un gestor de secretos**; si se pierde, o se cambia sin re-cifrar, las cuentas guardadas quedan ilegibles. **No existe en el repositorio un script de re-encriptación**: antes de rotarla hay que escribir y probar uno.
+2. **`SUPABASE_SERVICE_ROLE_KEY`:** se cambia en `backend/.env` (y en `runt_service`, que también la usa) y se recrea el contenedor. Rotarla si se filtra.
 
-| Síntoma | Causa Frecuente | Procedimiento de Solución Inmediata |
+### 5.3 Respaldo y restauración
+* Las copias de Supabase dependen del plan contratado; **no hay política escrita en el repositorio (por confirmar)**. Tampoco la del Storage.
+* Redis no requiere respaldo (datos efímeros).
+* Migraciones: las historias traen scripts de comprobación y reversa en `specs/HU*/sql/` y en [`docs/migraciones/`](../migraciones/HU16-preflight-y-reversa.md). **No todas tienen reversa** y no hay herramienta que las aplique o revierta.
+* Las fotos biométricas se borran a los 30 días (tarea `retencion-biometricos`); un respaldo no debería conservarlas más tiempo.
+
+### 5.4 Incidentes frecuentes
+
+| Síntoma | Causa probable | Qué hacer |
 |---|---|---|
-| **Error `ECONNREFUSED` hacia Redis** | El contenedor de Redis se detuvo o el backend busca `127.0.0.1` en lugar de `redis`. | Validar que `REDIS_URL=redis://redis:6379` en `.env` y ejecutar `docker compose up -d redis`. El backend degrada automáticamente a memoria sin caerse. |
-| **OCR responde con lentitud (> 10s)** | Falta de memoria RAM en el servidor para el modelo PaddleOCR. | Asignar al menos 2 GB de RAM al contenedor en `docker-compose.yml` (`mem_limit: 2g`). |
-| **Consultas RUNT fallan sistemáticamente** | El portal estatal cambió su estructura HTML o renovó su sistema anti-bot. | Activar el modo de verificación humana en el panel admin para aprobar conductores manualmente hasta actualizar el script scraper de `runt_service`. |
-| **Inspección de imágenes arroja `413 Payload Too Large`** | El cliente intentó subir una foto sin comprimir (> 10 MB). | El middleware de NestJS limita el payload a 15 MB. Asegurarse de que la app móvil mantenga activa la compresión nativa JPEG antes de invocar el upload. |
+| El backend no arranca | Falta una variable obligatoria o `MEGAPAGOS_API_URL` no empieza por `https://` | Leer el log: nombra la variable faltante. Ver [`variables-entorno.md`](../variables-entorno.md). |
+| Ofertas de asignación inconsistentes entre instancias | El backend usa el respaldo en memoria porque `REDIS_URL` apunta a `127.0.0.1` | Definir `REDIS_URL=redis://redis:6379` y recrear el contenedor. Solo debe correr **una** instancia por las tareas programadas (ver `despliegue.md` §8). |
+| Consultas RUNT/SIMIT fallan siempre | El portal cambió su estructura o su anti-bot | Revisar `docker compose logs runt-service`; mientras tanto, verificación manual del conductor desde el panel **(por confirmar el procedimiento)**. |
+| OCR lento o se reinicia | Poca memoria para PaddleOCR | Revisar la memoria del anfitrión (`despliegue.md` §4: requisitos estimados). |
+| Pagos que quedan pendientes | El usuario no volvió desde Megapagos | La conciliación programada los resuelve; verificar que `MEGAPAGOS_RETURN_URL` sea pública. |
+| El sitio legal no compila en Vercel | El número de documentos esperado no coincide con los de `legal/` | Actualizar `NUM_DOCUMENTOS` y volver a ejecutar `legal:sync` (ver receta en `legal/README.md`). |
+
+---
+
+## Cómo se verificó
+
+| Bloque | Cómo |
+|---|---|
+| Versiones, puertos, servicios, 61 migraciones, 189 endpoints | Leído en el repositorio: `package.json`, `requirements.txt`, `docker-compose.yml`, `supabase/migrations/`, controladores |
+| Tablas, estados, variables, webhooks, Swagger | Contrastado con `modelo-de-datos.md`, `variables-entorno.md` y `api.md`, y con `backend/.env.example` |
+| Runbook y respaldo | Contrastado con `despliegue.md`; lo que no está en el repo se marcó (por confirmar) |
+| Procedimientos de operación | **No ejecutados** en un servidor real |
