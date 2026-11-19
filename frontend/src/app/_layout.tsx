@@ -1,6 +1,10 @@
 import { Stack, router, usePathname } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
+import * as WebBrowser from 'expo-web-browser';
 import { useEffect, useRef } from 'react';
+
+// Intercepta de inmediato los deep links de OAuth (Google) al volver al APK en Android/iOS
+WebBrowser.maybeCompleteAuthSession();
 import { AuthProvider, useAuth } from '@/features/auth/application/AuthContext';
 import { SeleccionLavadoProvider } from '@/features/servicios/application/SeleccionLavadoContext';
 import { SolicitudProvider } from '@/features/servicios/application/SolicitudContext';
@@ -97,6 +101,10 @@ function Navegacion() {
           sin documento no debe ser esa pantalla (antes, al verificarse, quedaba en /legal/undefined). */}
       <Stack.Protected guard={estado !== 'sinConexion'}>
         <Stack.Screen name="legal/[doc]" />
+      </Stack.Protected>
+      {/* Retorno de Google OAuth (HU01): pantalla puente para el deep link */}
+      <Stack.Protected guard={true}>
+        <Stack.Screen name="auth-callback" />
       </Stack.Protected>
     </Stack>
   );

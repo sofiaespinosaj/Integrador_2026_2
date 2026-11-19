@@ -1,10 +1,13 @@
 import Constants from 'expo-constants';
 import * as AuthSession from 'expo-auth-session';
 import * as WebBrowser from 'expo-web-browser';
+import * as Linking from 'expo-linking';
+import { Platform } from 'react-native';
 import type { Sesion } from '@/features/auth/domain/tipos';
 import { refrescarSesion } from '@/core/api/client';
 import { obtenerSupabase } from '@/core/lib/supabase';
 import { tokenStorage } from './tokenStorage';
+
 export const MSG_ERROR_GOOGLE = 'No se pudo iniciar sesión con Google. Intenta de nuevo';
 export const MSG_GOOGLE_REQUIERE_TUNEL =
   'Para entrar con Google en Expo Go, inicia Expo con: npx expo start --tunnel';
@@ -17,28 +20,24 @@ const IP_NO_LOCAL = /^(?!127\.)\d{1,3}(\.\d{1,3}){3}$/;
 WebBrowser.maybeCompleteAuthSession();
 
 export function resolverRedirectUri(): string {
-  const uri = AuthSession.makeRedirectUri();
-
-  // En Expo SDK 58, los túneles usan el nuevo dominio *.on.expo.app.
-  // expo-linking no tiene aún on.expo.app en su regex interno y cae por error en
-  // el esquema personalizado ('lavacarti://'). En Expo Go, Android no tiene registrado
-  // 'lavacarti://' (solo 'exp://'/'exps://'). Por tanto, forzamos el host de Expo Go.
-  if (uri.startsWith('lavacarti://') || uri.startsWith('lavacarti:')) {
-    const hostUri = Constants.expoConfig?.hostUri;
-    if (hostUri) {
-      return `exp://${hostUri}`;
-    }
-    if (Constants.linkingUri && (Constants.linkingUri.startsWith('exp://') || Constants.linkingUri.startsWith('exps://'))) {
-      return Constants.linkingUri.replace(/\/--($|\/.*$)/, '');
-    }
+  // En Expo Go (desarrollo): forzamos el esquema exp:// para resolver el túnel
+  const hostUri = Constants.expoConfig?.hostUri;
+  if (hostUri) {
+    return `exp://${hostUri}`;
+  }
+  if (Constants.linkingUri && (Constants.linkingUri.startsWith('exp://') || Constants.linkingUri.startsWith('exps://'))) {
+    return Constants.linkingUri.replace(/\/--($|\/.*$)/, '');
   }
 
-  return uri;
+  // En el APK standalone: usamos path explícito (lavacarti://auth-callback)
+  // para evitar que Chrome en Android descarte el deep link por "host vacío"
+  return AuthSession.makeRedirectUri({
+    scheme: 'lavacarti',
+    path: 'auth-callback',
+  });
 }
 
-// Flujo OAuth web con PKCE (RF-25, RF-26, design.md §5.4). Devuelve null si la persona
-// cancela o cierra la pantalla de Google (RF-28). No se llama a supabase.auth.signOut():
-// revocaría la sesión recién obtenida (D-13).
+// Flujo OAuth web con PKCE / Deep Link seguro para Android e iOS.
 export async function iniciarSesionConGoogle(): Promise<Sesion | null> {
   const supabase = obtenerSupabase();
   const redirectTo = resolverRedirectUri();
@@ -54,18 +53,64 @@ export async function iniciarSesionConGoogle(): Promise<Sesion | null> {
   });
   if (error || !data.url) throw new Error(MSG_ERROR_GOOGLE);
 
-  const resultado = await WebBrowser.openAuthSessionAsync(data.url, redirectTo);
-  if (resultado.type !== 'success') return null;
+  const resultado = await WebBrowser.openAuthSessionAsync(data.url, redirectTo, {
+    showInRecents: true,
+  });
 
-  const code = new URL(resultado.url).searchParams.get('code');
+  let callbackUrl: string | null = resultado.type === 'success' ? resultado.url : null;
+
+  // Fallback robusto para Android:
+  // Si Android devolvió 'dismiss' por race condition entre AppState y CustomTabs,
+  // verificamos si la URL de redirección con el código llegó a través de Linking.
+  if (!callbackUrl) {
+    const urlInicial = await Linking.getInitialURL();
+    if (urlInicial && (urlInicial.includes('code=') || urlInicial.includes('access_token='))) {
+      callbackUrl = urlInicial;
+    }
+  }
+
+  // Si aún no está disponible y estamos en Android, esperamos brevemente a que el evento de Linking se propague
+  if (!callbackUrl && Platform.OS === 'android') {
+    callbackUrl = await new Promise<string | null>((resolve) => {
+      let timeoutId: ReturnType<typeof setTimeout> | null = null;
+      const sub = Linking.addEventListener('url', (event) => {
+        if (event.url && (event.url.includes('code=') || event.url.includes('access_token='))) {
+          if (timeoutId) clearTimeout(timeoutId);
+          sub.remove();
+          resolve(event.url);
+        }
+      });
+      timeoutId = setTimeout(() => {
+        sub.remove();
+        resolve(null);
+      }, 2500);
+    });
+  }
+
+  if (!callbackUrl) return null;
+
+  // Extraer parámetros: soporta tanto PKCE (?code=...) como Implicit (#access_token=...)
+  const urlObj = new URL(callbackUrl);
+  let code = urlObj.searchParams.get('code');
+
+  if (!code && urlObj.hash) {
+    const hashLimpio = urlObj.hash.startsWith('#') ? urlObj.hash.slice(1) : urlObj.hash;
+    const hashParams = new URLSearchParams(hashLimpio);
+    code = hashParams.get('code');
+
+    const accessToken = hashParams.get('access_token');
+    const refreshToken = hashParams.get('refresh_token');
+    if (accessToken && refreshToken) {
+      await tokenStorage.set(accessToken, refreshToken);
+      return refrescarSesion();
+    }
+  }
+
   if (!code) throw new Error(MSG_ERROR_GOOGLE);
 
   const { data: canje, error: errorCanje } = await supabase.auth.exchangeCodeForSession(code);
   if (errorCanje || !canje.session) throw new Error(MSG_ERROR_GOOGLE);
 
-  // El perfil, la verificación y las políticas pendientes los decide la API desde sus tablas,
-  // nunca user_metadata, que la persona puede editar (HU32, S-1). Se guardan los tokens de
-  // Google y se renueva una vez con la API, que devuelve la sesión completa.
   await tokenStorage.set(canje.session.access_token, canje.session.refresh_token);
   return refrescarSesion();
 }
